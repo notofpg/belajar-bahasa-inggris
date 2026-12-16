@@ -5,9 +5,21 @@ import assert from "node:assert/strict";
 import { LESSONS, UNITS, VERBS } from "../src/data.ts";
 import { detectKeyFormat, errorDiagnostic, maskKey, pickModel } from "../src/gemini.ts";
 import {
-  currentLessonIndex, exercisesForLesson, isCorrect, isUnlocked,
-  normalizeProgress, offlineTutorReply, speakingScore, streakOf, verbExercises,
+  adjustAbility, completedBeforeUnit, currentLessonIndex, exerciseKey,
+  exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
+  normalizeProgress, offlineTutorReply, pickPracticeExercises,
+  PLACEMENT_QUESTIONS, placementResult, practicePoolSize,
+  speakingScore, streakOf, verbExercises,
 } from "../src/lib.ts";
+
+// RNG berbenih tetap supaya tes pengulangan soal bisa diulang persis.
+function seededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
 
 test("kurikulum: 19 unit / 57 pelajaran, semua berisi materi nyata", () => {
   assert.equal(UNITS.length, 19);
@@ -99,4 +111,115 @@ test("diagnostik error jelas per kode", () => {
 test("Qori offline mengoreksi pola dasar", () => {
   assert.match(offlineTutorReply("I goes to school"), /I go/);
   assert.match(offlineTutorReply("Yesterday I go to market"), /went/);
+});
+
+test("latihan: bank soal pemula jauh lebih besar dari pool lama", () => {
+  // Posisi user saat melapor: pelajaran ke-2 unit pertama. Pool lama hanya
+  // 11 soal unik untuk 6 + 10 soal, jadi kedua mode hampir sama semua.
+  assert.ok(practicePoolSize(1, "cepat") >= 20, `cepat=${practicePoolSize(1, "cepat")}`);
+  assert.ok(practicePoolSize(1, "tantangan") >= 40, `tantangan=${practicePoolSize(1, "tantangan")}`);
+});
+
+test("latihan: satu sesi tidak ada soal/target yang sama dua kali", () => {
+  for (const mode of ["cepat", "tantangan"]) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const picked = pickPracticeExercises({
+        mode, count: mode === "cepat" ? 6 : 10, currentIdx: 1, rng: seededRng(seed),
+      });
+      assert.equal(picked.length, mode === "cepat" ? 6 : 10);
+      assert.equal(new Set(picked.map(exerciseKey)).size, picked.length, `${mode} seed ${seed}: id duplikat`);
+      assert.equal(new Set(picked.map((e) => e.prompt)).size, picked.length, `${mode} seed ${seed}: prompt duplikat`);
+      assert.equal(new Set(picked.map((e) => e.target)).size, picked.length, `${mode} seed ${seed}: target duplikat`);
+      for (const ex of picked) if (ex.choices) assert.ok(ex.choices.includes(ex.answer), ex.prompt);
+    }
+  }
+});
+
+test("latihan: sesi berurutan berganti soal (riwayat anti-berulang)", () => {
+  let recent = [];
+  let previous = new Set();
+  const modes = ["cepat", "tantangan", "cepat", "tantangan", "cepat", "tantangan"];
+  modes.forEach((mode, i) => {
+    const picked = pickPracticeExercises({
+      mode, count: mode === "cepat" ? 6 : 10, currentIdx: 1,
+      recent, rng: seededRng(100 + i),
+    });
+    const keys = picked.map(exerciseKey);
+    const overlap = keys.filter((k) => previous.has(k));
+    assert.deepEqual(overlap, [], `sesi ${i + 1} (${mode}) mengulang soal sesi sebelumnya`);
+    previous = new Set(keys);
+    recent = [...recent.filter((k) => !keys.includes(k)), ...keys].slice(-80);
+  });
+});
+
+test("latihan: Cepat fokus materi terakhir, Tantangan lebih luas + verb", () => {
+  const currentIdx = 20; // unit ke-7 terbuka
+  const latestUnit = LESSONS[currentIdx].unitIndex;
+  const quick = pickPracticeExercises({ mode: "cepat", count: 6, currentIdx, rng: seededRng(7) });
+  assert.ok(quick.filter((e) => e.unitIndex === latestUnit).length >= 3,
+    `cepat harus mayoritas materi terakhir: ${quick.map((e) => e.unitIndex)}`);
+  assert.ok(!quick.some((e) => e.kind === "ketik" || e.kind === "ucap"), "cepat = soal ketuk, tanpa ketik/ucap");
+
+  const challenge = pickPracticeExercises({ mode: "tantangan", count: 10, currentIdx, rng: seededRng(7) });
+  assert.ok(new Set(challenge.map((e) => e.unitIndex)).size >= 3, "tantangan menyebar antar unit");
+  assert.ok(new Set(challenge.map((e) => e.kind)).size >= 4, "tantangan tipe soal beragam");
+  assert.ok(challenge.some((e) => e.category === "Verb"), "tantangan menyertakan soal verb");
+});
+
+test("progres lama tetap utuh, riwayat latihan ternormalisasi", () => {
+  const old = normalizeProgress({ xp: 139, completed: ["a1-sapa-1"], studyDays: ["2026-12-16"] });
+  assert.equal(old.xp, 139);
+  assert.deepEqual(old.completed, ["a1-sapa-1"]);
+  assert.deepEqual(old.recentPractice, []);
+  const withRecent = normalizeProgress({ recentPractice: ["a", 5, "b"] });
+  assert.deepEqual(withRecent.recentPractice, ["a", "b"]);
+});
+
+test("cek level: 10 soal bertingkat, hasil menentukan titik mulai", () => {
+  assert.equal(PLACEMENT_QUESTIONS.length, 10);
+  for (const q of PLACEMENT_QUESTIONS) assert.ok(q.choices.includes(q.answer), q.prompt);
+  const none = placementResult(Array(10).fill(false));
+  assert.equal(none.startUnitIndex, 0, "semua salah = mulai dari paling dasar");
+  const basics = placementResult([true, true, true, true, false, false, false, false, false, false]);
+  assert.ok(basics.startUnitIndex >= 1 && basics.startUnitIndex <= 4, `dasar A1: ${basics.startUnitIndex}`);
+  const all = placementResult(Array(10).fill(true));
+  assert.ok(all.startUnitIndex >= 13, `semua benar mulai jauh: ${all.startUnitIndex}`);
+  assert.equal(all.ability, all.startUnitIndex);
+  // Menebak satu soal sulit saja tidak melompatkan titik mulai.
+  const lucky = placementResult([false, false, false, false, false, false, false, false, false, true]);
+  assert.ok(lucky.startUnitIndex <= 1, `satu tebakan benar: ${lucky.startUnitIndex}`);
+  // Titik mulai membuka pelajaran sebelumnya untuk diulang, tanpa XP gratis.
+  assert.equal(completedBeforeUnit(0).length, 0);
+  assert.equal(completedBeforeUnit(5).length, 15);
+  assert.equal(currentLessonIndex(completedBeforeUnit(5)), 15);
+});
+
+test("cek level: pengguna baru disambut, pengguna lama tidak dipaksa", () => {
+  assert.ok(isNewProgress(normalizeProgress(null)), "progres kosong = pengguna baru");
+  const oldUser = normalizeProgress({ xp: 139, completed: ["a1-sapa-1"], studyDays: ["2026-12-16"] });
+  assert.ok(!isNewProgress(oldUser), "sudah ada XP/pelajaran = pengguna lama");
+  assert.equal(oldUser.xp, 139);
+  assert.deepEqual(oldUser.completed, ["a1-sapa-1"]);
+  assert.equal(oldUser.placementDone, false, "lama belum cek level: ditawari di Profil, bukan dipaksa");
+  const placed = normalizeProgress({ placementDone: true, placementLevel: "A2", ability: 5 });
+  assert.ok(!isNewProgress(placed));
+  assert.equal(placed.ability, 5);
+});
+
+test("adaptif: kemampuan bergerak pelan, tidak melonjak", () => {
+  assert.equal(adjustAbility(0, 10, 10), 0.3);
+  assert.equal(adjustAbility(5, 0, 10), 4.7);
+  assert.equal(adjustAbility(5, 6, 10), 5.05);
+  assert.equal(adjustAbility(0, 0, 10), 0, "tidak turun di bawah nol");
+  assert.ok(adjustAbility(18, 10, 10) <= 18, "tidak melewati unit terakhir");
+});
+
+test("latihan menyesuaikan kemampuan hasil cek level", () => {
+  // Pengguna pintar yang ditempatkan di unit lanjut mendapat soal unit lanjut,
+  // bukan soal A1 terus.
+  const smart = pickPracticeExercises({
+    mode: "tantangan", count: 10, currentIdx: 45, ability: 15, rng: seededRng(3),
+  });
+  const avgUnit = smart.reduce((sum, e) => sum + (e.unitIndex ?? 0), 0) / smart.length;
+  assert.ok(avgUnit >= 10, `rata-rata unit soal pengguna pintar: ${avgUnit}`);
 });

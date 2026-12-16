@@ -31,6 +31,15 @@ export interface Progress {
   xpToday: number;
   xpDate: string;
   verbDone: string[];
+  /** Kunci soal latihan terakhir yang sudah muncul, agar sesi berikut berganti. */
+  recentPractice: string[];
+  /** Sudah pernah cek level awal (atau memilih mulai dari nol). */
+  placementDone: boolean;
+  /** Label hasil cek level, mis. "A2 — mulai dari unit Kemarin (Verb 2)". */
+  placementLevel: string;
+  /** Perkiraan kemampuan dalam skala unit (0 = unit pertama). Bergerak
+   *  pelan-pelan naik/turun mengikuti jawaban benar/salah (adaptif). */
+  ability: number;
 }
 
 export const DEFAULT_PROGRESS: Progress = {
@@ -46,6 +55,10 @@ export const DEFAULT_PROGRESS: Progress = {
   xpToday: 0,
   xpDate: "",
   verbDone: [],
+  recentPractice: [],
+  placementDone: false,
+  placementLevel: "",
+  ability: 0,
 };
 
 const STORAGE = "english-quest-progress-v1";
@@ -68,6 +81,10 @@ export function normalizeProgress(raw: unknown): Progress {
     xpToday: num(p.xpToday, 0, 0, 100_000),
     xpDate: typeof p.xpDate === "string" ? p.xpDate : "",
     verbDone: arr<string>(p.verbDone).filter((x) => typeof x === "string"),
+    recentPractice: arr<string>(p.recentPractice).filter((x) => typeof x === "string").slice(-80),
+    placementDone: p.placementDone === true,
+    placementLevel: typeof p.placementLevel === "string" ? p.placementLevel.slice(0, 120) : "",
+    ability: num(p.ability, 0, 0, UNITS.length - 1),
   };
 }
 
@@ -134,6 +151,11 @@ export function isUnlocked(index: number, completed: string[]): boolean {
 export type ExerciseKind = "arti" | "terjemah" | "dengar" | "isi" | "susun" | "ketik" | "ucap";
 
 export interface Exercise {
+  /** Id stabil soal latihan (untuk riwayat anti-berulang). */
+  id?: string;
+  /** Target materi (kata/kalimat/verb) agar satu sesi tidak mengulang target sama. */
+  target?: string;
+  unitIndex?: number;
   kind: ExerciseKind;
   prompt: string;
   hint?: string;
@@ -288,6 +310,342 @@ export function verbExercises(level: number): Exercise[] {
       category: "Verb",
     };
   });
+}
+
+// --- Latihan Cepat & Tantangan Campuran ---
+// Dulu kedua mode mengambil dari soal pelajaran yang sudah terbuka saja.
+// Untuk pemula di unit pertama pool-nya hanya ±11 soal unik, jadi 6 soal
+// Latihan Cepat dan 10 soal Tantangan Campuran pasti hampir sama semua.
+// Sekarang bank soal dibangkitkan dari SELURUH kosakata + kalimat unit yang
+// sudah dibuka (semua tipe soal), kedua mode dibedakan fokusnya, dan soal
+// yang baru muncul disimpan di progres (recentPractice) supaya sesi
+// berikutnya berganti, bukan mengulang yang sama.
+
+export type PracticeMode = "cepat" | "tantangan";
+
+export function exerciseKey(ex: Exercise): string {
+  return ex.id ?? `${ex.kind}|${ex.prompt.toLowerCase()}|${ex.answer.toLowerCase()}`;
+}
+
+function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[] = []): Exercise[] {
+  const unlockedUnits = LESSONS[Math.min(currentIdx, LESSONS.length - 1)].unitIndex + 1;
+  const units = UNITS.slice(0, unlockedUnits);
+  const poolId = units.flatMap((u) => u.vocab.map((v) => v[1]));
+  const poolEn = units.flatMap((u) => u.vocab.map((v) => v[0]));
+  const poolSentenceId = units.flatMap((u) => u.sentences.map((s) => s[1]));
+  const distract = (correct: string, pool: string[], id: string) =>
+    shuffle([...new Set(pool.filter((x) => x !== correct))], seedFrom(id)).slice(0, 3);
+  const choices = (correct: string, pool: string[], id: string) =>
+    shuffle([correct, ...distract(correct, pool, id)], seedFrom(`${id}#pilihan`));
+
+  const ex: Exercise[] = [];
+  units.forEach((unit, unitIndex) => {
+    for (const [en, idn] of unit.vocab) {
+      const artiId = `${unit.id}|arti|${en}`;
+      ex.push({
+        id: artiId, target: `${unit.id}|kata|${en}`, unitIndex,
+        kind: "arti", prompt: `Apa arti “${en}”?`, speakText: en,
+        choices: choices(idn, poolId, artiId), answer: idn,
+        explain: `“${en}” artinya “${idn}”.`, category: "Kosakata",
+      });
+      const terjemahId = `${unit.id}|terjemah|${en}`;
+      ex.push({
+        id: terjemahId, target: `${unit.id}|kata|${en}`, unitIndex,
+        kind: "terjemah", prompt: `Bahasa Inggrisnya “${idn}” adalah…`,
+        choices: choices(en, poolEn, terjemahId), answer: en,
+        explain: `“${idn}” = “${en}”.`, category: "Kosakata",
+      });
+    }
+    for (const [sEn, sId] of unit.sentences) {
+      const target = `${unit.id}|kalimat|${sEn}`;
+      const dengarId = `${unit.id}|dengar|${sEn}`;
+      ex.push({
+        id: dengarId, target, unitIndex,
+        kind: "dengar", prompt: "Dengarkan, lalu pilih artinya.", speakText: sEn,
+        choices: choices(sId, poolSentenceId, dengarId), answer: sId,
+        explain: `Kalimatnya: “${sEn}” = “${sId}”.`, category: "Listening",
+      });
+      const words = sEn.replace(/[.!?]/g, "").split(" ");
+      // Dua posisi kata hilang yang berbeda dari kalimat yang sama.
+      const positions = [...new Set([
+        Math.min(words.length - 1, Math.max(1, Math.floor(words.length / 2))),
+        words.length - 1,
+      ])].filter((pos) => words[pos].replace(/[^a-zA-Z']/g, "").length > 1);
+      for (const pos of positions) {
+        const blankWord = words[pos];
+        const isiId = `${unit.id}|isi${pos}|${sEn}`;
+        ex.push({
+          id: isiId, target, unitIndex,
+          kind: "isi",
+          prompt: `Lengkapi: ${words.map((w, i) => (i === pos ? "____" : w)).join(" ")}`,
+          hint: sId,
+          choices: choices(blankWord, poolEn.flatMap((w) => w.split(" ")), isiId),
+          answer: blankWord,
+          explain: `Kalimat lengkap: “${sEn}” (${sId}).`, category: "Grammar",
+        });
+      }
+      const susunId = `${unit.id}|susun|${sEn}`;
+      ex.push({
+        id: susunId, target, unitIndex,
+        kind: "susun", prompt: `Susun jadi kalimat Inggris: “${sId}”`,
+        words: shuffle(words, seedFrom(susunId)), answer: words.join(" "),
+        explain: `Susunan benar: “${sEn}”.`, category: "Menyusun Kalimat",
+      });
+      if (mode === "tantangan") {
+        const ketikId = `${unit.id}|ketik|${sEn}`;
+        ex.push({
+          id: ketikId, target, unitIndex,
+          kind: "ketik", prompt: `Tulis dalam bahasa Inggris: “${sId}”`,
+          answer: sEn.replace(/[.!?]/g, ""),
+          explain: `Jawaban: “${sEn}”.`, category: "Menulis",
+        });
+        const ucapId = `${unit.id}|ucap|${sEn}`;
+        ex.push({
+          id: ucapId, target, unitIndex,
+          kind: "ucap", prompt: `Ucapkan kalimat ini: “${sEn}”`, hint: sId, speakText: sEn,
+          answer: sEn.replace(/[.!?]/g, ""),
+          explain: `Target: “${sEn}” (${sId}).`, category: "Speaking",
+        });
+      }
+    }
+  });
+
+  if (mode === "tantangan") {
+    // Verb ikut Tantangan supaya terasa beda dari Latihan Cepat.
+    // Verb 2/3 hanya bila materi kemarin (unit ke-6) sudah dibuka atau
+    // level verb-nya sudah pernah dimainkan, agar pemula tidak kaget.
+    const verbFormsOpen = unlockedUnits >= 6 || verbDone.includes("verb-2");
+    for (const [v1, v2, v3, arti] of VERBS) {
+      const target = `verb|${v1}`;
+      const artiId = `verb|arti|${v1}`;
+      ex.push({
+        id: artiId, target, unitIndex: unlockedUnits - 1,
+        kind: "arti", prompt: `Apa arti verb “${v1}”?`, speakText: v1,
+        choices: choices(arti, VERBS.map((v) => v[3]), artiId), answer: arti,
+        explain: `“${v1}” artinya “${arti}”.`, category: "Verb",
+      });
+      if (verbFormsOpen) {
+        const v2Id = `verb|v2|${v1}`;
+        ex.push({
+          id: v2Id, target, unitIndex: unlockedUnits - 1,
+          kind: "terjemah", prompt: `Verb 2 dari “${v1}” (untuk kemarin) adalah…`,
+          choices: choices(v2, VERBS.map((v) => v[1]), v2Id), answer: v2,
+          explain: `${v1} → ${v2} → ${v3} (${arti}).`, category: "Verb",
+        });
+        const v3Id = `verb|v3|${v1}`;
+        ex.push({
+          id: v3Id, target, unitIndex: unlockedUnits - 1,
+          kind: "terjemah", prompt: `Verb 3 dari “${v1}” (setelah have/has) adalah…`,
+          choices: choices(v3, VERBS.map((v) => v[2]), v3Id), answer: v3,
+          explain: `${v1} → ${v2} → ${v3} (${arti}).`, category: "Verb",
+        });
+      }
+    }
+  }
+
+  // Dedupe per id (jaga-jaga bila materi kelak tumpang tindih).
+  return [...new Map(ex.map((e) => [exerciseKey(e), e])).values()];
+}
+
+export function practicePoolSize(currentIdx: number, mode: PracticeMode, verbDone: string[] = []): number {
+  return practicePool(currentIdx, mode, verbDone).length;
+}
+
+export interface PracticePickOptions {
+  mode: PracticeMode;
+  count: number;
+  currentIdx: number;
+  mistakes?: Mistake[];
+  /** Kunci soal yang baru muncul (lama → baru), dari progres. */
+  recent?: string[];
+  verbDone?: string[];
+  /** Perkiraan kemampuan (skala unit) untuk menyesuaikan kesulitan soal. */
+  ability?: number;
+  /** Sumber acak; diisi benih tetap saat tes. */
+  rng?: () => number;
+}
+
+export function pickPracticeExercises(opts: PracticePickOptions): Exercise[] {
+  const { mode, count, currentIdx } = opts;
+  const rng = opts.rng ?? Math.random;
+  const recent = opts.recent ?? [];
+  const recentAt = new Map(recent.map((key, i) => [key, i])); // makin besar = makin baru
+  const latestUnit = LESSONS[Math.min(currentIdx, LESSONS.length - 1)].unitIndex;
+
+  const weak = new Map<string, number>();
+  (opts.mistakes ?? []).forEach((m) => weak.set(m.category, (weak.get(m.category) ?? 0) + 1));
+  const weakCategories = new Set([...weak.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c));
+
+  const candidates = practicePool(currentIdx, mode, opts.verbDone ?? []).map((ex) => {
+    let score = rng() * 4;
+    // Soal yang baru muncul didorong ke belakang: yang belum pernah muncul
+    // selalu didahulukan, yang paling lama tidak muncul berikutnya.
+    const seenAt = recentAt.get(exerciseKey(ex));
+    if (seenAt !== undefined) score -= 30 + (seenAt / Math.max(1, recent.length)) * 70;
+    // Soal sesi terakhir (±10 kunci terakhir riwayat) hampir tidak boleh
+    // muncul lagi di sesi berikutnya, walau pool pemula mulai habis.
+    if (recent.slice(-10).includes(exerciseKey(ex))) score -= 1000;
+    // Kesulitan menyesuaikan kemampuan: soal di sekitar level pengguna
+    // didahulukan, yang jauh lebih mudah/sulit didorong ke belakang.
+    const ability = opts.ability ?? latestUnit;
+    score -= Math.abs((ex.unitIndex ?? latestUnit) - ability) * (mode === "cepat" ? 1.2 : 0.8);
+    if (mode === "cepat") {
+      // Latihan Cepat: fokus materi terakhir + kategori terlemah.
+      if (ex.unitIndex === latestUnit) score += 8;
+      else if (ex.unitIndex === latestUnit - 1) score += 3;
+      if (weakCategories.has(ex.category)) score += 5;
+    } else {
+      // Tantangan Campuran: campuran luas, sedikit dorongan kategori lemah.
+      if (weakCategories.has(ex.category)) score += 2;
+    }
+    return { ex, score };
+  });
+
+  const kindCap: Record<string, number> = mode === "cepat"
+    ? { arti: 2, terjemah: 2, isi: 2, dengar: 2, susun: 2 }
+    : { arti: 4, terjemah: 4, isi: 3, dengar: 2, susun: 2, ketik: 2, ucap: 1 };
+
+  const picked: Exercise[] = [];
+  const usedKeys = new Set<string>();
+  const usedTargets = new Set<string>();
+  const kindCount = new Map<string, number>();
+  const unitCount = new Map<number, number>();
+
+  // Pemula baru membuka 1-2 unit: kuota verb Tantangan lebih besar supaya
+  // target soal cukup beragam dan tidak cepat berulang.
+  const verbQuota = latestUnit <= 1 ? 4 : 2;
+  const take = (relaxTarget: boolean, relaxKind: boolean, onlyVerb = false) => {
+    const verbCap = mode === "tantangan" && !relaxKind ? verbQuota : Infinity;
+    while (picked.length < count) {
+      let best: { ex: Exercise; score: number } | null = null;
+      let bestScore = -Infinity;
+      for (const c of candidates) {
+        const key = exerciseKey(c.ex);
+        if (usedKeys.has(key)) continue;
+        if (onlyVerb && c.ex.category !== "Verb") continue;
+        if (c.ex.category === "Verb" && picked.filter((e) => e.category === "Verb").length >= verbCap) continue;
+        if (!relaxTarget && c.ex.target && usedTargets.has(c.ex.target)) continue;
+        if (!relaxKind && (kindCount.get(c.ex.kind) ?? 0) >= (kindCap[c.ex.kind] ?? 2)) continue;
+        // Tantangan: sebarkan antar unit & tipe, jangan menumpuk di satu tempat.
+        const spread = mode === "tantangan"
+          ? (unitCount.get(c.ex.unitIndex ?? 0) ?? 0) * 2.5 + (kindCount.get(c.ex.kind) ?? 0) * 1.5
+          : (kindCount.get(c.ex.kind) ?? 0) * 1.5;
+        const adjusted = c.score - spread;
+        if (adjusted > bestScore) { bestScore = adjusted; best = c; }
+      }
+      if (!best) return;
+      picked.push(best.ex);
+      usedKeys.add(exerciseKey(best.ex));
+      if (best.ex.target) usedTargets.add(best.ex.target);
+      kindCount.set(best.ex.kind, (kindCount.get(best.ex.kind) ?? 0) + 1);
+      unitCount.set(best.ex.unitIndex ?? 0, (unitCount.get(best.ex.unitIndex ?? 0) ?? 0) + 1);
+      if (onlyVerb && picked.filter((e) => e.category === "Verb").length >= verbQuota) return;
+    }
+  };
+
+  if (mode === "tantangan") take(false, false, true); // sisihkan soal verb
+  take(false, false);
+  if (picked.length < count) take(true, false);
+  if (picked.length < count) take(true, true);
+
+  // Urutan tampil diacak (Fisher–Yates), bukan urutan skor.
+  const order = [...picked];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+// --- Cek level awal (placement) ---
+// Dulu hanya ada di versi Muse, tidak terpasang di standalone/website.
+// Pengguna baru ditawari cek singkat ini saat pertama masuk; pengguna lama
+// yang sudah punya progres TIDAK dipaksa — hanya ditawari di Profil, dan
+// hasilnya tidak pernah menghapus XP/streak/pelajaran yang sudah selesai.
+
+export interface PlacementQuestion {
+  unitIndex: number;
+  prompt: string;
+  choices: string[];
+  answer: string;
+}
+
+/** 10 soal bertingkat dari materi kurikulum sendiri, A1 → C1. */
+export const PLACEMENT_QUESTIONS: PlacementQuestion[] = [
+  { unitIndex: 0, prompt: "Apa arti “hello”?", choices: ["halo", "pagi", "teman", "nama"], answer: "halo" },
+  { unitIndex: 1, prompt: "Bahasa Inggrisnya “air” adalah…", choices: ["rice", "water", "house", "phone"], answer: "water" },
+  { unitIndex: 2, prompt: "Lengkapi: I ___ rice.", choices: ["eat", "eats", "am eat", "eating yesterday"], answer: "eat" },
+  { unitIndex: 3, prompt: "“I am hungry” artinya…", choices: ["Saya haus", "Saya lapar", "Saya capek", "Saya senang"], answer: "Saya lapar" },
+  { unitIndex: 5, prompt: "Lengkapi: Yesterday I ___ to the market.", choices: ["go", "goes", "went", "gone"], answer: "went" },
+  { unitIndex: 6, prompt: "Lengkapi: She ___ at night.", choices: ["study", "studies", "studying yesterday", "am study"], answer: "studies" },
+  { unitIndex: 10, prompt: "Lengkapi: I have already ___.", choices: ["eat", "ate", "eaten", "eats"], answer: "eaten" },
+  { unitIndex: 11, prompt: "Lengkapi: English is useful ___ many jobs need it.", choices: ["because", "but yesterday", "than", "already"], answer: "because" },
+  { unitIndex: 14, prompt: "Lengkapi: If it rains, we ___ home.", choices: ["will stay", "stays yesterday", "stayed tomorrow", "am stay"], answer: "will stay" },
+  { unitIndex: 17, prompt: "“Break the ice” artinya…", choices: ["memecah es", "mencairkan suasana", "sangat mudah", "kurang enak badan"], answer: "mencairkan suasana" },
+];
+
+export interface PlacementResult {
+  correct: number;
+  total: number;
+  startUnitIndex: number;
+  cefr: string;
+  label: string;
+  ability: number;
+}
+
+/** Hasil cek level → titik mulai peta. Konservatif: lebih baik mulai
+ *  sedikit di bawah kemampuan daripada langsung kewalahan. */
+export function placementResult(answers: boolean[]): PlacementResult {
+  const total = PLACEMENT_QUESTIONS.length;
+  const correct = answers.filter(Boolean).length;
+  const highestCorrectUnit = Math.max(
+    -1,
+    ...PLACEMENT_QUESTIONS.filter((_, i) => answers[i]).map((q) => q.unitIndex),
+  );
+  let startUnitIndex =
+    correct <= 2 ? 0 :
+    correct <= 4 ? 3 :
+    correct <= 6 ? 5 :
+    correct === 7 ? 8 :
+    correct === 8 ? 10 :
+    correct === 9 ? 13 : 15;
+  // Jangan melompat jauh melewati soal tersulit yang benar-benar dijawab benar
+  // (kecuali semua benar).
+  if (correct < total) startUnitIndex = Math.min(startUnitIndex, highestCorrectUnit + 1);
+  startUnitIndex = Math.max(0, Math.min(UNITS.length - 1, startUnitIndex));
+  const unit = UNITS[startUnitIndex];
+  return {
+    correct,
+    total,
+    startUnitIndex,
+    cefr: unit.cefr,
+    label: startUnitIndex === 0
+      ? "Pemula — mulai dari paling dasar"
+      : `${unit.cefr} — mulai dari unit ${unit.title}`,
+    ability: startUnitIndex,
+  };
+}
+
+/** Pelajaran sebelum titik mulai dianggap sudah terbuka (bisa diulang dari
+ *  peta kapan pun), tanpa memberi XP/bintang gratis. */
+export function completedBeforeUnit(startUnitIndex: number): string[] {
+  return LESSONS.filter((l) => l.unitIndex < startUnitIndex).map((l) => l.id);
+}
+
+/** Pengguna yang benar-benar baru: belum ada progres apa pun dan belum cek
+ *  level. Pengguna lama (sudah ada XP/pelajaran) tidak dipaksa cek level. */
+export function isNewProgress(p: Progress): boolean {
+  return !p.placementDone && p.xp === 0 && p.completed.length === 0 &&
+    p.studyDays.length === 0 && p.verbDone.length === 0 && p.mistakes.length === 0;
+}
+
+/** Penyesuaian adaptif: kemampuan bergerak pelan (±0,3 unit per sesi),
+ *  tidak melonjak, mengikuti ketepatan jawaban terakhir. */
+export function adjustAbility(ability: number, correct: number, total: number): number {
+  if (total <= 0) return ability;
+  const ratio = correct / total;
+  const step = ratio >= 0.8 ? 0.3 : ratio <= 0.4 ? -0.3 : 0.05;
+  return Math.max(0, Math.min(UNITS.length - 1, Math.round((ability + step) * 100) / 100));
 }
 
 /** Skor speaking sederhana: kata target yang dikenali, urutan ikut dihitung. Bukan nilai fonetik. */

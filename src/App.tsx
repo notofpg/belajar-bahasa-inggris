@@ -7,10 +7,12 @@ import {
 import { Avatar, CHARACTERS, Say, type CharacterId } from "./avatars";
 import { installButtonSounds, playSound, setSoundOn, setTtsSpeaking, soundOn } from "./sound";
 import {
-  awardXp, currentLessonIndex, exercisesForLesson, isCorrect, isUnlocked,
-  levelOf, loadProgress, normalizeProgress, offlineTutorReply, resetProgress,
-  saveProgress, speakingScore, streakOf, todayKey, verbExercises,
-  type Exercise, type Progress,
+  adjustAbility, awardXp, completedBeforeUnit, currentLessonIndex, exerciseKey,
+  exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
+  levelOf, loadProgress, normalizeProgress, offlineTutorReply,
+  pickPracticeExercises, PLACEMENT_QUESTIONS, placementResult, practicePoolSize,
+  resetProgress, saveProgress, speakingScore, streakOf, todayKey, verbExercises,
+  type Exercise, type PlacementResult, type Progress,
 } from "./lib";
 
 type Tab = "beranda" | "belajar" | "latihan" | "speaking" | "profil";
@@ -64,6 +66,9 @@ export default function App() {
   const [verbLevel, setVerbLevel] = useState<number | null>(null);
   const [practice, setPractice] = useState<{ title: string; exercises: Exercise[] } | null>(null);
   const [belajarFocus, setBelajarFocus] = useState<"peta" | "verb">("peta");
+  // Cek level hanya menyambut pengguna yang benar-benar baru. Pengguna lama
+  // yang sudah punya progres tidak dipaksa; mereka bisa cek dari Profil.
+  const [placementOpen, setPlacementOpen] = useState(() => isNewProgress(loadProgress()));
 
   const setProgress = (updater: (p: Progress) => Progress) => {
     setProgressState((prev) => {
@@ -94,6 +99,11 @@ export default function App() {
       next = {
         ...next,
         hearts: 5,
+        // Kesulitan menyesuaikan pelan-pelan mengikuti jawaban benar/salah.
+        ability: isRetry ? next.ability : adjustAbility(
+          p.placementDone ? p.ability : LESSONS[currentLessonIndex(p.completed)].unitIndex,
+          correct, total,
+        ),
         mistakes: isRetry ? next.mistakes : [...next.mistakes, ...mistakes.map((m) => ({ ...m, at: new Date().toISOString() }))].slice(-100),
       };
       if (lessonId && correct >= Math.ceil(total * 0.6)) {
@@ -110,6 +120,45 @@ export default function App() {
     return xp;
   };
 
+  // Mulai sesi latihan: catat soal yang muncul ke riwayat progres supaya
+  // sesi berikutnya (mode apa pun) berganti soal, tidak mengulang yang sama.
+  const startPractice = (title: string, exercises: Exercise[], record = true) => {
+    if (record) {
+      const keys = exercises.map(exerciseKey);
+      setProgress((p) => ({
+        ...p,
+        recentPractice: [...p.recentPractice.filter((k) => !keys.includes(k)), ...keys].slice(-80),
+      }));
+    }
+    setPractice({ title, exercises });
+  };
+
+  const applyPlacement = (result: PlacementResult | null) => {
+    // result null = pengguna memilih "mulai dari nol".
+    // Progres lama tidak pernah dihapus: completed hanya digabung (union),
+    // XP/streak/bintang tetap utuh.
+    setProgress((p) => ({
+      ...p,
+      placementDone: true,
+      placementLevel: result ? result.label : "Pemula — mulai dari nol",
+      ability: result ? result.ability : 0,
+      completed: result
+        ? [...new Set([...p.completed, ...completedBeforeUnit(result.startUnitIndex)])]
+        : p.completed,
+    }));
+  };
+
+  if (placementOpen) {
+    return (
+      <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={setTab}>
+        <PlacementCheck
+          isNewUser={isNewProgress(progress)}
+          onDone={(result) => { applyPlacement(result); }}
+          onClose={() => { setPlacementOpen(false); setTab("beranda"); }}
+        />
+      </Shell>
+    );
+  }
   if (lesson) {
     return (
       <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setLesson(null); setTab(t); }}>
@@ -187,12 +236,12 @@ export default function App() {
       )}
 
       {tab === "latihan" && (
-        <Practice progress={progress} currentIdx={currentIdx} setPractice={setPractice} setVerbLevel={setVerbLevel} />
+        <Practice progress={progress} currentIdx={currentIdx} startPractice={startPractice} setVerbLevel={setVerbLevel} />
       )}
 
       {tab === "speaking" && <Speaking progress={progress} setProgress={setProgress} />}
 
-      {tab === "profil" && <Profile progress={progress} streak={streak} setProgress={setProgress} />}
+      {tab === "profil" && <Profile progress={progress} streak={streak} setProgress={setProgress} onCheckLevel={() => setPlacementOpen(true)} />}
     </Shell>
   );
 }
@@ -578,21 +627,109 @@ function Runner({ title, exercises, onExit, onFinish }: {
   );
 }
 
-function Practice({ progress, currentIdx, setPractice, setVerbLevel }: {
+function PlacementCheck({ isNewUser, onDone, onClose }: {
+  isNewUser: boolean;
+  onDone: (result: PlacementResult | null) => void;
+  onClose: () => void;
+}) {
+  const [stage, setStage] = useState<"sambut" | "soal" | "hasil">("sambut");
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<boolean[]>([]);
+  const [result, setResult] = useState<PlacementResult | null>(null);
+  const question = PLACEMENT_QUESTIONS[index];
+
+  const answer = (choice: string | null) => {
+    const next = [...answers, choice !== null && choice === question.answer];
+    setAnswers(next);
+    if (index + 1 >= PLACEMENT_QUESTIONS.length) {
+      const r = placementResult(next);
+      setResult(r);
+      onDone(r);
+      setStage("hasil");
+    } else {
+      setIndex(index + 1);
+    }
+  };
+
+  if (stage === "sambut") {
+    return (
+      <main className="page">
+        <Say who="qori" expression="semangat">
+          Halo! Aku Qori, gurumu. Biar belajarnya pas, aku mau tahu dulu: kamu sudah belajar bahasa Inggris sampai mana?
+        </Say>
+        <h1>Cek Level Singkat</h1>
+        <p className="sub">
+          {isNewUser
+            ? "10 soal pendek, dari yang paling mudah. Tidak ada nilai jelek — hasilnya cuma menentukan kamu mulai dari mana, supaya tidak terlalu mudah dan tidak kewalahan."
+            : "10 soal pendek untuk menyesuaikan titik mulai dan kesulitan soalmu. Progres, XP, dan streak-mu tidak akan dihapus."}
+        </p>
+        <button className="big-btn" onClick={() => setStage("soal")}>▶ Mulai Cek Level</button>
+        <button className="row-btn card" onClick={() => { onDone(null); onClose(); }}>
+          <span>🌱</span>
+          <span><strong>Aku mulai dari nol saja</strong><small>Belum pernah belajar — mulai dari yang paling dasar</small></span>
+          <span>▶</span>
+        </button>
+        {!isNewUser && (
+          <button className="link-btn" onClick={onClose}>Nanti saja, kembali ke Profil</button>
+        )}
+      </main>
+    );
+  }
+
+  if (stage === "hasil" && result) {
+    const unit = UNITS[result.startUnitIndex];
+    return (
+      <main className="page">
+        <Say who="qori" expression="bangga">
+          Selesai! Kamu menjawab benar {result.correct} dari {result.total} soal.
+        </Say>
+        <h1>Levelmu: {result.label}</h1>
+        <section className="card">
+          <p className="sub">
+            Kamu mulai dari unit <strong>{unit.title}</strong> ({unit.cefr}) — {unit.goal}
+            {" "}Materi sebelumnya tetap terbuka di peta kalau mau mengulang.
+            Soal Latihan Cepat dan Tantangan Campuran juga menyesuaikan level ini,
+            lalu bergerak pelan-pelan: makin sering benar, makin menantang;
+            kalau banyak salah, diturunkan sedikit.
+          </p>
+        </section>
+        <button className="big-btn" onClick={onClose}>▶ Mulai Belajar</button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page">
+      <Say who="qori">Soal {index + 1} dari {PLACEMENT_QUESTIONS.length}. Santai saja, kalau tidak tahu pilih “Aku tidak tahu”.</Say>
+      <div className="bar" role="progressbar" aria-label={`Soal ${index + 1} dari ${PLACEMENT_QUESTIONS.length}`}
+        aria-valuenow={index + 1} aria-valuemin={1} aria-valuemax={PLACEMENT_QUESTIONS.length}>
+        <span style={{ width: `${((index + 1) / PLACEMENT_QUESTIONS.length) * 100}%` }} />
+      </div>
+      <h1>{question.prompt}</h1>
+      <div className="choices">
+        {question.choices.map((choice) => (
+          <button key={choice} className="choice" onClick={() => answer(choice)}>{choice}</button>
+        ))}
+      </div>
+      <button className="link-btn" onClick={() => answer(null)}>Aku tidak tahu</button>
+    </main>
+  );
+}
+
+function Practice({ progress, currentIdx, startPractice, setVerbLevel }: {
   progress: Progress; currentIdx: number;
-  setPractice: (p: { title: string; exercises: Exercise[] }) => void;
+  startPractice: (title: string, exercises: Exercise[], record?: boolean) => void;
   setVerbLevel: (n: number) => void;
 }) {
-  const unlockedLessons = LESSONS.slice(0, currentIdx + 1);
-  const poolSize = new Set(unlockedLessons.flatMap((l) => exercisesForLesson(l)).map((e) => e.prompt)).size;
-  const quickCount = Math.min(6, poolSize);
-  const challengeCount = Math.min(10, poolSize);
-  const mixed = (count: number) => {
-    const all = unlockedLessons.flatMap((l) => exercisesForLesson(l));
-    const shuffled = [...all].sort(() => Math.random() - 0.5);
-    const seen = new Set<string>();
-    return shuffled.filter((e) => (seen.has(e.prompt) ? false : (seen.add(e.prompt), true))).slice(0, count);
-  };
+  const quickCount = Math.min(6, practicePoolSize(currentIdx, "cepat", progress.verbDone));
+  const challengeCount = Math.min(10, practicePoolSize(currentIdx, "tantangan", progress.verbDone));
+  const pick = (mode: "cepat" | "tantangan", count: number) => pickPracticeExercises({
+    mode, count, currentIdx,
+    mistakes: progress.mistakes,
+    recent: progress.recentPractice,
+    verbDone: progress.verbDone,
+    ability: progress.placementDone ? progress.ability : undefined,
+  });
   const review: Exercise[] = progress.mistakes.slice(-8).map((m) => ({
     kind: "ketik", prompt: m.prompt, answer: m.answer,
     explain: `Jawaban benar: ${m.answer}`, category: m.category,
@@ -607,17 +744,17 @@ function Practice({ progress, currentIdx, setPractice, setVerbLevel }: {
     <main className="page">
       <h1>Latihan</h1>
       <Say who="qori">Pilih satu saja, langsung main. Semua memberi XP, koinmu ∞.</Say>
-      <button className="row-btn card" onClick={() => setPractice({ title: "Latihan Cepat", exercises: mixed(quickCount) })}>
-        <span className="node small">⚡</span><span><strong>Latihan Cepat</strong><small>{quickCount} soal campuran dari materimu</small></span><span>▶</span>
+      <button className="row-btn card" onClick={() => startPractice("Latihan Cepat", pick("cepat", quickCount))}>
+        <span className="node small">⚡</span><span><strong>Latihan Cepat</strong><small>{quickCount} soal dari materi terakhirmu · berganti tiap main</small></span><span>▶</span>
       </button>
-      <button className="row-btn card" onClick={() => setPractice({ title: "Tantangan Campuran", exercises: mixed(challengeCount) })}>
-        <span className="node small">🏆</span><span><strong>Tantangan Campuran</strong><small>{challengeCount} soal campuran, XP lebih besar</small></span><span>▶</span>
+      <button className="row-btn card" onClick={() => startPractice("Tantangan Campuran", pick("tantangan", challengeCount))}>
+        <span className="node small">🏆</span><span><strong>Tantangan Campuran</strong><small>{challengeCount} soal semua materimu + verb · tipe lebih beragam</small></span><span>▶</span>
       </button>
       <button className="row-btn card" onClick={() => setVerbLevel(2)}>
         <span className="node small">🏃</span><span><strong>Kuis Verb 1/2/3</strong><small>go → went → gone</small></span><span>▶</span>
       </button>
       <button className="row-btn card" disabled={!review.length}
-        onClick={() => setPractice({ title: "Review Kesalahan", exercises: review })}>
+        onClick={() => startPractice("Review Kesalahan", review, false)}>
         <span className="node small">🔁</span>
         <span><strong>Review Kesalahan</strong><small>{review.length ? `${review.length} soal yang pernah salah${weakCategory ? ` · terlemah: ${weakCategory}` : ""}` : "Belum ada kesalahan tercatat"}</small></span>
         <span>▶</span>
@@ -784,8 +921,9 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
   );
 }
 
-function Profile({ progress, streak, setProgress }: {
+function Profile({ progress, streak, setProgress, onCheckLevel }: {
   progress: Progress; streak: number; setProgress: (u: (p: Progress) => Progress) => void;
+  onCheckLevel: () => void;
 }) {
   const [keys, setKeys] = useState<StoredKey[]>(() => loadKeys());
   const [activeId, setActiveId] = useState<string | null>(() => loadActiveKeyId());
@@ -863,6 +1001,15 @@ function Profile({ progress, streak, setProgress }: {
         <div><strong>🔥 {streak}</strong><small>Hari beruntun</small></div>
         <div><strong>{progress.completed.length}/{LESSONS.length}</strong><small>Pelajaran selesai</small></div>
         <div><strong>{UNITS.length} unit</strong><small>Materi A1–C1, bertambah bertahap</small></div>
+      </section>
+      <section className="card">
+        <h2>Level Bahasa Inggrismu</h2>
+        <p className="sub">{progress.placementDone
+          ? `Hasil cek level: ${progress.placementLevel}. Soal latihan menyesuaikan level ini dan bergerak pelan-pelan mengikuti jawabanmu.`
+          : "Belum dicek. Cek singkat 10 soal supaya titik mulai dan kesulitan soal pas dengan kemampuanmu. Progresmu tidak akan dihapus."}</p>
+        <button className="row-btn" onClick={onCheckLevel}>
+          <span>🎯</span><span><strong>Cek Level Saya</strong><small>10 soal singkat · boleh pilih mulai dari nol</small></span><span>▶</span>
+        </button>
       </section>
       <section className="card">
         <h2>Kenalan dengan Karakter</h2>
