@@ -9,6 +9,10 @@ import { Avatar, CHARACTERS, Say, type CharacterId } from "./avatars";
 import { installButtonSounds, playSound, setSoundOn, soundOn } from "./sound";
 import { bestTranscript, micErrorMessage, speak, startListening, stopSpeaking, warmUpVoices } from "./voice";
 import {
+  EVALUATION_FORMAT, indonesianGuidance, looksIndonesian, pickTopic,
+  tidyEvaluation, type ConversationTopic, type ConversationTurn,
+} from "./conversation";
+import {
   adjustAbility, awardXp, completedBeforeUnit, currentLessonIndex, exerciseKey,
   exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
   levelOf, loadProgress, normalizeProgress, offlineTutorReply,
@@ -642,9 +646,10 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
         <div className="bar grow" role="progressbar" aria-label="Kemajuan soal" aria-valuenow={i} aria-valuemin={0} aria-valuemax={exercises.length}><span style={{ width: `${(i / exercises.length) * 100}%` }} /></div>
         <span title="Nyawa tidak terbatas — salah tidak apa-apa, belajar tidak berhenti">❤️ ∞</span>
       </div>
+      <div className="runner-scroll">
       <p className="chip">Soal {i + 1} dari {exercises.length}</p>
       {(i === 0 || ex.kind === "ucap") && (
-        <Say who={speakerFor(ex)} expression={ex.kind === "ucap" ? "semangat" : "senang"}>
+        <Say who={speakerFor(ex)} expression={ex.kind === "ucap" ? "semangat" : "senang"} size={40}>
           {ex.kind === "ucap" ? "Giliranmu bicara. Aku dengarkan!" : ex.category === "Verb" ? "Verb lagi, kamu pasti bisa!" : "Pelan-pelan saja, pikirkan dulu."}
         </Say>
       )}
@@ -697,6 +702,8 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
         </div>
       )}
 
+      </div>
+      <div className="runner-actions">
       {checked === null ? (
         <>
           {!canCheck && <p className="note center">Pilih atau tulis jawabanmu dulu ya, baru ketuk Periksa.</p>}
@@ -707,11 +714,12 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
           <Say who={checked ? "nara" : "qori"} expression={checked ? "bangga" : "semangat"} size={46}>
             <strong>{checked ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}</strong>
           </Say>
-          <p>{ex.explain}</p>
+          <RichText text={tidyEvaluation(ex.explain)} />
           {!checked && <p>Nyawamu ∞ dan koinmu ∞ — salah tidak apa-apa, belajar tidak berhenti.</p>}
           <button className="big-btn" onClick={next}>{i + 1 >= exercises.length ? "Selesai" : "Lanjut"}</button>
         </div>
       )}
+      </div>
     </main>
   );
 }
@@ -929,13 +937,49 @@ function activeGemini(): { key: string; model: string } | null {
   return active?.model ? { key: active.key, model: active.model } : null;
 }
 
+/** Render teks Qori dengan tebal/miring sungguhan. Penanda markdown yang
+ *  tidak seimbang dibuang — user tidak pernah melihat ** atau * mentah. */
+function RichText({ text }: { text: string }) {
+  const inline = (line: string, key: number) => {
+    const parts: React.ReactNode[] = [];
+    const pattern = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+    let last = 0;
+    let match: RegExpExecArray | null;
+    let n = 0;
+    while ((match = pattern.exec(line)) !== null) {
+      const before = line.slice(last, match.index).replace(/\*/g, "");
+      if (before) parts.push(before);
+      parts.push(match[1]
+        ? <strong key={`${key}-${n++}`}>{match[1]}</strong>
+        : <em key={`${key}-${n++}`}>{match[2]}</em>);
+      last = match.index + match[0].length;
+    }
+    const rest = line.slice(last).replace(/\*/g, "");
+    if (rest) parts.push(rest);
+    return parts;
+  };
+  return (
+    <div className="rich-text">
+      {text.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, i) => (
+        <p key={i} className="rich-line">{inline(line.replace(/^[-•]\s+/, "• "), i)}</p>
+      ))}
+    </div>
+  );
+}
+
 function Speaking({ progress, setProgress }: { progress: Progress; setProgress: (u: (p: Progress) => Progress) => void }) {
   const [mode, setMode] = useState<(typeof SPEAKING_MODES)[number]>(SPEAKING_MODES[0]);
   const [difficulty, setDifficulty] = useState(0);
+  // Percakapan: topik berganti-ganti (anti-berulang via riwayat topik di
+  // progres/localStorage) dan berlanjut 3 pertanyaan yang nyambung.
+  const [topic, setTopic] = useState<ConversationTopic>(() => pickTopic(0, progress.recentTopics));
+  const [turn, setTurn] = useState(0);
+  const [promptIndex, setPromptIndex] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [listening, setListening] = useState(false);
+  const [indoMode, setIndoMode] = useState(false);
   const [msg, setMsg] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<{ kind: "eval" | "indo" | "error"; text: string; score?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [chat, setChat] = useState<{ role: "kamu" | "qori"; text: string }[]>([
     { role: "qori", text: "Halo! Aku Qori, guru bahasa Inggrismu. Tulis atau ucapkan kalimat Inggris, nanti kukoreksi dengan penjelasan bahasa Indonesia." },
@@ -943,14 +987,79 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
   const [chatInput, setChatInput] = useState("");
   const [showExample, setShowExample] = useState(false);
   const stopMicRef = useRef<(() => void) | null>(null);
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => () => { stopMicRef.current?.(); stopSpeaking(); }, []);
-  const prompt = mode.prompts[difficulty];
+
+  const isConversation = mode.id === "daily" || mode.id === "freetalk";
+  const currentTurn: ConversationTurn = isConversation
+    ? topic.turns[Math.min(turn, topic.turns.length - 1)]
+    : {
+        prompt: mode.prompts[promptIndex % mode.prompts.length],
+        promptId: mode.promptsId[promptIndex % mode.promptsId.length],
+        example: mode.examples[promptIndex % mode.examples.length],
+      };
+  const prompt = currentTurn.prompt;
+
+  // Catat topik yang sedang dipakai supaya sesi berikutnya berganti topik.
+  useEffect(() => {
+    if (!isConversation) return;
+    setProgress((p) => (p.recentTopics[p.recentTopics.length - 1] === topic.id
+      ? p
+      : { ...p, recentTopics: [...p.recentTopics.filter((id) => id !== topic.id), topic.id].slice(-8) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic.id, isConversation]);
+
+  useEffect(() => {
+    if (feedback) feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [feedback]);
+
+  const resetAnswer = () => { setTranscript(""); setFeedback(null); setMsg(""); setShowExample(false); };
+
+  const changeTopic = (level = difficulty) => {
+    stopSpeaking();
+    setTopic(pickTopic(level, [topic.id, ...progress.recentTopics]));
+    setTurn(0);
+    resetAnswer();
+  };
+
+  const nextQuestion = () => {
+    stopSpeaking();
+    if (isConversation) {
+      if (turn + 1 < topic.turns.length) { setTurn(turn + 1); resetAnswer(); }
+      else changeTopic();
+    } else {
+      setPromptIndex((i) => i + 1);
+      resetAnswer();
+    }
+  };
+
+  const changeDifficulty = (i: number) => {
+    setDifficulty(i);
+    if (isConversation) changeTopic(i);
+    else { setPromptIndex(0); resetAnswer(); }
+  };
+
+  const changeMode = (m: (typeof SPEAKING_MODES)[number]) => {
+    stopSpeaking();
+    setMode(m);
+    setPromptIndex(0);
+    resetAnswer();
+    if (m.id === "daily" || m.id === "freetalk") {
+      setTopic(pickTopic(difficulty, [topic.id, ...progress.recentTopics]));
+      setTurn(0);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const listen = () => {
     stopSpeaking();
-    setListening(true); setMsg("Mendengarkan… bicara sekarang 🎤");
+    setListening(true);
+    setMsg(indoMode ? "Mendengarkan bahasa Indonesia… bicara sekarang 🎤" : "Mendengarkan… bicara sekarang 🎤");
+    // Mode menerjemahkan tingkat Sedang jawabannya bahasa Indonesia;
+    // selain itu jawaban Inggris. Mode Indonesia untuk pemula yang belum bisa.
+    const lang = indoMode || (mode.id === "interpreter" && difficulty === 1) ? "id-ID" : "en-US";
     stopMicRef.current = startListening(
-      { lang: mode.id === "interpreter" && difficulty !== 1 ? "id-ID" : "en-US", timeoutMs: 20_000 },
+      { lang, timeoutMs: 20_000 },
       {
         onInterim: (text) => setTranscript(text),
         onFinal: (text) => { setTranscript(text); setMsg(""); },
@@ -966,21 +1075,28 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
 
   const evaluate = async () => {
     if (!transcript.trim()) return;
-    setBusy(true); setFeedback("");
+    // Pemula bicara Indonesia: dituntun Qori dalam bahasa Indonesia +
+    // contoh Inggris untuk ditiru, bukan dinilai gagal tanpa penjelasan.
+    const answerShouldBeIndonesian = mode.id === "interpreter" && difficulty === 1;
+    if (!answerShouldBeIndonesian && looksIndonesian(transcript)) {
+      setFeedback({ kind: "indo", text: indonesianGuidance(currentTurn) });
+      return;
+    }
+    setBusy(true); setFeedback(null);
     const score = mode.id === "pronunciation" ? speakingScore(transcript, prompt) : Math.min(85, 30 + transcript.trim().split(/\s+/).length * 5);
     const gemini = activeGemini();
     try {
       const text = gemini
         ? await generateWithGemini(gemini.key, gemini.model,
-            `Kamu Qori, guru bahasa Inggris yang sabar untuk pemula Indonesia. Mode latihan: ${mode.title}. Topik: "${prompt}". Siswa berkata: "${transcript}". Beri evaluasi singkat dalam bahasa Indonesia: 1) yang sudah bagus, 2) koreksi grammar/kosakata bila ada dengan kalimat benarnya, 3) versi lebih natural, 4) satu latihan perbaikan kecil. Jangan memberi skor fonetik. Maksimal 150 kata.`)
-        : `Kamu berkata: “${transcript}”.\n\n${offlineTutorReply(transcript)}\n\nSkor kelancaran kasar dari panjang kalimat: ${score}/100 (bukan nilai fonetik).`;
-      setFeedback(text);
+            `Kamu Qori, guru bahasa Inggris yang sabar untuk pemula Indonesia. Mode latihan: ${mode.title}. Topik: "${prompt}". Siswa berkata: "${transcript}". Beri evaluasi. ${EVALUATION_FORMAT} Jangan memberi skor fonetik.`)
+        : offlineTutorReply(transcript);
+      setFeedback({ kind: "eval", text: tidyEvaluation(text), score });
       setProgress((p) => awardXp({
         ...p,
         speaking: [...p.speaking, { mode: mode.title, prompt, transcript, score, at: new Date().toISOString() }].slice(-50),
       }, claimDailyXp("speaking", 10, 50)));
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Evaluasi gagal. Coba lagi.");
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "Evaluasi gagal. Coba lagi." });
     } finally { setBusy(false); }
   };
 
@@ -994,9 +1110,9 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
     try {
       const reply = gemini
         ? await generateWithGemini(gemini.key, gemini.model,
-            `Kamu Qori, guru bahasa Inggris sabar untuk pemula Indonesia (level sekitar A1-A2, XP siswa ${progress.xp}). Jelaskan terutama dalam bahasa Indonesia sederhana, beri contoh Inggris + terjemahan, koreksi kesalahan dengan lembut, beri satu latihan kecil. Siswa: "${text}"`)
+            `Kamu Qori, guru bahasa Inggris sabar untuk pemula Indonesia (level sekitar A1-A2, XP siswa ${progress.xp}). Jelaskan terutama dalam bahasa Indonesia sederhana, beri contoh Inggris + terjemahan, koreksi kesalahan dengan lembut. ${EVALUATION_FORMAT} Siswa: "${text}"`)
         : offlineTutorReply(text);
-      setChat((c) => [...c, { role: "qori", text: reply }]);
+      setChat((c) => [...c, { role: "qori", text: tidyEvaluation(reply) }]);
       setProgress((p) => awardXp(p, claimDailyXp("chat", 5, 25)));
     } catch (err) {
       setChat((c) => [...c, { role: "qori", text: err instanceof Error ? err.message : "Qori gagal menjawab. Coba lagi." }]);
@@ -1004,18 +1120,32 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
   };
 
   return (
-    <main className="page">
+    <main className="page speaking-page">
       <h1>Bicara 🎤</h1>
       <Say who={mode.id === "public" ? "ratna" : mode.id === "interpreter" ? "emma" : mode.id === "pronunciation" ? "qori" : "nara"}>
         Baca soalnya, lalu ketuk tombol biru dan bicara denganku. Itu saja.
       </Say>
       <section className="card">
-        <p className="chip">{mode.title} · {["Mudah", "Sedang", "Sulit"][difficulty]}</p>
+        <div className="topic-row">
+          <p className="chip">
+            {isConversation ? `💬 Topik: ${topic.title}` : mode.title} · {["Mudah", "Sedang", "Sulit"][difficulty]}
+            {isConversation ? ` · Pertanyaan ${turn + 1} dari ${topic.turns.length}` : ""}
+          </p>
+          <button className="link-btn topic-change" onClick={() => (isConversation ? changeTopic() : nextQuestion())}>
+            🎲 {isConversation ? "Ganti topik" : "Ganti soal"}
+          </button>
+        </div>
         <h2>{prompt}</h2>
-        <p className="sub">Artinya: {mode.promptsId[difficulty]}</p>
+        <p className="sub">Artinya: {currentTurn.promptId}</p>
         <button className="mic-btn big" onClick={listen} disabled={listening}>
           {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
         </button>
+        <button className="link-btn" aria-pressed={indoMode} onClick={() => setIndoMode(!indoMode)}>
+          {indoMode ? "🇬🇧 Kembali bicara Inggris" : "🇮🇩 Belum bisa Inggris? Bicara Indonesia dulu"}
+        </button>
+        {indoMode && (
+          <p className="note">Bicara bahasa Indonesia saja, Qori akan menuntunmu ke kalimat Inggrisnya. 😊</p>
+        )}
         <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
         {difficulty > 0 && (
           <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
@@ -1023,15 +1153,15 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
           </button>
         )}
         {(difficulty === 0 || showExample) && (
-          <p className="note">Contoh: “{mode.examples[difficulty]}”{" "}
-            <button className="link-btn" onClick={() => speak(mode.examples[difficulty])}>🔊 Dengarkan</button>
+          <p className="note">Contoh: “{currentTurn.example}”{" "}
+            <button className="link-btn" onClick={() => speak(currentTurn.example)}>🔊 Dengarkan</button>
           </p>
         )}
         <details className="fold">
           <summary>Ganti tingkat kesulitan</summary>
           <div className="segmented" role="group" aria-label="Tingkat kesulitan">
             {["Mudah", "Sedang", "Sulit"].map((label, i) => (
-              <button key={label} className={difficulty === i ? "active" : ""} aria-pressed={difficulty === i} onClick={() => setDifficulty(i)}>{label}</button>
+              <button key={label} className={difficulty === i ? "active" : ""} aria-pressed={difficulty === i} onClick={() => changeDifficulty(i)}>{label}</button>
             ))}
           </div>
         </details>
@@ -1040,10 +1170,30 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
           <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={3}
             placeholder="Kalimatmu muncul di sini…" />
         </label>
-        <button className="big-btn" disabled={!transcript.trim() || busy} onClick={evaluate}>
-          {busy ? "Qori menilai…" : "Minta Koreksi Qori"}
-        </button>
-        {feedback && <div className="feedback good"><Say who="qori" expression="bangga" size={46}><strong>Evaluasi Qori</strong></Say><p className="pre">{feedback}</p></div>}
+        <div className="speaking-actions">
+          <button className="big-btn" disabled={!transcript.trim() || busy} onClick={evaluate}>
+            {busy ? "Qori menilai…" : "Minta Koreksi Qori"}
+          </button>
+        </div>
+        {feedback && (
+          <div ref={feedbackRef} className="feedback good evaluation" role="status">
+            <Say who="qori" expression="bangga" size={46}>
+              <strong>{feedback.kind === "indo" ? "Qori menuntunmu" : "Evaluasi Qori"}</strong>
+              {feedback.score !== undefined && <span className="eval-score"> · skor kelancaran {feedback.score}/100</span>}
+            </Say>
+            <RichText text={feedback.text} />
+            {feedback.kind === "indo" && (
+              <button className="link-btn" onClick={() => speak(currentTurn.example)}>🔊 Dengarkan contohnya</button>
+            )}
+            {feedback.kind === "eval" && (
+              <button className="big-btn" onClick={nextQuestion}>
+                {isConversation
+                  ? (turn + 1 < topic.turns.length ? "▶ Pertanyaan Berikutnya" : "🎲 Topik Baru")
+                  : "🎲 Soal Lain"}
+              </button>
+            )}
+          </div>
+        )}
         <p className="note">Suara diproses browser-mu; teks kalimatmu dikirim ke Google Gemini untuk dikoreksi Qori.</p>
         <details className="fold">
           <summary>Detail skor & privasi</summary>
@@ -1056,7 +1206,9 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         <p className="sub">{activeGemini() ? "Terhubung ke Gemini-mu." : "Mode offline (koreksi dasar). Tempel API key Gemini di Profil untuk AI penuh."}</p>
         <div className="chat">
           {chat.map((m, i) => (
-            <Say key={i} who={m.role === "qori" ? "qori" : "kamu"} right={m.role === "kamu"} size={42}>{m.text}</Say>
+            <Say key={i} who={m.role === "qori" ? "qori" : "kamu"} right={m.role === "kamu"} size={42}>
+              {m.role === "qori" ? <RichText text={m.text} /> : m.text}
+            </Say>
           ))}
         </div>
         <div className="chat-row">
@@ -1071,7 +1223,7 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
       <div className="mode-grid">
         {SPEAKING_MODES.filter((m) => ["daily", "pronunciation", "freetalk"].includes(m.id)).map((m) => (
           <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
-            onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            onClick={() => changeMode(m)}>
             <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
           </button>
         ))}
@@ -1082,7 +1234,7 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         <div className="mode-grid">
           {SPEAKING_MODES.filter((m) => ["public", "debate", "interpreter"].includes(m.id)).map((m) => (
             <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
-              onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+              onClick={() => changeMode(m)}>
               <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
             </button>
           ))}

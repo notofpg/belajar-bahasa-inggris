@@ -2,6 +2,7 @@
 // Koin selalu unlimited (∞) — gamifikasi tidak boleh menghentikan belajar.
 
 import { LESSONS, UNITS, VERBS, type Lesson } from "./data.ts";
+import { looksIndonesian } from "./conversation.ts";
 
 export interface Mistake {
   prompt: string;
@@ -33,6 +34,8 @@ export interface Progress {
   verbDone: string[];
   /** Kunci soal latihan terakhir yang sudah muncul, agar sesi berikut berganti. */
   recentPractice: string[];
+  /** ID topik percakapan Bicara terakhir, agar topik berganti-ganti. */
+  recentTopics: string[];
   /** Sudah pernah cek level awal (atau memilih mulai dari nol). */
   placementDone: boolean;
   /** Label hasil cek level, mis. "A2 — mulai dari unit Kemarin (Verb 2)". */
@@ -56,6 +59,7 @@ export const DEFAULT_PROGRESS: Progress = {
   xpDate: "",
   verbDone: [],
   recentPractice: [],
+  recentTopics: [],
   placementDone: false,
   placementLevel: "",
   ability: 0,
@@ -82,6 +86,7 @@ export function normalizeProgress(raw: unknown): Progress {
     xpDate: typeof p.xpDate === "string" ? p.xpDate : "",
     verbDone: arr<string>(p.verbDone).filter((x) => typeof x === "string"),
     recentPractice: arr<string>(p.recentPractice).filter((x) => typeof x === "string").slice(-80),
+    recentTopics: arr<string>(p.recentTopics).filter((x) => typeof x === "string").slice(-8),
     placementDone: p.placementDone === true,
     placementLevel: typeof p.placementLevel === "string" ? p.placementLevel.slice(0, 120) : "",
     ability: num(p.ability, 0, 0, UNITS.length - 1),
@@ -700,30 +705,60 @@ export function speakingScore(transcript: string, target: string): number {
   return Math.max(0, Math.min(100, Math.round((matched / t.length) * 100 - extra * 3)));
 }
 
-/** Koreksi offline sederhana Qori bila belum ada key Gemini. Jujur: aturan terbatas. */
+/** Koreksi offline sederhana Qori bila belum ada key Gemini. Jujur: aturan
+ *  terbatas. Formatnya selalu pendek terstruktur (maksimal 5 baris) supaya
+ *  tidak jadi dinding teks yang membingungkan pemula. */
 export function offlineTutorReply(input: string): string {
   const text = input.trim();
   const lower = ` ${text.toLowerCase()} `;
+  // Pemula bicara Indonesia: tuntun, jangan nilai gagal tanpa penjelasan.
+  if (looksIndonesian(text) && !/^(halo|hai)\b/i.test(text)) {
+    return [
+      "Nggak apa-apa bicara Indonesia dulu, aku ngerti kok! 😊",
+      "✅ Yang sudah bagus: kamu berani mencoba bicara.",
+      "✏️ Perbaikan: sekarang coba versi Inggrisnya, pelan-pelan saja.",
+      "🗣️ Coba ucapkan lagi: “Hello, my name is … I am from Indonesia.”",
+    ].join("\n");
+  }
   const fixes: [RegExp, string, string][] = [
-    [/\bi goes\b/i, "I go", "Setelah “I” pakai verb 1 tanpa -s: I go (bukan I goes)."],
-    [/\bi is\b/i, "I am", "Untuk diri sendiri: I am (bukan I is)."],
-    [/\bi am go\b/i, "I go", "Tidak perlu “am” sebelum verb: I go."],
-    [/\bhe go\b/i, "He goes", "Untuk he/she, verb ditambah -s: He goes."],
-    [/\bshe go\b/i, "She goes", "Untuk he/she, verb ditambah -s: She goes."],
-    [/\byesterday i go\b/i, "Yesterday I went", "Kemarin = verb 2: go → went."],
-    [/\bi wants\b/i, "I want", "Setelah “I” tanpa -s: I want."],
-    [/\bi am need\b/i, "I need", "Tidak perlu “am”: I need."],
+    [/\bi goes\b/i, "I go", "Setelah “I” pakai verb 1 tanpa -s."],
+    [/\bi is\b/i, "I am", "Untuk diri sendiri pakai I am."],
+    [/\bi am go\b/i, "I go", "Tidak perlu “am” sebelum verb."],
+    [/\bhe go\b/i, "He goes", "Untuk he/she, verb ditambah -s."],
+    [/\bshe go\b/i, "She goes", "Untuk he/she, verb ditambah -s."],
+    [/\byesterday i go\b/i, "Yesterday I went", "Kemarin pakai verb 2: go → went."],
+    [/\bi wants\b/i, "I want", "Setelah “I” tanpa -s."],
+    [/\bi am need\b/i, "I need", "Tidak perlu “am” sebelum verb."],
   ];
   for (const [pattern, fix, why] of fixes) {
     if (pattern.test(text)) {
-      return `Bagus, berani mencoba! Sedikit koreksi: pakai “${fix}”. ${why}\n\nCoba tulis ulang kalimatmu dengan perbaikan itu ya. (Mode offline Qori: koreksi aturan dasar. Tempel API key Gemini di Profil untuk koreksi AI penuh.)`;
+      const corrected = text.replace(pattern, fix);
+      return [
+        "Bagus, berani mencoba! 💪",
+        "✅ Yang sudah bagus: kalimatmu sudah bisa dimengerti.",
+        `✏️ Perbaikan: “${corrected}” — ${why}`,
+        `🗣️ Coba ucapkan lagi: “${corrected}”`,
+      ].join("\n");
     }
   }
   if (/^(halo|hai|hello|hi)\b/i.test(text)) {
-    return "Hello! Senang bertemu kamu. Kita mulai pelan-pelan ya: coba perkenalkan dirimu, contohnya “My name is … I am from Indonesia.” (Mode offline Qori — tempel API key Gemini di Profil untuk ngobrol AI penuh.)";
+    return [
+      "Hello! Senang bertemu kamu. 😊",
+      "✅ Yang sudah bagus: sapaanmu benar.",
+      "🗣️ Coba ucapkan lagi: “My name is … I am from Indonesia.”",
+    ].join("\n");
   }
   if (lower.includes("verb")) {
-    return "Verb itu kata kerja. Verb 1 untuk sekarang/biasa (I go), verb 2 untuk kemarin (I went), verb 3 setelah have/has (I have gone). Buka menu Belajar > Belajar Verb untuk latihan levelnya ya.";
+    return [
+      "Verb itu kata kerja, gampang kok!",
+      "✏️ Verb 1 sekarang (I go) · verb 2 kemarin (I went) · verb 3 setelah have (I have gone).",
+      "🗣️ Latihannya di menu Belajar > Belajar Verb ya.",
+    ].join("\n");
   }
-  return `Kamu menulis: “${text}”. Di mode offline aku hanya bisa mengoreksi pola dasar (I go, I am, verb 2 untuk yesterday). Untuk koreksi grammar lengkap, penjelasan, dan percakapan bebas, tempel API key Gemini-mu di Profil > Koneksi Gemini AI. Sementara itu, coba buat satu kalimat pendek: “I am …” atau “I go to …”.`;
+  return [
+    "Kamu berani mencoba, itu yang penting! 💪",
+    "✅ Yang sudah bagus: kalimatmu sudah terbentuk.",
+    "✏️ Perbaikan: di mode offline aku baru bisa koreksi pola dasar. Tempel key Gemini di Profil untuk koreksi AI penuh.",
+    "🗣️ Coba ucapkan lagi: “I am …” atau “I go to …”",
+  ].join("\n");
 }

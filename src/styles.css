@@ -320,3 +320,53 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .verb-next { border-color: var(--green); background: #f0fbe2; }
 .verb-next .start-tag { margin-left: 8px; vertical-align: middle; }
 @media (prefers-color-scheme: dark) { .verb-next { background: #24351c; } }
+
+/* Fase 4 lanjutan: Bicara tidak berulang, ramah Indonesia, evaluasi rapi.
+   HUD harus pekat — gelembung chat yang scroll di bawahnya tidak boleh
+   terlihat menimpa streak/XP/koin (keluhan screenshot user). */
+.hud { background: var(--cream); z-index: 20; }
+@media (prefers-color-scheme: dark) { .hud { background: #141a12; } }
+.page { padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
+.topic-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.topic-row .chip { margin: 0; }
+.topic-change { flex: none; }
+.rich-text { margin: 6px 0; }
+.rich-line { margin: 0 0 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.rich-line:last-child { margin-bottom: 0; }
+.evaluation .say { margin-bottom: 4px; }
+.eval-score { font-weight: 700; opacity: .85; }
+/* Tombol evaluasi selalu utuh di atas menu bawah, tidak terpotong. */
+.speaking-actions {
+  position: sticky; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 6;
+  background: var(--card); padding: 6px 0 2px;
+}
+.speaking-actions .big-btn { margin: 6px 0; }
+@media (prefers-color-scheme: dark) { .speaking-actions { background: #1d261a; } }
+
+/* Layar soal PAS satu layar HP: header ringkas di atas, soal di tengah
+   (boleh scroll di areanya sendiri bila panjang), panel feedback +
+   tombol Periksa/LANJUT selalu menempel di bawah — tidak perlu scroll
+   untuk menekannya (keluhan user). */
+.page.runner {
+  display: flex; flex-direction: column;
+  height: 100dvh; max-height: 100dvh;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+}
+.runner-top { flex: none; }
+.runner-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.runner-actions { flex: none; padding-top: 8px; background: var(--cream); }
+.runner-actions .big-btn { margin: 6px 0 2px; }
+.runner-actions .feedback { margin-top: 0; padding: 12px 14px; max-height: 42dvh; overflow-y: auto; }
+.runner-actions .feedback .big-btn { position: sticky; bottom: 0; }
+.runner .question { font-size: clamp(19px, 5.4vw, 23px); margin: 8px 0 4px; }
+.runner .choices { gap: 8px; margin: 10px 0; }
+.runner .choice { padding: 13px 14px; min-height: 50px; }
+.runner .say { margin: 6px 0; }
+.runner .say-who { width: 46px; }
+@media (max-height: 700px) {
+  .runner-scroll .say { display: none; }
+  .runner .choice { padding: 11px 14px; min-height: 46px; }
+  .runner .question { font-size: 19px; }
+}
+.speaking-page .card { padding-bottom: 28px; }
+.speaking-actions { box-shadow: 0 -10px 16px rgba(0,0,0,.18); border-radius: 14px; }

@@ -392,3 +392,87 @@ test("fase 4: key Gemini — tempelan sebaris teks tetap dikenali", () => {
   assert.match(errorDiagnostic(404).fix, /Profil/);
   assert.match(timeoutDiagnostic().title, /30 detik/);
 });
+
+// --- Fase 4 lanjutan: percakapan Bicara ---
+import {
+  CONVERSATION_TOPICS, indonesianGuidance, looksIndonesian, pickTopic, tidyEvaluation,
+} from "../src/conversation.ts";
+
+test("bank topik percakapan: banyak, bervariasi, 3 pertanyaan nyambung per topik", () => {
+  assert.ok(CONVERSATION_TOPICS.length >= 18, `topik: ${CONVERSATION_TOPICS.length}`);
+  for (const level of [0, 1, 2]) {
+    assert.ok(CONVERSATION_TOPICS.filter((t) => t.level === level).length >= 6, `level ${level}`);
+  }
+  const ids = new Set(CONVERSATION_TOPICS.map((t) => t.id));
+  assert.equal(ids.size, CONVERSATION_TOPICS.length, "id topik unik");
+  for (const topic of CONVERSATION_TOPICS) {
+    assert.equal(topic.turns.length, 3, topic.id);
+    for (const turn of topic.turns) {
+      assert.ok(turn.prompt.length > 5 && turn.promptId.length > 5 && turn.example.length > 5, topic.id);
+    }
+  }
+});
+
+test("pilih topik menghindari topik yang baru muncul (tidak itu-itu saja)", () => {
+  const rng = seededRng(42);
+  const recent = [];
+  const seen = [];
+  for (let i = 0; i < 8; i++) {
+    const topic = pickTopic(0, recent, rng);
+    assert.ok(!recent.includes(topic.id), `topik ${topic.id} berulang terlalu cepat`);
+    seen.push(topic.id);
+    recent.push(topic.id);
+    if (recent.length > 6) recent.shift();
+  }
+  assert.ok(new Set(seen).size >= 6, "topik benar-benar berganti");
+});
+
+test("ucapan bahasa Indonesia terdeteksi, kalimat Inggris tidak", () => {
+  assert.equal(looksIndonesian("Nama saya Tita, saya tinggal di desa"), true);
+  assert.equal(looksIndonesian("Aku suka makan nasi goreng"), true);
+  assert.equal(looksIndonesian("Halo, aku mau belajar bahasa Inggris"), true);
+  assert.equal(looksIndonesian("Hello, my name is Tita. I live in a village."), false);
+  assert.equal(looksIndonesian("I would like fried rice and water, please"), false);
+  assert.equal(looksIndonesian(""), false);
+});
+
+test("tuntunan Qori untuk ucapan Indonesia: pendek + contoh Inggris", () => {
+  const turn = CONVERSATION_TOPICS[0].turns[0];
+  const reply = indonesianGuidance(turn);
+  assert.ok(reply.split("\n").length <= 5);
+  assert.match(reply, /ngerti kok/);
+  assert.ok(reply.includes(turn.example), "contoh kalimat Inggris disertakan");
+  assert.ok(reply.includes(turn.promptId), "arti soal dijelaskan");
+});
+
+test("evaluasi dirapikan: maksimal 6 baris, dinding teks dipotong aman", () => {
+  const wall = [
+    "Halo Tita, kerja bagus sekali hari ini, kamu sudah berani bicara dan itu langkah besar.",
+    "**Yang sudah bagus:** pengucapanmu jelas dan kalimatmu lengkap.",
+    "*Kalimat benar:* *\"Hi, I'm Tita.\"*",
+    "Penjelasan panjang tentang grammar yang berputar-putar dan tidak perlu untuk pemula sama sekali.",
+    "Baris tambahan satu.", "Baris tambahan dua.", "Baris tambahan tiga.",
+    "Baris tambahan empat.", "Baris tambahan lima.", "Baris tambahan enam.",
+  ].join("\n");
+  const tidy = tidyEvaluation(wall);
+  assert.ok(tidy.split("\n").length <= 6, tidy);
+  for (const line of tidy.split("\n")) assert.ok(line.length <= 181, line);
+  assert.equal(tidyEvaluation("Satu baris saja."), "Satu baris saja.");
+});
+
+test("koreksi offline pendek terstruktur, termasuk untuk bahasa Indonesia", () => {
+  for (const input of ["I goes to school", "Nama saya Tita saya dari desa", "hello"]) {
+    const reply = offlineTutorReply(input);
+    assert.ok(reply.split("\n").length <= 5, reply);
+    assert.ok(!reply.includes("**"), "tanpa markdown mentah");
+  }
+  assert.match(offlineTutorReply("Nama saya Tita saya dari desa"), /ngerti kok/);
+});
+
+test("progres lama tanpa recentTopics tetap terbaca (tidak reset)", () => {
+  const old = normalizeProgress({ xp: 139, completed: ["a1-1"], recentPractice: ["x"] });
+  assert.equal(old.xp, 139);
+  assert.deepEqual(old.recentTopics, []);
+  const withTopics = normalizeProgress({ recentTopics: ["perkenalan", 42, "keluarga"] });
+  assert.deepEqual(withTopics.recentTopics, ["perkenalan", "keluarga"]);
+});
