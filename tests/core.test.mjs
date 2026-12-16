@@ -476,3 +476,48 @@ test("progres lama tanpa recentTopics tetap terbaca (tidak reset)", () => {
   const withTopics = normalizeProgress({ recentTopics: ["perkenalan", 42, "keluarga"] });
   assert.deepEqual(withTopics.recentTopics, ["perkenalan", "keluarga"]);
 });
+
+// --- Contoh pengucapan: panduan bunyi, kata sulit, umpan balik per kata ---
+import { curatedGuide, hardWordsIn, soundGuide, wordFeedback, SOUND_GUIDE } from "../src/pronunciation.ts";
+
+test("panduan bunyi kurasi akurat untuk kata sulit umum", () => {
+  assert.equal(soundGuide("name"), "neim");
+  assert.equal(soundGuide("mother"), "mader");
+  assert.equal(soundGuide("thank"), "thengk");
+  assert.equal(soundGuide("hello"), "helo");
+  assert.equal(soundGuide("beautiful"), "byutiful");
+  assert.equal(soundGuide("island"), "ailend");
+  assert.equal(soundGuide("Wednesday"), "wenzdei");
+  assert.ok(Object.keys(SOUND_GUIDE).length >= 500, "panduan kurasi besar");
+});
+
+test("panduan bunyi menjangkau bank kata: kurasi + perkiraan aturan", () => {
+  const curated = WORD_BANK.filter((w) => curatedGuide(w.en)).length;
+  assert.ok(curated >= 350, `kata bank terkurasi: ${curated}`);
+  for (const w of WORD_BANK) {
+    const guide = soundGuide(w.en);
+    assert.ok(guide.length > 0, w.en);
+    assert.ok(!/[*#]/.test(guide), `${w.en} -> ${guide}`);
+  }
+  // Perkiraan aturan untuk kata beraturan di luar kurasi tetap masuk akal.
+  assert.equal(soundGuide("search"), "serc");
+  assert.equal(soundGuide("church"), "cerc");
+});
+
+test("kata sulit dalam kalimat contoh terdeteksi dengan panduannya", () => {
+  const hard = hardWordsIn("Hello, my name is Ani. Thank you very much.");
+  const byWord = Object.fromEntries(hard.map((h) => [h.word, h.guide]));
+  assert.equal(byWord.name, "neim");
+  assert.equal(byWord.thank, "thengk");
+  assert.equal(byWord.hello, "helo");
+});
+
+test("umpan balik per kata: kata belum terdengar + bunyi benarnya", () => {
+  const fb = wordFeedback("hello my name ani", "Hello, my name is Ani");
+  assert.deepEqual(fb.matched, ["hello", "my", "name", "ani"]);
+  assert.deepEqual(fb.missed, [{ word: "is", guide: "is" }]);
+  assert.equal(fb.score, 80);
+  const full = wordFeedback("Thank you very much", "Thank you very much.");
+  assert.equal(full.missed.length, 0);
+  assert.equal(full.score, 100);
+});

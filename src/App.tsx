@@ -7,7 +7,8 @@ import {
 } from "./gemini";
 import { Avatar, CHARACTERS, Say, type CharacterId } from "./avatars";
 import { installButtonSounds, playSound, setSoundOn, soundOn } from "./sound";
-import { bestTranscript, micErrorMessage, speak, startListening, stopSpeaking, warmUpVoices } from "./voice";
+import { bestTranscript, micErrorMessage, speak, speakSlow, startListening, stopSpeaking, warmUpVoices } from "./voice";
+import { hardWordsIn, soundGuide, wordFeedback } from "./pronunciation";
 import {
   EVALUATION_FORMAT, indonesianGuidance, looksIndonesian, pickTopic,
   tidyEvaluation, type ConversationTopic, type ConversationTurn,
@@ -279,7 +280,9 @@ export default function App() {
             <p className="word-day-main">
               <strong>{wordOfDay.en}</strong> — {wordOfDay.id}
               <button className="icon-btn" aria-label={`Dengarkan ${wordOfDay.en}`} onClick={() => speak(wordOfDay.en)}>🔊</button>
+              <button className="icon-btn" aria-label={`Dengarkan ${wordOfDay.en} pelan-pelan`} onClick={() => speakSlow(wordOfDay.en)}>🐢</button>
             </p>
+            <p className="sub">Dibaca kira-kira: “{soundGuide(wordOfDay.en)}”</p>
             <p className="sub">“{wordOfDay.example}” = {wordOfDay.exampleId}</p>
           </section>
 
@@ -388,8 +391,11 @@ function VerbPath({ done, onPlay }: { done: string[]; onPlay: (level: number) =>
         <ul className="verb-list">
           {VERBS.map(([v1, v2, v3, arti]) => (
             <li key={v1}>
-              <span><strong>{v1}</strong> → {v2} → {v3}<small>{arti}</small></span>
-              <button className="icon-btn" aria-label={`Dengarkan ${v1}`} onClick={() => speak(`${v1}, ${v2}, ${v3}`)}>🔊</button>
+              <span><strong>{v1}</strong> → {v2} → {v3}<small>{arti} · dibaca: “{soundGuide(v1)}”</small></span>
+              <span className="bank-btns">
+                <button className="icon-btn" aria-label={`Dengarkan ${v1}`} onClick={() => speak(`${v1}, ${v2}, ${v3}`)}>🔊</button>
+                <button className="icon-btn" aria-label={`Dengarkan ${v1} pelan-pelan`} onClick={() => speakSlow(`${v1}, ${v2}, ${v3}`)}>🐢</button>
+              </span>
             </li>
           ))}
         </ul>
@@ -655,8 +661,17 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
       )}
       <h1 className="question">{ex.prompt}</h1>
       {ex.hint && <p className="sub">Artinya: {ex.hint}</p>}
-      {ex.speakText && (
-        <button className="sound-btn" onClick={() => speak(ex.speakText!)}>🔊 Dengarkan</button>
+      {ex.speakText && ex.kind !== "ucap" && (
+        <div className="pronounce-btns">
+          <button className="sound-btn" onClick={() => speak(ex.speakText!)}>🔊 Dengarkan</button>
+          <button className="sound-btn alt" onClick={() => speakSlow(ex.speakText!)}>🐢 Pelan</button>
+        </div>
+      )}
+      {ex.kind === "ucap" && ex.speakText && (
+        <>
+          <p className="note pronounce-steps">1️⃣ Dengarkan contoh → 2️⃣ Dengarkan pelan → 3️⃣ Ketuk 🎤 dan tirukan</p>
+          <Pronounce text={ex.speakText} />
+        </>
       )}
 
       {ex.choices && (
@@ -715,6 +730,7 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
             <strong>{checked ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}</strong>
           </Say>
           <RichText text={tidyEvaluation(ex.explain)} />
+          {ex.kind === "ucap" && ex.speakText && <MissedWords transcript={given} target={ex.speakText} />}
           {!checked && <p>Nyawamu ∞ dan koinmu ∞ — salah tidak apa-apa, belajar tidak berhenti.</p>}
           <button className="big-btn" onClick={next}>{i + 1 >= exercises.length ? "Selesai" : "Lanjut"}</button>
         </div>
@@ -825,7 +841,7 @@ function WordBank({ onBack }: { onBack: () => void }) {
     <main className="page">
       <button className="link-btn" onClick={onBack}>← Kembali</button>
       <h1>Bank Kata</h1>
-      <p className="sub">Kata-kata per tema. Ketuk 🔊 untuk mendengar bunyinya. Kata-kata ini dipakai di pelajaran dan soal latihanmu.</p>
+      <p className="sub">Kata-kata per tema. 🔊 dengar bunyinya, 🐢 dengar pelan-pelan. “Dibaca” = panduan bunyi ala ejaan Indonesia.</p>
       <div className="segmented bank-levels" role="group" aria-label="Saring level">
         {([["Semua", "Semua"], ["A1", "Pemula"], ["A2", "Dasar"], ["B1", "Menengah"], ["B2", "Lanjut"], ["C1", "Mahir"]] as const).map(([l, label]) => (
           <button key={l} className={level === l ? "active" : ""} aria-pressed={level === l} onClick={() => setLevel(l)}>
@@ -853,10 +869,17 @@ function WordBank({ onBack }: { onBack: () => void }) {
                 <li key={en}>
                   <span>
                     <strong>{en}</strong> — {id}
+                    <small>dibaca kira-kira: “{soundGuide(en)}”</small>
                     {verb && <small>Verb: {verb.replaceAll("→", " → ")}</small>}
-                    <small>“{example}” = {exampleId}</small>
+                    <small>“{example}” = {exampleId}{" "}
+                      <button className="link-btn bank-example-btn" aria-label={`Dengarkan contoh ${example}`} onClick={() => speak(example)}>🔊 contoh</button>
+                      <button className="link-btn bank-example-btn" aria-label={`Dengarkan contoh ${example} pelan-pelan`} onClick={() => speakSlow(example)}>🐢 pelan</button>
+                    </small>
                   </span>
-                  <button className="icon-btn" aria-label={`Dengarkan ${en}`} onClick={() => speak(en)}>🔊</button>
+                  <span className="bank-btns">
+                    <button className="icon-btn" aria-label={`Dengarkan ${en}`} onClick={() => speak(en)}>🔊</button>
+                    <button className="icon-btn" aria-label={`Dengarkan ${en} pelan-pelan`} onClick={() => speakSlow(en)}>🐢</button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -963,6 +986,55 @@ function RichText({ text }: { text: string }) {
       {text.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, i) => (
         <p key={i} className="rich-line">{inline(line.replace(/^[-•]\s+/, "• "), i)}</p>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Contoh pengucapan: dengarkan normal, dengarkan pelan, ketuk per kata,
+ * dan panduan bunyi kata sulit. Pemula tahu BAGAIMANA mengucapkan,
+ * bukan cuma disuruh bicara.
+ */
+function Pronounce({ text }: { text: string }) {
+  const hard = hardWordsIn(text);
+  return (
+    <div className="pronounce">
+      <p className="pronounce-words" aria-label="Ketuk kata untuk mendengar bunyinya">
+        {text.split(/\s+/).filter(Boolean).map((w, i) => (
+          <button key={i} className="tap-word"
+            aria-label={`Dengarkan kata ${w.replace(/[^A-Za-z'-]/g, "")}`}
+            onClick={() => speak(w.replace(/[^A-Za-z'-]/g, ""), 0.7)}>{w}</button>
+        ))}
+      </p>
+      <div className="pronounce-btns">
+        <button className="sound-btn" onClick={() => speak(text)}>🔊 Dengarkan contoh</button>
+        <button className="sound-btn alt" onClick={() => speakSlow(text)}>🐢 Pelan</button>
+      </div>
+      <p className="note">Ketuk kata mana saja untuk dengar bunyinya sendiri.</p>
+      {hard.length > 0 && (
+        <p className="note pronounce-guide">
+          Bunyi sulit: {hard.map((h) => `${h.word} = “${h.guide}”`).join(" · ")}
+          {hard.some((h) => h.guide.includes("th")) && " · th = ujung lidah di antara gigi"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Kata target yang belum terdengar dari transkrip + bunyi benarnya. */
+function MissedWords({ transcript, target }: { transcript: string; target: string }) {
+  const fb = wordFeedback(transcript, target);
+  if (!fb.missed.length || !fb.matched.length) return null;
+  return (
+    <div className="missed-words">
+      <p><strong>Kata yang belum terdengar:</strong> ketuk untuk dengar bunyi benarnya, lalu coba ucapkan lagi.</p>
+      <div className="word-bank">
+        {fb.missed.map((m, i) => (
+          <button key={i} className="word-chip" onClick={() => speak(m.word, 0.7)}>
+            🔊 {m.word} <small>= “{m.guide}”</small>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1137,6 +1209,12 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         </div>
         <h2>{prompt}</h2>
         <p className="sub">Artinya: {currentTurn.promptId}</p>
+        {(difficulty === 0 || showExample) && (
+          <div className="example-box">
+            <p className="note pronounce-steps">Contoh jawaban — 1️⃣ dengarkan, 2️⃣ dengarkan pelan, 3️⃣ tirukan dengan 🎤:</p>
+            <Pronounce text={currentTurn.example} />
+          </div>
+        )}
         <button className="mic-btn big" onClick={listen} disabled={listening}>
           {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
         </button>
@@ -1146,16 +1224,14 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         {indoMode && (
           <p className="note">Bicara bahasa Indonesia saja, Qori akan menuntunmu ke kalimat Inggrisnya. 😊</p>
         )}
-        <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
+        <div className="pronounce-btns">
+          <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
+          <button className="link-btn" onClick={() => speakSlow(prompt)}>🐢 Soal pelan</button>
+        </div>
         {difficulty > 0 && (
           <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
             {showExample ? "Tutup contoh" : "Butuh contoh jawaban?"}
           </button>
-        )}
-        {(difficulty === 0 || showExample) && (
-          <p className="note">Contoh: “{currentTurn.example}”{" "}
-            <button className="link-btn" onClick={() => speak(currentTurn.example)}>🔊 Dengarkan</button>
-          </p>
         )}
         <details className="fold">
           <summary>Ganti tingkat kesulitan</summary>
@@ -1182,9 +1258,12 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
               {feedback.score !== undefined && <span className="eval-score"> · skor kelancaran {feedback.score}/100</span>}
             </Say>
             <RichText text={feedback.text} />
-            {feedback.kind === "indo" && (
-              <button className="link-btn" onClick={() => speak(currentTurn.example)}>🔊 Dengarkan contohnya</button>
-            )}
+            {feedback.kind === "indo" && <Pronounce text={currentTurn.example} />}
+            {feedback.kind === "eval" && (mode.id === "pronunciation"
+              ? <MissedWords transcript={transcript} target={prompt} />
+              : speakingScore(transcript, currentTurn.example) >= 40
+                ? <MissedWords transcript={transcript} target={currentTurn.example} />
+                : null)}
             {feedback.kind === "eval" && (
               <button className="big-btn" onClick={nextQuestion}>
                 {isConversation
@@ -1330,44 +1409,31 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
     ["👑 Checkpoint unit", progress.completed.some((id) => id.endsWith("-3"))],
   ];
 
+  const geminiConnected = keys.some((k) => k.status === "terhubung");
   return (
-    <main className="page">
+    <main className="page profile-page">
       <h1>Profil</h1>
+
+      <h2 className="section-title">👤 Profilku</h2>
       <section className="card stats">
         <div><strong>{progress.xp} XP</strong><small>Poin belajar · Level {levelOf(progress.xp)}</small></div>
         <div><strong>🔥 {streak} hari</strong><small>Belajar beruntun</small></div>
         <div><strong>{progress.completed.length}</strong><small>Level selesai</small></div>
         <div><strong>🏃 {progress.verbDone.length} dari 3</strong><small>Level Belajar Verb</small></div>
       </section>
+
+      <h2 className="section-title">🎯 Levelku</h2>
       <section className="card">
-        <h2>Level Bahasa Inggrismu</h2>
         <p className="sub">{progress.placementDone
-          ? `Hasil cek level: ${progress.placementLevel}. Soal latihan menyesuaikan level ini dan bergerak pelan-pelan mengikuti jawabanmu.`
-          : "Belum dicek. Cek singkat 10 soal supaya titik mulai dan kesulitan soal pas dengan kemampuanmu. Progresmu tidak akan dihapus."}</p>
+          ? `Levelmu: ${progress.placementLevel}. Soal latihan menyesuaikan level ini.`
+          : "Belum dicek. Cek singkat 10 soal supaya soal pas dengan kemampuanmu."}</p>
         <button className="row-btn" onClick={onCheckLevel}>
-          <span>🎯</span><span><strong>Cek Level Saya</strong><small>10 soal singkat · boleh pilih mulai dari nol</small></span><span>▶</span>
+          <span>🎯</span><span><strong>Cek Level Saya</strong><small>10 soal singkat · progres tidak dihapus</small></span><span>▶</span>
         </button>
       </section>
-      <details className="card fold-card">
-        <summary>👥 Kenalan dengan Karakter</summary>
-        <div className="cast-grid">
-          {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
-            <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
-          ))}
-        </div>
-      </details>
-      <details className="card fold-card">
-        <summary>🏆 Pencapaian</summary>
-        <ul className="history">
-          {achievements.filter(([, got]) => got).map(([label]) => <li key={label}>✅ {label}</li>)}
-          {achievements.find(([, got]) => !got) && (
-            <li className="dim">🎯 Berikutnya: {achievements.find(([, got]) => !got)![0]}</li>
-          )}
-          {achievements.every(([, got]) => got) && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
-        </ul>
-      </details>
-      <details className="card fold-card">
-        <summary>⚙️ Pengaturan</summary>
+
+      <h2 className="section-title">⚙️ Pengaturan</h2>
+      <section className="card settings-card">
         <label className="field">Namamu
           <input value={progress.name} placeholder="Nama panggilan"
             onChange={(e) => setProgress((p) => ({ ...p, name: e.target.value }))} />
@@ -1381,22 +1447,33 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
               </button>
             ))}
           </div>
-          <small className="note">Sedang ≈ 1–2 level per hari. XP = poin yang kamu dapat setiap selesai belajar.</small>
+          <small className="note">Sedang ≈ 1–2 level per hari.</small>
         </div>
         <button className="row-btn" data-sound="none" aria-pressed={sound} onClick={() => { const next = !sound; setSound(next); setSoundOn(next); }}>
-          <span>{sound ? "🔊" : "🔇"}</span><span><strong>Suara tombol & efek</strong><small>{sound ? "Nyala — pop lembut saat mengetuk" : "Mati — tidak ada bunyi tombol"}</small></span>
-          <span aria-hidden>{sound ? "Nyala" : "Mati"}</span>
+          <span>{sound ? "🔊" : "🔇"}</span>
+          <span><strong>Suara tombol & efek</strong><small>Pop lembut saat mengetuk tombol</small></span>
+          <span className={`status-chip ${sound ? "on" : ""}`}>{sound ? "Nyala" : "Mati"}</span>
         </button>
-        <button className="row-btn" onClick={install}><span>📲</span><span><strong>Install Belajar Bahasa Inggris</strong><small>Pasang di layar utama HP (PWA)</small></span></button>
+        <div className="row-btn static-row">
+          <span>🗣️</span>
+          <span><strong>Suara bacaan</strong><small>Contoh bunyi bahasa Inggris</small></span>
+          <span className="bank-btns">
+            <button className="icon-btn" aria-label="Tes suara bacaan" onClick={() => speak("Hello! My name is Qori.")}>🔊</button>
+            <button className="icon-btn" aria-label="Tes suara bacaan pelan" onClick={() => speakSlow("Hello! My name is Qori.")}>🐢</button>
+          </span>
+        </div>
+        <button className="row-btn" onClick={install}>
+          <span>📲</span><span><strong>Install aplikasi</strong><small>Pasang di layar utama HP</small></span><span>▶</span>
+        </button>
         {installMsg && <p className="note" role="status">{installMsg}</p>}
-      </details>
+      </section>
 
-      <details className="card fold-card">
-        <summary>🔑 Qori AI (Gemini) — {keys.some((k) => k.status === "terhubung") ? "Terhubung ✅" : "Belum terhubung"}</summary>
+      <h2 className="section-title">🔑 Qori AI (Gemini)</h2>
+      <section className="card settings-card">
         <p className="sub">
-          Versi mandiri ini tidak punya AI bawaan Muse. Qori memakai API key Gemini milikmu sendiri:
-          cukup tempel key-nya — tanpa nama, tanpa memilih model. Format lama <code>AIza…</code> dan baru <code>AQ.…</code> sama-sama didukung.
-          Key tersimpan hanya di browser perangkat ini, tidak dikirim ke mana pun selain Google.
+          Status: <strong>{geminiConnected ? "Terhubung ✅" : "Belum terhubung"}</strong>.
+          Cukup tempel API key Gemini-mu — tanpa nama, tanpa memilih model.
+          Key tersimpan hanya di browser HP ini.
         </p>
         <label className="field">Tempel API key Gemini
           <span className="key-row">
@@ -1430,7 +1507,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
             ))}
           </ul>
         )}
-        <p className="note">Boleh simpan banyak key. Catatan jujur: key dari proyek Google yang sama berbagi kuota yang sama.</p>
+        <p className="note">Boleh simpan banyak key. Key dari proyek Google yang sama berbagi kuota yang sama.</p>
         {keys.length > 0 && (
           <button className="danger-btn" onClick={() => {
             if (window.confirm("Hapus semua API key dari perangkat ini?")) {
@@ -1439,20 +1516,40 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
             }
           }}>Hapus Semua API Key</button>
         )}
+      </section>
+
+      <details className="card fold-card">
+        <summary>👥 Karakter</summary>
+        <div className="cast-grid">
+          {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
+            <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
+          ))}
+        </div>
+      </details>
+      <details className="card fold-card">
+        <summary>🏆 Pencapaian</summary>
+        <ul className="history">
+          {achievements.filter(([, got]) => got).map(([label]) => <li key={label}>✅ {label}</li>)}
+          {achievements.find(([, got]) => !got) && (
+            <li className="dim">🎯 Berikutnya: {achievements.find(([, got]) => !got)![0]}</li>
+          )}
+          {achievements.every(([, got]) => got) && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
+        </ul>
       </details>
 
-      <details className="card fold-card danger">
-        <summary>Reset Progres</summary>
+      <h2 className="section-title">⚠️ Zona hati-hati</h2>
+      <section className="card danger">
+        <p className="sub">Reset menghapus XP, streak, dan level selesai dari HP ini. API key Gemini tidak ikut terhapus.</p>
         {!confirmReset ? (
           <button className="danger-btn" onClick={() => setConfirmReset(true)}>Reset Semua Progres</button>
         ) : (
           <>
-            <p>Yakin? XP, streak, dan pelajaran selesai akan hilang dari perangkat ini. API key tidak ikut terhapus.</p>
+            <p><strong>Yakin reset?</strong> Progres yang hilang tidak bisa kembali.</p>
             <button className="danger-btn" onClick={() => { resetProgress(); location.reload(); }}>Ya, Reset Sekarang</button>
-            <button className="link-btn" onClick={() => setConfirmReset(false)}>Batal</button>
+            <button className="link-btn" onClick={() => setConfirmReset(false)}>Batal, jangan reset</button>
           </>
         )}
-      </details>
+      </section>
       <p className="note center">Belajar Bahasa Inggris · Progresmu tersimpan di browser HP ini saja.</p>
     </main>
   );

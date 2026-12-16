@@ -104,7 +104,7 @@ export function stopSpeaking() {
  * tumpang tindih; pembatalan itu BUKAN error dan tidak memunculkan peringatan
  * "suara tidak tersedia" (bug lama: ketuk Dengarkan dua kali = peringatan palsu).
  */
-export function speak(text: string) {
+export function speak(text: string, rate = 0.85) {
   try {
     if (!("speechSynthesis" in window)) throw new Error("no-tts");
     warmUpVoices();
@@ -112,7 +112,7 @@ export function speak(text: string) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US";
-    u.rate = 0.85;
+    u.rate = rate;
     const voice = cachedVoice ?? pickEnglishVoice(speechSynthesis.getVoices());
     if (voice) { cachedVoice = voice; u.voice = voice; }
     setTtsSpeaking(true);
@@ -129,6 +129,11 @@ export function speak(text: string) {
     setTtsSpeaking(false);
     window.dispatchEvent(new Event("eq-tts-unavailable"));
   }
+}
+
+/** Bacakan pelan-pelan untuk ditiru pemula (tombol 🐢 Pelan). */
+export function speakSlow(text: string) {
+  speak(text, 0.55);
 }
 
 // --- Mikrofon (pengenalan suara) ---

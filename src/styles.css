@@ -370,3 +370,38 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 }
 .speaking-page .card { padding-bottom: 28px; }
 .speaking-actions { box-shadow: 0 -10px 16px rgba(0,0,0,.18); border-radius: 14px; }
+
+/* Contoh pengucapan: dengar normal/pelan, ketuk per kata, panduan bunyi. */
+.pronounce { margin: 8px 0; }
+.pronounce-words { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.tap-word {
+  border: 2px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 11px; padding: 8px 11px; font-weight: 800; font-size: 17px;
+  min-height: 44px; box-shadow: 0 3px 0 var(--line);
+}
+.tap-word:active { border-color: var(--blue); background: #e8f7ff; }
+@media (prefers-color-scheme: dark) { .tap-word:active { background: #17303f; } }
+.pronounce-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pronounce-btns .sound-btn { margin: 4px 0; }
+.pronounce-steps { font-weight: 800; }
+.pronounce-guide { line-height: 1.5; }
+.example-box { border: 2px dashed var(--line); border-radius: 16px; padding: 10px 12px; margin: 8px 0; }
+.missed-words { margin: 8px 0; }
+.missed-words p { margin: 4px 0 8px; }
+.missed-words .word-chip small { font-weight: 700; opacity: .8; }
+.bank-btns { display: flex; gap: 6px; flex: none; }
+.bank-example-btn { min-height: 36px; padding: 4px 2px; font-size: 14px; }
+.runner .pronounce-words .tap-word { font-size: 16px; padding: 7px 10px; }
+
+/* Profil + Pengaturan berkelompok jelas (keluhan: pengaturan berantakan). */
+.profile-page .section-title { margin: 20px 0 8px; }
+.profile-page .card { margin: 0 0 6px; }
+.settings-card .field { margin: 10px 0; }
+.settings-card .row-btn { width: 100%; }
+.static-row { cursor: default; }
+.status-chip {
+  flex: none; font-weight: 900; font-size: 13px; padding: 6px 12px;
+  border-radius: 999px; border: 2px solid var(--line); color: var(--muted);
+}
+.status-chip.on { border-color: var(--green); color: var(--green-dark); background: #f0fbe2; }
+@media (prefers-color-scheme: dark) { .status-chip.on { background: #24351c; color: #b8f28a; } }
