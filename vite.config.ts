@@ -22,7 +22,7 @@ function swCacheVersion(): Plugin {
 }
 
 // Belajar Bahasa Inggris standalone: SPA tanpa server sendiri (PWA).
-// Untuk GitHub Pages di subpath repo, build dengan --base=/english-quest/
+// Untuk GitHub Pages di subpath repo, build dengan --base=/belajar-bahasa-inggris/
 export default defineConfig({
   plugins: [react(), swCacheVersion()],
   build: { outDir: "dist", sourcemap: false },
