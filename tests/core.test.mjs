@@ -7,9 +7,9 @@ import { detectKeyFormat, errorDiagnostic, maskKey, pickModel } from "../src/gem
 import {
   adjustAbility, completedBeforeUnit, currentLessonIndex, exerciseKey,
   exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
-  normalizeProgress, offlineTutorReply, pickPracticeExercises,
+  loadProgress, normalizeProgress, offlineTutorReply, pickPracticeExercises,
   PLACEMENT_QUESTIONS, placementResult, practicePoolSize,
-  speakingScore, streakOf, verbExercises,
+  saveProgress, speakingScore, streakOf, verbExercises,
 } from "../src/lib.ts";
 
 // RNG berbenih tetap supaya tes pengulangan soal bisa diulang persis.
@@ -222,4 +222,40 @@ test("latihan menyesuaikan kemampuan hasil cek level", () => {
   });
   const avgUnit = smart.reduce((sum, e) => sum + (e.unitIndex ?? 0), 0) / smart.length;
   assert.ok(avgUnit >= 10, `rata-rata unit soal pengguna pintar: ${avgUnit}`);
+});
+
+test("progres hanya di browser sendiri: bersih mulai 0, lama tetap utuh", () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    // Browser/HP baru: tidak ada progres siapa pun, mulai 0 + cek level.
+    const fresh = loadProgress();
+    assert.equal(fresh.xp, 0);
+    assert.deepEqual(fresh.completed, []);
+    assert.ok(isNewProgress(fresh), "pengguna baru melihat cek level awal");
+
+    // Browser yang sudah punya progres: progresnya sendiri, tidak tertimpa.
+    saveProgress(normalizeProgress({
+      xp: 139, completed: ["a1-sapa-1"], studyDays: ["2026-12-16"],
+      placementDone: true, placementLevel: "Pemula — mulai dari nol", ability: 0.3,
+      recentPractice: ["a1-sapa|arti|hello"],
+    }));
+    const mine = loadProgress();
+    assert.equal(mine.xp, 139);
+    assert.deepEqual(mine.completed, ["a1-sapa-1"]);
+    assert.ok(!isNewProgress(mine));
+    assert.deepEqual(mine.recentPractice, ["a1-sapa|arti|hello"]);
+
+    // Profil browser lain (penyimpanan kosong lagi) tetap mulai dari 0,
+    // tidak ikut membawa progres browser sebelumnya.
+    store.clear();
+    assert.equal(loadProgress().xp, 0);
+    assert.ok(isNewProgress(loadProgress()));
+  } finally {
+    delete globalThis.localStorage;
+  }
 });
