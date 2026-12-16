@@ -1,0 +1,37 @@
+{
+  "background_color": "#fffdf4",
+  "categories": [
+    "education",
+    "games"
+  ],
+  "description": "Belajar bahasa Inggris sambil main game, dari nol sampai mahir. Peta petualangan, Belajar Verb, Speaking Studio, dan guru AI Qori.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "id",
+  "name": "English Quest — Learn English. Play. Level Up.",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "English Quest",
+  "start_url": ".",
+  "theme_color": "#58cc02",
+  "id": "."
+}

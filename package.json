@@ -1,0 +1,32 @@
+{
+  "dependencies": {
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "description": "English Quest — belajar bahasa Inggris sambil main game, dari nol sampai mahir. PWA mandiri, progres tersimpan lokal, Qori memakai API key Gemini milik pengguna.",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.6.3",
+    "vite": "^6.4.6"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "english-quest",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "icons": "node scripts/generate-icons.mjs",
+    "prebuild": "node scripts/generate-icons.mjs",
+    "predev": "node scripts/generate-icons.mjs",
+    "preview": "vite preview --port 4173",
+    "test": "node --test tests/core.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

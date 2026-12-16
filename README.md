@@ -1,0 +1,107 @@
+# English Quest — Learn English. Play. Level Up. 🦉
+
+Aplikasi belajar bahasa Inggris sambil main game, dari nol sampai mahir,
+terinspirasi Duolingo: peta petualangan dari bawah ke atas, XP, streak,
+hearts, koin **unlimited (∞)** supaya belajar tidak pernah berhenti
+gara-gara koin habis, dan guru AI **Qori**.
+
+Ini versi **standalone** (website/PWA mandiri) dari English Quest.
+Berbeda dari versi di dalam Muse:
+
+- Progres tersimpan **lokal di browser perangkat** (localStorage), bukan server.
+- AI bawaan Muse tidak ikut terbawa. Qori memakai **API key Gemini milik
+  pengguna sendiri** yang ditempel di Profil > Koneksi Gemini AI.
+  Tanpa key, Qori tetap jalan dalam mode offline (koreksi pola dasar),
+  dan semua pelajaran/latihan tetap bisa dimainkan, termasuk offline
+  setelah aplikasi dibuka sekali secara online.
+
+## Fitur
+
+- **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
+- **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
+  checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
+- **Kurikulum 19 unit / 57 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
+  contoh + terjemahan, kosakata, latihan, tantangan unit).
+  Target perencanaan jangka panjang 110 unit **belum tercapai**; struktur
+  kurikulum modular (`src/data.ts`) supaya mudah diperluas tanpa materi
+  duplikat/kosong.
+- **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
+  verb 1/2/3 dan kapan dipakai (go → went → gone), Level 3 benar-vs-salah,
+  daftar 28 verb dengan suara.
+- **Latihan**: cepat, tantangan harian, kuis verb, review kesalahan.
+- **Speaking Studio** 6 mode: percakapan sehari-hari, public speaking,
+  pronunciation, free talk, debate, interpreter training. Mikrofon asli
+  (Web Speech API) dengan cadangan ketik; skor dari kata yang dikenali,
+  **bukan** penilaian fonetik/aksen.
+- **Qori**: koreksi grammar + penjelasan Indonesia + versi natural.
+- **Gemini paste-only**: cukup tempel API key, tanpa nama key/model.
+  Format lama `AIza…` dan baru `AQ.…` didukung, model dideteksi otomatis
+  dan diuji nyata (daftar model + generateContent), boleh simpan banyak
+  key, error 401/403/404/429/500/503 dijelaskan penyebab + perbaikannya.
+- **PWA**: bisa di-install di Chrome (manifest + ikon + service worker),
+  materi dan progres tetap jalan offline setelah dibuka sekali online; AI butuh internet.
+
+## Menjalankan lokal
+
+```bash
+npm ci
+npm run dev        # http://localhost:5173
+npm test           # tes logika inti
+npm run typecheck
+npm run build      # hasil di dist/
+npm run preview    # http://localhost:4173
+```
+
+Butuh Node.js >= 20. Tidak ada file `.env` yang diperlukan
+(lihat `.env.example`).
+
+## Deploy
+
+- **Vercel**: import repository ini; `vercel.json` sudah mengatur build
+  Vite, output `dist`, rewrite SPA, dan header service worker/manifest.
+  PWA installable membutuhkan HTTPS (Vercel menyediakannya).
+- **Hosting statis lain**: unggah isi `dist/` ke server HTTPS mana pun.
+- **GitHub Pages** (subpath): `npm run build -- --base=/english-quest/`.
+
+## GitHub Actions
+
+- `ci.yml`: setiap push ke `main`/PR — tes, typecheck, build, dan paket
+  `english-quest-dist.zip` sebagai artifact yang bisa diunduh
+  (artifact-nya zip berisi zip: ekstrak dua kali).
+- `release.yml`: push tag `v*` (mis. `v1.0.0`) — build lalu lampirkan
+  zip ke GitHub Release.
+
+## Keamanan API key
+
+- Key **tidak pernah** ada di kode sumber/repository.
+- Key yang ditempel pengguna tersimpan hanya di localStorage browser
+  perangkat itu dan dikirim lewat header `x-goog-api-key` ke endpoint
+  resmi Google (`generativelanguage.googleapis.com`) saja.
+- Karena aplikasi berjalan sepenuhnya di browser, siapa pun yang bisa
+  membuka perangkat/browser itu secara teknis bisa melihat key tersimpan.
+  Jangan pakai key yang sama untuk layanan berbayar sensitif; buat key
+  khusus di [Google AI Studio](https://aistudio.google.com/app/apikey).
+- Key dari proyek Google yang sama berbagi kuota yang sama.
+
+## Struktur
+
+```
+src/App.tsx      UI: Beranda, Adventure Map, Latihan, Speaking Studio, Profil
+src/data.ts      Kurikulum 19 unit/57 pelajaran, 28 verb, mode speaking
+src/lib.ts       Progres lokal, pembuatan soal, penilaian, Qori offline
+src/gemini.ts    Deteksi format key, model discovery, tes koneksi, diagnostik error
+public/          manifest PWA + service worker (ikon dibuat scripts/)
+scripts/         Pembuat ikon PWA dari kode
+tests/           Tes otomatis logika inti
+.github/         CI + Release workflows
+vercel.json      Konfigurasi deploy Vercel
+```
+
+## Batasan jujur
+
+- Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
+  butuh internet. Belum teruji di semua HP.
+- 57 pelajaran adalah jalur ringkas A1–C1, bukan jaminan penguasaan CEFR
+  penuh atau sertifikasi C1.
+- Progres lokal hilang bila data browser dibersihkan/ganti perangkat
+  (tidak ada akun/sinkronisasi di versi standalone ini).

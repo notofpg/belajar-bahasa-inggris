@@ -1,0 +1,971 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LESSONS, SPEAKING_MODES, UNITS, VERBS, type Lesson } from "./data";
+import {
+  detectKeyFormat, generateWithGemini, loadActiveKeyId, loadKeys, maskKey,
+  saveActiveKeyId, saveKeys, testGeminiKey, type StoredKey,
+} from "./gemini";
+import { Avatar, CHARACTERS, Say, type CharacterId } from "./avatars";
+import { installButtonSounds, playSound, setSoundOn, setTtsSpeaking, soundOn } from "./sound";
+import {
+  awardXp, currentLessonIndex, exercisesForLesson, isCorrect, isUnlocked,
+  levelOf, loadProgress, normalizeProgress, offlineTutorReply, resetProgress,
+  saveProgress, speakingScore, streakOf, todayKey, verbExercises,
+  type Exercise, type Progress,
+} from "./lib";
+
+type Tab = "beranda" | "belajar" | "latihan" | "speaking" | "profil";
+
+function speak(text: string) {
+  try {
+    if (!("speechSynthesis" in window)) throw new Error("no-tts");
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    u.rate = 0.85;
+    setTtsSpeaking(true);
+    u.onend = () => setTtsSpeaking(false);
+    u.onerror = () => { setTtsSpeaking(false); window.dispatchEvent(new Event("eq-tts-unavailable")); };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch {
+    window.dispatchEvent(new Event("eq-tts-unavailable"));
+  }
+}
+
+/** Batas XP harian dari chat/evaluasi supaya tidak bisa di-farming. */
+function claimDailyXp(kind: string, amount: number, cap: number): number {
+  try {
+    const key = `english-quest-xp-${kind}-${todayKey()}`;
+    const used = Number(localStorage.getItem(key) ?? 0) || 0;
+    const granted = Math.max(0, Math.min(amount, cap - used));
+    localStorage.setItem(key, String(used + granted));
+    return granted;
+  } catch {
+    return amount;
+  }
+}
+
+type Recog = {
+  lang: string; interimResults: boolean; maxAlternatives: number;
+  onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void; stop: () => void;
+};
+
+function recognitionCtor(): (new () => Recog) | null {
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => Recog) | null;
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("beranda");
+  const [progress, setProgressState] = useState<Progress>(() => loadProgress());
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [verbLevel, setVerbLevel] = useState<number | null>(null);
+  const [practice, setPractice] = useState<{ title: string; exercises: Exercise[] } | null>(null);
+  const [belajarFocus, setBelajarFocus] = useState<"peta" | "verb">("peta");
+
+  const setProgress = (updater: (p: Progress) => Progress) => {
+    setProgressState((prev) => {
+      const next = normalizeProgress(updater(prev));
+      saveProgress(next);
+      return next;
+    });
+  };
+
+  useEffect(() => installButtonSounds(), []);
+  useEffect(() => {
+    // Tab Belajar mengatur scroll-nya sendiri (ke node saat ini / seksi verb);
+    // scroll-to-top di sini akan membatalkannya dan mendaratkan pemula di C1.
+    if (tab !== "belajar" || lesson || verbLevel !== null || practice) window.scrollTo({ top: 0 });
+  }, [tab, lesson, verbLevel, practice]);
+
+  const streak = streakOf(progress.studyDays);
+  const currentIdx = currentLessonIndex(progress.completed);
+  const current = LESSONS[currentIdx];
+  const xpToday = progress.xpDate === todayKey() ? progress.xpToday : 0;
+
+  const finishSession = (_title: string, correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], lessonId?: string, verbId?: string, isRetry = false) => {
+    // Percobaan ulang setelah gagal: kelulusan tetap dicatat, tapi XP dan
+    // kesalahan tidak digandakan.
+    const xp = isRetry ? 0 : Math.max(5, Math.round((correct / Math.max(1, total)) * 20) + correct * 2);
+    setProgress((p) => {
+      let next = awardXp(p, xp);
+      next = {
+        ...next,
+        hearts: 5,
+        mistakes: isRetry ? next.mistakes : [...next.mistakes, ...mistakes.map((m) => ({ ...m, at: new Date().toISOString() }))].slice(-100),
+      };
+      if (lessonId && correct >= Math.ceil(total * 0.6)) {
+        const stars = correct === total ? 3 : correct >= total * 0.8 ? 2 : 1;
+        next = {
+          ...next,
+          completed: next.completed.includes(lessonId) ? next.completed : [...next.completed, lessonId],
+          stars: { ...next.stars, [lessonId]: Math.max(next.stars[lessonId] ?? 0, stars) },
+        };
+      }
+      if (verbId) next = { ...next, verbDone: next.verbDone.includes(verbId) ? next.verbDone : [...next.verbDone, verbId] };
+      return next;
+    });
+    return xp;
+  };
+
+  if (lesson) {
+    return (
+      <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setLesson(null); setTab(t); }}>
+        <LessonSession lesson={lesson} onExit={() => setLesson(null)}
+          onFinish={(c, t, m, retry) => finishSession(lesson.title, c, t, m, lesson.id, undefined, retry)} />
+      </Shell>
+    );
+  }
+  if (verbLevel !== null) {
+    return (
+      <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setVerbLevel(null); setTab(t); }}>
+        <Runner
+          title={`Belajar Verb — Level ${verbLevel}`}
+          exercises={verbExercises(verbLevel)}
+          onExit={() => setVerbLevel(null)}
+          onFinish={(c, t, m, retry) => finishSession("Verb", c, t, m, undefined, `verb-${verbLevel}`, retry)}
+        />
+      </Shell>
+    );
+  }
+  if (practice) {
+    return (
+      <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setPractice(null); setTab(t); }}>
+        <Runner title={practice.title} exercises={practice.exercises} onExit={() => setPractice(null)}
+          onFinish={(c, t, m, retry) => finishSession(practice.title, c, t, m, undefined, undefined, retry)} />
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell progress={progress} streak={streak} tab={tab} setTab={setTab}>
+      {tab === "beranda" && (
+        <main className="page">
+          <Say who="qori" expression="semangat">Halo{progress.name ? `, ${progress.name}` : ""}! Aku Qori, gurumu. Satu ketukan, kita mulai.</Say>
+          <h1>Siap belajar hari ini?</h1>
+          <div className="target-slim">
+            <span>🎯 Target: {xpToday}/{progress.dailyTarget} XP{xpToday >= progress.dailyTarget ? " 🎉" : ""}</span>
+            <div className="bar grow" role="progressbar" aria-label="Target XP hari ini" aria-valuenow={xpToday} aria-valuemin={0} aria-valuemax={progress.dailyTarget}>
+              <span style={{ width: `${Math.min(100, (xpToday / progress.dailyTarget) * 100)}%` }} />
+            </div>
+          </div>
+          {progress.completed.length >= LESSONS.length ? (
+            <>
+              <div className="card center">
+                <div className="celebrate" aria-hidden>🏆</div>
+                <strong>Semua {LESSONS.length} pelajaran selesai!</strong>
+                <p className="sub">Luar biasa. Ulangi pelajaran mana pun dari peta, atau asah speaking-mu. Kurikulum akan bertambah bertahap.</p>
+              </div>
+              <button className="big-btn" onClick={() => { setBelajarFocus("peta"); setTab("belajar"); }}>
+                ▶ Lihat Peta & Ulangi
+              </button>
+            </>
+          ) : (
+            <button className="big-btn" onClick={() => setLesson(current)}>
+              ▶ {progress.completed.length ? "Lanjut Main" : "Mulai Main"}
+              <small>{current.unit.cefr} · {current.unit.title} — {current.title}</small>
+            </button>
+          )}
+          <button className="verb-card card" onClick={() => { setBelajarFocus("verb"); setTab("belajar"); }}>
+            <span className="verb-icon">🏃</span>
+            <span><strong>Belajar Verb</strong><small>go → went → gone · verb 1/2/3 dan kapan dipakai</small></span>
+            <span aria-hidden>›</span>
+          </button>
+          <p className="note center">Satu ketukan untuk mulai. Koinmu ∞, tidak akan habis.</p>
+        </main>
+      )}
+
+      {tab === "belajar" && (
+        <main className="page">
+          <h1>Petualanganmu</h1>
+          <Say who="nara">Aku Nara, teman belajarmu. Mulai dari bawah, naik terus ke atas. Ketuk level yang menyala ya!</Say>
+          <VerbPath done={progress.verbDone} onPlay={setVerbLevel} autoScroll={belajarFocus === "verb"} />
+          <AdventureMap completed={progress.completed} stars={progress.stars} currentIdx={currentIdx} onOpen={setLesson} autoScroll={belajarFocus === "peta"} />
+        </main>
+      )}
+
+      {tab === "latihan" && (
+        <Practice progress={progress} currentIdx={currentIdx} setPractice={setPractice} setVerbLevel={setVerbLevel} />
+      )}
+
+      {tab === "speaking" && <Speaking progress={progress} setProgress={setProgress} />}
+
+      {tab === "profil" && <Profile progress={progress} streak={streak} setProgress={setProgress} />}
+    </Shell>
+  );
+}
+
+function Shell({ children, progress, streak, tab, setTab, hideNav = false }: {
+  children: React.ReactNode; progress: Progress; streak: number; tab: Tab; setTab: (t: Tab) => void; hideNav?: boolean;
+}) {
+  const [ttsMsg, setTtsMsg] = useState(false);
+  useEffect(() => {
+    const onTts = () => setTtsMsg(true);
+    window.addEventListener("eq-tts-unavailable", onTts);
+    return () => window.removeEventListener("eq-tts-unavailable", onTts);
+  }, []);
+  const tabs: [Tab, string, string][] = [
+    ["beranda", "🏠", "Beranda"], ["belajar", "🗺️", "Belajar"], ["latihan", "✏️", "Latihan"],
+    ["speaking", "🎤", "Speaking"], ["profil", "👤", "Profil"],
+  ];
+  return (
+    <div className="app">
+      <header className="hud">
+        <span aria-label={`Streak ${streak} hari beruntun`}>🔥 {streak}</span>
+        <span aria-label={`${progress.xp} XP, poin pengalaman`}>⭐ {progress.xp}</span>
+        <span aria-label="Koin unlimited, tidak akan habis">🪙 ∞</span>
+        <span className="hud-level" aria-label={`Level ${levelOf(progress.xp)}`}>Lv {levelOf(progress.xp)}</span>
+      </header>
+      {ttsMsg && (
+        <p className="note tts-note" role="status">
+          🔊 Suara tidak tersedia di perangkat/browser ini, jadi tombol dengarkan tidak berbunyi. Latihan tetap bisa dikerjakan dengan membaca.
+          <button className="link-btn" onClick={() => setTtsMsg(false)}>Tutup</button>
+        </p>
+      )}
+      {children}
+      {!hideNav && (
+      <nav className="bottom-nav" aria-label="Menu utama">
+        {tabs.map(([id, icon, label]) => (
+          <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)} aria-current={tab === id}>
+            <span aria-hidden>{icon}</span>{label}
+          </button>
+        ))}
+      </nav>
+      )}
+    </div>
+  );
+}
+
+function VerbPath({ done, onPlay, autoScroll = false }: { done: string[]; onPlay: (level: number) => void; autoScroll?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (autoScroll) ref.current?.scrollIntoView({ block: "start" });
+  }, [autoScroll]);
+  const levels = [
+    [1, "Verb Dasar", "eat, drink, go… artinya apa?"],
+    [2, "Verb 1 / 2 / 3", "go → went → gone, kapan dipakai"],
+    [3, "Benar vs Salah", "Yesterday I went ✓ bukan I go ✗"],
+  ] as const;
+  const [showList, setShowList] = useState(false);
+  return (
+    <section className="card verb-path" ref={ref}>
+      <Say who="nara" expression="berpikir"><strong>Belajar Verb</strong> — kata kerja itu kunci kalimat Inggris.</Say>
+      <p className="sub">Verb 1 = sekarang/biasa · Verb 2 = kemarin · Verb 3 = setelah have/has (sudah/pernah).</p>
+      {levels.map(([level, title, desc]) => (
+        <button key={level} className="row-btn" onClick={() => onPlay(level)}>
+          <span className="node small">{done.includes(`verb-${level}`) ? "✓" : level}</span>
+          <span><strong>Level {level}: {title}</strong><small>{desc}</small></span>
+          <span aria-hidden>▶</span>
+        </button>
+      ))}
+      <button className="link-btn" onClick={() => setShowList(!showList)}>
+        {showList ? "Tutup daftar 28 verb" : "Lihat daftar 28 verb + suara"}
+      </button>
+      {showList && (
+        <ul className="verb-list">
+          {VERBS.map(([v1, v2, v3, arti]) => (
+            <li key={v1}>
+              <span><strong>{v1}</strong> → {v2} → {v3}<small>{arti}</small></span>
+              <button className="icon-btn" aria-label={`Dengarkan ${v1}`} onClick={() => speak(`${v1}, ${v2}, ${v3}`)}>🔊</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true }: {
+  completed: string[]; stars: Record<string, number>; currentIdx: number; onOpen: (l: Lesson) => void; autoScroll?: boolean;
+}) {
+  const currentRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (autoScroll) currentRef.current?.scrollIntoView({ block: "center" });
+  }, [autoScroll]);
+  // Bawah ke atas: render terbalik, level 1 di paling bawah.
+  const reversed = [...LESSONS].reverse();
+  let lastUnit = -1;
+  return (
+    <section aria-label="Peta petualangan">
+      {reversed.map((lesson) => {
+        const idx = LESSONS.indexOf(lesson);
+        const done = completed.includes(lesson.id);
+        const isCurrent = idx === currentIdx && !done;
+        const unlocked = isUnlocked(idx, completed);
+        const showBanner = lesson.unitIndex !== lastUnit;
+        lastUnit = lesson.unitIndex;
+        const offset = [0, 24, 36, 24, 0, -24, -36, -24][idx % 8];
+        return (
+          <div key={lesson.id}>
+            {showBanner && (
+              <div className={`unit-banner cefr-${lesson.unit.cefr.toLowerCase()}`}>
+                <strong>{lesson.unit.cefr} · {lesson.unit.title}</strong>
+                <small>{lesson.unit.goal}</small>
+              </div>
+            )}
+            <div className="map-row" style={{ transform: `translateX(${offset}px)` }}>
+              <button
+                ref={isCurrent ? currentRef : undefined}
+                className={`node ${done ? "done" : isCurrent ? "current" : unlocked ? "open" : "locked"} ${lesson.checkpoint ? "boss" : ""}`}
+                disabled={!unlocked}
+                onClick={() => onOpen(lesson)}
+                aria-label={`${lesson.unit.title} ${lesson.title}${done ? ", selesai" : unlocked ? "" : ", terkunci"}`}
+              >
+                {done ? "✓" : lesson.checkpoint ? "👑" : unlocked ? "★" : "🔒"}
+              </button>
+              <div className="map-label">
+                {isCurrent && <span className="start-tag"><Avatar who="qori" expression="semangat" size={30} /> MULAI DI SINI</span>}
+                <strong>{lesson.title}</strong>
+                <small>{lesson.unit.title}{done ? ` · ${"⭐".repeat(stars[lesson.id] ?? 1)}` : lesson.checkpoint ? " · Tantangan akhir unit" : ` · ${lesson.unit.grammarTitle}`}</small>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <p className="note center">🏁 Titik awal petualanganmu ada di sini, di bawah. Naik terus!</p>
+    </section>
+  );
+}
+
+function partnerOf(unitIndex: number): CharacterId {
+  return (["nara", "sari", "ratna", "emma"] as CharacterId[])[unitIndex % 4];
+}
+function speakerFor(ex: Exercise): CharacterId {
+  if (ex.category === "Verb") return "nara";
+  if (ex.kind === "dengar") return "emma";
+  if (ex.kind === "ucap") return "qori";
+  if (ex.category === "Grammar") return "ratna";
+  if (ex.category === "Kosakata") return "sari";
+  return "qori";
+}
+
+function LessonSession({ lesson, onExit, onFinish }: {
+  lesson: Lesson; onExit: () => void;
+  onFinish: (correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], retry: boolean) => number;
+}) {
+  const [started, setStarted] = useState(false);
+  if (!started) return <LessonIntro lesson={lesson} onBack={onExit} onStart={() => setStarted(true)} />;
+  return (
+    <Runner
+      title={`${lesson.unit.title} — ${lesson.title}`}
+      exercises={exercisesForLesson(lesson)}
+      onExit={onExit}
+      onFinish={onFinish}
+    />
+  );
+}
+
+function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () => void; onStart: () => void }) {
+  return (
+    <main className="page intro">
+      <button className="link-btn" onClick={onBack}>← Kembali</button>
+      <p className="chip">{lesson.unit.cefr} · {lesson.unit.title}</p>
+      <h1>{lesson.title}</h1>
+      <Say who="qori">Halo! Pelajaran ini kita belajar bareng {CHARACTERS[partnerOf(lesson.unitIndex)].name}. Dengarkan percakapannya dulu ya.</Say>
+      <div className="dialogue" aria-label="Contoh percakapan">
+        {lesson.unit.sentences.map(([en, id], i) => (
+          <Say key={en} who={i % 2 === 0 ? partnerOf(lesson.unitIndex) : "kamu"} right={i % 2 === 1} size={44}>
+            <strong>{en}</strong><small className="say-id">{id}</small>{" "}
+            <button className="icon-btn" aria-label="Dengarkan kalimat" onClick={() => speak(en)}>🔊</button>
+          </Say>
+        ))}
+      </div>
+      <p className="sub">Tujuan: {lesson.unit.goal}</p>
+      <section className="card">
+        <h2>{lesson.unit.grammarTitle}</h2>
+        <p>{lesson.unit.grammar}</p>
+      </section>
+      <section className="card">
+        <h2>Kata penting</h2>
+        <ul className="verb-list">
+          {lesson.unit.vocab.map(([en, id]) => (
+            <li key={en}><span><strong>{en}</strong><small>{id}</small></span>
+              <button className="icon-btn" aria-label={`Dengarkan ${en}`} onClick={() => speak(en)}>🔊</button></li>
+          ))}
+        </ul>
+        {lesson.unit.sentences.map(([en, id]) => (
+          <p key={en} className="example">“{en}” <small>= {id}</small>{" "}
+            <button className="icon-btn" aria-label="Dengarkan contoh" onClick={() => speak(en)}>🔊</button></p>
+        ))}
+      </section>
+      <button className="big-btn sticky-cta" onClick={onStart}>▶ Mulai Latihan</button>
+    </main>
+  );
+}
+
+function Runner({ title, exercises, onExit, onFinish }: {
+  title: string; exercises: Exercise[]; onExit: () => void;
+  onFinish: (correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], retry: boolean) => number;
+}) {
+  const [i, setI] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [built, setBuilt] = useState<string[]>([]);
+  const [checked, setChecked] = useState<boolean | null>(null);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [hearts, setHearts] = useState(5);
+  const [mistakes, setMistakes] = useState<{ prompt: string; answer: string; category: string }[]>([]);
+  const [doneXp, setDoneXp] = useState<number | null>(null);
+  const [listening, setListening] = useState(false);
+  const [micMsg, setMicMsg] = useState("");
+  const [isRetry, setIsRetry] = useState(false);
+  const answeredRef = useRef(0);
+  const ex = exercises[i];
+
+  const tryExit = () => {
+    if (answeredRef.current > 0 && doneXp === null &&
+        !window.confirm("Keluar sekarang? Jawaban sesi ini belum tersimpan.")) return;
+    onExit();
+  };
+
+  // Tombol Back Android menutup sesi (dengan konfirmasi), bukan keluar aplikasi.
+  useEffect(() => {
+    window.history.pushState({ eqRunner: true }, "");
+    const onPop = () => {
+      if (answeredRef.current > 0 && doneXp === null &&
+          !window.confirm("Keluar sekarang? Jawaban sesi ini belum tersimpan.")) {
+        window.history.pushState({ eqRunner: true }, "");
+        return;
+      }
+      onExit();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneXp]);
+
+  useEffect(() => { if (doneXp !== null && correctCount >= Math.ceil(exercises.length * 0.6)) playSound("finish"); }, [doneXp]); // eslint-disable-line
+  if (doneXp !== null) {
+    const passed = correctCount >= Math.ceil(exercises.length * 0.6);
+    const retry = () => {
+      setI(0); setPicked(null); setTyped(""); setBuilt([]); setChecked(null);
+      setCorrectCount(0); setHearts(5); setMistakes([]); setDoneXp(null);
+      setMicMsg(""); setIsRetry(true); answeredRef.current = 0;
+    };
+    return (
+      <main className="page center-page">
+        <div className="done-cast">
+          <Avatar who="nara" expression={passed ? "bangga" : "semangat"} size={64} />
+          <Avatar who="kamu" expression={passed ? "bangga" : "berpikir"} size={76} />
+          <Avatar who="qori" expression={passed ? "bangga" : "semangat"} size={64} />
+        </div>
+        <Say who="qori" expression={passed ? "bangga" : "semangat"}>{passed ? "Hebat! Kamu naik satu langkah lagi." : "Tidak apa-apa, semua yang mahir mulai dari mencoba. Coba lagi ya!"}</Say>
+        <h1>{passed ? "Selesai! Kerja bagus!" : "Belum lulus, tidak apa-apa."}</h1>
+        <p className="sub">
+          {correctCount} dari {exercises.length} benar
+          {doneXp > 0 ? ` · +${doneXp} XP` : ""} · 🪙 ∞
+          {!passed && ` Syarat lulus: minimal ${Math.ceil(exercises.length * 0.6)} benar. XP tetap kamu dapat.`}
+        </p>
+        {!passed && <button className="big-btn" onClick={retry}>↻ Coba Lagi Sekarang</button>}
+        <button className="big-btn" onClick={onExit}>{passed ? "Lanjut" : "Kembali Dulu"}</button>
+      </main>
+    );
+  }
+  if (!ex) return null;
+
+  const given = ex.kind === "susun" ? built.join(" ") : ex.kind === "ketik" || ex.kind === "ucap" ? typed : picked ?? "";
+  const canCheck = given.trim().length > 0 && checked === null;
+
+  const check = () => {
+    answeredRef.current += 1;
+    const ok = ex.kind === "ucap" ? speakingScore(given, ex.answer) >= 60 : isCorrect(given, ex);
+    setChecked(ok);
+    playSound(ok ? "correct" : "wrong");
+    if (ok) setCorrectCount((c) => c + 1);
+    else {
+      setHearts((h) => Math.max(0, h - 1));
+      setMistakes((m) => [...m, { prompt: ex.prompt, answer: ex.answer, category: ex.category }]);
+    }
+  };
+
+  const next = () => {
+    if (i + 1 >= exercises.length) {
+      setDoneXp(onFinish(correctCount, exercises.length, mistakes, isRetry));
+    } else {
+      setI(i + 1); setPicked(null); setTyped(""); setBuilt([]); setChecked(null); setMicMsg("");
+    }
+  };
+
+  const listen = () => {
+    const Ctor = recognitionCtor();
+    if (!Ctor) { setMicMsg("Mikrofon tidak didukung browser ini. Ketik jawabanmu saja, tetap dihitung."); return; }
+    const rec = new Ctor();
+    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
+    setListening(true); setMicMsg("Mendengarkan… ucapkan sekarang 🎤");
+    rec.onresult = (e) => { setTyped(e.results[0][0].transcript); setMicMsg(""); };
+    rec.onerror = (e) => setMicMsg(e.error === "not-allowed"
+      ? "Izin mikrofon ditolak. Izinkan di pengaturan browser, atau ketik jawabanmu."
+      : "Suara tidak tertangkap. Coba lagi atau ketik jawabanmu.");
+    rec.onend = () => setListening(false);
+    try { rec.start(); } catch { setListening(false); setMicMsg("Mikrofon gagal dimulai. Ketik jawabanmu saja."); }
+  };
+
+  return (
+    <main className="page runner">
+      <div className="runner-top">
+        <button className="icon-btn" aria-label="Keluar latihan" onClick={tryExit}>✕</button>
+        <div className="bar grow" role="progressbar" aria-label="Kemajuan soal" aria-valuenow={i} aria-valuemin={0} aria-valuemax={exercises.length}><span style={{ width: `${(i / exercises.length) * 100}%` }} /></div>
+        <span title="Hearts — habis pun bisa isi ulang gratis">❤️ {hearts}</span>
+      </div>
+      <p className="chip">{title} · Soal {i + 1}/{exercises.length}</p>
+      <Say who={speakerFor(ex)} expression={ex.kind === "ucap" ? "semangat" : "senang"}>
+        {ex.kind === "ucap" ? "Giliranmu bicara. Aku dengarkan!" : ex.category === "Verb" ? "Verb lagi, kamu pasti bisa!" : "Pelan-pelan saja, pikirkan dulu."}
+      </Say>
+      <h1 className="question">{ex.prompt}</h1>
+      {ex.hint && <p className="sub">Artinya: {ex.hint}</p>}
+      {ex.speakText && (
+        <button className="sound-btn" onClick={() => speak(ex.speakText!)}>🔊 Dengarkan</button>
+      )}
+
+      {ex.choices && (
+        <div className="choices">
+          {ex.choices.map((choice) => (
+            <button key={choice} disabled={checked !== null} aria-pressed={picked === choice}
+              className={`choice ${picked === choice ? "picked" : ""} ${checked !== null && choice === ex.answer ? "right" : ""} ${checked === false && picked === choice ? "wrong" : ""}`}
+              onClick={() => setPicked(choice)}>{choice}</button>
+          ))}
+        </div>
+      )}
+
+      {ex.kind === "susun" && ex.words && (
+        <>
+          <div className="built" aria-live="polite">{built.join(" ") || "Ketuk kata di bawah…"}</div>
+          <div className="word-bank">
+            {ex.words.map((word, wi) => {
+              const used = built.filter((b) => b === word).length > ex.words!.slice(0, wi).filter((w) => w === word).length;
+              return (
+                <button key={wi} className="word-chip" disabled={used || checked !== null}
+                  onClick={() => setBuilt([...built, word])}>{word}</button>
+              );
+            })}
+          </div>
+          {built.length > 0 && checked === null && (
+            <button className="link-btn" onClick={() => setBuilt(built.slice(0, -1))}>⌫ Hapus kata terakhir</button>
+          )}
+        </>
+      )}
+
+      {(ex.kind === "ketik" || ex.kind === "ucap") && (
+        <div className="type-box">
+          {ex.kind === "ucap" && (
+            <button className="mic-btn" onClick={listen} disabled={listening || checked !== null}>
+              {listening ? "🎤 Mendengarkan…" : "🎤 Ucapkan"}
+            </button>
+          )}
+          <input value={typed} disabled={checked !== null} onChange={(e) => setTyped(e.target.value)}
+            placeholder={ex.kind === "ucap" ? "Hasil ucapan / ketik di sini" : "Tulis jawabanmu"}
+            aria-label="Jawaban" autoComplete="off" />
+          {micMsg && <p className="note">{micMsg}</p>}
+          {ex.kind === "ucap" && <p className="note">Skor dari kata yang dikenali mikrofon, bukan nilai fonetik.</p>}
+        </div>
+      )}
+
+      {checked === null ? (
+        <button className="big-btn" data-sound="none" disabled={!canCheck} onClick={check}>Periksa</button>
+      ) : (
+        <div className={`feedback ${checked ? "good" : "bad"}`} role="status">
+          <Say who={checked ? "nara" : "qori"} expression={checked ? "bangga" : "semangat"} size={46}>
+            <strong>{checked ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}</strong>
+          </Say>
+          <p>{ex.explain}</p>
+          {hearts === 0 && !checked && <p>Hearts habis? Tenang, terisi lagi gratis — koinmu ∞, belajar tidak berhenti.</p>}
+          <button className="big-btn" onClick={next}>{i + 1 >= exercises.length ? "Selesai" : "Lanjut"}</button>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Practice({ progress, currentIdx, setPractice, setVerbLevel }: {
+  progress: Progress; currentIdx: number;
+  setPractice: (p: { title: string; exercises: Exercise[] }) => void;
+  setVerbLevel: (n: number) => void;
+}) {
+  const unlockedLessons = LESSONS.slice(0, currentIdx + 1);
+  const poolSize = new Set(unlockedLessons.flatMap((l) => exercisesForLesson(l)).map((e) => e.prompt)).size;
+  const quickCount = Math.min(6, poolSize);
+  const challengeCount = Math.min(10, poolSize);
+  const mixed = (count: number) => {
+    const all = unlockedLessons.flatMap((l) => exercisesForLesson(l));
+    const shuffled = [...all].sort(() => Math.random() - 0.5);
+    const seen = new Set<string>();
+    return shuffled.filter((e) => (seen.has(e.prompt) ? false : (seen.add(e.prompt), true))).slice(0, count);
+  };
+  const review: Exercise[] = progress.mistakes.slice(-8).map((m) => ({
+    kind: "ketik", prompt: m.prompt, answer: m.answer,
+    explain: `Jawaban benar: ${m.answer}`, category: m.category,
+  }));
+  const weakCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    progress.mistakes.forEach((m) => counts.set(m.category, (counts.get(m.category) ?? 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }, [progress.mistakes]);
+
+  return (
+    <main className="page">
+      <h1>Latihan</h1>
+      <Say who="qori">Pilih satu saja, langsung main. Semua memberi XP, koinmu ∞.</Say>
+      <button className="row-btn card" onClick={() => setPractice({ title: "Latihan Cepat", exercises: mixed(quickCount) })}>
+        <span className="node small">⚡</span><span><strong>Latihan Cepat</strong><small>{quickCount} soal campuran dari materimu</small></span><span>▶</span>
+      </button>
+      <button className="row-btn card" onClick={() => setPractice({ title: "Tantangan Campuran", exercises: mixed(challengeCount) })}>
+        <span className="node small">🏆</span><span><strong>Tantangan Campuran</strong><small>{challengeCount} soal campuran, XP lebih besar</small></span><span>▶</span>
+      </button>
+      <button className="row-btn card" onClick={() => setVerbLevel(2)}>
+        <span className="node small">🏃</span><span><strong>Kuis Verb 1/2/3</strong><small>go → went → gone</small></span><span>▶</span>
+      </button>
+      <button className="row-btn card" disabled={!review.length}
+        onClick={() => setPractice({ title: "Review Kesalahan", exercises: review })}>
+        <span className="node small">🔁</span>
+        <span><strong>Review Kesalahan</strong><small>{review.length ? `${review.length} soal yang pernah salah${weakCategory ? ` · terlemah: ${weakCategory}` : ""}` : "Belum ada kesalahan tercatat"}</small></span>
+        <span>▶</span>
+      </button>
+    </main>
+  );
+}
+
+function activeGemini(): { key: string; model: string } | null {
+  const keys = loadKeys();
+  const active = keys.find((k) => k.id === loadActiveKeyId()) ?? keys.find((k) => k.status === "terhubung");
+  return active?.model ? { key: active.key, model: active.model } : null;
+}
+
+function Speaking({ progress, setProgress }: { progress: Progress; setProgress: (u: (p: Progress) => Progress) => void }) {
+  const [mode, setMode] = useState<(typeof SPEAKING_MODES)[number]>(SPEAKING_MODES[0]);
+  const [difficulty, setDifficulty] = useState(0);
+  const [transcript, setTranscript] = useState("");
+  const [listening, setListening] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [chat, setChat] = useState<{ role: "kamu" | "qori"; text: string }[]>([
+    { role: "qori", text: "Halo! Aku Qori, guru bahasa Inggrismu. Tulis atau ucapkan kalimat Inggris, nanti kukoreksi dengan penjelasan bahasa Indonesia." },
+  ]);
+  const [chatInput, setChatInput] = useState("");
+  const [showExample, setShowExample] = useState(false);
+  const prompt = mode.prompts[difficulty];
+
+  const listen = () => {
+    const Ctor = recognitionCtor();
+    if (!Ctor) { setMsg("Mikrofon tidak didukung browser ini. Ketik kalimatmu di kotak bawah — tetap bisa dievaluasi."); return; }
+    const rec = new Ctor();
+    rec.lang = mode.id === "interpreter" && difficulty !== 1 ? "id-ID" : "en-US";
+    rec.interimResults = false; rec.maxAlternatives = 3;
+    setListening(true); setMsg("Mendengarkan… bicara sekarang 🎤");
+    rec.onresult = (e) => { setTranscript(e.results[0][0].transcript); setMsg(""); };
+    rec.onerror = (e) => setMsg(e.error === "not-allowed"
+      ? "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan browser, lalu coba lagi."
+      : "Suara tidak tertangkap. Coba lagi, lebih dekat ke mikrofon.");
+    rec.onend = () => setListening(false);
+    try { rec.start(); } catch { setListening(false); setMsg("Mikrofon gagal dimulai. Ketik kalimatmu saja."); }
+  };
+
+  const evaluate = async () => {
+    if (!transcript.trim()) return;
+    setBusy(true); setFeedback("");
+    const score = mode.id === "pronunciation" ? speakingScore(transcript, prompt) : Math.min(85, 30 + transcript.trim().split(/\s+/).length * 5);
+    const gemini = activeGemini();
+    try {
+      const text = gemini
+        ? await generateWithGemini(gemini.key, gemini.model,
+            `Kamu Qori, guru bahasa Inggris yang sabar untuk pemula Indonesia. Mode latihan: ${mode.title}. Topik: "${prompt}". Siswa berkata: "${transcript}". Beri evaluasi singkat dalam bahasa Indonesia: 1) yang sudah bagus, 2) koreksi grammar/kosakata bila ada dengan kalimat benarnya, 3) versi lebih natural, 4) satu latihan perbaikan kecil. Jangan memberi skor fonetik. Maksimal 150 kata.`)
+        : `Kamu berkata: “${transcript}”.\n\n${offlineTutorReply(transcript)}\n\nSkor kelancaran kasar dari panjang kalimat: ${score}/100 (bukan nilai fonetik).`;
+      setFeedback(text);
+      setProgress((p) => awardXp({
+        ...p,
+        speaking: [...p.speaking, { mode: mode.title, prompt, transcript, score, at: new Date().toISOString() }].slice(-50),
+      }, claimDailyXp("speaking", 10, 50)));
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Evaluasi gagal. Coba lagi.");
+    } finally { setBusy(false); }
+  };
+
+  const sendChat = async () => {
+    const text = chatInput.trim();
+    if (!text || busy) return;
+    setChatInput("");
+    setChat((c) => [...c, { role: "kamu", text }]);
+    setBusy(true);
+    const gemini = activeGemini();
+    try {
+      const reply = gemini
+        ? await generateWithGemini(gemini.key, gemini.model,
+            `Kamu Qori, guru bahasa Inggris sabar untuk pemula Indonesia (level sekitar A1-A2, XP siswa ${progress.xp}). Jelaskan terutama dalam bahasa Indonesia sederhana, beri contoh Inggris + terjemahan, koreksi kesalahan dengan lembut, beri satu latihan kecil. Siswa: "${text}"`)
+        : offlineTutorReply(text);
+      setChat((c) => [...c, { role: "qori", text: reply }]);
+      setProgress((p) => awardXp(p, claimDailyXp("chat", 5, 25)));
+    } catch (err) {
+      setChat((c) => [...c, { role: "qori", text: err instanceof Error ? err.message : "Qori gagal menjawab. Coba lagi." }]);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <main className="page">
+      <h1>Speaking 🎤</h1>
+      <Say who={mode.id === "public" ? "ratna" : mode.id === "interpreter" ? "emma" : mode.id === "pronunciation" ? "qori" : "nara"}>
+        Baca soalnya, lalu ketuk tombol biru dan bicara denganku. Itu saja.
+      </Say>
+      <Say who="kamu" right size={44}>Siap, aku berani coba!</Say>
+      <section className="card">
+        <p className="chip">{mode.title} · {["Mudah", "Sedang", "Sulit"][difficulty]}</p>
+        <h2>{prompt}</h2>
+        <p className="sub">Artinya: {mode.promptsId[difficulty]}</p>
+        <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
+        <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
+          {showExample ? "Tutup contoh" : "Butuh contoh jawaban?"}
+        </button>
+        {showExample && (
+          <p className="note">Contoh: “{mode.examples[difficulty]}”{" "}
+            <button className="link-btn" onClick={() => speak(mode.examples[difficulty])}>🔊 Dengarkan</button>
+          </p>
+        )}
+        <details className="fold">
+          <summary>Ganti tingkat kesulitan</summary>
+          <div className="segmented" role="group" aria-label="Tingkat kesulitan">
+            {["Mudah", "Sedang", "Sulit"].map((label, i) => (
+              <button key={label} className={difficulty === i ? "active" : ""} aria-pressed={difficulty === i} onClick={() => setDifficulty(i)}>{label}</button>
+            ))}
+          </div>
+        </details>
+        <button className="mic-btn big" onClick={listen} disabled={listening}>
+          {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
+        </button>
+        {msg && <p className="note" role="status">{msg}</p>}
+        <label className="field">Kalimatmu (hasil suara / ketik sendiri)
+          <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={3}
+            placeholder="Kalimatmu muncul di sini…" />
+        </label>
+        <button className="big-btn" disabled={!transcript.trim() || busy} onClick={evaluate}>
+          {busy ? "Qori menilai…" : "Minta Evaluasi Qori (hingga +10 XP)"}
+        </button>
+        {feedback && <div className="feedback good"><Say who="qori" expression="bangga" size={46}><strong>Evaluasi Qori</strong></Say><p className="pre">{feedback}</p></div>}
+        <p className="note">Skor speaking dari kata yang dikenali mikrofon — bukan penilaian aksen/fonetik. Teks/transkrip yang kamu kirim ke Qori diteruskan ke Google Gemini; suara dapat diproses layanan pengenalan suara browser.</p>
+      </section>
+
+      <h2 className="section-title">Latihan lain</h2>
+      <div className="mode-grid">
+        {SPEAKING_MODES.map((m) => (
+          <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
+            onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
+          </button>
+        ))}
+      </div>
+
+      <section className="card">
+        <h2>Ngobrol dengan Qori</h2>
+        <p className="sub">{activeGemini() ? "Terhubung ke Gemini-mu." : "Mode offline (koreksi dasar). Tempel API key Gemini di Profil untuk AI penuh."}</p>
+        <div className="chat">
+          {chat.map((m, i) => (
+            <Say key={i} who={m.role === "qori" ? "qori" : "kamu"} right={m.role === "kamu"} size={42}>{m.text}</Say>
+          ))}
+        </div>
+        <div className="chat-row">
+          <input value={chatInput} onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendChat()}
+            placeholder="Tulis kalimat Inggris…" aria-label="Pesan untuk Qori" />
+          <button className="send-btn" disabled={busy || !chatInput.trim()} onClick={sendChat}>Kirim</button>
+        </div>
+      </section>
+
+      {progress.speaking.length > 0 && (
+        <section className="card">
+          <h2>Riwayat Speaking</h2>
+          <ul className="history">
+            {[...progress.speaking].reverse().slice(0, 5).map((s, i) => (
+              <li key={i}><strong>{s.mode}</strong> · skor {s.score}<small>“{s.transcript}”</small></li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Profile({ progress, streak, setProgress }: {
+  progress: Progress; streak: number; setProgress: (u: (p: Progress) => Progress) => void;
+}) {
+  const [keys, setKeys] = useState<StoredKey[]>(() => loadKeys());
+  const [activeId, setActiveId] = useState<string | null>(() => loadActiveKeyId());
+  const [newKey, setNewKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [keyMsg, setKeyMsg] = useState("");
+  const [testing, setTesting] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [targetText, setTargetText] = useState(String(progress.dailyTarget));
+  const [installMsg, setInstallMsg] = useState("");
+  const [sound, setSound] = useState(() => soundOn());
+
+  const persistKeys = (next: StoredKey[], active: string | null) => {
+    setKeys(next); saveKeys(next); setActiveId(active); saveActiveKeyId(active);
+  };
+
+  const addAndTest = async () => {
+    const raw = newKey.replace(/\s+/g, "");
+    if (!raw) return;
+    if (keys.some((k) => k.key === raw)) {
+      setKeyMsg("Key itu sudah tersimpan. Tidak perlu ditambah lagi.");
+      setNewKey(""); setShowKey(false);
+      return;
+    }
+    if (detectKeyFormat(raw) === "lain" &&
+        !window.confirm("Format key ini tidak dikenali (bukan AIza… atau AQ.…). Pastikan ini benar API key Gemini, bukan password/token lain. Tetap simpan dan tes?")) {
+      return;
+    }
+    const entry: StoredKey = {
+      id: `${Date.now()}`, key: raw, status: "belum-dites",
+      note: `Format ${detectKeyFormat(raw)}`,
+    };
+    const withNew = [...keys, entry];
+    persistKeys(withNew, activeId);
+    setNewKey(""); setShowKey(false);
+    await testKey(entry, withNew);
+  };
+
+  const testKey = async (entry: StoredKey, list = keys) => {
+    setTesting(entry.id); setKeyMsg("Menguji koneksi ke Google…");
+    const result = await testGeminiKey(entry.key);
+    const updated = list.map((k) => k.id === entry.id
+      ? { ...k, status: result.ok ? "terhubung" as const : "gagal" as const, model: result.model, lastTest: result.testedAt, note: result.title }
+      : k);
+    persistKeys(updated, result.ok ? entry.id : activeId);
+    setKeyMsg(result.ok ? `✅ ${result.title}. Qori sekarang memakai key ini.` : `❌ ${result.title}. ${result.fix ?? ""}`);
+    setTesting(null);
+  };
+
+  const install = async () => {
+    const w = window as unknown as { __eqInstallPrompt?: { prompt: () => void; userChoice: Promise<{ outcome: string }> } };
+    if (w.__eqInstallPrompt) {
+      w.__eqInstallPrompt.prompt();
+      const choice = await w.__eqInstallPrompt.userChoice;
+      setInstallMsg(choice.outcome === "accepted" ? "Terpasang! Buka English Quest dari layar utama HP-mu." : "Instal dibatalkan. Kamu tetap bisa belajar di browser.");
+    } else {
+      setInstallMsg("Di Chrome HP: ketuk menu ⋮ lalu “Install aplikasi” / “Tambahkan ke layar utama”. Harus dibuka dari alamat HTTPS.");
+    }
+  };
+
+  const achievements: [string, boolean][] = [
+    ["🌱 Pelajaran pertama selesai", progress.completed.length >= 1],
+    ["🔥 Streak 3 hari", streak >= 3],
+    ["⭐ 100 XP", progress.xp >= 100],
+    ["🏃 Kuis Verb selesai", progress.verbDone.length >= 1],
+    ["🎤 Speaking pertama", progress.speaking.length >= 1],
+    ["👑 Checkpoint unit", progress.completed.some((id) => id.endsWith("-3"))],
+  ];
+
+  return (
+    <main className="page">
+      <h1>Profil</h1>
+      <section className="card stats">
+        <div><strong>{progress.xp}</strong><small>Total XP</small></div>
+        <div><strong>🔥 {streak}</strong><small>Hari beruntun</small></div>
+        <div><strong>{progress.completed.length}/{LESSONS.length}</strong><small>Pelajaran selesai</small></div>
+        <div><strong>{UNITS.length} unit</strong><small>Materi A1–C1, bertambah bertahap</small></div>
+      </section>
+      <section className="card">
+        <h2>Kenalan dengan Karakter</h2>
+        <div className="cast-grid">
+          {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
+            <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
+          ))}
+        </div>
+      </section>
+      <details className="card fold-card">
+        <summary>🏆 Pencapaian</summary>
+        <ul className="history">
+          {achievements.map(([label, got]) => <li key={label} className={got ? "" : "dim"}>{got ? "✅" : "🔒"} {label}</li>)}
+        </ul>
+      </details>
+      <details className="card fold-card">
+        <summary>⚙️ Pengaturan</summary>
+        <label className="field">Namamu
+          <input value={progress.name} placeholder="Nama panggilan"
+            onChange={(e) => setProgress((p) => ({ ...p, name: e.target.value }))} />
+        </label>
+        <label className="field">Target XP per hari
+          <input type="number" min={5} max={200} value={targetText}
+            onChange={(e) => {
+              setTargetText(e.target.value);
+              const n = Number(e.target.value);
+              if (Number.isFinite(n) && n >= 5 && n <= 200) {
+                setProgress((p) => ({ ...p, dailyTarget: n }));
+              }
+            }}
+            onBlur={() => setTargetText(String(progress.dailyTarget))} />
+        </label>
+        <button className="row-btn" data-sound="none" aria-pressed={sound} onClick={() => { const next = !sound; setSound(next); setSoundOn(next); }}>
+          <span>{sound ? "🔊" : "🔇"}</span><span><strong>Suara tombol & efek</strong><small>{sound ? "Nyala — pop lembut saat mengetuk" : "Mati — tidak ada bunyi tombol"}</small></span>
+          <span aria-hidden>{sound ? "Nyala" : "Mati"}</span>
+        </button>
+        <button className="row-btn" onClick={install}><span>📲</span><span><strong>Install English Quest</strong><small>Pasang di layar utama HP (PWA)</small></span></button>
+        {installMsg && <p className="note" role="status">{installMsg}</p>}
+      </details>
+
+      <details className="card fold-card">
+        <summary>🔑 Koneksi Gemini AI (untuk Qori)</summary>
+        <p className="sub">
+          Versi mandiri ini tidak punya AI bawaan Muse. Qori memakai API key Gemini milikmu sendiri:
+          cukup tempel key-nya — tanpa nama, tanpa memilih model. Format lama <code>AIza…</code> dan baru <code>AQ.…</code> sama-sama didukung.
+          Key tersimpan hanya di browser perangkat ini, tidak dikirim ke mana pun selain Google.
+        </p>
+        <label className="field">Tempel API key Gemini
+          <span className="key-row">
+            <input type={showKey ? "text" : "password"} value={newKey} autoComplete="off"
+              autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              onChange={(e) => setNewKey(e.target.value)} placeholder="AIza… atau AQ.…" aria-label="API key Gemini" />
+            <button className="icon-btn" onClick={() => setShowKey(!showKey)} aria-label={showKey ? "Sembunyikan key" : "Tampilkan key"}>
+              {showKey ? "🙈" : "👁️"}
+            </button>
+          </span>
+        </label>
+        <button className="big-btn" disabled={!newKey.trim() || testing !== null} onClick={addAndTest}>
+          {testing ? "Menguji…" : "Connect & Tes Koneksi"}
+        </button>
+        {keyMsg && <p className="note" role="status">{keyMsg}</p>}
+        {keys.length > 0 && (
+          <ul className="history">
+            {keys.map((k) => (
+              <li key={k.id}>
+                <strong>{maskKey(k.key)}</strong> {activeId === k.id ? "· aktif" : ""}<br />
+                <small>{k.status === "terhubung" ? `✅ Terhubung${k.model ? ` · ${k.model}` : ""}` : k.status === "gagal" ? `❌ ${k.note ?? "Gagal"}` : "Belum dites"}
+                  {k.lastTest ? ` · dites ${new Date(k.lastTest).toLocaleString("id-ID")}` : ""}</small>
+                <span className="key-actions">
+                  <button onClick={() => testKey(k)} disabled={testing !== null}>Tes</button>
+                  {activeId !== k.id && k.status === "terhubung" && (
+                    <button onClick={() => persistKeys(keys, k.id)}>Aktifkan</button>
+                  )}
+                  <button onClick={() => persistKeys(keys.filter((x) => x.id !== k.id), activeId === k.id ? null : activeId)}>Hapus</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="note">Boleh simpan banyak key. Catatan jujur: key dari proyek Google yang sama berbagi kuota yang sama.</p>
+        {keys.length > 0 && (
+          <button className="danger-btn" onClick={() => {
+            if (window.confirm("Hapus semua API key dari perangkat ini?")) {
+              persistKeys([], null);
+              setKeyMsg("Semua API key terhapus dari perangkat ini.");
+            }
+          }}>Hapus Semua API Key</button>
+        )}
+      </details>
+
+      <details className="card fold-card danger">
+        <summary>Reset Progres</summary>
+        {!confirmReset ? (
+          <button className="danger-btn" onClick={() => setConfirmReset(true)}>Reset Semua Progres</button>
+        ) : (
+          <>
+            <p>Yakin? XP, streak, dan pelajaran selesai akan hilang dari perangkat ini. API key tidak ikut terhapus.</p>
+            <button className="danger-btn" onClick={() => { resetProgress(); location.reload(); }}>Ya, Reset Sekarang</button>
+            <button className="link-btn" onClick={() => setConfirmReset(false)}>Batal</button>
+          </>
+        )}
+      </details>
+      <p className="note center">English Quest v1.0 · Learn English. Play. Level Up. · Progres tersimpan lokal di perangkat ini.</p>
+    </main>
+  );
+}
