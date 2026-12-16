@@ -1,4 +1,4 @@
-// Integrasi Gemini untuk English Quest standalone.
+// Integrasi Gemini untuk Belajar Bahasa Inggris standalone.
 // Pengguna cukup menempel API key — tanpa nama key, tanpa nama model.
 // Mendukung format lama "AIza…" dan format baru "AQ.…". Prefix bukan bukti
 // valid: koneksi selalu diuji nyata (daftar model + generateContent kecil).

@@ -1,4 +1,4 @@
-// Logika inti English Quest standalone: progres lokal, soal, penilaian.
+// Logika inti Belajar Bahasa Inggris standalone: progres lokal, soal, penilaian.
 // Koin selalu unlimited (∞) — gamifikasi tidak boleh menghentikan belajar.
 
 import { LESSONS, UNITS, VERBS, type Lesson } from "./data.ts";

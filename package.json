@@ -3,7 +3,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
-  "description": "English Quest — belajar bahasa Inggris sambil main game, dari nol sampai mahir. PWA mandiri, progres tersimpan lokal, Qori memakai API key Gemini milik pengguna.",
+  "description": "Belajar Bahasa Inggris — belajar bahasa Inggris sambil main game, dari nol sampai mahir. PWA mandiri, progres tersimpan lokal, Qori memakai API key Gemini milik pengguna.",
   "devDependencies": {
     "@types/node": "^24.19.5",
     "@types/react": "^19.2.14",

@@ -1,4 +1,4 @@
-// Membuat ikon PWA English Quest (PNG 192/512/maskable/apple-touch) dari kode,
+// Membuat ikon PWA Belajar Bahasa Inggris (PNG 192/512/maskable/apple-touch) dari kode,
 // supaya repository hanya berisi file teks dan ikon selalu dibuat ulang
 // otomatis saat `npm run dev` / `npm run build` (lihat script predev/prebuild).
 import { deflateSync } from "node:zlib";

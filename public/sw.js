@@ -1,4 +1,4 @@
-// Service worker English Quest: app shell + aset ber-hash di-precache saat
+// Service worker Belajar Bahasa Inggris: app shell + aset ber-hash di-precache saat
 // install (ditemukan dari index.html), jadi offline tetap jalan setelah
 // kunjungan pertama. API Gemini tidak pernah di-cache (butuh internet, dan
 // key tidak boleh tersimpan di cache).

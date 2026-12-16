@@ -21,7 +21,7 @@ function swCacheVersion(): Plugin {
   };
 }
 
-// English Quest standalone: SPA tanpa server sendiri (PWA).
+// Belajar Bahasa Inggris standalone: SPA tanpa server sendiri (PWA).
 // Untuk GitHub Pages di subpath repo, build dengan --base=/english-quest/
 export default defineConfig({
   plugins: [react(), swCacheVersion()],

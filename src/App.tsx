@@ -840,7 +840,7 @@ function Profile({ progress, streak, setProgress }: {
     if (w.__eqInstallPrompt) {
       w.__eqInstallPrompt.prompt();
       const choice = await w.__eqInstallPrompt.userChoice;
-      setInstallMsg(choice.outcome === "accepted" ? "Terpasang! Buka English Quest dari layar utama HP-mu." : "Instal dibatalkan. Kamu tetap bisa belajar di browser.");
+      setInstallMsg(choice.outcome === "accepted" ? "Terpasang! Buka Belajar Bahasa Inggris dari layar utama HP-mu." : "Instal dibatalkan. Kamu tetap bisa belajar di browser.");
     } else {
       setInstallMsg("Di Chrome HP: ketuk menu ⋮ lalu “Install aplikasi” / “Tambahkan ke layar utama”. Harus dibuka dari alamat HTTPS.");
     }
@@ -899,7 +899,7 @@ function Profile({ progress, streak, setProgress }: {
           <span>{sound ? "🔊" : "🔇"}</span><span><strong>Suara tombol & efek</strong><small>{sound ? "Nyala — pop lembut saat mengetuk" : "Mati — tidak ada bunyi tombol"}</small></span>
           <span aria-hidden>{sound ? "Nyala" : "Mati"}</span>
         </button>
-        <button className="row-btn" onClick={install}><span>📲</span><span><strong>Install English Quest</strong><small>Pasang di layar utama HP (PWA)</small></span></button>
+        <button className="row-btn" onClick={install}><span>📲</span><span><strong>Install Belajar Bahasa Inggris</strong><small>Pasang di layar utama HP (PWA)</small></span></button>
         {installMsg && <p className="note" role="status">{installMsg}</p>}
       </details>
 
@@ -965,7 +965,7 @@ function Profile({ progress, streak, setProgress }: {
           </>
         )}
       </details>
-      <p className="note center">English Quest v1.0 · Learn English. Play. Level Up. · Progres tersimpan lokal di perangkat ini.</p>
+      <p className="note center">Belajar Bahasa Inggris v1.0 · Learn English. Play. Level Up. · Progres tersimpan lokal di perangkat ini.</p>
     </main>
   );
 }

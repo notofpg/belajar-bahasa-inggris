@@ -1,11 +1,11 @@
-# English Quest — Learn English. Play. Level Up. 🦉
+# Belajar Bahasa Inggris — Learn English. Play. Level Up. 🦉
 
 Aplikasi belajar bahasa Inggris sambil main game, dari nol sampai mahir,
 terinspirasi Duolingo: peta petualangan dari bawah ke atas, XP, streak,
 hearts, koin **unlimited (∞)** supaya belajar tidak pernah berhenti
 gara-gara koin habis, dan guru AI **Qori**.
 
-Ini versi **standalone** (website/PWA mandiri) dari English Quest.
+Ini versi **standalone** (website/PWA mandiri) dari Belajar Bahasa Inggris.
 Berbeda dari versi di dalam Muse:
 
 - Progres tersimpan **lokal di browser perangkat** (localStorage), bukan server.

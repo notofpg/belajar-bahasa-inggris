@@ -1,4 +1,4 @@
-// Tes logika inti English Quest. Jalankan: npm test
+// Tes logika inti Belajar Bahasa Inggris. Jalankan: npm test
 // Mengimpor TypeScript langsung (Node >= 22.6 type stripping).
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// Kurikulum English Quest (standalone).
+// Kurikulum Belajar Bahasa Inggris (standalone).
 // 19 unit / 57 pelajaran nyata (A1–C1). Target perencanaan jangka panjang
 // 110 unit BELUM tercapai — struktur ini modular: tambah unit baru di
 // array UNITS tanpa mengubah kode lain. Jangan isi materi duplikat/kosong
