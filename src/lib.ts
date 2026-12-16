@@ -273,7 +273,20 @@ export function exercisesForLesson(lesson: Lesson): Exercise[] {
       answer: uEn.replace(/[.!?]/g, ""), explain: `Target: “${uEn}” (${uId}).`, category: "Speaking",
     });
   }
-  return shuffle(ex, seed + 23).slice(0, 8);
+  // Pengulangan berjarak: kata unit sebelumnya dilatih lagi dalam bentuk
+  // soal berbeda, supaya materi menempel — bukan tamat sekali lewat.
+  if (lesson.unitIndex > 0 && step >= 1) {
+    const prev = UNITS[lesson.unitIndex - 1];
+    for (const [en, idn] of shuffle(prev.vocab, seed + 31).slice(0, 2)) {
+      ex.push({
+        kind: "arti", prompt: `Review: apa arti “${en}”?`, speakText: en,
+        choices: shuffle([idn, ...distract(idn, poolId)], seed + en.length + 41),
+        answer: idn, explain: `“${en}” artinya “${idn}” (dari unit ${prev.title}).`,
+        category: "Review",
+      });
+    }
+  }
+  return shuffle(ex, seed + 23).slice(0, step >= 1 && lesson.unitIndex > 0 ? 9 : 8);
 }
 
 export function verbExercises(level: number): Exercise[] {
@@ -414,7 +427,7 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
     // Verb ikut Tantangan supaya terasa beda dari Latihan Cepat.
     // Verb 2/3 hanya bila materi kemarin (unit ke-6) sudah dibuka atau
     // level verb-nya sudah pernah dimainkan, agar pemula tidak kaget.
-    const verbFormsOpen = unlockedUnits >= 6 || verbDone.includes("verb-2");
+    const verbFormsOpen = unlockedUnits > 13 || verbDone.includes("verb-2");
     for (const [v1, v2, v3, arti] of VERBS) {
       const target = `verb|${v1}`;
       const artiId = `verb|arti|${v1}`;
@@ -576,12 +589,12 @@ export const PLACEMENT_QUESTIONS: PlacementQuestion[] = [
   { unitIndex: 1, prompt: "Bahasa Inggrisnya “air” adalah…", choices: ["rice", "water", "house", "phone"], answer: "water" },
   { unitIndex: 2, prompt: "Lengkapi: I ___ rice.", choices: ["eat", "eats", "am eat", "eating yesterday"], answer: "eat" },
   { unitIndex: 3, prompt: "“I am hungry” artinya…", choices: ["Saya haus", "Saya lapar", "Saya capek", "Saya senang"], answer: "Saya lapar" },
-  { unitIndex: 5, prompt: "Lengkapi: Yesterday I ___ to the market.", choices: ["go", "goes", "went", "gone"], answer: "went" },
-  { unitIndex: 6, prompt: "Lengkapi: She ___ at night.", choices: ["study", "studies", "studying yesterday", "am study"], answer: "studies" },
-  { unitIndex: 10, prompt: "Lengkapi: I have already ___.", choices: ["eat", "ate", "eaten", "eats"], answer: "eaten" },
-  { unitIndex: 11, prompt: "Lengkapi: English is useful ___ many jobs need it.", choices: ["because", "but yesterday", "than", "already"], answer: "because" },
-  { unitIndex: 14, prompt: "Lengkapi: If it rains, we ___ home.", choices: ["will stay", "stays yesterday", "stayed tomorrow", "am stay"], answer: "will stay" },
-  { unitIndex: 17, prompt: "“Break the ice” artinya…", choices: ["memecah es", "mencairkan suasana", "sangat mudah", "kurang enak badan"], answer: "mencairkan suasana" },
+  { unitIndex: 13, prompt: "Lengkapi: Yesterday I ___ to the market.", choices: ["go", "goes", "went", "gone"], answer: "went" },
+  { unitIndex: 14, prompt: "Lengkapi: She ___ at night.", choices: ["study", "studies", "studying yesterday", "am study"], answer: "studies" },
+  { unitIndex: 26, prompt: "Lengkapi: I have already ___.", choices: ["eat", "ate", "eaten", "eats"], answer: "eaten" },
+  { unitIndex: 27, prompt: "Lengkapi: English is useful ___ many jobs need it.", choices: ["because", "but yesterday", "than", "already"], answer: "because" },
+  { unitIndex: 35, prompt: "Lengkapi: If it rains, we ___ home.", choices: ["will stay", "stays yesterday", "stayed tomorrow", "am stay"], answer: "will stay" },
+  { unitIndex: 41, prompt: "“Break the ice” artinya…", choices: ["memecah es", "mencairkan suasana", "sangat mudah", "kurang enak badan"], answer: "mencairkan suasana" },
 ];
 
 export interface PlacementResult {
@@ -605,10 +618,10 @@ export function placementResult(answers: boolean[]): PlacementResult {
   let startUnitIndex =
     correct <= 2 ? 0 :
     correct <= 4 ? 3 :
-    correct <= 6 ? 5 :
-    correct === 7 ? 8 :
-    correct === 8 ? 10 :
-    correct === 9 ? 13 : 15;
+    correct <= 6 ? 13 :
+    correct === 7 ? 16 :
+    correct === 8 ? 26 :
+    correct === 9 ? 29 : 36;
   // Jangan melompat jauh melewati soal tersulit yang benar-benar dijawab benar
   // (kecuali semua benar).
   if (correct < total) startUnitIndex = Math.min(startUnitIndex, highestCorrectUnit + 1);

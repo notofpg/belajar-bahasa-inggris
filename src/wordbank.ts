@@ -1,0 +1,335 @@
+// Bank kata Belajar Bahasa Inggris — materi ORIGINAL, disusun sendiri
+// mengikuti skala/struktur aplikasi belajar bahasa populer (banyak unit
+// bertema, jalan level panjang A1 → B2), tanpa menyalin materi siapa pun.
+//
+// Tiap tema = satu unit baru di peta. Tiap kata: Inggris, arti Indonesia,
+// contoh kalimat + terjemahannya. Verb menyertakan bentuk 1/2/3.
+// Pelajaran dan soal latihan mengambil kata dari bank ini.
+
+import type { Cefr } from "./data.ts";
+
+export interface WordEntry {
+  en: string;
+  id: string;
+  example: string;
+  exampleId: string;
+  cefr: Cefr;
+  theme: string;
+  /** [verb1, verb2, verb3] bila kata ini verb. */
+  verb?: [string, string, string];
+}
+
+export interface WordTheme {
+  id: string;
+  cefr: Cefr;
+  title: string;
+  goal: string;
+  grammarTitle: string;
+  grammar: string;
+  /** [Inggris, Indonesia, contoh, terjemahan contoh, "v1→v2→v3"?] */
+  words: [string, string, string, string, string?][];
+}
+
+export const WORD_THEMES: WordTheme[] = [
+  // ---------- A1 ----------
+  { id: "a1-keluarga", cefr: "A1", title: "Keluarga", goal: "Menyebut anggota keluarga.", grammarTitle: "my / your (milik)", grammar: "“my” = milik saya, “your” = milik kamu. Contoh: my mother (ibuku), your brother (saudara laki-lakimu).", words: [
+    ["mother", "ibu", "My mother is kind.", "Ibuku baik hati."],
+    ["father", "ayah", "My father works in the rice field.", "Ayahku bekerja di sawah."],
+    ["sister", "saudara perempuan", "My sister is a teacher.", "Saudara perempuanku seorang guru."],
+    ["brother", "saudara laki-laki", "Your brother is tall.", "Saudara laki-lakimu tinggi."],
+    ["child", "anak", "The child is happy.", "Anak itu senang."],
+    ["baby", "bayi", "The baby sleeps now.", "Bayinya tidur sekarang."],
+    ["grandmother", "nenek", "My grandmother cooks rice.", "Nenekku memasak nasi."],
+    ["grandfather", "kakek", "My grandfather is old.", "Kakekku sudah tua."],
+    ["family", "keluarga", "I love my family.", "Saya sayang keluarga saya."],
+    ["wife", "istri", "His wife is a nurse.", "Istrinya seorang perawat."],
+  ]},
+  { id: "a1-makanan", cefr: "A1", title: "Makanan & Minuman", goal: "Menyebut makanan dan minuman sehari-hari.", grammarTitle: "I like / I don't like", grammar: "“I like” = saya suka. “I don't like” = saya tidak suka. Contoh: I like eggs. I don't like coffee.", words: [
+    ["egg", "telur", "I eat an egg.", "Saya makan telur."],
+    ["milk", "susu", "The child drinks milk.", "Anak itu minum susu."],
+    ["bread", "roti", "I buy bread today.", "Saya membeli roti hari ini."],
+    ["fish", "ikan", "I like fish.", "Saya suka ikan."],
+    ["chicken", "ayam", "We eat chicken tonight.", "Kami makan ayam malam ini."],
+    ["fruit", "buah", "Fruit is healthy.", "Buah itu sehat."],
+    ["banana", "pisang", "I want a banana.", "Saya mau pisang."],
+    ["tea", "teh", "She drinks hot tea.", "Dia minum teh panas."],
+    ["coffee", "kopi", "I don't like coffee.", "Saya tidak suka kopi."],
+    ["sugar", "gula", "Sugar is sweet.", "Gula itu manis."],
+  ]},
+  { id: "a1-rumah", cefr: "A1", title: "Di Rumah", goal: "Menyebut ruangan dan benda di rumah.", grammarTitle: "in / on / under", grammar: "“in” = di dalam, “on” = di atas, “under” = di bawah. Contoh: The book is on the table.", words: [
+    ["room", "kamar/ruangan", "My room is small.", "Kamarku kecil."],
+    ["door", "pintu", "Open the door, please.", "Tolong buka pintunya."],
+    ["window", "jendela", "The window is open.", "Jendelanya terbuka."],
+    ["table", "meja", "The book is on the table.", "Bukunya di atas meja."],
+    ["chair", "kursi", "Sit on the chair.", "Duduklah di kursi."],
+    ["bed", "tempat tidur", "I sleep in my bed.", "Saya tidur di tempat tidur saya."],
+    ["kitchen", "dapur", "Mother is in the kitchen.", "Ibu ada di dapur."],
+    ["bathroom", "kamar mandi", "The bathroom is clean.", "Kamar mandinya bersih."],
+    ["key", "kunci", "Where is my key?", "Di mana kunciku?"],
+    ["bag", "tas", "My bag is under the table.", "Tasku di bawah meja."],
+  ]},
+  { id: "a1-sekolah", cefr: "A1", title: "Di Sekolah", goal: "Menyebut benda dan orang di sekolah.", grammarTitle: "a / an", grammar: "“a” sebelum bunyi konsonan: a book. “an” sebelum bunyi vokal: an egg, an apple.", words: [
+    ["book", "buku", "I read a book.", "Saya membaca buku."],
+    ["pen", "pulpen", "I have a pen.", "Saya punya pulpen."],
+    ["teacher", "guru", "My teacher is kind.", "Guruku baik hati."],
+    ["student", "siswa", "She is a good student.", "Dia siswa yang baik."],
+    ["class", "kelas", "Our class is big.", "Kelas kami besar."],
+    ["lesson", "pelajaran", "The lesson is easy.", "Pelajaran itu mudah."],
+    ["question", "pertanyaan", "I have a question.", "Saya punya pertanyaan."],
+    ["answer", "jawaban", "The answer is right.", "Jawabannya benar."],
+    ["word", "kata", "Learn a new word today.", "Pelajari kata baru hari ini."],
+    ["homework", "pekerjaan rumah (PR)", "I do my homework at night.", "Saya mengerjakan PR di malam hari."],
+  ]},
+  { id: "a1-warna-angka", cefr: "A1", title: "Warna & Angka", goal: "Menyebut warna dan angka.", grammarTitle: "How many …?", grammar: "“How many” = berapa banyak (benda yang bisa dihitung). Contoh: How many books? Three books.", words: [
+    ["red", "merah", "The bag is red.", "Tasnya merah."],
+    ["blue", "biru", "The sky is blue.", "Langitnya biru."],
+    ["green", "hijau", "The rice field is green.", "Sawahnya hijau."],
+    ["yellow", "kuning", "The banana is yellow.", "Pisangnya kuning."],
+    ["black", "hitam", "Her hair is black.", "Rambutnya hitam."],
+    ["white", "putih", "Rice is white.", "Nasi berwarna putih."],
+    ["two", "dua", "I have two hands.", "Saya punya dua tangan."],
+    ["three", "tiga", "Three children play here.", "Tiga anak bermain di sini."],
+    ["five", "lima", "Five days a week.", "Lima hari seminggu."],
+    ["many", "banyak", "Many people live here.", "Banyak orang tinggal di sini."],
+  ]},
+  { id: "a1-hewan", cefr: "A1", title: "Hewan", goal: "Menyebut hewan di sekitar kita.", grammarTitle: "can (bisa)", grammar: "“can” = bisa. Setelah can pakai verb 1: A bird can fly. A fish can swim.", words: [
+    ["cat", "kucing", "The cat sleeps here.", "Kucingnya tidur di sini."],
+    ["dog", "anjing", "The dog runs fast.", "Anjingnya berlari cepat."],
+    ["bird", "burung", "A bird can fly.", "Burung bisa terbang."],
+    ["duck", "bebek", "The duck is in the water.", "Bebeknya di air."],
+    ["cow", "sapi", "The cow eats grass.", "Sapinya makan rumput."],
+    ["goat", "kambing", "My goat is white.", "Kambingku putih."],
+    ["horse", "kuda", "The horse is strong.", "Kudanya kuat."],
+    ["mouse", "tikus", "A mouse is small.", "Tikus itu kecil."],
+    ["snake", "ular", "The snake is long.", "Ularnya panjang."],
+    ["fly", "terbang", "Birds fly in the morning.", "Burung terbang di pagi hari.", "fly→flew→flown"],
+  ]},
+  { id: "a1-tubuh", cefr: "A1", title: "Tubuh & Kesehatan", goal: "Menyebut bagian tubuh dan rasa sakit.", grammarTitle: "My … hurts", grammar: "“My head hurts” = kepalaku sakit. Ganti bagian tubuhnya: My leg hurts (kakiku sakit).", words: [
+    ["head", "kepala", "My head hurts.", "Kepalaku sakit."],
+    ["eye", "mata", "Her eyes are brown.", "Matanya cokelat."],
+    ["hand", "tangan", "Wash your hands.", "Cuci tanganmu."],
+    ["leg", "kaki (tungkai)", "My leg hurts.", "Kakiku sakit."],
+    ["mouth", "mulut", "Open your mouth.", "Buka mulutmu."],
+    ["tooth", "gigi", "My tooth hurts.", "Gigiku sakit."],
+    ["doctor", "dokter", "I need a doctor.", "Saya butuh dokter."],
+    ["healthy", "sehat", "Eat well and stay healthy.", "Makan yang baik dan tetap sehat."],
+    ["rest", "istirahat", "You need rest today.", "Kamu butuh istirahat hari ini.", "rest→rested→rested"],
+    ["feel", "merasa", "I feel better now.", "Saya merasa lebih baik sekarang.", "feel→felt→felt"],
+  ]},
+  { id: "a1-cuaca-waktu", cefr: "A1", title: "Cuaca & Waktu", goal: "Membicarakan cuaca dan waktu.", grammarTitle: "It is … (cuaca)", grammar: "Cuaca memakai “It is”: It is hot (panas), It is rainy (hujan). Bukan “I am hot” untuk cuaca.", words: [
+    ["hot", "panas", "It is hot today.", "Hari ini panas."],
+    ["cold", "dingin", "The water is cold.", "Airnya dingin."],
+    ["rain", "hujan", "Rain falls in the afternoon.", "Hujan turun di sore hari."],
+    ["sun", "matahari", "The sun is bright.", "Mataharinya terang."],
+    ["cloud", "awan", "The cloud is white.", "Awannya putih."],
+    ["wind", "angin", "The wind is strong.", "Anginnya kencang."],
+    ["afternoon", "sore (siang ke sore)", "Good afternoon, teacher.", "Selamat sore, Bu Guru."],
+    ["evening", "petang", "We eat dinner in the evening.", "Kami makan malam di waktu petang."],
+    ["week", "minggu (7 hari)", "One week has seven days.", "Satu minggu ada tujuh hari."],
+    ["time", "waktu", "What time is it?", "Jam berapa sekarang?"],
+  ]},
+  // ---------- A2 ----------
+  { id: "a2-uang", cefr: "A2", title: "Uang & Belanja", goal: "Berbelanja dan membicarakan uang.", grammarTitle: "too / enough", grammar: "“too expensive” = terlalu mahal. “enough money” = uang yang cukup. Contoh: I don't have enough money.", words: [
+    ["money", "uang", "I need money for school.", "Saya butuh uang untuk sekolah."],
+    ["pay", "membayar", "I pay at the shop.", "Saya membayar di toko.", "pay→paid→paid"],
+    ["sell", "menjual", "She sells fruit at the market.", "Dia menjual buah di pasar.", "sell→sold→sold"],
+    ["shop", "toko", "The shop opens at seven.", "Tokonya buka jam tujuh."],
+    ["discount", "diskon", "This shop gives a discount.", "Toko ini memberi diskon."],
+    ["pricey", "mahal sekali", "This phone is too pricey.", "HP ini terlalu mahal."],
+    ["affordable", "terjangkau", "Rice is affordable here.", "Nasi terjangkau di sini."],
+    ["free", "gratis/bebas", "The lesson is free.", "Pelajaran itu gratis."],
+    ["save", "menabung/menyimpan", "I save money every week.", "Saya menabung setiap minggu.", "save→saved→saved"],
+    ["enough", "cukup", "I have enough money.", "Uang saya cukup."],
+  ]},
+  { id: "a2-perjalanan", cefr: "A2", title: "Perjalanan", goal: "Bepergian dengan kendaraan umum.", grammarTitle: "by + kendaraan", grammar: "Naik kendaraan memakai “by”: by bus, by train, by motorbike. Jalan kaki: on foot.", words: [
+    ["bus", "bus", "I go by bus.", "Saya pergi naik bus."],
+    ["train", "kereta", "The train is fast.", "Keretanya cepat."],
+    ["road", "jalan", "The road is long.", "Jalannya panjang."],
+    ["city", "kota", "Jakarta is a big city.", "Jakarta kota yang besar."],
+    ["village", "desa", "My village is quiet.", "Desaku tenang."],
+    ["ticket", "tiket", "I buy a ticket.", "Saya membeli tiket."],
+    ["trip", "perjalanan", "Have a nice trip!", "Semoga perjalananmu menyenangkan!"],
+    ["arrive", "tiba", "We arrive at noon.", "Kami tiba tengah hari.", "arrive→arrived→arrived"],
+    ["leave", "berangkat/meninggalkan", "The bus leaves at six.", "Busnya berangkat jam enam.", "leave→left→left"],
+    ["travel", "bepergian", "I travel with my family.", "Saya bepergian dengan keluarga.", "travel→traveled→traveled"],
+  ]},
+  { id: "a2-kerja", cefr: "A2", title: "Pekerjaan", goal: "Menyebut pekerjaan dan tempat kerja.", grammarTitle: "What do you do?", grammar: "Bertanya pekerjaan: “What do you do?” Jawab: “I am a farmer.” (Saya petani.)", words: [
+    ["farmer", "petani", "My father is a farmer.", "Ayahku petani."],
+    ["nurse", "perawat", "The nurse helps the doctor.", "Perawat membantu dokter."],
+    ["driver", "sopir", "The driver is careful.", "Sopirnya hati-hati."],
+    ["seller", "penjual", "The seller is friendly.", "Penjualnya ramah."],
+    ["office", "kantor", "She works in an office.", "Dia bekerja di kantor."],
+    ["field", "ladang/sawah", "We work in the field.", "Kami bekerja di sawah."],
+    ["busy", "sibuk", "I am busy today.", "Saya sibuk hari ini."],
+    ["start", "mulai", "Work starts at seven.", "Kerja mulai jam tujuh.", "start→started→started"],
+    ["finish", "selesai/menyelesaikan", "I finish at five.", "Saya selesai jam lima.", "finish→finished→finished"],
+    ["hard", "keras/sulit", "Farm work is hard.", "Kerja di sawah itu berat."],
+  ]},
+  { id: "a2-hobi", cefr: "A2", title: "Hobi & Waktu Luang", goal: "Membicarakan hobi dan kesukaan.", grammarTitle: "like + verb-ing", grammar: "Setelah like bisa pakai verb-ing: I like reading (saya suka membaca), I like playing football.", words: [
+    ["play", "bermain", "Children play in the yard.", "Anak-anak bermain di halaman.", "play→played→played"],
+    ["read", "membaca", "I like reading books.", "Saya suka membaca buku.", "read→read→read"],
+    ["sing", "bernyanyi", "She sings very well.", "Dia bernyanyi sangat bagus.", "sing→sang→sung"],
+    ["dance", "menari", "We dance at the party.", "Kami menari di pesta.", "dance→danced→danced"],
+    ["game", "permainan", "This game is fun.", "Permainan ini seru."],
+    ["music", "musik", "I listen to music.", "Saya mendengarkan musik."],
+    ["movie", "film", "The movie is funny.", "Filmnya lucu."],
+    ["football", "sepak bola", "He plays football on Sunday.", "Dia main sepak bola hari Minggu."],
+    ["fishing", "memancing", "Fishing is relaxing.", "Memancing itu menenangkan."],
+    ["fun", "menyenangkan", "Learning is fun.", "Belajar itu menyenangkan."],
+  ]},
+  { id: "a2-pakaian", cefr: "A2", title: "Pakaian", goal: "Menyebut pakaian dan ukuran.", grammarTitle: "wear (memakai)", grammar: "“wear” = memakai pakaian: She wears a red dress. Bentuk lampau: wore.", words: [
+    ["shirt", "kemeja/kaos", "He wears a blue shirt.", "Dia memakai kemeja biru."],
+    ["dress", "gaun", "Her dress is beautiful.", "Gaunnya cantik."],
+    ["shoes", "sepatu", "My shoes are new.", "Sepatuku baru."],
+    ["hat", "topi", "Wear a hat today.", "Pakai topi hari ini."],
+    ["pants", "celana panjang", "These pants are long.", "Celana ini panjang."],
+    ["wear", "memakai", "I wear a jacket at night.", "Saya memakai jaket di malam hari.", "wear→wore→worn"],
+    ["size", "ukuran", "What size do you need?", "Ukuran berapa yang kamu butuh?"],
+    ["new", "baru", "I have a new bag.", "Saya punya tas baru."],
+    ["old", "lama/tua", "This shirt is old.", "Kemeja ini sudah lama."],
+    ["clean", "bersih", "Keep your clothes clean.", "Jaga pakaianmu tetap bersih."],
+  ]},
+  { id: "a2-kota", cefr: "A2", title: "Kota & Tempat Umum", goal: "Menyebut tempat umum dan arah.", grammarTitle: "next to / between", grammar: "“next to” = di sebelah. “between” = di antara. Contoh: The shop is next to the school.", words: [
+    ["hospital", "rumah sakit", "The hospital is near here.", "Rumah sakitnya dekat sini."],
+    ["bank", "bank", "The bank is next to the market.", "Banknya di sebelah pasar."],
+    ["mosque", "masjid", "The mosque is big.", "Masjidnya besar."],
+    ["bridge", "jembatan", "We walk on the bridge.", "Kami berjalan di jembatan."],
+    ["river", "sungai", "The river is wide.", "Sungainya lebar."],
+    ["park", "taman", "Children play in the park.", "Anak-anak bermain di taman."],
+    ["street", "jalan (di kota)", "This street is busy.", "Jalan ini ramai."],
+    ["corner", "sudut/pojok", "Turn at the corner.", "Belok di pojok itu."],
+    ["next to", "di sebelah", "The shop is next to my house.", "Tokonya di sebelah rumahku."],
+    ["distance", "jarak", "The distance is five kilometers.", "Jaraknya lima kilometer."],
+  ]},
+  { id: "a2-perasaan", cefr: "A2", title: "Perasaan", goal: "Mengungkapkan perasaan lebih rinci.", grammarTitle: "feel + kata sifat", grammar: "“I feel happy/sad/tired” = saya merasa senang/sedih/capek. Feel lampau: felt.", words: [
+    ["sad", "sedih", "She feels sad today.", "Dia merasa sedih hari ini."],
+    ["angry", "marah", "Don't be angry.", "Jangan marah."],
+    ["afraid", "takut", "I am afraid of snakes.", "Saya takut ular."],
+    ["proud", "bangga", "I am proud of you.", "Saya bangga padamu."],
+    ["shy", "malu", "He is shy with new people.", "Dia malu dengan orang baru."],
+    ["brave", "berani", "Be brave and speak.", "Beranilah dan bicaralah."],
+    ["calm", "tenang", "Stay calm and breathe.", "Tetap tenang dan bernapaslah."],
+    ["worried", "khawatir", "Mother is worried about me.", "Ibu khawatir tentang saya."],
+    ["surprised", "terkejut", "I was surprised by the news.", "Saya terkejut dengan beritanya."],
+    ["hope", "berharap/harapan", "I hope you are well.", "Saya harap kamu sehat.", "hope→hoped→hoped"],
+  ]},
+  { id: "a2-teknologi", cefr: "A2", title: "Teknologi Dasar", goal: "Membicarakan HP dan internet.", grammarTitle: "send / receive", grammar: "“send” = mengirim (send→sent). “receive” = menerima. Contoh: I send a message.", words: [
+    ["smartphone", "HP pintar", "My smartphone is old.", "HP pintar saya sudah lama."],
+    ["message", "pesan", "I send a message.", "Saya mengirim pesan."],
+    ["photo", "foto", "Take a photo, please.", "Tolong ambil foto."],
+    ["video", "video", "We watch a video.", "Kami menonton video."],
+    ["internet", "internet", "The internet is slow here.", "Internet di sini lambat."],
+    ["send", "mengirim", "Send it to me.", "Kirimkan itu ke saya.", "send→sent→sent"],
+    ["call", "menelepon/panggilan", "Call me tonight.", "Telepon saya malam ini.", "call→called→called"],
+    ["charge", "mengisi daya", "Charge your phone.", "Isi daya HP-mu.", "charge→charged→charged"],
+    ["screen", "layar", "The screen is bright.", "Layarnya terang."],
+    ["button", "tombol", "Press the green button.", "Tekan tombol hijau."],
+  ]},
+  // ---------- B1 ----------
+  { id: "b1-kesehatan", cefr: "B1", title: "Kesehatan & Kebiasaan", goal: "Membicarakan kesehatan dan kebiasaan baik.", grammarTitle: "should (sebaiknya)", grammar: "“should” = sebaiknya, untuk saran: You should rest. You should drink more water.", words: [
+    ["exercise", "olahraga/latihan", "Exercise keeps you healthy.", "Olahraga membuatmu sehat.", "exercise→exercised→exercised"],
+    ["habit", "kebiasaan", "Reading is a good habit.", "Membaca kebiasaan yang baik."],
+    ["energy", "energi/tenaga", "Sleep gives you energy.", "Tidur memberi tenaga."],
+    ["vitamin", "vitamin", "Fruit has many vitamins.", "Buah punya banyak vitamin."],
+    ["cough", "batuk", "I have a cough today.", "Saya batuk hari ini."],
+    ["fever", "demam", "The child has a fever.", "Anak itu demam."],
+    ["treatment", "pengobatan", "The treatment helps him recover.", "Pengobatannya membantunya pulih."],
+    ["avoid", "menghindari", "Avoid too much sugar.", "Hindari terlalu banyak gula.", "avoid→avoided→avoided"],
+    ["regular", "teratur", "Eat at regular times.", "Makanlah di jam teratur."],
+    ["recover", "pulih/sembuh", "He recovers quickly.", "Dia cepat pulih.", "recover→recovered→recovered"],
+  ]},
+  { id: "b1-lingkungan", cefr: "B1", title: "Lingkungan", goal: "Membicarakan alam dan lingkungan.", grammarTitle: "must / must not", grammar: "“must” = harus. “must not” = tidak boleh. Contoh: We must keep the river clean.", words: [
+    ["tree", "pohon", "Trees make the air clean.", "Pohon membuat udara bersih."],
+    ["forest", "hutan", "The forest is green and quiet.", "Hutannya hijau dan tenang."],
+    ["trash", "sampah", "Put trash in the bin.", "Buang sampah di tempatnya."],
+    ["clean up", "membersihkan", "We clean up the village together.", "Kami membersihkan desa bersama.", "clean up→cleaned up→cleaned up"],
+    ["plant", "menanam/tanaman", "Farmers plant rice.", "Petani menanam padi.", "plant→planted→planted"],
+    ["grow", "tumbuh/menanam", "Rice grows in water.", "Padi tumbuh di air.", "grow→grew→grown"],
+    ["season", "musim", "The rainy season is coming.", "Musim hujan akan datang."],
+    ["flood", "banjir", "Floods damage the fields.", "Banjir merusak sawah."],
+    ["protect", "melindungi", "We must protect the forest.", "Kita harus melindungi hutan.", "protect→protected→protected"],
+    ["future", "masa depan", "Plant trees for the future.", "Tanam pohon untuk masa depan."],
+  ]},
+  { id: "b1-pendidikan", cefr: "B1", title: "Pendidikan", goal: "Membicarakan belajar dan cita-cita.", grammarTitle: "want to + verb", grammar: "“want to” + verb 1 = ingin melakukan: I want to learn English. I want to be a teacher.", words: [
+    ["learn", "belajar", "I want to learn English.", "Saya ingin belajar bahasa Inggris.", "learn→learned→learned"],
+    ["teach", "mengajar", "She teaches children.", "Dia mengajar anak-anak.", "teach→taught→taught"],
+    ["practice", "berlatih/latihan", "Practice every day.", "Berlatihlah setiap hari.", "practice→practiced→practiced"],
+    ["skill", "keterampilan", "Speaking is a skill.", "Berbicara adalah keterampilan."],
+    ["knowledge", "pengetahuan", "Knowledge opens doors.", "Pengetahuan membuka pintu."],
+    ["exam", "ujian", "The exam is next week.", "Ujiannya minggu depan."],
+    ["pass", "lulus/melewati", "I hope I pass the exam.", "Saya harap lulus ujian.", "pass→passed→passed"],
+    ["fail", "gagal", "Don't be afraid to fail.", "Jangan takut gagal.", "fail→failed→failed"],
+    ["improve", "meningkatkan/membaik", "Your English improves daily.", "Bahasa Inggrismu membaik tiap hari.", "improve→improved→improved"],
+    ["dream", "mimpi/cita-cita", "My dream is to be a teacher.", "Cita-citaku jadi guru.", "dream→dreamed→dreamed"],
+  ]},
+  { id: "b1-media", cefr: "B1", title: "Media & Internet", goal: "Membicarakan berita dan media sosial.", grammarTitle: "according to", grammar: "“according to” = menurut (sumber): According to the news, it will rain.", words: [
+    ["news", "berita", "I read the news every morning.", "Saya baca berita tiap pagi."],
+    ["online", "daring/online", "We learn online now.", "Kami belajar online sekarang."],
+    ["share", "berbagi/membagikan", "Share the photo with me.", "Bagikan fotonya ke saya.", "share→shared→shared"],
+    ["follow", "mengikuti", "Follow the instructions.", "Ikuti petunjuknya.", "follow→followed→followed"],
+    ["comment", "komentar", "Write a kind comment.", "Tulis komentar yang baik."],
+    ["search", "mencari", "Search for the word online.", "Cari kata itu di internet.", "search→searched→searched"],
+    ["download", "mengunduh", "Download the lesson first.", "Unduh pelajarannya dulu.", "download→downloaded→downloaded"],
+    ["account", "akun", "Keep your account safe.", "Jaga akunmu tetap aman."],
+    ["password", "kata sandi", "Don't share your password.", "Jangan bagikan kata sandimu."],
+    ["true", "benar", "Is this news true?", "Apakah berita ini benar?"],
+  ]},
+  { id: "b1-rencana", cefr: "B1", title: "Rencana & Tujuan", goal: "Membuat rencana dan target.", grammarTitle: "plan to / decide to", grammar: "“plan to” = berencana. “decide to” = memutuskan. Contoh: I plan to study tonight.", words: [
+    ["organize", "mengatur/menyusun", "Organize your study time.", "Atur waktu belajarmu.", "organize→organized→organized"],
+    ["goal", "tujuan/target", "My goal is to speak English.", "Tujuanku bisa bicara Inggris."],
+    ["decide", "memutuskan", "We decide together.", "Kami memutuskan bersama.", "decide→decided→decided"],
+    ["prepare", "menyiapkan", "Prepare your bag tonight.", "Siapkan tasmu malam ini.", "prepare→prepared→prepared"],
+    ["step", "langkah", "Take one step at a time.", "Ambil satu langkah setiap kali."],
+    ["progress", "kemajuan", "Your progress is real.", "Kemajuanmu nyata."],
+    ["achieve", "mencapai", "You can achieve your goal.", "Kamu bisa mencapai tujuanmu.", "achieve→achieved→achieved"],
+    ["effort", "usaha", "Effort beats talent alone.", "Usaha mengalahkan bakat saja."],
+    ["patient", "sabar", "Be patient with yourself.", "Sabarlah pada dirimu sendiri."],
+    ["continue", "melanjutkan", "Continue learning every day.", "Terus belajar setiap hari.", "continue→continued→continued"],
+  ]},
+  // ---------- B2 ----------
+  { id: "b2-bisnis", cefr: "B2", title: "Bisnis & Usaha", goal: "Membicarakan usaha dan pelanggan.", grammarTitle: "increase / decrease", grammar: "“increase” = meningkat, “decrease” = menurun: Sales increase in December.", words: [
+    ["business", "bisnis/usaha", "Her business grows slowly.", "Usahanya tumbuh perlahan."],
+    ["customer", "pelanggan", "Customers want good service.", "Pelanggan ingin layanan baik."],
+    ["product", "produk", "This product is popular.", "Produk ini populer."],
+    ["quality", "kualitas", "Quality matters more than price.", "Kualitas lebih penting dari harga."],
+    ["profit", "keuntungan", "The shop makes a small profit.", "Tokonya untung sedikit."],
+    ["cost", "biaya", "The cost is too high.", "Biayanya terlalu tinggi.", "cost→cost→cost"],
+    ["increase", "meningkat", "Sales increase every month.", "Penjualan meningkat tiap bulan.", "increase→increased→increased"],
+    ["advertise", "mengiklankan", "They advertise online.", "Mereka beriklan online.", "advertise→advertised→advertised"],
+    ["compete", "bersaing", "Small shops compete with big ones.", "Toko kecil bersaing dengan yang besar.", "compete→competed→competed"],
+    ["trust", "kepercayaan/memperayai", "Trust takes time to build.", "Kepercayaan butuh waktu dibangun.", "trust→trusted→trusted"],
+  ]},
+  { id: "b2-masyarakat", cefr: "B2", title: "Berita & Masyarakat", goal: "Membicarakan masyarakat dan peristiwa.", grammarTitle: "although / despite", grammar: "“although” = meskipun (+kalimat). “despite” = meskipun (+kata benda): Despite the rain, we went out.", words: [
+    ["society", "masyarakat", "Education helps society.", "Pendidikan membantu masyarakat."],
+    ["government", "pemerintah", "The government builds roads.", "Pemerintah membangun jalan."],
+    ["event", "peristiwa/acara", "The event starts at nine.", "Acaranya mulai jam sembilan."],
+    ["report", "laporan/melaporkan", "The report is clear.", "Laporannya jelas.", "report→reported→reported"],
+    ["public", "publik/umum", "This is a public park.", "Ini taman umum."],
+    ["safety", "keselamatan", "Safety comes first.", "Keselamatan yang utama."],
+    ["support", "dukungan/mendukung", "We support each other.", "Kami saling mendukung.", "support→supported→supported"],
+    ["change", "perubahan/berubah", "Change takes courage.", "Perubahan butuh keberanian.", "change→changed→changed"],
+    ["develop", "mengembangkan/berkembang", "The village develops fast.", "Desanya berkembang cepat.", "develop→developed→developed"],
+    ["opportunity", "kesempatan", "Learning creates opportunity.", "Belajar menciptakan kesempatan."],
+  ]},
+  { id: "b2-sains", cefr: "B2", title: "Sains & Alam", goal: "Membicarakan sains sederhana.", grammarTitle: "because of / due to", grammar: "“because of” = karena (kata benda): The field is wet because of the rain.", words: [
+    ["earth", "bumi", "The earth is our home.", "Bumi adalah rumah kita."],
+    ["power", "daya/tenaga", "The sun gives power.", "Matahari memberi daya."],
+    ["temperature", "suhu", "The temperature rises at noon.", "Suhunya naik tengah hari."],
+    ["observe", "mengamati", "Observe the plant every day.", "Amati tanamannya setiap hari.", "observe→observed→observed"],
+    ["experiment", "percobaan", "The experiment worked.", "Percobaannya berhasil."],
+    ["conclusion", "kesimpulan", "The conclusion is clear.", "Kesimpulannya jelas."],
+    ["cause", "penyebab/menyebabkan", "Rain causes floods here.", "Hujan menyebabkan banjir di sini.", "cause→caused→caused"],
+    ["effect", "akibat/efek", "The effect is clear.", "Efeknya jelas."],
+    ["nature", "alam", "Nature teaches patience.", "Alam mengajarkan kesabaran."],
+    ["discover", "menemukan", "Scientists discover new things.", "Ilmuwan menemukan hal baru.", "discover→discovered→discovered"],
+  ]},
+];
+
+/** Seluruh bank kata sebagai entri terstruktur. */
+export const WORD_BANK: WordEntry[] = WORD_THEMES.flatMap((theme) =>
+  theme.words.map(([en, id, example, exampleId, verb]) => ({
+    en, id, example, exampleId,
+    cefr: theme.cefr, theme: theme.title,
+    verb: verb ? (verb.split("→") as [string, string, string]) : undefined,
+  })),
+);

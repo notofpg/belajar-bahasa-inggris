@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LESSONS, SPEAKING_MODES, UNITS, VERBS, type Lesson } from "./data";
+import { WORD_BANK, WORD_THEMES } from "./wordbank";
 import {
   detectKeyFormat, generateWithGemini, loadActiveKeyId, loadKeys, maskKey,
   saveActiveKeyId, saveKeys, testGeminiKey, type StoredKey,
@@ -69,6 +70,7 @@ export default function App() {
   // Cek level hanya menyambut pengguna yang benar-benar baru. Pengguna lama
   // yang sudah punya progres tidak dipaksa; mereka bisa cek dari Profil.
   const [placementOpen, setPlacementOpen] = useState(() => isNewProgress(loadProgress()));
+  const [bankOpen, setBankOpen] = useState(false);
 
   const setProgress = (updater: (p: Progress) => Progress) => {
     setProgressState((prev) => {
@@ -159,6 +161,13 @@ export default function App() {
       </Shell>
     );
   }
+  if (bankOpen) {
+    return (
+      <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setBankOpen(false); setTab(t); }}>
+        <WordBank onBack={() => setBankOpen(false)} />
+      </Shell>
+    );
+  }
   if (lesson) {
     return (
       <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setLesson(null); setTab(t); }}>
@@ -222,14 +231,18 @@ export default function App() {
             <span><strong>Belajar Verb</strong><small>go → went → gone · verb 1/2/3 dan kapan dipakai</small></span>
             <span aria-hidden>›</span>
           </button>
-          <p className="note center">Satu ketukan untuk mulai. Koinmu ∞, tidak akan habis.</p>
+          <button className="verb-card card" onClick={() => setBankOpen(true)}>
+            <span className="verb-icon">📚</span>
+            <span><strong>Bank Kata</strong><small>{WORD_BANK.length} kata per tema & level, dengan contoh kalimat</small></span>
+            <span aria-hidden>›</span>
+          </button>
         </main>
       )}
 
       {tab === "belajar" && (
         <main className="page">
           <h1>Petualanganmu</h1>
-          <Say who="nara">Aku Nara, teman belajarmu. Mulai dari bawah, naik terus ke atas. Ketuk level yang menyala ya!</Say>
+          <p className="sub">{UNITS.length} unit · {LESSONS.length} level. Mulai dari bawah, naik terus. Ketuk level yang menyala.</p>
           <VerbPath done={progress.verbDone} onPlay={setVerbLevel} autoScroll={belajarFocus === "verb"} />
           <AdventureMap completed={progress.completed} stars={progress.stars} currentIdx={currentIdx} onOpen={setLesson} autoScroll={belajarFocus === "peta"} />
         </main>
@@ -300,8 +313,8 @@ function VerbPath({ done, onPlay, autoScroll = false }: { done: string[]; onPlay
   const [showList, setShowList] = useState(false);
   return (
     <section className="card verb-path" ref={ref}>
-      <Say who="nara" expression="berpikir"><strong>Belajar Verb</strong> — kata kerja itu kunci kalimat Inggris.</Say>
-      <p className="sub">Verb 1 = sekarang/biasa · Verb 2 = kemarin · Verb 3 = setelah have/has (sudah/pernah).</p>
+      <h2>Belajar Verb</h2>
+      <p className="sub">Verb 1 = sekarang · Verb 2 = kemarin · Verb 3 = setelah have/has.</p>
       {levels.map(([level, title, desc]) => (
         <button key={level} className="row-btn" onClick={() => onPlay(level)}>
           <span className="node small">{done.includes(`verb-${level}`) ? "✓" : level}</span>
@@ -337,7 +350,7 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
   const reversed = [...LESSONS].reverse();
   let lastUnit = -1;
   return (
-    <section aria-label="Peta petualangan">
+    <section className="adventure-map" aria-label="Peta petualangan">
       {reversed.map((lesson) => {
         const idx = LESSONS.indexOf(lesson);
         const done = completed.includes(lesson.id);
@@ -351,7 +364,7 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
             {showBanner && (
               <div className={`unit-banner cefr-${lesson.unit.cefr.toLowerCase()}`}>
                 <strong>{lesson.unit.cefr} · {lesson.unit.title}</strong>
-                <small>{lesson.unit.goal}</small>
+                <small>{lesson.unit.goal} · {LESSONS.filter((l) => l.unitIndex === lesson.unitIndex && completed.includes(l.id)).length}/3 selesai</small>
               </div>
             )}
             <div className="map-row" style={{ transform: `translateX(${offset}px)` }}>
@@ -364,11 +377,13 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
               >
                 {done ? "✓" : lesson.checkpoint ? "👑" : unlocked ? "★" : "🔒"}
               </button>
-              <div className="map-label">
-                {isCurrent && <span className="start-tag"><Avatar who="qori" expression="semangat" size={30} /> MULAI DI SINI</span>}
-                <strong>{lesson.title}</strong>
-                <small>{lesson.unit.title}{done ? ` · ${"⭐".repeat(stars[lesson.id] ?? 1)}` : lesson.checkpoint ? " · Tantangan akhir unit" : ` · ${lesson.unit.grammarTitle}`}</small>
-              </div>
+              {isCurrent && (
+                <div className="map-label">
+                  <span className="start-tag"><Avatar who="qori" expression="semangat" size={30} /> MULAI DI SINI</span>
+                  <strong>{lesson.unit.title} — {lesson.title}</strong>
+                </div>
+              )}
+              {done && <span className="map-stars" aria-hidden>{"⭐".repeat(stars[lesson.id] ?? 1)}</span>}
             </div>
           </div>
         );
@@ -414,14 +429,14 @@ function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () =
       <h1>{lesson.title}</h1>
       <Say who="qori">Halo! Pelajaran ini kita belajar bareng {CHARACTERS[partnerOf(lesson.unitIndex)].name}. Dengarkan percakapannya dulu ya.</Say>
       <div className="dialogue" aria-label="Contoh percakapan">
-        {lesson.unit.sentences.map(([en, id], i) => (
+        {lesson.unit.sentences.slice(0, 3).map(([en, id], i) => (
           <Say key={en} who={i % 2 === 0 ? partnerOf(lesson.unitIndex) : "kamu"} right={i % 2 === 1} size={44}>
             <strong>{en}</strong><small className="say-id">{id}</small>{" "}
             <button className="icon-btn" aria-label="Dengarkan kalimat" onClick={() => speak(en)}>🔊</button>
           </Say>
         ))}
       </div>
-      <p className="sub">Tujuan: {lesson.unit.goal}</p>
+      
       <section className="card">
         <h2>{lesson.unit.grammarTitle}</h2>
         <p>{lesson.unit.grammar}</p>
@@ -434,10 +449,6 @@ function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () =
               <button className="icon-btn" aria-label={`Dengarkan ${en}`} onClick={() => speak(en)}>🔊</button></li>
           ))}
         </ul>
-        {lesson.unit.sentences.map(([en, id]) => (
-          <p key={en} className="example">“{en}” <small>= {id}</small>{" "}
-            <button className="icon-btn" aria-label="Dengarkan contoh" onClick={() => speak(en)}>🔊</button></p>
-        ))}
       </section>
       <button className="big-btn sticky-cta" onClick={onStart}>▶ Mulai Latihan</button>
     </main>
@@ -716,6 +727,51 @@ function PlacementCheck({ isNewUser, onDone, onClose }: {
   );
 }
 
+function WordBank({ onBack }: { onBack: () => void }) {
+  const [level, setLevel] = useState<string>("Semua");
+  const [query, setQuery] = useState("");
+  const themes = WORD_THEMES.filter((t) => level === "Semua" || t.cefr === level);
+  const q = query.trim().toLowerCase();
+  return (
+    <main className="page">
+      <button className="link-btn" onClick={onBack}>← Kembali</button>
+      <h1>Bank Kata</h1>
+      <p className="sub">{WORD_BANK.length} kata per tema & level. Ketuk 🔊 untuk mendengar. Kata-kata ini dipakai di pelajaran dan soal latihanmu.</p>
+      <div className="segmented bank-levels" role="group" aria-label="Saring level">
+        {["Semua", "A1", "A2", "B1", "B2"].map((l) => (
+          <button key={l} className={level === l ? "active" : ""} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>
+        ))}
+      </div>
+      <label className="field">Cari kata
+        <input value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="mis. mother / ibu" aria-label="Cari kata di bank kata" />
+      </label>
+      {themes.map((theme) => {
+        const words = theme.words.filter(([en, id]) =>
+          !q || en.toLowerCase().includes(q) || id.toLowerCase().includes(q));
+        if (!words.length) return null;
+        return (
+          <details key={theme.id} className="card fold-card" open={q.length > 0}>
+            <summary>{theme.cefr} · {theme.title} <small>({words.length} kata)</small></summary>
+            <ul className="verb-list">
+              {words.map(([en, id, example, exampleId, verb]) => (
+                <li key={en}>
+                  <span>
+                    <strong>{en}</strong> — {id}
+                    {verb && <small>Verb: {verb.replaceAll("→", " → ")}</small>}
+                    <small>“{example}” = {exampleId}</small>
+                  </span>
+                  <button className="icon-btn" aria-label={`Dengarkan ${en}`} onClick={() => speak(en)}>🔊</button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
+    </main>
+  );
+}
+
 function Practice({ progress, currentIdx, startPractice, setVerbLevel }: {
   progress: Progress; currentIdx: number;
   startPractice: (title: string, exercises: Exercise[], record?: boolean) => void;
@@ -844,11 +900,13 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
       <Say who={mode.id === "public" ? "ratna" : mode.id === "interpreter" ? "emma" : mode.id === "pronunciation" ? "qori" : "nara"}>
         Baca soalnya, lalu ketuk tombol biru dan bicara denganku. Itu saja.
       </Say>
-      <Say who="kamu" right size={44}>Siap, aku berani coba!</Say>
       <section className="card">
         <p className="chip">{mode.title} · {["Mudah", "Sedang", "Sulit"][difficulty]}</p>
         <h2>{prompt}</h2>
         <p className="sub">Artinya: {mode.promptsId[difficulty]}</p>
+        <button className="mic-btn big" onClick={listen} disabled={listening}>
+          {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
+        </button>
         <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
         <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
           {showExample ? "Tutup contoh" : "Butuh contoh jawaban?"}
@@ -866,9 +924,6 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
             ))}
           </div>
         </details>
-        <button className="mic-btn big" onClick={listen} disabled={listening}>
-          {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
-        </button>
         {msg && <p className="note" role="status">{msg}</p>}
         <label className="field">Kalimatmu (hasil suara / ketik sendiri)
           <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={3}
@@ -891,8 +946,8 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         ))}
       </div>
 
-      <section className="card">
-        <h2>Ngobrol dengan Qori</h2>
+      <details className="card fold-card">
+        <summary>💬 Ngobrol dengan Qori</summary>
         <p className="sub">{activeGemini() ? "Terhubung ke Gemini-mu." : "Mode offline (koreksi dasar). Tempel API key Gemini di Profil untuk AI penuh."}</p>
         <div className="chat">
           {chat.map((m, i) => (
@@ -905,7 +960,7 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
             placeholder="Tulis kalimat Inggris…" aria-label="Pesan untuk Qori" />
           <button className="send-btn" disabled={busy || !chatInput.trim()} onClick={sendChat}>Kirim</button>
         </div>
-      </section>
+      </details>
 
       {progress.speaking.length > 0 && (
         <section className="card">
@@ -1011,14 +1066,14 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           <span>🎯</span><span><strong>Cek Level Saya</strong><small>10 soal singkat · boleh pilih mulai dari nol</small></span><span>▶</span>
         </button>
       </section>
-      <section className="card">
-        <h2>Kenalan dengan Karakter</h2>
+      <details className="card fold-card">
+        <summary>👥 Kenalan dengan Karakter</summary>
         <div className="cast-grid">
           {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
             <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
           ))}
         </div>
-      </section>
+      </details>
       <details className="card fold-card">
         <summary>🏆 Pencapaian</summary>
         <ul className="history">

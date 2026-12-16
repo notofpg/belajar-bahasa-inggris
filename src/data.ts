@@ -1,8 +1,10 @@
 // Kurikulum Belajar Bahasa Inggris (standalone).
-// 19 unit / 57 pelajaran nyata (A1–C1). Target perencanaan jangka panjang
-// 110 unit BELUM tercapai — struktur ini modular: tambah unit baru di
-// array UNITS tanpa mengubah kode lain. Jangan isi materi duplikat/kosong
-// hanya demi mengejar angka.
+// Unit inti + unit tema dari bank kata (src/wordbank.ts), tersusun per level
+// CEFR. Target perencanaan jangka panjang ~110 unit BELUM tercapai —
+// struktur ini modular: tambah tema di wordbank.ts tanpa mengubah kode lain.
+// Jangan isi materi duplikat/kosong hanya demi mengejar angka.
+
+import { WORD_THEMES } from "./wordbank.ts";
 
 export type Cefr = "A1" | "A2" | "B1" | "B2" | "C1";
 
@@ -17,7 +19,7 @@ export interface Unit {
   sentences: [string, string][]; // [Inggris, Indonesia]
 }
 
-export const UNITS: Unit[] = [
+const CORE_UNITS: Unit[] = [
   { id: "a1-sapa", cefr: "A1", title: "Sapa & Kenalan", goal: "Menyapa dan memperkenalkan diri.", grammarTitle: "I am / You are", grammar: "Untuk diri sendiri pakai “I am” (bukan “I is”). Untuk orang lain pakai “You are”. Contoh: I am happy. You are my friend.", vocab: [["hello","halo"],["morning","pagi"],["friend","teman"],["name","nama"],["happy","senang"],["thank you","terima kasih"]], sentences: [["Good morning, my friend.","Selamat pagi, temanku."],["My name is Ani.","Nama saya Ani."],["I am happy today.","Saya senang hari ini."]] },
   { id: "a1-benda", cefr: "A1", title: "Benda Sehari-hari", goal: "Menyebut benda di rumah dan kebutuhan dasar.", grammarTitle: "This is / That is", grammar: "“This is” untuk benda dekat, “That is” untuk benda jauh. Contoh: This is water. That is a house.", vocab: [["water","air"],["rice","nasi"],["house","rumah"],["phone","telepon"],["medicine","obat"],["food","makanan"]], sentences: [["I drink water.","Saya minum air."],["This is my house.","Ini rumah saya."],["I need medicine.","Saya butuh obat."]] },
   { id: "a1-verb", cefr: "A1", title: "Kata Kerja Dasar", goal: "Memakai verb dasar dalam kalimat pendek.", grammarTitle: "I + verb 1", grammar: "Setelah “I”, pakai verb 1 apa adanya: I eat, I drink, I go. Jangan tambah -s dan jangan pakai “am”: bukan “I am go”.", vocab: [["eat","makan"],["drink","minum"],["sleep","tidur"],["buy","beli"],["like","suka"],["go","pergi"]], sentences: [["I eat rice.","Saya makan nasi."],["I like fish.","Saya suka ikan."],["I go to school.","Saya pergi ke sekolah."]] },
@@ -38,6 +40,26 @@ export const UNITS: Unit[] = [
   { id: "c1-nuansa", cefr: "C1", title: "Nuansa & Idiom", goal: "Memahami ungkapan tidak harfiah.", grammarTitle: "Idiom tidak diterjemahkan kata per kata", grammar: "“Break the ice” bukan memecah es, tapi mencairkan suasana. Idiom dipahami dari konteks, bukan kata per kata.", vocab: [["break the ice","mencairkan suasana"],["piece of cake","sangat mudah"],["under the weather","kurang enak badan"],["once in a while","sesekali"],["in the long run","dalam jangka panjang"],["take into account","mempertimbangkan"]], sentences: [["A joke can break the ice.","Lelucon bisa mencairkan suasana."],["In the long run, practice wins.","Dalam jangka panjang, latihan yang menang."],["Take the weather into account.","Pertimbangkan cuacanya."]] },
   { id: "c1-akademik", cefr: "C1", title: "Menulis Akademik", goal: "Menulis argumen formal yang meyakinkan.", grammarTitle: "Furthermore / nevertheless", grammar: "“Furthermore” menambah bukti, “nevertheless” mengakui lawan argumen lalu tetap pada kesimpulan. Keduanya khas tulisan akademik.", vocab: [["furthermore","selain itu"],["nevertheless","meskipun demikian"],["significant","signifikan"],["approach","pendekatan"],["factor","faktor"],["overall","secara keseluruhan"]], sentences: [["Furthermore, the results are significant.","Selain itu, hasilnya signifikan."],["Nevertheless, the approach works.","Meskipun demikian, pendekatannya berhasil."],["Overall, the plan is sound.","Secara keseluruhan, rencananya masuk akal."]] },
 ];
+
+// Unit tema dari bank kata: kosakata + contoh kalimatnya jadi materi unit.
+const THEME_UNITS: Unit[] = WORD_THEMES.map((theme) => ({
+  id: theme.id,
+  cefr: theme.cefr,
+  title: theme.title,
+  goal: theme.goal,
+  grammarTitle: theme.grammarTitle,
+  grammar: theme.grammar,
+  vocab: theme.words.map(([en, id]) => [en, id] as [string, string]),
+  sentences: theme.words.map(([, , example, exampleId]) => [example, exampleId] as [string, string]),
+}));
+
+// Urutan peta per level: unit inti level itu, lalu unit tema level itu.
+// Id pelajaran lama tidak berubah, jadi progres pengguna lama tetap utuh;
+// unit baru menyambung di levelnya masing-masing.
+export const UNITS: Unit[] = (["A1", "A2", "B1", "B2", "C1"] as Cefr[]).flatMap((cefr) => [
+  ...CORE_UNITS.filter((u) => u.cefr === cefr),
+  ...THEME_UNITS.filter((u) => u.cefr === cefr),
+]);
 
 export interface Lesson {
   id: string;

@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LESSONS, UNITS, VERBS } from "../src/data.ts";
+import { WORD_BANK, WORD_THEMES } from "../src/wordbank.ts";
 import { detectKeyFormat, errorDiagnostic, maskKey, pickModel } from "../src/gemini.ts";
 import {
   adjustAbility, completedBeforeUnit, currentLessonIndex, exerciseKey,
@@ -21,9 +22,9 @@ function seededRng(seed) {
   };
 }
 
-test("kurikulum: 19 unit / 57 pelajaran, semua berisi materi nyata", () => {
-  assert.equal(UNITS.length, 19);
-  assert.equal(LESSONS.length, 57);
+test("kurikulum: 43 unit / 129 pelajaran, semua berisi materi nyata", () => {
+  assert.equal(UNITS.length, 43);
+  assert.equal(LESSONS.length, 129);
   for (const unit of UNITS) {
     assert.ok(unit.vocab.length >= 6, unit.id);
     assert.ok(unit.sentences.length >= 3, unit.id);
@@ -183,7 +184,7 @@ test("cek level: 10 soal bertingkat, hasil menentukan titik mulai", () => {
   const basics = placementResult([true, true, true, true, false, false, false, false, false, false]);
   assert.ok(basics.startUnitIndex >= 1 && basics.startUnitIndex <= 4, `dasar A1: ${basics.startUnitIndex}`);
   const all = placementResult(Array(10).fill(true));
-  assert.ok(all.startUnitIndex >= 13, `semua benar mulai jauh: ${all.startUnitIndex}`);
+  assert.ok(all.startUnitIndex >= 30, `semua benar mulai jauh: ${all.startUnitIndex}`);
   assert.equal(all.ability, all.startUnitIndex);
   // Menebak satu soal sulit saja tidak melompatkan titik mulai.
   const lucky = placementResult([false, false, false, false, false, false, false, false, false, true]);
@@ -211,7 +212,7 @@ test("adaptif: kemampuan bergerak pelan, tidak melonjak", () => {
   assert.equal(adjustAbility(5, 0, 10), 4.7);
   assert.equal(adjustAbility(5, 6, 10), 5.05);
   assert.equal(adjustAbility(0, 0, 10), 0, "tidak turun di bawah nol");
-  assert.ok(adjustAbility(18, 10, 10) <= 18, "tidak melewati unit terakhir");
+  assert.ok(adjustAbility(UNITS.length - 1, 10, 10) <= UNITS.length - 1, "tidak melewati unit terakhir");
 });
 
 test("latihan menyesuaikan kemampuan hasil cek level", () => {
@@ -258,4 +259,61 @@ test("progres hanya di browser sendiri: bersih mulai 0, lama tetap utuh", () => 
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test("bank kata: 240 kata, 24 tema, per level A1-B2, verb ada bentuk 1/2/3", () => {
+  assert.equal(WORD_THEMES.length, 24);
+  assert.equal(WORD_BANK.length, 240);
+  const byCefr = {};
+  WORD_BANK.forEach((w) => { byCefr[w.cefr] = (byCefr[w.cefr] ?? 0) + 1; });
+  assert.deepEqual(byCefr, { A1: 80, A2: 80, B1: 50, B2: 30 });
+  for (const w of WORD_BANK) {
+    assert.ok(w.en && w.id && w.example && w.exampleId && w.theme, w.en);
+    if (w.verb) assert.equal(w.verb.length, 3, w.en);
+  }
+  assert.ok(WORD_BANK.filter((w) => w.verb).length >= 40, "banyak verb dengan bentuk 1/2/3");
+  // Tidak ada kata Inggris yang sama persis di seluruh peta (anti-ambigu).
+  const allVocab = UNITS.flatMap((u) => u.vocab.map((v) => v[0]));
+  assert.equal(new Set(allVocab).size, allVocab.length, "kosakata peta tidak duplikat");
+  assert.ok(allVocab.length >= 340, `total kosakata peta: ${allVocab.length}`);
+});
+
+test("peta baru menyambung progres lama, unit tema jadi pelajaran nyata", () => {
+  // Progres lama (pelajaran unit pertama selesai) tetap di titik yang sama.
+  assert.equal(currentLessonIndex(["a1-sapa-1"]), 1);
+  assert.equal(LESSONS[1].id, "a1-sapa-2");
+  // Unit tema bank kata ada di peta per level dan menghasilkan soal valid.
+  const themeLesson = LESSONS.find((l) => l.id === "a1-keluarga-1");
+  assert.ok(themeLesson, "unit Keluarga ada di peta");
+  assert.ok(themeLesson.unitIndex > 4 && themeLesson.unitIndex < 13, "tema A1 setelah inti A1, sebelum A2");
+  for (const ex of exercisesForLesson(themeLesson)) {
+    if (ex.choices) assert.ok(ex.choices.includes(ex.answer), ex.prompt);
+  }
+});
+
+test("latihan menarik soal dari bank kata sesuai level, tidak berulang", () => {
+  // Pengguna di akhir A1 (unit tema terbuka): pool jauh lebih besar.
+  const idxAkhirA1 = LESSONS.findIndex((l) => l.unitIndex === 12);
+  assert.ok(practicePoolSize(idxAkhirA1, "tantangan") >= 300,
+    `pool akhir A1: ${practicePoolSize(idxAkhirA1, "tantangan")}`);
+  let recent = [];
+  let previous = new Set();
+  for (let i = 0; i < 6; i++) {
+    const mode = i % 2 ? "tantangan" : "cepat";
+    const picked = pickPracticeExercises({
+      mode, count: mode === "cepat" ? 6 : 10, currentIdx: idxAkhirA1,
+      recent, ability: 12, rng: seededRng(300 + i),
+    });
+    const keys = picked.map(exerciseKey);
+    assert.deepEqual(keys.filter((k) => previous.has(k)), [], `sesi ${i + 1} berulang`);
+    previous = new Set(keys);
+    recent = [...recent.filter((k) => !keys.includes(k)), ...keys].slice(-80);
+  }
+});
+
+test("pengulangan berjarak: pelajaran lanjutan me-review kata unit sebelumnya", () => {
+  const lesson = LESSONS.find((l) => l.id === "a1-keluarga-2");
+  const exercises = exercisesForLesson(lesson);
+  assert.ok(exercises.some((e) => e.category === "Review"), "ada soal review unit sebelumnya");
+  assert.equal(new Set(exercises.map((e) => e.prompt)).size, exercises.length, "tetap tidak duplikat persis");
 });

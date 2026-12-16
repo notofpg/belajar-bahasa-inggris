@@ -20,9 +20,13 @@ Berbeda dari versi di dalam Muse:
 - **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
 - **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
   checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
-- **Kurikulum 19 unit / 57 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
-  contoh + terjemahan, kosakata, latihan, tantangan unit).
-  Target perencanaan jangka panjang 110 unit **belum tercapai**; struktur
+- **Kurikulum 43 unit / 129 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
+  contoh + terjemahan, kosakata, latihan, tantangan unit), termasuk
+  **bank kata 240 kata** dalam 24 tema (keluarga, makanan, rumah, sekolah,
+  kerja, perjalanan, kesehatan, teknologi, dll) yang dipakai pelajaran dan
+  soal latihan. Cek level singkat untuk pengguna baru menentukan titik mulai;
+  kesulitan adaptif mengikuti jawaban. Target perencanaan jangka panjang
+  ~110 unit **belum tercapai** (sekarang 43); struktur
   kurikulum modular (`src/data.ts`) supaya mudah diperluas tanpa materi
   duplikat/kosong.
 - **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
@@ -87,7 +91,8 @@ Butuh Node.js >= 20. Tidak ada file `.env` yang diperlukan
 
 ```
 src/App.tsx      UI: Beranda, Adventure Map, Latihan, Speaking Studio, Profil
-src/data.ts      Kurikulum 19 unit/57 pelajaran, 28 verb, mode speaking
+src/data.ts      Kurikulum 43 unit/129 pelajaran, 28 verb, mode speaking
+src/wordbank.ts  Bank kata 240 kata / 24 tema A1–B2 (materi original)
 src/lib.ts       Progres lokal, pembuatan soal, penilaian, Qori offline
 src/gemini.ts    Deteksi format key, model discovery, tes koneksi, diagnostik error
 public/          manifest PWA + service worker (ikon dibuat scripts/)
@@ -101,7 +106,7 @@ vercel.json      Konfigurasi deploy Vercel
 
 - Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
   butuh internet. Belum teruji di semua HP.
-- 57 pelajaran adalah jalur ringkas A1–C1, bukan jaminan penguasaan CEFR
+- 129 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
   penuh atau sertifikasi C1.
 - Progres lokal hilang bila data browser dibersihkan/ganti perangkat
   (tidak ada akun/sinkronisasi di versi standalone ini).
