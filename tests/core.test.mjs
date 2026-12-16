@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LESSONS, UNITS, VERBS } from "../src/data.ts";
 import { WORD_BANK, WORD_THEMES } from "../src/wordbank.ts";
-import { detectKeyFormat, errorDiagnostic, maskKey, pickModel } from "../src/gemini.ts";
+import { detectKeyFormat, errorDiagnostic, extractKey, maskKey, pickModel, timeoutDiagnostic } from "../src/gemini.ts";
+import { bestTranscript, isTtsCancelError, micErrorMessage, pickEnglishVoice } from "../src/voice.ts";
 import {
   adjustAbility, completedBeforeUnit, currentLessonIndex, exerciseKey,
   exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
@@ -348,4 +349,46 @@ test("fase 2: peta panjang, progres lama tetap nyambung, pool ujung besar", () =
   }
   // Cek level semua benar mulai di B2 (bukan melompat ke C1), semua salah di awal.
   assert.equal(UNITS[placementResult(Array(10).fill(true)).startUnitIndex].cefr, "B2");
+});
+
+test("fase 4: mikrofon — pesan error sederhana + jalan keluar ketik", () => {
+  for (const code of ["not-allowed", "service-not-allowed", "audio-capture", "network", "no-speech", "language-not-supported", "aborted", "aneh"]) {
+    const msg = micErrorMessage(code);
+    assert.ok(msg.length > 20, code);
+    assert.match(msg, /ketik/i, `${code} harus menawarkan ketik sendiri`);
+  }
+  assert.match(micErrorMessage("not-allowed"), /[Ii]zinkan/);
+  assert.match(micErrorMessage("network"), /internet/);
+});
+
+test("fase 4: TTS — suara Inggris dipilih, batal-sendiri bukan error", () => {
+  const voices = [
+    { lang: "id-ID", localService: true, default: true },
+    { lang: "en-GB", localService: false },
+    { lang: "en-US", localService: true },
+    { lang: "en_US", localService: false },
+  ];
+  assert.equal(pickEnglishVoice(voices).lang, "en-US");
+  assert.equal(pickEnglishVoice([{ lang: "id-ID" }]), null);
+  assert.equal(pickEnglishVoice([]), null);
+  assert.ok(isTtsCancelError("canceled") && isTtsCancelError("interrupted"));
+  assert.ok(!isTtsCancelError("synthesis-failed"));
+});
+
+test("fase 4: transkrip mikrofon — tebakan terdekat jawaban yang dipakai", () => {
+  assert.equal(bestTranscript(["I eat rise", "I eat rice", "I it rice"], "I eat rice"), "I eat rice");
+  assert.equal(bestTranscript(["hello world"]), "hello world");
+  assert.equal(bestTranscript([], "I eat rice"), "");
+  assert.equal(bestTranscript(["  ", "good morning"]), "good morning");
+});
+
+test("fase 4: key Gemini — tempelan sebaris teks tetap dikenali", () => {
+  const fake = "AIza" + "x".repeat(30);
+  assert.equal(extractKey(fake), fake);
+  assert.equal(extractKey(`API key: ${fake} (jangan dibagikan)`), fake);
+  assert.equal(extractKey("  AQ." + "y".repeat(30) + "  "), "AQ." + "y".repeat(30));
+  assert.equal(extractKey(""), null);
+  assert.equal(extractKey("halo apa kabar"), null);
+  assert.match(errorDiagnostic(404).fix, /Profil/);
+  assert.match(timeoutDiagnostic().title, /30 detik/);
 });

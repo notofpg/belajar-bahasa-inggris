@@ -55,6 +55,16 @@ export function playSound(kind: SoundKind, force = false) {
 
 /** Satu pendengar global: tombol biasa pop halus, tanpa bunyi untuk dengarkan/mikrofon. */
 export function installButtonSounds() {
+  // Chrome menahan AudioContext sampai ada sentuhan pengguna; bangunkan pada
+  // sentuhan pertama supaya bunyi ketukan pertama tidak hilang/bisu.
+  const wake = () => {
+    try {
+      ctx ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      if (ctx.state === "suspended") void ctx.resume();
+    } catch { /* audio tidak tersedia: diam saja */ }
+    document.removeEventListener("pointerdown", wake, true);
+  };
+  document.addEventListener("pointerdown", wake, true);
   const onClick = (e: MouseEvent) => {
     const btn = (e.target as HTMLElement).closest("button");
     if (!btn || btn.disabled) return;
@@ -66,5 +76,8 @@ export function installButtonSounds() {
     else playSound("tap");
   };
   document.addEventListener("click", onClick, true);
-  return () => document.removeEventListener("click", onClick, true);
+  return () => {
+    document.removeEventListener("click", onClick, true);
+    document.removeEventListener("pointerdown", wake, true);
+  };
 }

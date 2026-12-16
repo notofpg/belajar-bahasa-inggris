@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LESSONS, SPEAKING_MODES, UNITS, VERBS, type Lesson } from "./data";
 import { WORD_BANK, WORD_THEMES } from "./wordbank";
 import {
-  detectKeyFormat, generateWithGemini, loadActiveKeyId, loadKeys, maskKey,
+  detectKeyFormat, extractKey, generateWithGemini, loadActiveKeyId, loadKeys, maskKey,
   saveActiveKeyId, saveKeys, testGeminiKey, type StoredKey,
 } from "./gemini";
 import { Avatar, CHARACTERS, Say, type CharacterId } from "./avatars";
-import { installButtonSounds, playSound, setSoundOn, setTtsSpeaking, soundOn } from "./sound";
+import { installButtonSounds, playSound, setSoundOn, soundOn } from "./sound";
+import { bestTranscript, micErrorMessage, speak, startListening, stopSpeaking, warmUpVoices } from "./voice";
 import {
   adjustAbility, awardXp, completedBeforeUnit, currentLessonIndex, exerciseKey,
   exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
@@ -17,22 +18,6 @@ import {
 } from "./lib";
 
 type Tab = "beranda" | "belajar" | "latihan" | "speaking" | "profil";
-
-function speak(text: string) {
-  try {
-    if (!("speechSynthesis" in window)) throw new Error("no-tts");
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    u.rate = 0.85;
-    setTtsSpeaking(true);
-    u.onend = () => setTtsSpeaking(false);
-    u.onerror = () => { setTtsSpeaking(false); window.dispatchEvent(new Event("eq-tts-unavailable")); };
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-  } catch {
-    window.dispatchEvent(new Event("eq-tts-unavailable"));
-  }
-}
 
 /** Batas XP harian dari chat/evaluasi supaya tidak bisa di-farming. */
 function claimDailyXp(kind: string, amount: number, cap: number): number {
@@ -45,19 +30,6 @@ function claimDailyXp(kind: string, amount: number, cap: number): number {
   } catch {
     return amount;
   }
-}
-
-type Recog = {
-  lang: string; interimResults: boolean; maxAlternatives: number;
-  onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void; stop: () => void;
-};
-
-function recognitionCtor(): (new () => Recog) | null {
-  const w = window as unknown as Record<string, unknown>;
-  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => Recog) | null;
 }
 
 export default function App() {
@@ -80,7 +52,9 @@ export default function App() {
     });
   };
 
-  useEffect(() => installButtonSounds(), []);
+  useEffect(() => { warmUpVoices(); return installButtonSounds(); }, []);
+  // Bacaan tidak boleh lanjut berbunyi setelah pindah layar.
+  useEffect(() => { stopSpeaking(); }, [tab, lesson, verbLevel, practice, bankOpen]);
   useEffect(() => {
     // Tab Belajar mengatur scroll-nya sendiri (ke node saat ini / seksi verb);
     // scroll-to-top di sini akan membatalkannya dan mendaratkan pemula di C1.
@@ -562,6 +536,9 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
   const [micMsg, setMicMsg] = useState("");
   const [isRetry, setIsRetry] = useState(false);
   const answeredRef = useRef(0);
+  const stopMicRef = useRef<(() => void) | null>(null);
+  // Keluar sesi di tengah mendengarkan: mikrofon dan bacaan harus berhenti.
+  useEffect(() => () => { stopMicRef.current?.(); stopSpeaking(); }, []);
   const ex = exercises[i];
 
   const tryExit = () => {
@@ -641,17 +618,21 @@ function Runner({ title, exercises, onExit, onFinish, onContinue }: {
   };
 
   const listen = () => {
-    const Ctor = recognitionCtor();
-    if (!Ctor) { setMicMsg("Mikrofon tidak didukung browser ini. Ketik jawabanmu saja, tetap dihitung."); return; }
-    const rec = new Ctor();
-    rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
+    stopSpeaking();
     setListening(true); setMicMsg("Mendengarkan… ucapkan sekarang 🎤");
-    rec.onresult = (e) => { setTyped(e.results[0][0].transcript); setMicMsg(""); };
-    rec.onerror = (e) => setMicMsg(e.error === "not-allowed"
-      ? "Izin mikrofon ditolak. Izinkan di pengaturan browser, atau ketik jawabanmu."
-      : "Suara tidak tertangkap. Coba lagi atau ketik jawabanmu.");
-    rec.onend = () => setListening(false);
-    try { rec.start(); } catch { setListening(false); setMicMsg("Mikrofon gagal dimulai. Ketik jawabanmu saja."); }
+    stopMicRef.current = startListening({ lang: "en-US", timeoutMs: 12_000 }, {
+      onInterim: (text) => setTyped(text),
+      onFinal: (text, alternatives) => {
+        setTyped(bestTranscript(alternatives.length ? alternatives : [text], ex.answer));
+        setMicMsg("");
+      },
+      onError: (error) => setMicMsg(error === "not-supported"
+        ? "Mikrofon tidak didukung browser ini. Ketik jawabanmu saja, tetap dihitung."
+        : error === "start-failed"
+          ? "Mikrofon gagal dimulai. Ketik jawabanmu saja, tetap dihitung."
+          : micErrorMessage(error)),
+      onEnd: () => { setListening(false); stopMicRef.current = null; },
+    });
   };
 
   return (
@@ -961,21 +942,26 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
   ]);
   const [chatInput, setChatInput] = useState("");
   const [showExample, setShowExample] = useState(false);
+  const stopMicRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stopMicRef.current?.(); stopSpeaking(); }, []);
   const prompt = mode.prompts[difficulty];
 
   const listen = () => {
-    const Ctor = recognitionCtor();
-    if (!Ctor) { setMsg("Mikrofon tidak didukung browser ini. Ketik kalimatmu di kotak bawah — tetap bisa dievaluasi."); return; }
-    const rec = new Ctor();
-    rec.lang = mode.id === "interpreter" && difficulty !== 1 ? "id-ID" : "en-US";
-    rec.interimResults = false; rec.maxAlternatives = 3;
+    stopSpeaking();
     setListening(true); setMsg("Mendengarkan… bicara sekarang 🎤");
-    rec.onresult = (e) => { setTranscript(e.results[0][0].transcript); setMsg(""); };
-    rec.onerror = (e) => setMsg(e.error === "not-allowed"
-      ? "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan browser, lalu coba lagi."
-      : "Suara tidak tertangkap. Coba lagi, lebih dekat ke mikrofon.");
-    rec.onend = () => setListening(false);
-    try { rec.start(); } catch { setListening(false); setMsg("Mikrofon gagal dimulai. Ketik kalimatmu saja."); }
+    stopMicRef.current = startListening(
+      { lang: mode.id === "interpreter" && difficulty !== 1 ? "id-ID" : "en-US", timeoutMs: 20_000 },
+      {
+        onInterim: (text) => setTranscript(text),
+        onFinal: (text) => { setTranscript(text); setMsg(""); },
+        onError: (error) => setMsg(error === "not-supported"
+          ? "Mikrofon tidak didukung browser ini. Ketik kalimatmu di kotak bawah — tetap bisa dievaluasi."
+          : error === "start-failed"
+            ? "Mikrofon gagal dimulai. Ketik kalimatmu saja — tetap bisa dievaluasi."
+            : micErrorMessage(error)),
+        onEnd: () => { setListening(false); stopMicRef.current = null; },
+      },
+    );
   };
 
   const evaluate = async () => {
@@ -1136,8 +1122,12 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
   };
 
   const addAndTest = async () => {
-    const raw = newKey.replace(/\s+/g, "");
-    if (!raw) return;
+    // Pemula sering menempel sebaris teks utuh dari AI Studio; ambil key-nya saja.
+    const raw = extractKey(newKey) ?? "";
+    if (!raw) {
+      setKeyMsg("Itu belum terlihat seperti API key Gemini. Salin key dari Google AI Studio (mulai AIza… atau AQ.…), lalu tempel di sini.");
+      return;
+    }
     if (keys.some((k) => k.key === raw)) {
       setKeyMsg("Key itu sudah tersimpan. Tidak perlu ditambah lagi.");
       setNewKey(""); setShowKey(false);

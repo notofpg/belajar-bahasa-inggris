@@ -14,6 +14,26 @@ export function detectKeyFormat(raw: string): KeyFormat {
   return "lain";
 }
 
+/**
+ * Ambil key dari apa pun yang ditempel pengguna. Pemula sering menyalin
+ * sebaris teks utuh dari Google AI Studio (mis. "API key: AIza…"), bukan
+ * key-nya saja — jangan sampai itu ditolak mentah-mentah.
+ * Mengembalikan null bila tidak ada pola key yang dikenali.
+ */
+export function extractKey(raw: string): string | null {
+  const text = raw.trim();
+  const aiza = text.match(/AIza[0-9A-Za-z_-]{10,}/);
+  if (aiza) return aiza[0];
+  const aq = text.match(/AQ\.[0-9A-Za-z._-]{10,}/);
+  if (aq) return aq[0];
+  const compact = text.replace(/\s+/g, "");
+  // Tempelan bersih satu token panjang: terima apa adanya (format lain tetap
+  // dikonfirmasi ke pengguna di UI sebelum disimpan). Token pendek seperti
+  // kalimat biasa bukan key.
+  if (compact.length >= 20 && !/[^\w.\-]/.test(compact)) return compact;
+  return null;
+}
+
 export function maskKey(raw: string): string {
   const key = raw.trim();
   if (key.length <= 8) return "••••";
@@ -51,7 +71,7 @@ export function errorDiagnostic(status: number | null): { title: string; fix: st
   if (status === 400) return { title: "Permintaan ditolak (400)", fix: "Key mungkin terpotong saat ditempel. Salin ulang seluruh key dari Google AI Studio, lalu tes lagi." };
   if (status === 401) return { title: "API key tidak dikenali (401)", fix: "Periksa key-nya: salin ulang dari Google AI Studio > API keys. Pastikan tidak ada spasi di awal/akhir." };
   if (status === 403) return { title: "Akses ditolak (403)", fix: "Proyek Google-mu mungkin belum mengaktifkan Gemini API, atau key dibatasi. Buka Google AI Studio, buat key baru, lalu tempel di sini." };
-  if (status === 404) return { title: "Model tidak ditemukan (404)", fix: "Model untuk key ini berubah. Tekan Tes lagi — aplikasi akan mencari model yang tersedia untuk key-mu." };
+  if (status === 404) return { title: "Model tidak ditemukan (404)", fix: "Model untuk key ini berubah di sisi Google. Buka Profil > Qori AI (Gemini), tekan Tes pada key-mu — aplikasi akan mencari model baru yang tersedia." };
   if (status === 429) return { title: "Batas penggunaan tercapai (429)", fix: "Kuota gratis hari ini habis untuk proyek key ini. Tunggu besok, atau pakai key dari proyek lain. Latihan tanpa AI tetap jalan." };
   if (status >= 500) return { title: `Server Google bermasalah (${status})`, fix: "Ini gangguan di sisi Google, bukan key-mu. Tunggu beberapa menit lalu tes lagi." };
   return { title: `Error ${status}`, fix: "Coba tes lagi. Kalau terus gagal, buat key baru di Google AI Studio." };
@@ -59,9 +79,22 @@ export function errorDiagnostic(status: number | null): { title: string; fix: st
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
+/** Penanda khusus: Google tidak menjawab dalam 30 detik (bukan "tidak ada internet"). */
+export class GeminiTimeoutError extends Error {
+  constructor() { super("timeout"); this.name = "GeminiTimeoutError"; }
+}
+
+export function timeoutDiagnostic(): { title: string; fix: string } {
+  return {
+    title: "Google lama menjawab (lebih dari 30 detik)",
+    fix: "Koneksi atau server Google sedang lambat, ini bukan salah key-mu. Tunggu sebentar lalu tekan Tes lagi.",
+  };
+}
+
 async function geminiFetch(key: string, path: string, init?: RequestInit): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 30_000);
   try {
     return await fetch(`${BASE}${path}`, {
       ...init,
@@ -70,9 +103,16 @@ async function geminiFetch(key: string, path: string, init?: RequestInit): Promi
       referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key.replace(/\s+/g, ""), ...(init?.headers ?? {}) },
     });
+  } catch (err) {
+    if (timedOut) throw new GeminiTimeoutError();
+    throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function diagnosticFor(err: unknown): { title: string; fix: string } {
+  return err instanceof GeminiTimeoutError ? timeoutDiagnostic() : errorDiagnostic(null);
 }
 
 export interface TestResult {
@@ -90,8 +130,8 @@ export async function testGeminiKey(key: string): Promise<TestResult> {
   let res: Response;
   try {
     res = await geminiFetch(key, "/models?pageSize=100");
-  } catch {
-    const d = errorDiagnostic(null);
+  } catch (err) {
+    const d = diagnosticFor(err);
     return { ok: false, status: null, title: d.title, fix: d.fix, testedAt };
   }
   if (!res.ok) {
@@ -113,18 +153,24 @@ export async function testGeminiKey(key: string): Promise<TestResult> {
       const d = errorDiagnostic(gen.status);
       return { ok: false, status: gen.status, model, title: d.title, fix: d.fix, testedAt };
     }
-  } catch {
-    const d = errorDiagnostic(null);
+  } catch (err) {
+    const d = diagnosticFor(err);
     return { ok: false, status: null, model, title: d.title, fix: d.fix, testedAt };
   }
   return { ok: true, model, title: `Terhubung — model ${model}`, testedAt };
 }
 
 export async function generateWithGemini(key: string, model: string, prompt: string): Promise<string> {
-  const res = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-  });
+  let res: Response;
+  try {
+    res = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    });
+  } catch (err) {
+    const d = diagnosticFor(err);
+    throw new Error(`${d.title}. ${d.fix}`);
+  }
   if (!res.ok) {
     const d = errorDiagnostic(res.status);
     throw new Error(`${d.title}. ${d.fix}`);
