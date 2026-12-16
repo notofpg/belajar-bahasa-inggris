@@ -405,3 +405,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 }
 .status-chip.on { border-color: var(--green); color: var(--green-dark); background: #f0fbe2; }
 @media (prefers-color-scheme: dark) { .status-chip.on { background: #24351c; color: #b8f28a; } }
+
+/* Fase 5: misi harian + banner pengingat (tanpa liga/kompetisi). */
+.quest-card { margin: 0 0 6px; }
+.quest-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.quest-list li {
+  display: flex; justify-content: space-between; gap: 10px; align-items: center;
+  font-weight: 700; line-height: 1.35;
+}
+.quest-list li.done { color: var(--muted); }
+.quest-list li span:last-child { flex: none; font-weight: 900; }
+.reminder-banner {
+  display: flex; justify-content: space-between; gap: 10px; align-items: center;
+  border: 2px solid var(--gold); background: var(--card); color: var(--ink);
+  border-radius: 16px; padding: 10px 12px; margin: 0 0 10px; line-height: 1.4;
+  font-weight: 700;
+}
+.reminder-banner .link-btn { flex: none; }
+.settings-card input[type="time"] { font: inherit; font-weight: 800; }

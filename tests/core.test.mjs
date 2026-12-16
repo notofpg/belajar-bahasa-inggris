@@ -7,11 +7,13 @@ import { WORD_BANK, WORD_THEMES } from "../src/wordbank.ts";
 import { detectKeyFormat, errorDiagnostic, extractKey, maskKey, pickModel, timeoutDiagnostic } from "../src/gemini.ts";
 import { bestTranscript, isTtsCancelError, micErrorMessage, pickEnglishVoice } from "../src/voice.ts";
 import {
-  adjustAbility, completedBeforeUnit, currentLessonIndex, exerciseKey,
-  exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
-  loadProgress, normalizeProgress, offlineTutorReply, pickPracticeExercises,
-  PLACEMENT_QUESTIONS, placementResult, practicePoolSize,
-  saveProgress, speakingScore, streakOf, verbExercises,
+  achievementsOf, adjustAbility, advanceReview, bumpQuest, completedBeforeUnit,
+  currentLessonIndex, dueMistakes, exerciseKey, exercisesForLesson, isCorrect,
+  isNewProgress, isUnlocked, loadProgress, mistakeKey, normalizeProgress,
+  offlineTutorReply, pickPracticeExercises, PLACEMENT_QUESTIONS,
+  placementResult, practicePoolSize, questToday, saveProgress,
+  scheduleMistakes, scheduledReviewExercises, speakingScore, streakOf,
+  verbExercises,
 } from "../src/lib.ts";
 
 // RNG berbenih tetap supaya tes pengulangan soal bisa diulang persis.
@@ -23,9 +25,9 @@ function seededRng(seed) {
   };
 }
 
-test("kurikulum: 111 unit / 333 pelajaran, semua berisi materi nyata", () => {
-  assert.equal(UNITS.length, 111);
-  assert.equal(LESSONS.length, 333);
+test("kurikulum: 119 unit / 357 pelajaran, semua berisi materi nyata", () => {
+  assert.equal(UNITS.length, 119);
+  assert.equal(LESSONS.length, 357);
   for (const unit of UNITS) {
     assert.ok(unit.vocab.length >= 6, unit.id);
     assert.ok(unit.sentences.length >= 3, unit.id);
@@ -262,12 +264,12 @@ test("progres hanya di browser sendiri: bersih mulai 0, lama tetap utuh", () => 
   }
 });
 
-test("bank kata: 920 kata, 92 tema, per level A1-C1, verb ada bentuk 1/2/3", () => {
-  assert.equal(WORD_THEMES.length, 92);
-  assert.equal(WORD_BANK.length, 920);
+test("bank kata: 1.000 kata, 100 tema, per level A1-C1, verb ada bentuk 1/2/3", () => {
+  assert.equal(WORD_THEMES.length, 100);
+  assert.equal(WORD_BANK.length, 1000);
   const byCefr = {};
   WORD_BANK.forEach((w) => { byCefr[w.cefr] = (byCefr[w.cefr] ?? 0) + 1; });
-  assert.deepEqual(byCefr, { A1: 220, A2: 260, B1: 230, B2: 150, C1: 60 });
+  assert.deepEqual(byCefr, { A1: 220, A2: 260, B1: 230, B2: 150, C1: 140 });
   for (const w of WORD_BANK) {
     assert.ok(w.en && w.id && w.example && w.exampleId && w.theme, w.en);
     if (w.verb) assert.equal(w.verb.length, 3, w.en);
@@ -323,7 +325,7 @@ test("pengulangan berjarak: pelajaran lanjutan me-review kata unit sebelumnya", 
 test("fase 2: peta panjang, progres lama tetap nyambung, pool ujung besar", () => {
   const byCefr = {};
   UNITS.forEach((u) => { byCefr[u.cefr] = (byCefr[u.cefr] ?? 0) + 1; });
-  assert.deepEqual(byCefr, { A1: 27, A2: 31, B1: 27, B2: 18, C1: 8 });
+  assert.deepEqual(byCefr, { A1: 27, A2: 31, B1: 27, B2: 18, C1: 16 });
   // Id pelajaran lama tidak berubah: progres pengguna lama tetap valid.
   for (const id of ["a1-sapa-1", "a1-keluarga-3", "a2-kemarin-1", "b1-perfect-2", "c1-akademik-3"]) {
     assert.ok(LESSONS.some((l) => l.id === id), id);
@@ -520,4 +522,123 @@ test("umpan balik per kata: kata belum terdengar + bunyi benarnya", () => {
   const full = wordFeedback("Thank you very much", "Thank you very much.");
   assert.equal(full.missed.length, 0);
   assert.equal(full.score, 100);
+});
+
+test("fase 5: C1 diperdalam, id pelajaran lama dan progres lama utuh", () => {
+  const c1Units = UNITS.filter((u) => u.cefr === "C1");
+  assert.equal(c1Units.length, 16);
+  for (const id of ["c1-nuansa-1", "c1-akademik-3", "c1-formal-1", "c1-analisis-3",
+    "c1-bisnis-lanjut-1", "c1-sains-lanjut-2", "c1-hukum-kebijakan-3",
+    "c1-media-jurnalistik-1", "c1-lingkungan-lanjut-2", "c1-teknologi-lanjut-3",
+    "c1-sastra-budaya-1", "c1-psikologi-3"]) {
+    assert.ok(LESSONS.some((l) => l.id === id), id);
+  }
+  // Unit C1 baru menyambung di ujung peta, tidak menggeser posisi pemula.
+  const old = normalizeProgress({ xp: 139, completed: ["a1-sapa-1", "a1-sapa-2", "a1-sapa-3"] });
+  assert.equal(LESSONS[currentLessonIndex(old.completed)].id, "a1-benda-1");
+  assert.equal(UNITS.at(-1).id, "c1-psikologi");
+  // Pelajaran C1 baru menghasilkan soal valid.
+  for (const lesson of LESSONS.filter((l) => l.unit.cefr === "C1")) {
+    for (const ex of exercisesForLesson(lesson)) {
+      if (ex.choices) assert.ok(ex.choices.includes(ex.answer), `${lesson.id}: ${ex.prompt}`);
+    }
+  }
+});
+
+test("fase 5: misi harian terhitung, reset hari baru, hari tuntas dicatat", () => {
+  let p = normalizeProgress({ xp: 50, completed: ["a1-sapa-1"] });
+  assert.deepEqual(questToday(p, "2026-12-16"),
+    { lessons: 0, questions: 0, speaking: 0, done: false });
+  p = bumpQuest(p, { lessons: 1, questions: 8 }, "2026-12-16");
+  assert.equal(questToday(p, "2026-12-16").done, false);
+  p = bumpQuest(p, { questions: 2, speaking: 3 }, "2026-12-16");
+  assert.equal(questToday(p, "2026-12-16").done, true);
+  assert.deepEqual(p.questDays, ["2026-12-16"]);
+  // Hari berikutnya penghitung mulai 0, catatan hari tuntas tetap ada.
+  assert.deepEqual(questToday(p, "2026-12-17"),
+    { lessons: 0, questions: 0, speaking: 0, done: false });
+  p = bumpQuest(p, { questions: 3 }, "2026-12-17");
+  assert.equal(questToday(p, "2026-12-17").questions, 3);
+  assert.deepEqual(p.questDays, ["2026-12-16"]);
+  // Progres lama tanpa field misi tetap terbaca (tidak reset).
+  const old = normalizeProgress({ xp: 139, completed: ["a1-sapa-1"] });
+  assert.equal(old.xp, 139);
+  assert.equal(old.reminderTime, "");
+});
+
+test("fase 5: pengingat hanya jam valid pilihan pengguna", () => {
+  assert.equal(normalizeProgress({ reminderTime: "19:00" }).reminderTime, "19:00");
+  assert.equal(normalizeProgress({ reminderTime: "07:30" }).reminderTime, "07:30");
+  assert.equal(normalizeProgress({ reminderTime: "25:99" }).reminderTime, "");
+  assert.equal(normalizeProgress({ reminderTime: "nanti" }).reminderTime, "");
+});
+
+test("fase 5: review terjadwal berjarak 1/3/7/16 hari sampai tuntas", () => {
+  const fresh = [{ prompt: "Apa arti “name”?", answer: "nama", category: "Kosakata" }];
+  let mistakes = scheduleMistakes([], fresh, "2026-12-16");
+  assert.equal(mistakes.length, 1);
+  assert.equal(mistakes[0].due, "2026-12-17");
+  assert.equal(dueMistakes(mistakes, "2026-12-16").length, 0, "belum jatuh tempo hari yang sama");
+  assert.equal(dueMistakes(mistakes, "2026-12-17").length, 1);
+  const key = mistakeKey(fresh[0]);
+  // Benar → kotak naik, jeda makin panjang.
+  mistakes = advanceReview(mistakes, [key], [], "2026-12-17");
+  assert.equal(mistakes[0].box, 1);
+  assert.equal(mistakes[0].due, "2026-12-20");
+  // Salah lagi → kembali kotak 0, jatuh tempo besok.
+  mistakes = advanceReview(mistakes, [key], [key], "2026-12-20");
+  assert.equal(mistakes[0].box, 0);
+  assert.equal(mistakes[0].due, "2026-12-21");
+  // Benar terus sampai lulus kotak terakhir → tuntas, hilang dari daftar.
+  for (const day of ["2026-12-21", "2026-12-24", "2026-12-31", "2027-01-16"]) {
+    mistakes = advanceReview(mistakes, [key], [], day);
+  }
+  assert.equal(mistakes.length, 0);
+  // Soal sama tidak digandakan; progres lama tanpa jadwal langsung jatuh tempo.
+  const old = [{ prompt: "Apa arti “name”?", answer: "nama", category: "Kosakata", at: "2026-12-10" }];
+  assert.equal(dueMistakes(old, "2026-12-16").length, 1);
+  assert.equal(scheduleMistakes(old, fresh, "2026-12-16").length, 1);
+});
+
+test("fase 5: soal review bentuknya berbeda + materi lama ikut diulang", () => {
+  const p = normalizeProgress({
+    xp: 300,
+    completed: LESSONS.slice(0, 15).map((l) => l.id),
+    mistakes: [{ prompt: "Apa arti “name”?", answer: "nama", category: "Kosakata", at: "2026-12-10" }],
+  });
+  const { exercises, reviewKeys, dueCount } = scheduledReviewExercises(p, 15, 8, "2026-12-16");
+  assert.equal(dueCount, 1);
+  assert.equal(reviewKeys.length, 1);
+  assert.ok(exercises.length >= 4, `soal review: ${exercises.length}`);
+  // Kesalahan lama tidak diulang persis sebagai ketik prompt yang sama.
+  assert.ok(!exercises.some((e) => e.prompt === "Apa arti “name”?"),
+    "bentuk soal review berbeda dari aslinya");
+  assert.ok(exercises.some((e) => e.prompt.includes("Review materi lama")),
+    "kata materi lama ikut muncul lagi");
+  for (const ex of exercises) {
+    if (ex.choices) assert.ok(ex.choices.includes(ex.answer), ex.prompt);
+  }
+  // Belum jatuh tempo dan belum ada materi lama → tidak ada sesi review.
+  const p2 = normalizeProgress({
+    mistakes: [{ prompt: "x", answer: "y", category: "Kosakata", at: "2026-12-16", box: 0, due: "2026-12-17" }],
+  });
+  assert.equal(scheduledReviewExercises(p2, 0, 8, "2026-12-16").exercises.length, 0);
+});
+
+test("fase 5: pencapaian diperluas, tanpa liga/kompetisi", () => {
+  const p = normalizeProgress({
+    xp: 1200,
+    completed: LESSONS.slice(0, 55).map((l) => l.id),
+    verbDone: ["verb-1", "verb-2", "verb-3"],
+    speaking: Array.from({ length: 10 }, () => ({ mode: "x", prompt: "x", transcript: "x", score: 80, at: "2026-12-16" })),
+    questDays: ["2026-12-16"],
+  });
+  const list = achievementsOf(p, 7);
+  assert.ok(list.length >= 16, `pencapaian: ${list.length}`);
+  assert.ok(list.filter((a) => a.got).length >= 10, "banyak yang sudah dapat");
+  assert.ok(list.some((a) => !a.got), "masih ada berikutnya untuk dikejar");
+  for (const a of list) {
+    assert.ok(!/liga|leaderboard|peringkat|kompetisi|lomba/i.test(`${a.label} ${a.hint}`),
+      `tidak ada liga: ${a.label}`);
+  }
 });

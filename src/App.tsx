@@ -14,11 +14,13 @@ import {
   tidyEvaluation, type ConversationTopic, type ConversationTurn,
 } from "./conversation";
 import {
-  adjustAbility, awardXp, completedBeforeUnit, currentLessonIndex, exerciseKey,
+  achievementsOf, adjustAbility, advanceReview, awardXp, bumpQuest,
+  completedBeforeUnit, currentLessonIndex, dueMistakes, exerciseKey,
   exercisesForLesson, isCorrect, isNewProgress, isUnlocked,
-  levelOf, loadProgress, normalizeProgress, offlineTutorReply,
+  levelOf, loadProgress, mistakeKey, normalizeProgress, offlineTutorReply,
   pickPracticeExercises, PLACEMENT_QUESTIONS, placementResult, practicePoolSize,
-  resetProgress, saveProgress, speakingScore, streakOf, todayKey, verbExercises,
+  QUEST_GOALS, questToday, resetProgress, saveProgress, scheduleMistakes,
+  scheduledReviewExercises, speakingScore, streakOf, todayKey, verbExercises,
   type Exercise, type PlacementResult, type Progress,
 } from "./lib";
 
@@ -42,7 +44,7 @@ export default function App() {
   const [progress, setProgressState] = useState<Progress>(() => loadProgress());
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [verbLevel, setVerbLevel] = useState<number | null>(null);
-  const [practice, setPractice] = useState<{ title: string; exercises: Exercise[] } | null>(null);
+  const [practice, setPractice] = useState<{ title: string; exercises: Exercise[]; reviewKeys?: string[] } | null>(null);
   const [belajarFocus, setBelajarFocus] = useState<"peta" | "verb">("peta");
   // Cek level hanya menyambut pengguna yang benar-benar baru. Pengguna lama
   // yang sudah punya progres tidak dipaksa; mereka bisa cek dari Profil.
@@ -71,12 +73,60 @@ export default function App() {
   const current = LESSONS[currentIdx];
   const xpToday = progress.xpDate === todayKey() ? progress.xpToday : 0;
 
-  const finishSession = (_title: string, correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], lessonId?: string, verbId?: string, isRetry = false) => {
+  // Pengingat belajar (Fase 5): jam diatur sendiri di Profil, bisa dimatikan
+  // kapan saja. Tanpa server, pengingat hanya bisa berbunyi saat aplikasi
+  // terbuka (banner di Beranda + notifikasi browser bila pengguna mengizinkan
+  // saat menyalakannya) — tidak diklaim sebagai push saat aplikasi tertutup.
+  const [reminderDismissed, setReminderDismissed] = useState(() => {
+    try { return localStorage.getItem(`english-quest-reminder-dismissed-${todayKey()}`) === "1"; }
+    catch { return false; }
+  });
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const reminderDue = (() => {
+    if (!progress.reminderTime || reminderDismissed) return false;
+    if (xpToday >= progress.dailyTarget) return false;
+    const now = new Date(nowTick);
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    return hhmm >= progress.reminderTime;
+  })();
+  useEffect(() => {
+    if (!reminderDue) return;
+    try {
+      const flag = `english-quest-reminder-notified-${todayKey()}`;
+      if (localStorage.getItem(flag) === "1") return;
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("Waktunya belajar sebentar 📚", {
+          body: "Satu level saja sudah cukup. Qori menunggumu di Belajar Bahasa Inggris.",
+        });
+        localStorage.setItem(flag, "1");
+      }
+    } catch { /* notifikasi tidak tersedia: banner di Beranda tetap tampil */ }
+  }, [reminderDue]);
+
+  const finishSession = (_title: string, correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], lessonId?: string, verbId?: string, isRetry = false, reviewKeys?: string[]) => {
     // Percobaan ulang setelah gagal: kelulusan tetap dicatat, tapi XP dan
     // kesalahan tidak digandakan.
     const xp = isRetry ? 0 : Math.max(5, Math.round((correct / Math.max(1, total)) * 20) + correct * 2);
+    const passed = correct >= Math.ceil(total * 0.6);
     setProgress((p) => {
       let next = awardXp(p, xp);
+      // Misi harian: soal terjawab + level lulus hari ini.
+      if (!isRetry) {
+        next = bumpQuest(next, {
+          questions: total,
+          lessons: lessonId && passed ? 1 : 0,
+        });
+      }
+      // Review terjadwal: kesalahan baru dijadwalkan berjarak; sesi review
+      // memajukan kotak yang benar dan mengulang yang masih salah.
+      let scheduled = isRetry ? next.mistakes : scheduleMistakes(next.mistakes, mistakes);
+      if (reviewKeys?.length && !isRetry) {
+        scheduled = advanceReview(scheduled, reviewKeys, mistakes.map(mistakeKey));
+      }
       next = {
         ...next,
         hearts: 5,
@@ -85,9 +135,9 @@ export default function App() {
           p.placementDone ? p.ability : LESSONS[currentLessonIndex(p.completed)].unitIndex,
           correct, total,
         ),
-        mistakes: isRetry ? next.mistakes : [...next.mistakes, ...mistakes.map((m) => ({ ...m, at: new Date().toISOString() }))].slice(-100),
+        mistakes: scheduled,
       };
-      if (lessonId && correct >= Math.ceil(total * 0.6)) {
+      if (lessonId && passed) {
         const stars = correct === total ? 3 : correct >= total * 0.8 ? 2 : 1;
         next = {
           ...next,
@@ -103,7 +153,7 @@ export default function App() {
 
   // Mulai sesi latihan: catat soal yang muncul ke riwayat progres supaya
   // sesi berikutnya (mode apa pun) berganti soal, tidak mengulang yang sama.
-  const startPractice = (title: string, exercises: Exercise[], record = true) => {
+  const startPractice = (title: string, exercises: Exercise[], record = true, reviewKeys?: string[]) => {
     if (record) {
       const keys = exercises.map(exerciseKey);
       setProgress((p) => ({
@@ -111,17 +161,15 @@ export default function App() {
         recentPractice: [...p.recentPractice.filter((k) => !keys.includes(k)), ...keys].slice(-80),
       }));
     }
-    setPractice({ title, exercises });
+    setPractice({ title, exercises, reviewKeys });
   };
 
   // Pintu latihan dari Beranda langsung memulai sesi (satu ketukan),
   // bukan mampir ke tab Latihan untuk memilih lagi.
   const startQuickFromHome = () => {
-    if (progress.mistakes.length) {
-      startPractice("Review Kesalahan", progress.mistakes.slice(-8).map((m) => ({
-        kind: "ketik" as const, prompt: m.prompt, answer: m.answer,
-        explain: `Jawaban benar: ${m.answer}`, category: m.category,
-      })), false);
+    const review = scheduledReviewExercises(progress, currentIdx);
+    if (review.exercises.length) {
+      startPractice("Review Terjadwal", review.exercises, false, review.reviewKeys);
       return;
     }
     const count = Math.min(6, practicePoolSize(currentIdx, "cepat", progress.verbDone));
@@ -193,7 +241,7 @@ export default function App() {
     return (
       <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setPractice(null); setTab(t); }}>
         <Runner title={practice.title} exercises={practice.exercises} onExit={() => setPractice(null)}
-          onFinish={(c, t, m, retry) => finishSession(practice.title, c, t, m, undefined, undefined, retry)} />
+          onFinish={(c, t, m, retry) => finishSession(practice.title, c, t, m, undefined, undefined, retry, practice.reviewKeys)} />
       </Shell>
     );
   }
@@ -208,8 +256,19 @@ export default function App() {
         const wordOfDay = (levelWords.length ? levelWords : WORD_BANK)[daySeed % (levelWords.length || WORD_BANK.length)];
         const verbNext = [1, 2, 3].find((n) => !progress.verbDone.includes(`verb-${n}`));
         const xpLeft = progress.dailyTarget - xpToday;
+        const quest = questToday(progress);
+        const reviewDue = dueMistakes(progress.mistakes).length;
         return (
         <main className="page beranda">
+          {reminderDue && (
+            <section className="reminder-banner" role="status" aria-label="Pengingat belajar">
+              <span>⏰ Sudah lewat jam pengingatmu ({progress.reminderTime.replace(":", ".")}). Belajar satu level saja, yuk!</span>
+              <button className="link-btn" onClick={() => {
+                setReminderDismissed(true);
+                try { localStorage.setItem(`english-quest-reminder-dismissed-${todayKey()}`, "1"); } catch { /* abaikan */ }
+              }}>Nanti saja</button>
+            </section>
+          )}
           <Say who="qori" expression="semangat">
             {targetDone
               ? `Hebat${progress.name ? `, ${progress.name}` : ""}! Target hari ini sudah tercapai. Mau lanjut satu level lagi?`
@@ -262,11 +321,33 @@ export default function App() {
                 : `Kurang ${xpLeft} XP lagi. Main beberapa level lagi ya. XP = poin yang kamu dapat setiap selesai belajar.`}</small>
           </section>
 
+          <section className="card quest-card" aria-label="Misi hari ini">
+            <div className="target-row">
+              <strong>{quest.done ? "🎉 Misi hari ini tuntas!" : "🎯 Misi hari ini"}</strong>
+              <span>{[quest.lessons >= QUEST_GOALS.lessons, quest.questions >= QUEST_GOALS.questions, quest.speaking >= QUEST_GOALS.speaking].filter(Boolean).length} dari 3</span>
+            </div>
+            <ul className="quest-list">
+              <li className={quest.lessons >= QUEST_GOALS.lessons ? "done" : ""}>
+                <span>{quest.lessons >= QUEST_GOALS.lessons ? "✅" : "⬜"} Selesaikan 1 level</span>
+                <span>{Math.min(quest.lessons, QUEST_GOALS.lessons)}/{QUEST_GOALS.lessons}</span>
+              </li>
+              <li className={quest.questions >= QUEST_GOALS.questions ? "done" : ""}>
+                <span>{quest.questions >= QUEST_GOALS.questions ? "✅" : "⬜"} Jawab 10 soal</span>
+                <span>{Math.min(quest.questions, QUEST_GOALS.questions)}/{QUEST_GOALS.questions}</span>
+              </li>
+              <li className={quest.speaking >= QUEST_GOALS.speaking ? "done" : ""}>
+                <span>{quest.speaking >= QUEST_GOALS.speaking ? "✅" : "⬜"} Bicara 3 kalimat di menu Bicara</span>
+                <span>{Math.min(quest.speaking, QUEST_GOALS.speaking)}/{QUEST_GOALS.speaking}</span>
+              </li>
+            </ul>
+            <small className="note">Misi hanya penyemangat — tidak wajib, tidak ada hukuman, besok mulai lagi.</small>
+          </section>
+
           <div className="quick-grid">
             <button className="quick-card" onClick={startQuickFromHome}>
-              <span aria-hidden>{progress.mistakes.length ? "🔁" : "⚡"}</span>
-              <strong>{progress.mistakes.length ? "Review Kesalahan" : "Latihan Cepat"}</strong>
-              <small>{progress.mistakes.length ? `${Math.min(8, progress.mistakes.length)} soal untuk diperbaiki · langsung mulai` : "6 soal, berganti tiap main · langsung mulai"}</small>
+              <span aria-hidden>{reviewDue ? "🔁" : "⚡"}</span>
+              <strong>{reviewDue ? "Review Terjadwal" : "Latihan Cepat"}</strong>
+              <small>{reviewDue ? `${reviewDue} soal jatuh tempo untuk diulang · langsung mulai` : "6 soal, berganti tiap main · langsung mulai"}</small>
             </button>
             <button className="quick-card" onClick={() => setBankOpen(true)}>
               <span aria-hidden>📚</span>
@@ -892,7 +973,7 @@ function WordBank({ onBack }: { onBack: () => void }) {
 
 function Practice({ progress, currentIdx, startPractice, setVerbLevel, onOpenBank }: {
   progress: Progress; currentIdx: number;
-  startPractice: (title: string, exercises: Exercise[], record?: boolean) => void;
+  startPractice: (title: string, exercises: Exercise[], record?: boolean, reviewKeys?: string[]) => void;
   setVerbLevel: (n: number) => void;
   onOpenBank: () => void;
 }) {
@@ -905,10 +986,13 @@ function Practice({ progress, currentIdx, startPractice, setVerbLevel, onOpenBan
     verbDone: progress.verbDone,
     ability: progress.placementDone ? progress.ability : undefined,
   });
-  const review: Exercise[] = progress.mistakes.slice(-8).map((m) => ({
-    kind: "ketik", prompt: m.prompt, answer: m.answer,
-    explain: `Jawaban benar: ${m.answer}`, category: m.category,
-  }));
+  // Review terjadwal: kesalahan jatuh tempo dalam bentuk soal berbeda +
+  // kata materi lama yang sudah jauh tertinggal.
+  const review = scheduledReviewExercises(progress, currentIdx);
+  const nextDue = progress.mistakes
+    .map((m) => m.due)
+    .filter((d): d is string => Boolean(d))
+    .sort()[0];
   const weakCategory = useMemo(() => {
     const counts = new Map<string, number>();
     progress.mistakes.forEach((m) => counts.set(m.category, (counts.get(m.category) ?? 0) + 1));
@@ -927,13 +1011,22 @@ function Practice({ progress, currentIdx, startPractice, setVerbLevel, onOpenBan
         <small>{quickCount} soal dari materi terakhirmu · soalnya berganti tiap main</small>
         <span className="practice-hero-btn">▶ Mulai</span>
       </button>
-      {review.length > 0 && (
-        <button className="row-btn card" onClick={() => startPractice("Review Kesalahan", review, false)}>
+      {review.exercises.length > 0 ? (
+        <button className="row-btn card" onClick={() => startPractice("Review Terjadwal", review.exercises, false, review.reviewKeys)}>
           <span className="node small">🔁</span>
-          <span><strong>Review Kesalahan</strong><small>{review.length} soal yang pernah salah{weakCategory ? ` · paling sering salah: ${weakCategory}` : ""}</small></span>
+          <span><strong>Review Terjadwal</strong><small>
+            {review.dueCount > 0
+              ? `${review.dueCount} soal jatuh tempo diulang bentuk lain${weakCategory ? ` · paling sering salah: ${weakCategory}` : ""}`
+              : "Kata materi lama supaya tidak lupa"}
+          </small></span>
           <span>▶</span>
         </button>
-      )}
+      ) : progress.mistakes.length > 0 && nextDue ? (
+        <div className="row-btn card static-row">
+          <span className="node small">🔁</span>
+          <span><strong>Review Terjadwal</strong><small>Belum ada yang jatuh tempo. Review berikutnya {nextDue} — istirahat dulu, ingatan bekerja saat jeda.</small></span>
+        </div>
+      ) : null}
       <button className="row-btn card" onClick={() => setVerbLevel(verbNext)}>
         <span className="node small">🏃</span>
         <span><strong>Belajar Verb 1/2/3</strong><small>go → went → gone · lanjut Level {verbNext}</small></span>
@@ -1163,10 +1256,10 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
             `Kamu Qori, guru bahasa Inggris yang sabar untuk pemula Indonesia. Mode latihan: ${mode.title}. Topik: "${prompt}". Siswa berkata: "${transcript}". Beri evaluasi. ${EVALUATION_FORMAT} Jangan memberi skor fonetik.`)
         : offlineTutorReply(transcript);
       setFeedback({ kind: "eval", text: tidyEvaluation(text), score });
-      setProgress((p) => awardXp({
+      setProgress((p) => awardXp(bumpQuest({
         ...p,
         speaking: [...p.speaking, { mode: mode.title, prompt, transcript, score, at: new Date().toISOString() }].slice(-50),
-      }, claimDailyXp("speaking", 10, 50)));
+      }, { speaking: 1 }), claimDailyXp("speaking", 10, 50)));
     } catch (err) {
       setFeedback({ kind: "error", text: err instanceof Error ? err.message : "Evaluasi gagal. Coba lagi." });
     } finally { setBusy(false); }
@@ -1400,14 +1493,26 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
     }
   };
 
-  const achievements: [string, boolean][] = [
-    ["🌱 Pelajaran pertama selesai", progress.completed.length >= 1],
-    ["🔥 Streak 3 hari", streak >= 3],
-    ["⭐ 100 XP", progress.xp >= 100],
-    ["🏃 Kuis Verb selesai", progress.verbDone.length >= 1],
-    ["🎤 Speaking pertama", progress.speaking.length >= 1],
-    ["👑 Checkpoint unit", progress.completed.some((id) => id.endsWith("-3"))],
-  ];
+  const achievements = achievementsOf(progress, streak);
+  const achievementsGot = achievements.filter((a) => a.got);
+  const achievementsNext = achievements.filter((a) => !a.got).slice(0, 2);
+  const [reminderMsg, setReminderMsg] = useState("");
+
+  const setReminder = async (time: string) => {
+    setProgress((p) => ({ ...p, reminderTime: time }));
+    if (!time) { setReminderMsg("Pengingat dimatikan."); return; }
+    // Izin notifikasi hanya diminta saat pengguna sendiri menyalakan
+    // pengingat — tidak pernah dipaksa. Tanpa izin pun banner di Beranda
+    // tetap mengingatkan saat aplikasi dibuka.
+    if ("Notification" in window && Notification.permission === "default") {
+      const permission = await Notification.requestPermission().catch(() => "denied" as const);
+      setReminderMsg(permission === "granted"
+        ? `Pengingat nyala jam ${time.replace(":", ".")}. Notifikasi berbunyi saat aplikasi terbuka.`
+        : `Pengingat nyala jam ${time.replace(":", ".")}. Tanpa izin notifikasi, pengingat tampil sebagai banner di Beranda.`);
+    } else {
+      setReminderMsg(`Pengingat nyala jam ${time.replace(":", ".")}. Berbunyi saat aplikasi terbuka; tanpa server, HP tidak bisa diingatkan saat aplikasi tertutup total.`);
+    }
+  };
 
   const geminiConnected = keys.some((k) => k.status === "terhubung");
   return (
@@ -1466,6 +1571,26 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           <span>📲</span><span><strong>Install aplikasi</strong><small>Pasang di layar utama HP</small></span><span>▶</span>
         </button>
         {installMsg && <p className="note" role="status">{installMsg}</p>}
+        <div className="field">⏰ Pengingat belajar
+          <div className="segmented" role="group" aria-label="Pengingat belajar">
+            <button className={!progress.reminderTime ? "active" : ""} aria-pressed={!progress.reminderTime}
+              onClick={() => setReminder("")}>Mati</button>
+            <button className={progress.reminderTime ? "active" : ""} aria-pressed={Boolean(progress.reminderTime)}
+              onClick={() => setReminder(progress.reminderTime || "19:00")}>Nyala</button>
+          </div>
+          {progress.reminderTime && (
+            <label className="field">Jam pengingat
+              <input type="time" value={progress.reminderTime} aria-label="Jam pengingat belajar"
+                onChange={(e) => { if (e.target.value) setReminder(e.target.value); }} />
+            </label>
+          )}
+          <small className="note">
+            Kamu yang mengatur jamnya, bisa dimatikan kapan saja. Pengingat tampil
+            di Beranda (dan notifikasi bila kamu izinkan) saat aplikasi terbuka —
+            tanpa server, HP tidak bisa diingatkan saat aplikasi tertutup total.
+          </small>
+          {reminderMsg && <p className="note" role="status">{reminderMsg}</p>}
+        </div>
       </section>
 
       <h2 className="section-title">🔑 Qori AI (Gemini)</h2>
@@ -1527,14 +1652,15 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
         </div>
       </details>
       <details className="card fold-card">
-        <summary>🏆 Pencapaian</summary>
+        <summary>🏆 Pencapaian · {achievementsGot.length} dari {achievements.length}</summary>
         <ul className="history">
-          {achievements.filter(([, got]) => got).map(([label]) => <li key={label}>✅ {label}</li>)}
-          {achievements.find(([, got]) => !got) && (
-            <li className="dim">🎯 Berikutnya: {achievements.find(([, got]) => !got)![0]}</li>
-          )}
-          {achievements.every(([, got]) => got) && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
+          {achievementsGot.map((a) => <li key={a.label}>✅ {a.label}</li>)}
+          {achievementsNext.map((a) => (
+            <li key={a.label} className="dim">🎯 Berikutnya: {a.label}<br /><small>{a.hint}</small></li>
+          ))}
+          {achievementsNext.length === 0 && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
         </ul>
+        <p className="note">Pencapaian hanya untuk penyemangat dirimu sendiri — tidak ada liga, tidak ada lomba dengan pengguna lain.</p>
       </details>
 
       <h2 className="section-title">⚠️ Zona hati-hati</h2>

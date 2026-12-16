@@ -20,19 +20,29 @@ Berbeda dari versi di dalam Muse:
 - **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
 - **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
   checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
-- **Kurikulum 111 unit / 333 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
+- **Kurikulum 119 unit / 357 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
   contoh + terjemahan, kosakata, latihan, tantangan unit), termasuk
-  **bank kata 920 kata** dalam 92 tema (keluarga, makanan, rumah, sekolah,
+  **bank kata 1.000 kata** dalam 100 tema (keluarga, makanan, rumah, sekolah,
   kerja, perjalanan, kesehatan, teknologi, bisnis, budaya, akademik, dll)
-  yang dipakai pelajaran dan soal latihan. Cek level singkat untuk pengguna
+  yang dipakai pelajaran dan soal latihan. C1 diperdalam di Fase 5
+  (16 unit, 140 kata bank). Cek level singkat untuk pengguna
   baru menentukan titik mulai; kesulitan adaptif mengikuti jawaban. Target
-  perencanaan ~110 unit **tercapai** (111 unit); struktur kurikulum modular
+  perencanaan ~110 unit **terlampaui** (119 unit); struktur kurikulum modular
   (`src/data.ts` + `src/wordbank.ts`) supaya mudah diperluas tanpa materi
   duplikat/kosong.
 - **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
   verb 1/2/3 dan kapan dipakai (go → went → gone), Level 3 benar-vs-salah,
   daftar 28 verb dengan suara.
-- **Latihan**: cepat, tantangan harian, kuis verb, review kesalahan.
+- **Latihan**: cepat, tantangan campuran, kuis verb, review terjadwal
+  (kesalahan diulang berjarak 1/3/7/16 hari dalam bentuk soal berbeda,
+  ditambah kata materi lama supaya tidak lupa).
+- **Misi harian** sederhana (1 level, 10 soal, 3 kalimat bicara) dan
+  **pencapaian** pribadi — hanya penyemangat diri sendiri, **tanpa liga/
+  leaderboard/kompetisi antar pengguna**. Koin dan nyawa tetap ∞.
+- **Pengingat belajar** opsional: jam diatur sendiri di Profil, bisa
+  dimatikan kapan saja. Tanpa server, pengingat berbunyi saat aplikasi
+  terbuka (banner Beranda + notifikasi bila diizinkan pengguna), bukan
+  push saat aplikasi tertutup total.
 - **Speaking Studio** 6 mode: percakapan sehari-hari, public speaking,
   pronunciation, free talk, debate, interpreter training. Mikrofon asli
   (Web Speech API) dengan cadangan ketik; skor dari kata yang dikenali,
@@ -91,8 +101,8 @@ Butuh Node.js >= 20. Tidak ada file `.env` yang diperlukan
 
 ```
 src/App.tsx      UI: Beranda, Adventure Map, Latihan, Speaking Studio, Profil
-src/data.ts      Kurikulum 111 unit/333 pelajaran, 28 verb, mode speaking
-src/wordbank.ts  Bank kata 920 kata / 92 tema A1–C1 (materi original)
+src/data.ts      Kurikulum 119 unit/357 pelajaran, 28 verb, mode speaking
+src/wordbank.ts  Bank kata 1.000 kata / 100 tema A1–C1 (materi original)
 src/lib.ts       Progres lokal, pembuatan soal, penilaian, Qori offline
 src/gemini.ts    Deteksi format key, model discovery, tes koneksi, diagnostik error
 public/          manifest PWA + service worker (ikon dibuat scripts/)
@@ -106,7 +116,7 @@ vercel.json      Konfigurasi deploy Vercel
 
 - Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
   butuh internet. Belum teruji di semua HP.
-- 333 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
+- 357 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
   penuh atau sertifikasi C1.
 - Progres lokal hilang bila data browser dibersihkan/ganti perangkat
   (tidak ada akun/sinkronisasi di versi standalone ini).
