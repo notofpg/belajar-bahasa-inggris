@@ -346,8 +346,22 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
   const poolId = units.flatMap((u) => u.vocab.map((v) => v[1]));
   const poolEn = units.flatMap((u) => u.vocab.map((v) => v[0]));
   const poolSentenceId = units.flatMap((u) => u.sentences.map((s) => s[1]));
-  const distract = (correct: string, pool: string[], id: string) =>
-    shuffle([...new Set(pool.filter((x) => x !== correct))], seedFrom(id)).slice(0, 3);
+  // Pengecoh diambil dengan sampling indeks (bukan mengacak seluruh pool):
+  // pool ujung peta ribuan soal, mengacak pool per soal membuat HP lemot.
+  const uniq = (pool: string[]) => [...new Set(pool)];
+  const pools = { id: uniq(poolId), en: uniq(poolEn), sentence: uniq(poolSentenceId),
+    enWords: uniq(poolEn.flatMap((w) => w.split(" "))) };
+  const distract = (correct: string, pool: string[], id: string) => {
+    let seed = seedFrom(id) || 1;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const picked: string[] = [];
+    let guard = 0;
+    while (picked.length < 3 && guard++ < 200) {
+      const cand = pool[Math.floor(rnd() * pool.length)];
+      if (cand !== correct && !picked.includes(cand)) picked.push(cand);
+    }
+    return picked;
+  };
   const choices = (correct: string, pool: string[], id: string) =>
     shuffle([correct, ...distract(correct, pool, id)], seedFrom(`${id}#pilihan`));
 
@@ -358,14 +372,14 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
       ex.push({
         id: artiId, target: `${unit.id}|kata|${en}`, unitIndex,
         kind: "arti", prompt: `Apa arti “${en}”?`, speakText: en,
-        choices: choices(idn, poolId, artiId), answer: idn,
+        choices: choices(idn, pools.id, artiId), answer: idn,
         explain: `“${en}” artinya “${idn}”.`, category: "Kosakata",
       });
       const terjemahId = `${unit.id}|terjemah|${en}`;
       ex.push({
         id: terjemahId, target: `${unit.id}|kata|${en}`, unitIndex,
         kind: "terjemah", prompt: `Bahasa Inggrisnya “${idn}” adalah…`,
-        choices: choices(en, poolEn, terjemahId), answer: en,
+        choices: choices(en, pools.en, terjemahId), answer: en,
         explain: `“${idn}” = “${en}”.`, category: "Kosakata",
       });
     }
@@ -375,7 +389,7 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
       ex.push({
         id: dengarId, target, unitIndex,
         kind: "dengar", prompt: "Dengarkan, lalu pilih artinya.", speakText: sEn,
-        choices: choices(sId, poolSentenceId, dengarId), answer: sId,
+        choices: choices(sId, pools.sentence, dengarId), answer: sId,
         explain: `Kalimatnya: “${sEn}” = “${sId}”.`, category: "Listening",
       });
       const words = sEn.replace(/[.!?]/g, "").split(" ");
@@ -392,7 +406,7 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
           kind: "isi",
           prompt: `Lengkapi: ${words.map((w, i) => (i === pos ? "____" : w)).join(" ")}`,
           hint: sId,
-          choices: choices(blankWord, poolEn.flatMap((w) => w.split(" ")), isiId),
+          choices: choices(blankWord, pools.enWords, isiId),
           answer: blankWord,
           explain: `Kalimat lengkap: “${sEn}” (${sId}).`, category: "Grammar",
         });
@@ -427,7 +441,8 @@ function practicePool(currentIdx: number, mode: PracticeMode, verbDone: string[]
     // Verb ikut Tantangan supaya terasa beda dari Latihan Cepat.
     // Verb 2/3 hanya bila materi kemarin (unit ke-6) sudah dibuka atau
     // level verb-nya sudah pernah dimainkan, agar pemula tidak kaget.
-    const verbFormsOpen = unlockedUnits > 13 || verbDone.includes("verb-2");
+    const verbFormsOpen =
+      units.some((u) => u.id === "a2-kemarin") || verbDone.includes("verb-2");
     for (const [v1, v2, v3, arti] of VERBS) {
       const target = `verb|${v1}`;
       const artiId = `verb|arti|${v1}`;
@@ -583,18 +598,25 @@ export interface PlacementQuestion {
   answer: string;
 }
 
+/** Indeks unit dari id-nya — titik cek level tidak bergeser walau peta
+ *  bertambah unit baru di tengah. */
+function unitIndexOf(id: string): number {
+  const i = UNITS.findIndex((u) => u.id === id);
+  return i === -1 ? 0 : i;
+}
+
 /** 10 soal bertingkat dari materi kurikulum sendiri, A1 → C1. */
 export const PLACEMENT_QUESTIONS: PlacementQuestion[] = [
-  { unitIndex: 0, prompt: "Apa arti “hello”?", choices: ["halo", "pagi", "teman", "nama"], answer: "halo" },
-  { unitIndex: 1, prompt: "Bahasa Inggrisnya “air” adalah…", choices: ["rice", "water", "house", "phone"], answer: "water" },
-  { unitIndex: 2, prompt: "Lengkapi: I ___ rice.", choices: ["eat", "eats", "am eat", "eating yesterday"], answer: "eat" },
-  { unitIndex: 3, prompt: "“I am hungry” artinya…", choices: ["Saya haus", "Saya lapar", "Saya capek", "Saya senang"], answer: "Saya lapar" },
-  { unitIndex: 13, prompt: "Lengkapi: Yesterday I ___ to the market.", choices: ["go", "goes", "went", "gone"], answer: "went" },
-  { unitIndex: 14, prompt: "Lengkapi: She ___ at night.", choices: ["study", "studies", "studying yesterday", "am study"], answer: "studies" },
-  { unitIndex: 26, prompt: "Lengkapi: I have already ___.", choices: ["eat", "ate", "eaten", "eats"], answer: "eaten" },
-  { unitIndex: 27, prompt: "Lengkapi: English is useful ___ many jobs need it.", choices: ["because", "but yesterday", "than", "already"], answer: "because" },
-  { unitIndex: 35, prompt: "Lengkapi: If it rains, we ___ home.", choices: ["will stay", "stays yesterday", "stayed tomorrow", "am stay"], answer: "will stay" },
-  { unitIndex: 41, prompt: "“Break the ice” artinya…", choices: ["memecah es", "mencairkan suasana", "sangat mudah", "kurang enak badan"], answer: "mencairkan suasana" },
+  { unitIndex: unitIndexOf("a1-sapa"), prompt: "Apa arti “hello”?", choices: ["halo", "pagi", "teman", "nama"], answer: "halo" },
+  { unitIndex: unitIndexOf("a1-benda"), prompt: "Bahasa Inggrisnya “air” adalah…", choices: ["rice", "water", "house", "phone"], answer: "water" },
+  { unitIndex: unitIndexOf("a1-verb"), prompt: "Lengkapi: I ___ rice.", choices: ["eat", "eats", "am eat", "eating yesterday"], answer: "eat" },
+  { unitIndex: unitIndexOf("a1-rasa"), prompt: "“I am hungry” artinya…", choices: ["Saya haus", "Saya lapar", "Saya capek", "Saya senang"], answer: "Saya lapar" },
+  { unitIndex: unitIndexOf("a2-kemarin"), prompt: "Lengkapi: Yesterday I ___ to the market.", choices: ["go", "goes", "went", "gone"], answer: "went" },
+  { unitIndex: unitIndexOf("a2-rutinitas"), prompt: "Lengkapi: She ___ at night.", choices: ["study", "studies", "studying yesterday", "am study"], answer: "studies" },
+  { unitIndex: unitIndexOf("b1-perfect"), prompt: "Lengkapi: I have already ___.", choices: ["eat", "ate", "eaten", "eats"], answer: "eaten" },
+  { unitIndex: unitIndexOf("b1-opini"), prompt: "Lengkapi: English is useful ___ many jobs need it.", choices: ["because", "but yesterday", "than", "already"], answer: "because" },
+  { unitIndex: unitIndexOf("b2-syarat"), prompt: "Lengkapi: If it rains, we ___ home.", choices: ["will stay", "stays yesterday", "stayed tomorrow", "am stay"], answer: "will stay" },
+  { unitIndex: unitIndexOf("c1-nuansa"), prompt: "“Break the ice” artinya…", choices: ["memecah es", "mencairkan suasana", "sangat mudah", "kurang enak badan"], answer: "mencairkan suasana" },
 ];
 
 export interface PlacementResult {
@@ -607,7 +629,9 @@ export interface PlacementResult {
 }
 
 /** Hasil cek level → titik mulai peta. Konservatif: lebih baik mulai
- *  sedikit di bawah kemampuan daripada langsung kewalahan. */
+ *  sedikit di bawah kemampuan daripada langsung kewalahan. Titik mulai
+ *  dirujuk dari id unit, bukan nomor urut, supaya tetap tepat saat peta
+ *  diperpanjang. */
 export function placementResult(answers: boolean[]): PlacementResult {
   const total = PLACEMENT_QUESTIONS.length;
   const correct = answers.filter(Boolean).length;
@@ -617,11 +641,11 @@ export function placementResult(answers: boolean[]): PlacementResult {
   );
   let startUnitIndex =
     correct <= 2 ? 0 :
-    correct <= 4 ? 3 :
-    correct <= 6 ? 13 :
-    correct === 7 ? 16 :
-    correct === 8 ? 26 :
-    correct === 9 ? 29 : 36;
+    correct <= 4 ? unitIndexOf("a1-rasa") :
+    correct <= 6 ? unitIndexOf("a2-kemarin") :
+    correct === 7 ? unitIndexOf("a2-belanja") :
+    correct === 8 ? unitIndexOf("b1-perfect") :
+    correct === 9 ? unitIndexOf("b1-kerja") : unitIndexOf("b2-bisnis");
   // Jangan melompat jauh melewati soal tersulit yang benar-benar dijawab benar
   // (kecuali semua benar).
   if (correct < total) startUnitIndex = Math.min(startUnitIndex, highestCorrectUnit + 1);

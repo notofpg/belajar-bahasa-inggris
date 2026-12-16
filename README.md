@@ -20,14 +20,14 @@ Berbeda dari versi di dalam Muse:
 - **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
 - **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
   checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
-- **Kurikulum 43 unit / 129 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
+- **Kurikulum 111 unit / 333 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
   contoh + terjemahan, kosakata, latihan, tantangan unit), termasuk
-  **bank kata 240 kata** dalam 24 tema (keluarga, makanan, rumah, sekolah,
-  kerja, perjalanan, kesehatan, teknologi, dll) yang dipakai pelajaran dan
-  soal latihan. Cek level singkat untuk pengguna baru menentukan titik mulai;
-  kesulitan adaptif mengikuti jawaban. Target perencanaan jangka panjang
-  ~110 unit **belum tercapai** (sekarang 43); struktur
-  kurikulum modular (`src/data.ts`) supaya mudah diperluas tanpa materi
+  **bank kata 920 kata** dalam 92 tema (keluarga, makanan, rumah, sekolah,
+  kerja, perjalanan, kesehatan, teknologi, bisnis, budaya, akademik, dll)
+  yang dipakai pelajaran dan soal latihan. Cek level singkat untuk pengguna
+  baru menentukan titik mulai; kesulitan adaptif mengikuti jawaban. Target
+  perencanaan ~110 unit **tercapai** (111 unit); struktur kurikulum modular
+  (`src/data.ts` + `src/wordbank.ts`) supaya mudah diperluas tanpa materi
   duplikat/kosong.
 - **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
   verb 1/2/3 dan kapan dipakai (go → went → gone), Level 3 benar-vs-salah,
@@ -91,8 +91,8 @@ Butuh Node.js >= 20. Tidak ada file `.env` yang diperlukan
 
 ```
 src/App.tsx      UI: Beranda, Adventure Map, Latihan, Speaking Studio, Profil
-src/data.ts      Kurikulum 43 unit/129 pelajaran, 28 verb, mode speaking
-src/wordbank.ts  Bank kata 240 kata / 24 tema A1–B2 (materi original)
+src/data.ts      Kurikulum 111 unit/333 pelajaran, 28 verb, mode speaking
+src/wordbank.ts  Bank kata 920 kata / 92 tema A1–C1 (materi original)
 src/lib.ts       Progres lokal, pembuatan soal, penilaian, Qori offline
 src/gemini.ts    Deteksi format key, model discovery, tes koneksi, diagnostik error
 public/          manifest PWA + service worker (ikon dibuat scripts/)
@@ -106,7 +106,7 @@ vercel.json      Konfigurasi deploy Vercel
 
 - Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
   butuh internet. Belum teruji di semua HP.
-- 129 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
+- 333 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
   penuh atau sertifikasi C1.
 - Progres lokal hilang bila data browser dibersihkan/ganti perangkat
   (tidak ada akun/sinkronisasi di versi standalone ini).

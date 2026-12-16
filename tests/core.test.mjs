@@ -22,9 +22,9 @@ function seededRng(seed) {
   };
 }
 
-test("kurikulum: 43 unit / 129 pelajaran, semua berisi materi nyata", () => {
-  assert.equal(UNITS.length, 43);
-  assert.equal(LESSONS.length, 129);
+test("kurikulum: 111 unit / 333 pelajaran, semua berisi materi nyata", () => {
+  assert.equal(UNITS.length, 111);
+  assert.equal(LESSONS.length, 333);
   for (const unit of UNITS) {
     assert.ok(unit.vocab.length >= 6, unit.id);
     assert.ok(unit.sentences.length >= 3, unit.id);
@@ -261,21 +261,21 @@ test("progres hanya di browser sendiri: bersih mulai 0, lama tetap utuh", () => 
   }
 });
 
-test("bank kata: 240 kata, 24 tema, per level A1-B2, verb ada bentuk 1/2/3", () => {
-  assert.equal(WORD_THEMES.length, 24);
-  assert.equal(WORD_BANK.length, 240);
+test("bank kata: 920 kata, 92 tema, per level A1-C1, verb ada bentuk 1/2/3", () => {
+  assert.equal(WORD_THEMES.length, 92);
+  assert.equal(WORD_BANK.length, 920);
   const byCefr = {};
   WORD_BANK.forEach((w) => { byCefr[w.cefr] = (byCefr[w.cefr] ?? 0) + 1; });
-  assert.deepEqual(byCefr, { A1: 80, A2: 80, B1: 50, B2: 30 });
+  assert.deepEqual(byCefr, { A1: 220, A2: 260, B1: 230, B2: 150, C1: 60 });
   for (const w of WORD_BANK) {
     assert.ok(w.en && w.id && w.example && w.exampleId && w.theme, w.en);
     if (w.verb) assert.equal(w.verb.length, 3, w.en);
   }
-  assert.ok(WORD_BANK.filter((w) => w.verb).length >= 40, "banyak verb dengan bentuk 1/2/3");
+  assert.ok(WORD_BANK.filter((w) => w.verb).length >= 100, "banyak verb dengan bentuk 1/2/3");
   // Tidak ada kata Inggris yang sama persis di seluruh peta (anti-ambigu).
   const allVocab = UNITS.flatMap((u) => u.vocab.map((v) => v[0]));
   assert.equal(new Set(allVocab).size, allVocab.length, "kosakata peta tidak duplikat");
-  assert.ok(allVocab.length >= 340, `total kosakata peta: ${allVocab.length}`);
+  assert.ok(allVocab.length >= 1000, `total kosakata peta: ${allVocab.length}`);
 });
 
 test("peta baru menyambung progres lama, unit tema jadi pelajaran nyata", () => {
@@ -292,8 +292,9 @@ test("peta baru menyambung progres lama, unit tema jadi pelajaran nyata", () => 
 });
 
 test("latihan menarik soal dari bank kata sesuai level, tidak berulang", () => {
-  // Pengguna di akhir A1 (unit tema terbuka): pool jauh lebih besar.
-  const idxAkhirA1 = LESSONS.findIndex((l) => l.unitIndex === 12);
+  // Pengguna di akhir A1 (semua unit A1 terbuka): pool jauh lebih besar.
+  const lastA1Unit = UNITS.map((u, i) => [u, i]).filter(([u]) => u.cefr === "A1").at(-1)[1];
+  const idxAkhirA1 = LESSONS.findIndex((l) => l.unitIndex === lastA1Unit);
   assert.ok(practicePoolSize(idxAkhirA1, "tantangan") >= 300,
     `pool akhir A1: ${practicePoolSize(idxAkhirA1, "tantangan")}`);
   let recent = [];
@@ -302,7 +303,7 @@ test("latihan menarik soal dari bank kata sesuai level, tidak berulang", () => {
     const mode = i % 2 ? "tantangan" : "cepat";
     const picked = pickPracticeExercises({
       mode, count: mode === "cepat" ? 6 : 10, currentIdx: idxAkhirA1,
-      recent, ability: 12, rng: seededRng(300 + i),
+      recent, ability: lastA1Unit, rng: seededRng(300 + i),
     });
     const keys = picked.map(exerciseKey);
     assert.deepEqual(keys.filter((k) => previous.has(k)), [], `sesi ${i + 1} berulang`);
@@ -316,4 +317,35 @@ test("pengulangan berjarak: pelajaran lanjutan me-review kata unit sebelumnya", 
   const exercises = exercisesForLesson(lesson);
   assert.ok(exercises.some((e) => e.category === "Review"), "ada soal review unit sebelumnya");
   assert.equal(new Set(exercises.map((e) => e.prompt)).size, exercises.length, "tetap tidak duplikat persis");
+});
+
+test("fase 2: peta panjang, progres lama tetap nyambung, pool ujung besar", () => {
+  const byCefr = {};
+  UNITS.forEach((u) => { byCefr[u.cefr] = (byCefr[u.cefr] ?? 0) + 1; });
+  assert.deepEqual(byCefr, { A1: 27, A2: 31, B1: 27, B2: 18, C1: 8 });
+  // Id pelajaran lama tidak berubah: progres pengguna lama tetap valid.
+  for (const id of ["a1-sapa-1", "a1-keluarga-3", "a2-kemarin-1", "b1-perfect-2", "c1-akademik-3"]) {
+    assert.ok(LESSONS.some((l) => l.id === id), id);
+  }
+  const old = normalizeProgress({ xp: 139, completed: ["a1-sapa-1", "a1-sapa-2", "a1-sapa-3"] });
+  assert.equal(LESSONS[currentLessonIndex(old.completed)].id, "a1-benda-1");
+  // Di ujung peta pool Tantangan sangat besar dan sesi tetap tidak berulang.
+  const lastIdx = LESSONS.length - 1;
+  assert.ok(practicePoolSize(lastIdx, "tantangan") >= 3000,
+    `pool ujung: ${practicePoolSize(lastIdx, "tantangan")}`);
+  let recent = [];
+  let previous = new Set();
+  for (let i = 0; i < 6; i++) {
+    const mode = i % 2 ? "tantangan" : "cepat";
+    const picked = pickPracticeExercises({
+      mode, count: mode === "cepat" ? 6 : 10, currentIdx: lastIdx,
+      recent, ability: UNITS.length - 1, rng: seededRng(700 + i),
+    });
+    const keys = picked.map(exerciseKey);
+    assert.deepEqual(keys.filter((k) => previous.has(k)), [], `sesi ujung ${i + 1} berulang`);
+    previous = new Set(keys);
+    recent = [...recent.filter((k) => !keys.includes(k)), ...keys].slice(-80);
+  }
+  // Cek level semua benar mulai di B2 (bukan melompat ke C1), semua salah di awal.
+  assert.equal(UNITS[placementResult(Array(10).fill(true)).startUnitIndex].cefr, "B2");
 });

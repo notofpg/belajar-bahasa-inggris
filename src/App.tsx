@@ -379,17 +379,21 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
   completed: string[]; stars: Record<string, number>; currentIdx: number; onOpen: (l: Lesson) => void; autoScroll?: boolean;
 }) {
   const currentRef = useRef<HTMLButtonElement>(null);
+  const jumpToCurrent = () => currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   useEffect(() => {
     if (autoScroll) currentRef.current?.scrollIntoView({ block: "center" });
   }, [autoScroll]);
   // Bawah ke atas: render terbalik, level 1 di paling bawah.
-  const reversed = [...LESSONS].reverse();
+  const doneSet = new Set(completed);
+  const donePerUnit = new Map<number, number>();
+  for (const l of LESSONS) if (doneSet.has(l.id)) donePerUnit.set(l.unitIndex, (donePerUnit.get(l.unitIndex) ?? 0) + 1);
+  const reversed = LESSONS.map((lesson, idx) => ({ lesson, idx })).reverse();
   let lastUnit = -1;
   return (
     <section className="adventure-map" aria-label="Peta petualangan">
-      {reversed.map((lesson) => {
-        const idx = LESSONS.indexOf(lesson);
-        const done = completed.includes(lesson.id);
+      <button className="map-jump" onClick={jumpToCurrent}>📍 Lompat ke levelku</button>
+      {reversed.map(({ lesson, idx }) => {
+        const done = doneSet.has(lesson.id);
         const isCurrent = idx === currentIdx && !done;
         const unlocked = isUnlocked(idx, completed);
         const showBanner = lesson.unitIndex !== lastUnit;
@@ -400,7 +404,7 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
             {showBanner && (
               <div className={`unit-banner cefr-${lesson.unit.cefr.toLowerCase()}`}>
                 <strong>{lesson.unit.cefr} · {lesson.unit.title}</strong>
-                <small>{lesson.unit.goal} · {LESSONS.filter((l) => l.unitIndex === lesson.unitIndex && completed.includes(l.id)).length}/3 selesai</small>
+                <small>{lesson.unit.goal} · {donePerUnit.get(lesson.unitIndex) ?? 0}/3 selesai</small>
               </div>
             )}
             <div className="map-row" style={{ transform: `translateX(${offset}px)` }}>
@@ -774,7 +778,7 @@ function WordBank({ onBack }: { onBack: () => void }) {
       <h1>Bank Kata</h1>
       <p className="sub">{WORD_BANK.length} kata per tema & level. Ketuk 🔊 untuk mendengar. Kata-kata ini dipakai di pelajaran dan soal latihanmu.</p>
       <div className="segmented bank-levels" role="group" aria-label="Saring level">
-        {["Semua", "A1", "A2", "B1", "B2"].map((l) => (
+        {["Semua", "A1", "A2", "B1", "B2", "C1"].map((l) => (
           <button key={l} className={level === l ? "active" : ""} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>
         ))}
       </div>

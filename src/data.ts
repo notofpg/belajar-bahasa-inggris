@@ -1,8 +1,8 @@
 // Kurikulum Belajar Bahasa Inggris (standalone).
 // Unit inti + unit tema dari bank kata (src/wordbank.ts), tersusun per level
-// CEFR. Target perencanaan jangka panjang ~110 unit BELUM tercapai —
-// struktur ini modular: tambah tema di wordbank.ts tanpa mengubah kode lain.
-// Jangan isi materi duplikat/kosong hanya demi mengejar angka.
+// CEFR. Fase 2: 111 unit / 333 pelajaran (target ~110 unit tercapai),
+// bank kata 920 kata. Struktur modular: tambah tema di wordbank.ts tanpa
+// mengubah kode lain. Jangan isi materi duplikat/kosong demi angka.
 
 import { WORD_THEMES } from "./wordbank.ts";
 

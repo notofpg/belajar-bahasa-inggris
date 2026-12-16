@@ -252,3 +252,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 @media (prefers-color-scheme: dark) {
   .hero-card { background: linear-gradient(160deg, #46a302, #358000); }
 }
+
+/* Peta panjang (Fase 2): tombol lompat ke level saat ini, menempel di atas. */
+.map-jump {
+  position: sticky; top: 64px; z-index: 5; display: block; margin: 10px auto 4px;
+  background: var(--card, #fff); color: var(--green-btn, #46a302);
+  border: 2px solid var(--green-btn, #46a302); border-radius: 999px;
+  padding: 8px 18px; font-weight: 700; font-size: 15px; cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0,0,0,.15);
+}
+.map-jump:active { transform: translateY(2px); box-shadow: none; }
