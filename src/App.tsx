@@ -199,45 +199,81 @@ export default function App() {
 
   return (
     <Shell progress={progress} streak={streak} tab={tab} setTab={setTab}>
-      {tab === "beranda" && (
-        <main className="page">
-          <Say who="qori" expression="semangat">Halo{progress.name ? `, ${progress.name}` : ""}! Aku Qori, gurumu. Satu ketukan, kita mulai.</Say>
-          <h1>Siap belajar hari ini?</h1>
-          <div className="target-slim">
-            <span>🎯 Target: {xpToday}/{progress.dailyTarget} XP{xpToday >= progress.dailyTarget ? " 🎉" : ""}</span>
-            <div className="bar grow" role="progressbar" aria-label="Target XP hari ini" aria-valuenow={xpToday} aria-valuemin={0} aria-valuemax={progress.dailyTarget}>
+      {tab === "beranda" && (() => {
+        const targetDone = xpToday >= progress.dailyTarget;
+        const unitDone = LESSONS.filter((l) => l.unitIndex === current.unitIndex && progress.completed.includes(l.id)).length;
+        const daySeed = [...todayKey()].reduce((a, c) => a + c.charCodeAt(0), 0);
+        const wordOfDay = WORD_BANK[daySeed % WORD_BANK.length];
+        return (
+        <main className="page beranda">
+          <Say who="qori" expression="semangat">
+            {targetDone
+              ? `Hebat${progress.name ? `, ${progress.name}` : ""}! Target hari ini sudah tercapai. Mau lanjut satu level lagi?`
+              : `Halo${progress.name ? `, ${progress.name}` : ""}! Aku Qori. Satu ketukan, kita mulai.`}
+          </Say>
+
+          <section className="hero-card" aria-label="Pelajaran berikutnya">
+            <p className="hero-eyebrow">{current.unit.cefr} · Unit {current.unitIndex + 1} dari {UNITS.length}</p>
+            <h1>{current.unit.title}</h1>
+            <p className="hero-goal">{current.unit.goal}</p>
+            <p className="hero-dots" aria-label={`${unitDone} dari 3 level unit ini selesai`}>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className={i < unitDone ? "dot done" : i === unitDone ? "dot now" : "dot"} aria-hidden />
+              ))}
+              <small>Level berikutnya: {current.title}</small>
+            </p>
+            {progress.completed.length >= LESSONS.length ? (
+              <button className="big-btn hero-btn" onClick={() => { setBelajarFocus("peta"); setTab("belajar"); }}>
+                🏆 Semua Selesai — Lihat Peta
+              </button>
+            ) : (
+              <button className="big-btn hero-btn" onClick={() => setLesson(current)}>
+                ▶ {progress.completed.length ? "Lanjut Main" : "Mulai Main"}
+              </button>
+            )}
+          </section>
+
+          <section className={`target-card ${targetDone ? "done" : ""}`} aria-label="Target hari ini">
+            <div className="target-row">
+              <strong>{targetDone ? "🎉 Target hari ini tercapai!" : "🎯 Target hari ini"}</strong>
+              <span>{targetDone ? `${xpToday} XP hari ini` : `${xpToday}/${progress.dailyTarget} XP`}</span>
+            </div>
+            <div className="bar" role="progressbar" aria-label="Target XP hari ini"
+              aria-valuenow={Math.min(xpToday, progress.dailyTarget)} aria-valuemin={0} aria-valuemax={progress.dailyTarget}>
               <span style={{ width: `${Math.min(100, (xpToday / progress.dailyTarget) * 100)}%` }} />
             </div>
-          </div>
-          {progress.completed.length >= LESSONS.length ? (
-            <>
-              <div className="card center">
-                <div className="celebrate" aria-hidden>🏆</div>
-                <strong>Semua {LESSONS.length} pelajaran selesai!</strong>
-                <p className="sub">Luar biasa. Ulangi pelajaran mana pun dari peta, atau asah speaking-mu. Kurikulum akan bertambah bertahap.</p>
-              </div>
-              <button className="big-btn" onClick={() => { setBelajarFocus("peta"); setTab("belajar"); }}>
-                ▶ Lihat Peta & Ulangi
-              </button>
-            </>
-          ) : (
-            <button className="big-btn" onClick={() => setLesson(current)}>
-              ▶ {progress.completed.length ? "Lanjut Main" : "Mulai Main"}
-              <small>{current.unit.cefr} · {current.unit.title} — {current.title}</small>
+            <small>{targetDone
+              ? `Kamu melewati target ${progress.dailyTarget} XP. Besok target baru lagi — jaga streak 🔥 ${streak} harimu!`
+              : `Kurang ${progress.dailyTarget - xpToday} XP lagi. Satu level saja sudah cukup.`}</small>
+          </section>
+
+          <section className="card word-day" aria-label="Kata hari ini">
+            <p className="hero-eyebrow">📚 Kata hari ini · {wordOfDay.cefr} · {wordOfDay.theme}</p>
+            <p className="word-day-main">
+              <strong>{wordOfDay.en}</strong> — {wordOfDay.id}
+              <button className="icon-btn" aria-label={`Dengarkan ${wordOfDay.en}`} onClick={() => speak(wordOfDay.en)}>🔊</button>
+            </p>
+            <p className="sub">“{wordOfDay.example}” = {wordOfDay.exampleId}</p>
+            <button className="link-btn" onClick={() => setBankOpen(true)}>Lihat {WORD_BANK.length} kata di Bank Kata ›</button>
+          </section>
+
+          <div className="quick-grid">
+            <button className="quick-card" onClick={() => setTab("latihan")}>
+              <span aria-hidden>⚡</span>
+              <strong>{progress.mistakes.length ? "Review Kesalahan" : "Latihan Cepat"}</strong>
+              <small>{progress.mistakes.length ? `${progress.mistakes.length} soal untuk diperbaiki` : "6 soal, berganti tiap main"}</small>
             </button>
-          )}
-          <button className="verb-card card" onClick={() => { setBelajarFocus("verb"); setTab("belajar"); }}>
-            <span className="verb-icon">🏃</span>
-            <span><strong>Belajar Verb</strong><small>go → went → gone · verb 1/2/3 dan kapan dipakai</small></span>
-            <span aria-hidden>›</span>
-          </button>
-          <button className="verb-card card" onClick={() => setBankOpen(true)}>
-            <span className="verb-icon">📚</span>
-            <span><strong>Bank Kata</strong><small>{WORD_BANK.length} kata per tema & level, dengan contoh kalimat</small></span>
-            <span aria-hidden>›</span>
-          </button>
+            <button className="quick-card" onClick={() => { setBelajarFocus("verb"); setTab("belajar"); }}>
+              <span aria-hidden>🏃</span>
+              <strong>Belajar Verb</strong>
+              <small>go → went → gone</small>
+            </button>
+          </div>
+
+          <p className="note center">Sudah {progress.completed.length} dari {LESSONS.length} level selesai · koinmu ∞, tidak akan habis.</p>
         </main>
-      )}
+        );
+      })()}
 
       {tab === "belajar" && (
         <main className="page">
@@ -276,7 +312,7 @@ function Shell({ children, progress, streak, tab, setTab, hideNav = false }: {
     <div className="app">
       <header className="hud">
         <span aria-label={`Streak ${streak} hari beruntun`}>🔥 {streak}</span>
-        <span aria-label={`${progress.xp} XP, poin pengalaman`}>⭐ {progress.xp}</span>
+        <span aria-label={`${progress.xp} XP, poin pengalaman`}>⭐ {progress.xp} XP</span>
         <span aria-label="Koin unlimited, tidak akan habis">🪙 ∞</span>
         <span className="hud-level" aria-label={`Level ${levelOf(progress.xp)}`}>Lv {levelOf(progress.xp)}</span>
       </header>

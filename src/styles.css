@@ -209,3 +209,44 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 }
 
 .adventure-map { overflow-x: clip; }
+
+/* --- Beranda hasil diskusi tim: satu hero, target jelas, tanpa ruang kosong --- */
+.beranda .say { margin-bottom: 12px; }
+.hero-card {
+  background: linear-gradient(160deg, #eaf7d8, #ffffff 65%);
+  border: 2px solid var(--green); border-radius: 22px; padding: 16px;
+  box-shadow: 0 4px 0 var(--line); margin: 10px 0;
+}
+.hero-eyebrow { margin: 0; font-size: 12px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; color: var(--green-dark); }
+.hero-card h1 { margin: 4px 0 2px; font-size: 25px; }
+.hero-goal { margin: 0; color: var(--muted); line-height: 1.4; }
+.hero-dots { display: flex; align-items: center; gap: 7px; margin: 12px 0 2px; }
+.hero-dots small { color: var(--muted); font-weight: 700; margin-left: 4px; }
+.dot { width: 13px; height: 13px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.done { background: var(--gold); }
+.dot.now { background: var(--green); outline: 3px solid #b8f28a; }
+.hero-btn { margin: 12px 0 2px; }
+.target-card {
+  background: var(--card); border: 2px solid var(--line); border-radius: 20px;
+  padding: 14px 16px; margin: 10px 0; box-shadow: 0 3px 0 var(--line);
+}
+.target-card.done { border-color: var(--gold); }
+.target-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.target-row span { font-weight: 900; color: var(--green-dark); white-space: nowrap; }
+.target-card .bar { min-width: 0; }
+.target-card.done .bar span { background: var(--gold); }
+.target-card small { display: block; margin-top: 8px; color: var(--muted); line-height: 1.4; }
+.word-day-main { display: flex; align-items: center; gap: 10px; font-size: 19px; margin: 6px 0 2px; }
+.word-day .sub { margin-bottom: 2px; }
+.word-day .link-btn { padding-left: 0; }
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.quick-card {
+  text-align: left; background: var(--card); border: 2px solid var(--line);
+  border-radius: 18px; padding: 13px; box-shadow: 0 3px 0 var(--line); color: var(--ink);
+  display: grid; gap: 2px; align-content: start;
+}
+.quick-card span { font-size: 24px; }
+.quick-card small { color: var(--muted); line-height: 1.35; }
+@media (prefers-color-scheme: dark) {
+  .hero-card { background: linear-gradient(160deg, #24351c, var(--card) 65%); }
+}
