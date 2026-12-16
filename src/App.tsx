@@ -225,7 +225,8 @@ export default function App() {
         const targetDone = xpToday >= progress.dailyTarget;
         const unitDone = LESSONS.filter((l) => l.unitIndex === current.unitIndex && progress.completed.includes(l.id)).length;
         const daySeed = [...todayKey()].reduce((a, c) => a + c.charCodeAt(0), 0);
-        const wordOfDay = WORD_BANK[daySeed % WORD_BANK.length];
+        const levelWords = WORD_BANK.filter((w) => w.cefr === current.unit.cefr);
+        const wordOfDay = (levelWords.length ? levelWords : WORD_BANK)[daySeed % (levelWords.length || WORD_BANK.length)];
         const verbNext = [1, 2, 3].find((n) => !progress.verbDone.includes(`verb-${n}`));
         const xpLeft = progress.dailyTarget - xpToday;
         return (
@@ -353,11 +354,13 @@ function Shell({ children, progress, streak, tab, setTab, hideNav = false }: {
   ];
   return (
     <div className="app">
+      {!hideNav && (
       <header className="hud">
         <span aria-label={`Sudah belajar ${streak} hari beruntun`}>🔥 {streak} hari</span>
         <span aria-label={`${progress.xp} XP, poin belajar`}>⭐ {progress.xp} XP</span>
         <span className="hud-level" aria-label="Koin unlimited, tidak akan habis">🪙 ∞</span>
       </header>
+      )}
       {ttsMsg && (
         <p className="note tts-note" role="status">
           🔊 Suara tidak tersedia di perangkat/browser ini, jadi tombol dengarkan tidak berbunyi. Latihan tetap bisa dikerjakan dengan membaca.
@@ -390,13 +393,16 @@ function VerbPath({ done, onPlay }: { done: string[]; onPlay: (level: number) =>
       <Say who="nara">Verb itu kata kerja, seperti eat (makan) dan go (pergi). Tiga level ini mengajarkan bentuk 1, 2, dan 3-nya.</Say>
       <h2>Belajar Verb 1 / 2 / 3</h2>
       <p className="sub">Verb 1 = sekarang · Verb 2 = kemarin · Verb 3 = setelah have/has. Mulai dari Level 1 ya.</p>
-      {levels.map(([level, title, desc]) => (
-        <button key={level} className="row-btn" onClick={() => onPlay(level)}>
+      {levels.map(([level, title, desc]) => {
+        const isNext = level === ([1, 2, 3].find((n) => !done.includes(`verb-${n}`)) ?? -1);
+        return (
+        <button key={level} className={`row-btn ${isNext ? "verb-next" : ""}`} onClick={() => onPlay(level)}>
           <span className="node small">{done.includes(`verb-${level}`) ? "✓" : level}</span>
-          <span><strong>Level {level}: {title}</strong><small>{desc}</small></span>
+          <span><strong>Level {level}: {title}</strong>{isNext && <span className="start-tag">MULAI DI SINI</span>}<small>{desc}</small></span>
           <span aria-hidden>▶</span>
         </button>
-      ))}
+        );
+      })}
       <button className="link-btn" onClick={() => setShowList(!showList)}>
         {showList ? "Tutup daftar 28 verb" : "Lihat daftar 28 verb + suara"}
       </button>
@@ -804,6 +810,7 @@ function PlacementCheck({ isNewUser, onDone, onClose }: {
 
   return (
     <main className="page">
+      <button className="link-btn" onClick={onClose}>✕ Berhenti cek level</button>
       <Say who="qori">Santai saja. Kalau tidak tahu, pilih “Aku tidak tahu” — itu jawaban yang jujur dan membantu.</Say>
       <div className="bar" role="progressbar" aria-label={`Soal ${index + 1} dari ${PLACEMENT_QUESTIONS.length}`}
         aria-valuenow={index + 1} aria-valuemin={1} aria-valuemax={PLACEMENT_QUESTIONS.length}>
@@ -1243,7 +1250,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
       </details>
 
       <details className="card fold-card">
-        <summary>🔑 Koneksi Gemini AI (untuk Qori)</summary>
+        <summary>🔑 Qori AI (Gemini) — {keys.some((k) => k.status === "terhubung") ? "Terhubung ✅" : "Belum terhubung"}</summary>
         <p className="sub">
           Versi mandiri ini tidak punya AI bawaan Muse. Qori memakai API key Gemini milikmu sendiri:
           cukup tempel key-nya — tanpa nama, tanpa memilih model. Format lama <code>AIza…</code> dan baru <code>AQ.…</code> sama-sama didukung.
