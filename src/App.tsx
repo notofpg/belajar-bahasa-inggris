@@ -135,6 +135,25 @@ export default function App() {
     setPractice({ title, exercises });
   };
 
+  // Pintu latihan dari Beranda langsung memulai sesi (satu ketukan),
+  // bukan mampir ke tab Latihan untuk memilih lagi.
+  const startQuickFromHome = () => {
+    if (progress.mistakes.length) {
+      startPractice("Review Kesalahan", progress.mistakes.slice(-8).map((m) => ({
+        kind: "ketik" as const, prompt: m.prompt, answer: m.answer,
+        explain: `Jawaban benar: ${m.answer}`, category: m.category,
+      })), false);
+      return;
+    }
+    const count = Math.min(6, practicePoolSize(currentIdx, "cepat", progress.verbDone));
+    startPractice("Latihan Cepat", pickPracticeExercises({
+      mode: "cepat", count, currentIdx,
+      mistakes: progress.mistakes, recent: progress.recentPractice,
+      verbDone: progress.verbDone,
+      ability: progress.placementDone ? progress.ability : undefined,
+    }));
+  };
+
   const applyPlacement = (result: PlacementResult | null) => {
     // result null = pengguna memilih "mulai dari nol".
     // Progres lama tidak pernah dihapus: completed hanya digabung (union),
@@ -169,9 +188,12 @@ export default function App() {
     );
   }
   if (lesson) {
+    const lessonIdx = LESSONS.findIndex((l) => l.id === lesson.id);
+    const nextLesson = lessonIdx >= 0 && lessonIdx + 1 < LESSONS.length ? LESSONS[lessonIdx + 1] : null;
     return (
       <Shell progress={progress} streak={streak} tab={tab} hideNav setTab={(t) => { setLesson(null); setTab(t); }}>
-        <LessonSession lesson={lesson} onExit={() => setLesson(null)}
+        <LessonSession key={lesson.id} lesson={lesson} onExit={() => setLesson(null)}
+          onNext={nextLesson ? () => setLesson(nextLesson) : undefined}
           onFinish={(c, t, m, retry) => finishSession(lesson.title, c, t, m, lesson.id, undefined, retry)} />
       </Shell>
     );
@@ -204,6 +226,8 @@ export default function App() {
         const unitDone = LESSONS.filter((l) => l.unitIndex === current.unitIndex && progress.completed.includes(l.id)).length;
         const daySeed = [...todayKey()].reduce((a, c) => a + c.charCodeAt(0), 0);
         const wordOfDay = WORD_BANK[daySeed % WORD_BANK.length];
+        const verbNext = [1, 2, 3].find((n) => !progress.verbDone.includes(`verb-${n}`));
+        const xpLeft = progress.dailyTarget - xpToday;
         return (
         <main className="page beranda">
           <Say who="qori" expression="semangat">
@@ -213,7 +237,7 @@ export default function App() {
           </Say>
 
           <section className="hero-card" aria-label="Pelajaran berikutnya">
-            <p className="hero-eyebrow">{current.unit.cefr} · Unit {current.unitIndex + 1} dari {UNITS.length}</p>
+            <p className="hero-eyebrow">Unit {current.unitIndex + 1} · Pelajaran berikutnya</p>
             <h1>{current.unit.title}</h1>
             <p className="hero-goal">{current.unit.goal}</p>
             <p className="hero-dots" aria-label={`${unitDone} dari 3 level unit ini selesai`}>
@@ -233,59 +257,78 @@ export default function App() {
             )}
           </section>
 
+          <button className="row-btn verb-home" onClick={() => { setBelajarFocus("verb"); setTab("belajar"); }}>
+            <span className="node small" aria-hidden>🏃</span>
+            <span>
+              <strong>Belajar Verb 1 / 2 / 3</strong>
+              <small>go → went → gone · {verbNext ? `lanjut Level ${verbNext} dari 3` : "3 level selesai, boleh diulang kapan saja"}</small>
+            </span>
+            <span aria-hidden>▶</span>
+          </button>
+
           <section className={`target-card ${targetDone ? "done" : ""}`} aria-label="Target hari ini">
             <div className="target-row">
               <strong>{targetDone ? "🎉 Target hari ini tercapai!" : "🎯 Target hari ini"}</strong>
-              <span>{targetDone ? `${xpToday} XP hari ini` : `${xpToday}/${progress.dailyTarget} XP`}</span>
+              <span>{targetDone ? `${xpToday} XP hari ini` : `${xpToday} dari ${progress.dailyTarget} XP`}</span>
             </div>
             <div className="bar" role="progressbar" aria-label="Target XP hari ini"
               aria-valuenow={Math.min(xpToday, progress.dailyTarget)} aria-valuemin={0} aria-valuemax={progress.dailyTarget}>
               <span style={{ width: `${Math.min(100, (xpToday / progress.dailyTarget) * 100)}%` }} />
             </div>
             <small>{targetDone
-              ? `Kamu melewati target ${progress.dailyTarget} XP. Besok target baru lagi — jaga streak 🔥 ${streak} harimu!`
-              : `Kurang ${progress.dailyTarget - xpToday} XP lagi. Satu level saja sudah cukup.`}</small>
+              ? `Besok ada target baru lagi. Jaga apimu tetap menyala 🔥 ${streak} hari beruntun!`
+              : xpLeft <= 25
+                ? `Kurang ${xpLeft} XP lagi. Satu level saja sudah cukup. XP = poin yang kamu dapat setiap selesai belajar.`
+                : `Kurang ${xpLeft} XP lagi. Main beberapa level lagi ya. XP = poin yang kamu dapat setiap selesai belajar.`}</small>
           </section>
 
+          <div className="quick-grid">
+            <button className="quick-card" onClick={startQuickFromHome}>
+              <span aria-hidden>{progress.mistakes.length ? "🔁" : "⚡"}</span>
+              <strong>{progress.mistakes.length ? "Review Kesalahan" : "Latihan Cepat"}</strong>
+              <small>{progress.mistakes.length ? `${Math.min(8, progress.mistakes.length)} soal untuk diperbaiki · langsung mulai` : "6 soal, berganti tiap main · langsung mulai"}</small>
+            </button>
+            <button className="quick-card" onClick={() => setBankOpen(true)}>
+              <span aria-hidden>📚</span>
+              <strong>Bank Kata</strong>
+              <small>Lihat & dengar kata-kata per tema</small>
+            </button>
+          </div>
+
           <section className="card word-day" aria-label="Kata hari ini">
-            <p className="hero-eyebrow">📚 Kata hari ini · {wordOfDay.cefr} · {wordOfDay.theme}</p>
+            <p className="hero-eyebrow">📚 Kata hari ini · {wordOfDay.theme}</p>
             <p className="word-day-main">
               <strong>{wordOfDay.en}</strong> — {wordOfDay.id}
               <button className="icon-btn" aria-label={`Dengarkan ${wordOfDay.en}`} onClick={() => speak(wordOfDay.en)}>🔊</button>
             </p>
             <p className="sub">“{wordOfDay.example}” = {wordOfDay.exampleId}</p>
-            <button className="link-btn" onClick={() => setBankOpen(true)}>Lihat {WORD_BANK.length} kata di Bank Kata ›</button>
           </section>
 
-          <div className="quick-grid">
-            <button className="quick-card" onClick={() => setTab("latihan")}>
-              <span aria-hidden>⚡</span>
-              <strong>{progress.mistakes.length ? "Review Kesalahan" : "Latihan Cepat"}</strong>
-              <small>{progress.mistakes.length ? `${progress.mistakes.length} soal untuk diperbaiki` : "6 soal, berganti tiap main"}</small>
-            </button>
-            <button className="quick-card" onClick={() => { setBelajarFocus("verb"); setTab("belajar"); }}>
-              <span aria-hidden>🏃</span>
-              <strong>Belajar Verb</strong>
-              <small>go → went → gone</small>
-            </button>
-          </div>
-
-          <p className="note center">Sudah {progress.completed.length} dari {LESSONS.length} level selesai · koinmu ∞, tidak akan habis.</p>
+          <p className="note center">Sudah {progress.completed.length} level selesai 🎉 · koinmu ∞, tidak akan habis.</p>
         </main>
         );
       })()}
 
       {tab === "belajar" && (
         <main className="page">
-          <h1>Petualanganmu</h1>
-          <p className="sub">{UNITS.length} unit · {LESSONS.length} level. Mulai dari bawah, naik terus. Ketuk level yang menyala.</p>
-          <VerbPath done={progress.verbDone} onPlay={setVerbLevel} autoScroll={belajarFocus === "verb"} />
-          <AdventureMap completed={progress.completed} stars={progress.stars} currentIdx={currentIdx} onOpen={setLesson} autoScroll={belajarFocus === "peta"} />
+          <h1>Belajar</h1>
+          <p className="sub">Ikuti petanya level demi level, atau belajar verb 1/2/3. Pilih satu:</p>
+          <div className="segmented belajar-toggle" role="group" aria-label="Pilih peta level atau belajar verb">
+            <button className={belajarFocus === "peta" ? "active" : ""} aria-pressed={belajarFocus === "peta"}
+              onClick={() => setBelajarFocus("peta")}>🗺️ Peta Level</button>
+            <button className={belajarFocus === "verb" ? "active" : ""} aria-pressed={belajarFocus === "verb"}
+              onClick={() => setBelajarFocus("verb")}>🏃 Belajar Verb</button>
+          </div>
+          {belajarFocus === "verb" ? (
+            <VerbPath done={progress.verbDone} onPlay={setVerbLevel} />
+          ) : (
+            <AdventureMap completed={progress.completed} stars={progress.stars} currentIdx={currentIdx} onOpen={setLesson} />
+          )}
         </main>
       )}
 
       {tab === "latihan" && (
-        <Practice progress={progress} currentIdx={currentIdx} startPractice={startPractice} setVerbLevel={setVerbLevel} />
+        <Practice progress={progress} currentIdx={currentIdx} startPractice={startPractice} setVerbLevel={setVerbLevel} onOpenBank={() => setBankOpen(true)} />
       )}
 
       {tab === "speaking" && <Speaking progress={progress} setProgress={setProgress} />}
@@ -306,15 +349,14 @@ function Shell({ children, progress, streak, tab, setTab, hideNav = false }: {
   }, []);
   const tabs: [Tab, string, string][] = [
     ["beranda", "🏠", "Beranda"], ["belajar", "🗺️", "Belajar"], ["latihan", "✏️", "Latihan"],
-    ["speaking", "🎤", "Speaking"], ["profil", "👤", "Profil"],
+    ["speaking", "🎤", "Bicara"], ["profil", "👤", "Profil"],
   ];
   return (
     <div className="app">
       <header className="hud">
-        <span aria-label={`Streak ${streak} hari beruntun`}>🔥 {streak}</span>
-        <span aria-label={`${progress.xp} XP, poin pengalaman`}>⭐ {progress.xp} XP</span>
-        <span aria-label="Koin unlimited, tidak akan habis">🪙 ∞</span>
-        <span className="hud-level" aria-label={`Level ${levelOf(progress.xp)}`}>Lv {levelOf(progress.xp)}</span>
+        <span aria-label={`Sudah belajar ${streak} hari beruntun`}>🔥 {streak} hari</span>
+        <span aria-label={`${progress.xp} XP, poin belajar`}>⭐ {progress.xp} XP</span>
+        <span className="hud-level" aria-label="Koin unlimited, tidak akan habis">🪙 ∞</span>
       </header>
       {ttsMsg && (
         <p className="note tts-note" role="status">
@@ -336,11 +378,7 @@ function Shell({ children, progress, streak, tab, setTab, hideNav = false }: {
   );
 }
 
-function VerbPath({ done, onPlay, autoScroll = false }: { done: string[]; onPlay: (level: number) => void; autoScroll?: boolean }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (autoScroll) ref.current?.scrollIntoView({ block: "start" });
-  }, [autoScroll]);
+function VerbPath({ done, onPlay }: { done: string[]; onPlay: (level: number) => void }) {
   const levels = [
     [1, "Verb Dasar", "eat, drink, go… artinya apa?"],
     [2, "Verb 1 / 2 / 3", "go → went → gone, kapan dipakai"],
@@ -348,9 +386,10 @@ function VerbPath({ done, onPlay, autoScroll = false }: { done: string[]; onPlay
   ] as const;
   const [showList, setShowList] = useState(false);
   return (
-    <section className="card verb-path" ref={ref}>
-      <h2>Belajar Verb</h2>
-      <p className="sub">Verb 1 = sekarang · Verb 2 = kemarin · Verb 3 = setelah have/has.</p>
+    <section className="card verb-path">
+      <Say who="nara">Verb itu kata kerja, seperti eat (makan) dan go (pergi). Tiga level ini mengajarkan bentuk 1, 2, dan 3-nya.</Say>
+      <h2>Belajar Verb 1 / 2 / 3</h2>
+      <p className="sub">Verb 1 = sekarang · Verb 2 = kemarin · Verb 3 = setelah have/has. Mulai dari Level 1 ya.</p>
       {levels.map(([level, title, desc]) => (
         <button key={level} className="row-btn" onClick={() => onPlay(level)}>
           <span className="node small">{done.includes(`verb-${level}`) ? "✓" : level}</span>
@@ -375,14 +414,15 @@ function VerbPath({ done, onPlay, autoScroll = false }: { done: string[]; onPlay
   );
 }
 
-function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true }: {
-  completed: string[]; stars: Record<string, number>; currentIdx: number; onOpen: (l: Lesson) => void; autoScroll?: boolean;
+function AdventureMap({ completed, stars, currentIdx, onOpen }: {
+  completed: string[]; stars: Record<string, number>; currentIdx: number; onOpen: (l: Lesson) => void;
 }) {
   const currentRef = useRef<HTMLButtonElement>(null);
+  const [lockMsg, setLockMsg] = useState("");
   const jumpToCurrent = () => currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   useEffect(() => {
-    if (autoScroll) currentRef.current?.scrollIntoView({ block: "center" });
-  }, [autoScroll]);
+    currentRef.current?.scrollIntoView({ block: "center" });
+  }, []);
   // Bawah ke atas: render terbalik, level 1 di paling bawah.
   const doneSet = new Set(completed);
   const donePerUnit = new Map<number, number>();
@@ -391,28 +431,31 @@ function AdventureMap({ completed, stars, currentIdx, onOpen, autoScroll = true 
   let lastUnit = -1;
   return (
     <section className="adventure-map" aria-label="Peta petualangan">
+      <p className="sub center">Ketuk level yang menyala untuk mulai. Selesai satu, naik ke atasnya!</p>
       <button className="map-jump" onClick={jumpToCurrent}>📍 Lompat ke levelku</button>
+      {lockMsg && <p className="note center lock-msg" role="status">{lockMsg}</p>}
       {reversed.map(({ lesson, idx }) => {
         const done = doneSet.has(lesson.id);
         const isCurrent = idx === currentIdx && !done;
         const unlocked = isUnlocked(idx, completed);
         const showBanner = lesson.unitIndex !== lastUnit;
         lastUnit = lesson.unitIndex;
-        const offset = [0, 24, 36, 24, 0, -24, -36, -24][idx % 8];
+        const offset = [0, 16, 26, 16, 0, -16, -26, -16][idx % 8];
+        const isCurrentUnit = lesson.unitIndex === LESSONS[currentIdx]?.unitIndex;
         return (
           <div key={lesson.id}>
             {showBanner && (
               <div className={`unit-banner cefr-${lesson.unit.cefr.toLowerCase()}`}>
-                <strong>{lesson.unit.cefr} · {lesson.unit.title}</strong>
-                <small>{lesson.unit.goal} · {donePerUnit.get(lesson.unitIndex) ?? 0}/3 selesai</small>
+                <strong>Unit {lesson.unitIndex + 1} · {lesson.unit.title}</strong>
+                <small>{isCurrentUnit ? `${lesson.unit.goal} · ` : ""}{donePerUnit.get(lesson.unitIndex) ?? 0} dari 3 level selesai</small>
               </div>
             )}
             <div className="map-row" style={{ transform: `translateX(${offset}px)` }}>
               <button
                 ref={isCurrent ? currentRef : undefined}
                 className={`node ${done ? "done" : isCurrent ? "current" : unlocked ? "open" : "locked"} ${lesson.checkpoint ? "boss" : ""}`}
-                disabled={!unlocked}
-                onClick={() => onOpen(lesson)}
+                aria-disabled={!unlocked}
+                onClick={() => unlocked ? onOpen(lesson) : setLockMsg("🔒 Level ini masih terkunci. Selesaikan level yang menyala dulu ya!")}
                 aria-label={`${lesson.unit.title} ${lesson.title}${done ? ", selesai" : unlocked ? "" : ", terkunci"}`}
               >
                 {done ? "✓" : lesson.checkpoint ? "👑" : unlocked ? "★" : "🔒"}
@@ -445,8 +488,8 @@ function speakerFor(ex: Exercise): CharacterId {
   return "qori";
 }
 
-function LessonSession({ lesson, onExit, onFinish }: {
-  lesson: Lesson; onExit: () => void;
+function LessonSession({ lesson, onExit, onFinish, onNext }: {
+  lesson: Lesson; onExit: () => void; onNext?: () => void;
   onFinish: (correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], retry: boolean) => number;
 }) {
   const [started, setStarted] = useState(false);
@@ -457,6 +500,7 @@ function LessonSession({ lesson, onExit, onFinish }: {
       exercises={exercisesForLesson(lesson)}
       onExit={onExit}
       onFinish={onFinish}
+      onContinue={onNext}
     />
   );
 }
@@ -465,9 +509,9 @@ function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () =
   return (
     <main className="page intro">
       <button className="link-btn" onClick={onBack}>← Kembali</button>
-      <p className="chip">{lesson.unit.cefr} · {lesson.unit.title}</p>
+      <p className="chip">Unit {lesson.unitIndex + 1} · {lesson.unit.title}</p>
       <h1>{lesson.title}</h1>
-      <Say who="qori">Halo! Pelajaran ini kita belajar bareng {CHARACTERS[partnerOf(lesson.unitIndex)].name}. Dengarkan percakapannya dulu ya.</Say>
+      <Say who="qori">Halo! Kita belajar bareng {CHARACTERS[partnerOf(lesson.unitIndex)].name}. Lihat contoh percakapannya, lalu ketuk tombol hijau di bawah. Salah tidak apa-apa, bisa coba lagi gratis.</Say>
       <div className="dialogue" aria-label="Contoh percakapan">
         {lesson.unit.sentences.slice(0, 3).map(([en, id], i) => (
           <Say key={en} who={i % 2 === 0 ? partnerOf(lesson.unitIndex) : "kamu"} right={i % 2 === 1} size={44}>
@@ -478,10 +522,6 @@ function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () =
       </div>
       
       <section className="card">
-        <h2>{lesson.unit.grammarTitle}</h2>
-        <p>{lesson.unit.grammar}</p>
-      </section>
-      <section className="card">
         <h2>Kata penting</h2>
         <ul className="verb-list">
           {lesson.unit.vocab.map(([en, id]) => (
@@ -490,13 +530,18 @@ function LessonIntro({ lesson, onBack, onStart }: { lesson: Lesson; onBack: () =
           ))}
         </ul>
       </section>
+      <details className="card fold-card">
+        <summary>📖 Aturan singkat: {lesson.unit.grammarTitle} <small>(boleh dilewati)</small></summary>
+        <p>{lesson.unit.grammar}</p>
+      </details>
+      <p className="note center">Ada {exercisesForLesson(lesson).length} soal. Lulus kalau minimal {Math.ceil(exercisesForLesson(lesson).length * 0.6)} benar. Belum lulus? Coba lagi gratis, XP tetap dapat.</p>
       <button className="big-btn sticky-cta" onClick={onStart}>▶ Mulai Latihan</button>
     </main>
   );
 }
 
-function Runner({ title, exercises, onExit, onFinish }: {
-  title: string; exercises: Exercise[]; onExit: () => void;
+function Runner({ title, exercises, onExit, onFinish, onContinue }: {
+  title: string; exercises: Exercise[]; onExit: () => void; onContinue?: () => void;
   onFinish: (correct: number, total: number, mistakes: { prompt: string; answer: string; category: string }[], retry: boolean) => number;
 }) {
   const [i, setI] = useState(0);
@@ -505,7 +550,6 @@ function Runner({ title, exercises, onExit, onFinish }: {
   const [built, setBuilt] = useState<string[]>([]);
   const [checked, setChecked] = useState<boolean | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
-  const [hearts, setHearts] = useState(5);
   const [mistakes, setMistakes] = useState<{ prompt: string; answer: string; category: string }[]>([]);
   const [doneXp, setDoneXp] = useState<number | null>(null);
   const [listening, setListening] = useState(false);
@@ -541,7 +585,7 @@ function Runner({ title, exercises, onExit, onFinish }: {
     const passed = correctCount >= Math.ceil(exercises.length * 0.6);
     const retry = () => {
       setI(0); setPicked(null); setTyped(""); setBuilt([]); setChecked(null);
-      setCorrectCount(0); setHearts(5); setMistakes([]); setDoneXp(null);
+      setCorrectCount(0); setMistakes([]); setDoneXp(null);
       setMicMsg(""); setIsRetry(true); answeredRef.current = 0;
     };
     return (
@@ -559,7 +603,10 @@ function Runner({ title, exercises, onExit, onFinish }: {
           {!passed && ` Syarat lulus: minimal ${Math.ceil(exercises.length * 0.6)} benar. XP tetap kamu dapat.`}
         </p>
         {!passed && <button className="big-btn" onClick={retry}>↻ Coba Lagi Sekarang</button>}
-        <button className="big-btn" onClick={onExit}>{passed ? "Lanjut" : "Kembali Dulu"}</button>
+        {passed && onContinue && <button className="big-btn" onClick={onContinue}>▶ Level Berikutnya</button>}
+        <button className={passed && !onContinue ? "big-btn" : "secondary-btn"} onClick={onExit}>
+          {passed ? (onContinue ? "Kembali ke Peta" : "Selesai, Kembali") : "Kembali Dulu"}
+        </button>
       </main>
     );
   }
@@ -575,7 +622,6 @@ function Runner({ title, exercises, onExit, onFinish }: {
     playSound(ok ? "correct" : "wrong");
     if (ok) setCorrectCount((c) => c + 1);
     else {
-      setHearts((h) => Math.max(0, h - 1));
       setMistakes((m) => [...m, { prompt: ex.prompt, answer: ex.answer, category: ex.category }]);
     }
   };
@@ -603,16 +649,18 @@ function Runner({ title, exercises, onExit, onFinish }: {
   };
 
   return (
-    <main className="page runner">
+    <main className="page runner" aria-label={title}>
       <div className="runner-top">
         <button className="icon-btn" aria-label="Keluar latihan" onClick={tryExit}>✕</button>
         <div className="bar grow" role="progressbar" aria-label="Kemajuan soal" aria-valuenow={i} aria-valuemin={0} aria-valuemax={exercises.length}><span style={{ width: `${(i / exercises.length) * 100}%` }} /></div>
-        <span title="Hearts — habis pun bisa isi ulang gratis">❤️ {hearts}</span>
+        <span title="Nyawa tidak terbatas — salah tidak apa-apa, belajar tidak berhenti">❤️ ∞</span>
       </div>
-      <p className="chip">{title} · Soal {i + 1}/{exercises.length}</p>
-      <Say who={speakerFor(ex)} expression={ex.kind === "ucap" ? "semangat" : "senang"}>
-        {ex.kind === "ucap" ? "Giliranmu bicara. Aku dengarkan!" : ex.category === "Verb" ? "Verb lagi, kamu pasti bisa!" : "Pelan-pelan saja, pikirkan dulu."}
-      </Say>
+      <p className="chip">Soal {i + 1} dari {exercises.length}</p>
+      {(i === 0 || ex.kind === "ucap") && (
+        <Say who={speakerFor(ex)} expression={ex.kind === "ucap" ? "semangat" : "senang"}>
+          {ex.kind === "ucap" ? "Giliranmu bicara. Aku dengarkan!" : ex.category === "Verb" ? "Verb lagi, kamu pasti bisa!" : "Pelan-pelan saja, pikirkan dulu."}
+        </Say>
+      )}
       <h1 className="question">{ex.prompt}</h1>
       {ex.hint && <p className="sub">Artinya: {ex.hint}</p>}
       {ex.speakText && (
@@ -663,14 +711,17 @@ function Runner({ title, exercises, onExit, onFinish }: {
       )}
 
       {checked === null ? (
-        <button className="big-btn" data-sound="none" disabled={!canCheck} onClick={check}>Periksa</button>
+        <>
+          {!canCheck && <p className="note center">Pilih atau tulis jawabanmu dulu ya, baru ketuk Periksa.</p>}
+          <button className="big-btn" data-sound="none" disabled={!canCheck} onClick={check}>Periksa</button>
+        </>
       ) : (
         <div className={`feedback ${checked ? "good" : "bad"}`} role="status">
           <Say who={checked ? "nara" : "qori"} expression={checked ? "bangga" : "semangat"} size={46}>
             <strong>{checked ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}</strong>
           </Say>
           <p>{ex.explain}</p>
-          {hearts === 0 && !checked && <p>Hearts habis? Tenang, terisi lagi gratis — koinmu ∞, belajar tidak berhenti.</p>}
+          {!checked && <p>Nyawamu ∞ dan koinmu ∞ — salah tidak apa-apa, belajar tidak berhenti.</p>}
           <button className="big-btn" onClick={next}>{i + 1 >= exercises.length ? "Selesai" : "Lanjut"}</button>
         </div>
       )}
@@ -711,14 +762,18 @@ function PlacementCheck({ isNewUser, onDone, onClose }: {
         <h1>Cek Level Singkat</h1>
         <p className="sub">
           {isNewUser
-            ? "10 soal pendek, dari yang paling mudah. Tidak ada nilai jelek — hasilnya cuma menentukan kamu mulai dari mana, supaya tidak terlalu mudah dan tidak kewalahan."
-            : "10 soal pendek untuk menyesuaikan titik mulai dan kesulitan soalmu. Progres, XP, dan streak-mu tidak akan dihapus."}
+            ? "Pilih yang paling cocok denganmu. Tidak ada pilihan yang salah."
+            : "10 soal pendek untuk menyesuaikan titik mulai dan kesulitan soalmu. Progres, XP, dan harimu tidak akan dihapus."}
         </p>
-        <button className="big-btn" onClick={() => setStage("soal")}>▶ Mulai Cek Level</button>
-        <button className="row-btn card" onClick={() => { onDone(null); onClose(); }}>
-          <span>🌱</span>
-          <span><strong>Aku mulai dari nol saja</strong><small>Belum pernah belajar — mulai dari yang paling dasar</small></span>
-          <span>▶</span>
+        <button className="choice-card" onClick={() => { onDone(null); onClose(); }}>
+          <span aria-hidden>🌱</span>
+          <span><strong>Aku baru mulai dari nol</strong><small>Belum pernah belajar bahasa Inggris — mulai dari yang paling dasar, pelan-pelan.</small></span>
+          <span aria-hidden>▶</span>
+        </button>
+        <button className="choice-card" onClick={() => setStage("soal")}>
+          <span aria-hidden>🎯</span>
+          <span><strong>Aku sudah pernah belajar</strong><small>Cek levelku dengan 10 soal singkat, biar mulai dari yang pas.</small></span>
+          <span aria-hidden>▶</span>
         </button>
         {!isNewUser && (
           <button className="link-btn" onClick={onClose}>Nanti saja, kembali ke Profil</button>
@@ -737,11 +792,9 @@ function PlacementCheck({ isNewUser, onDone, onClose }: {
         <h1>Levelmu: {result.label}</h1>
         <section className="card">
           <p className="sub">
-            Kamu mulai dari unit <strong>{unit.title}</strong> ({unit.cefr}) — {unit.goal}
-            {" "}Materi sebelumnya tetap terbuka di peta kalau mau mengulang.
-            Soal Latihan Cepat dan Tantangan Campuran juga menyesuaikan level ini,
-            lalu bergerak pelan-pelan: makin sering benar, makin menantang;
-            kalau banyak salah, diturunkan sedikit.
+            Kamu mulai dari unit <strong>{unit.title}</strong> — {unit.goal}
+            {" "}Soal latihan akan menyesuaikan: makin sering benar, makin menantang.
+            Materi sebelumnya tetap terbuka di peta kalau mau mengulang.
           </p>
         </section>
         <button className="big-btn" onClick={onClose}>▶ Mulai Belajar</button>
@@ -751,7 +804,7 @@ function PlacementCheck({ isNewUser, onDone, onClose }: {
 
   return (
     <main className="page">
-      <Say who="qori">Soal {index + 1} dari {PLACEMENT_QUESTIONS.length}. Santai saja, kalau tidak tahu pilih “Aku tidak tahu”.</Say>
+      <Say who="qori">Santai saja. Kalau tidak tahu, pilih “Aku tidak tahu” — itu jawaban yang jujur dan membantu.</Say>
       <div className="bar" role="progressbar" aria-label={`Soal ${index + 1} dari ${PLACEMENT_QUESTIONS.length}`}
         aria-valuenow={index + 1} aria-valuemin={1} aria-valuemax={PLACEMENT_QUESTIONS.length}>
         <span style={{ width: `${((index + 1) / PLACEMENT_QUESTIONS.length) * 100}%` }} />
@@ -776,23 +829,29 @@ function WordBank({ onBack }: { onBack: () => void }) {
     <main className="page">
       <button className="link-btn" onClick={onBack}>← Kembali</button>
       <h1>Bank Kata</h1>
-      <p className="sub">{WORD_BANK.length} kata per tema & level. Ketuk 🔊 untuk mendengar. Kata-kata ini dipakai di pelajaran dan soal latihanmu.</p>
+      <p className="sub">Kata-kata per tema. Ketuk 🔊 untuk mendengar bunyinya. Kata-kata ini dipakai di pelajaran dan soal latihanmu.</p>
       <div className="segmented bank-levels" role="group" aria-label="Saring level">
-        {["Semua", "A1", "A2", "B1", "B2", "C1"].map((l) => (
-          <button key={l} className={level === l ? "active" : ""} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>
+        {([["Semua", "Semua"], ["A1", "Pemula"], ["A2", "Dasar"], ["B1", "Menengah"], ["B2", "Lanjut"], ["C1", "Mahir"]] as const).map(([l, label]) => (
+          <button key={l} className={level === l ? "active" : ""} aria-pressed={level === l} onClick={() => setLevel(l)}>
+            {label}{l !== "Semua" && <small className="chip-sub">{l}</small>}
+          </button>
         ))}
       </div>
       <label className="field">Cari kata
         <input value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="mis. mother / ibu" aria-label="Cari kata di bank kata" />
       </label>
+      {q && !themes.some((theme) => theme.words.some(([en, id]) =>
+        en.toLowerCase().includes(q) || id.toLowerCase().includes(q))) && (
+        <p className="note center">Kata “{query.trim()}” tidak ketemu. Coba kata lain ya.</p>
+      )}
       {themes.map((theme) => {
         const words = theme.words.filter(([en, id]) =>
           !q || en.toLowerCase().includes(q) || id.toLowerCase().includes(q));
         if (!words.length) return null;
         return (
           <details key={theme.id} className="card fold-card" open={q.length > 0}>
-            <summary>{theme.cefr} · {theme.title} <small>({words.length} kata)</small></summary>
+            <summary>{theme.title} <small>({words.length} kata)</small></summary>
             <ul className="verb-list">
               {words.map(([en, id, example, exampleId, verb]) => (
                 <li key={en}>
@@ -812,10 +871,11 @@ function WordBank({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Practice({ progress, currentIdx, startPractice, setVerbLevel }: {
+function Practice({ progress, currentIdx, startPractice, setVerbLevel, onOpenBank }: {
   progress: Progress; currentIdx: number;
   startPractice: (title: string, exercises: Exercise[], record?: boolean) => void;
   setVerbLevel: (n: number) => void;
+  onOpenBank: () => void;
 }) {
   const quickCount = Math.min(6, practicePoolSize(currentIdx, "cepat", progress.verbDone));
   const challengeCount = Math.min(10, practicePoolSize(currentIdx, "tantangan", progress.verbDone));
@@ -833,28 +893,44 @@ function Practice({ progress, currentIdx, startPractice, setVerbLevel }: {
   const weakCategory = useMemo(() => {
     const counts = new Map<string, number>();
     progress.mistakes.forEach((m) => counts.set(m.category, (counts.get(m.category) ?? 0) + 1));
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return top === "Verb" ? "Kata Kerja" : top === "Grammar" ? "Tata Bahasa" : top;
   }, [progress.mistakes]);
+  const verbNext = [1, 2, 3].find((n) => !progress.verbDone.includes(`verb-${n}`)) ?? 2;
 
   return (
     <main className="page">
       <h1>Latihan</h1>
-      <Say who="qori">Pilih satu saja, langsung main. Semua memberi XP, koinmu ∞.</Say>
-      <button className="row-btn card" onClick={() => startPractice("Latihan Cepat", pick("cepat", quickCount))}>
-        <span className="node small">⚡</span><span><strong>Latihan Cepat</strong><small>{quickCount} soal dari materi terakhirmu · berganti tiap main</small></span><span>▶</span>
+      <p className="sub">Kuis cepat untuk mengulang. Mulai dari yang paling atas saja.</p>
+      <button className="practice-hero" onClick={() => startPractice("Latihan Cepat", pick("cepat", quickCount))}>
+        <span className="practice-hero-eyebrow">⚡ Mulai dari sini</span>
+        <strong>Latihan Cepat</strong>
+        <small>{quickCount} soal dari materi terakhirmu · soalnya berganti tiap main</small>
+        <span className="practice-hero-btn">▶ Mulai</span>
       </button>
-      <button className="row-btn card" onClick={() => startPractice("Tantangan Campuran", pick("tantangan", challengeCount))}>
-        <span className="node small">🏆</span><span><strong>Tantangan Campuran</strong><small>{challengeCount} soal semua materimu + verb · tipe lebih beragam</small></span><span>▶</span>
-      </button>
-      <button className="row-btn card" onClick={() => setVerbLevel(2)}>
-        <span className="node small">🏃</span><span><strong>Kuis Verb 1/2/3</strong><small>go → went → gone</small></span><span>▶</span>
-      </button>
-      <button className="row-btn card" disabled={!review.length}
-        onClick={() => startPractice("Review Kesalahan", review, false)}>
-        <span className="node small">🔁</span>
-        <span><strong>Review Kesalahan</strong><small>{review.length ? `${review.length} soal yang pernah salah${weakCategory ? ` · terlemah: ${weakCategory}` : ""}` : "Belum ada kesalahan tercatat"}</small></span>
+      {review.length > 0 && (
+        <button className="row-btn card" onClick={() => startPractice("Review Kesalahan", review, false)}>
+          <span className="node small">🔁</span>
+          <span><strong>Review Kesalahan</strong><small>{review.length} soal yang pernah salah{weakCategory ? ` · paling sering salah: ${weakCategory}` : ""}</small></span>
+          <span>▶</span>
+        </button>
+      )}
+      <button className="row-btn card" onClick={() => setVerbLevel(verbNext)}>
+        <span className="node small">🏃</span>
+        <span><strong>Belajar Verb 1/2/3</strong><small>go → went → gone · lanjut Level {verbNext}</small></span>
         <span>▶</span>
       </button>
+      <button className="row-btn card" onClick={() => startPractice("Tantangan Campuran", pick("tantangan", challengeCount))}>
+        <span className="node small">🏆</span>
+        <span><strong>Tantangan Campuran</strong><small>{challengeCount} soal campuran semua materimu · lebih menantang</small></span>
+        <span>▶</span>
+      </button>
+      <button className="row-btn card" onClick={onOpenBank}>
+        <span className="node small">📚</span>
+        <span><strong>Bank Kata</strong><small>Lihat & dengar kata-kata per tema</small></span>
+        <span>▶</span>
+      </button>
+      <p className="note center">Semua latihan memberi XP. Koin dan nyawamu ∞, tidak akan habis.</p>
     </main>
   );
 }
@@ -936,7 +1012,7 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
 
   return (
     <main className="page">
-      <h1>Speaking 🎤</h1>
+      <h1>Bicara 🎤</h1>
       <Say who={mode.id === "public" ? "ratna" : mode.id === "interpreter" ? "emma" : mode.id === "pronunciation" ? "qori" : "nara"}>
         Baca soalnya, lalu ketuk tombol biru dan bicara denganku. Itu saja.
       </Say>
@@ -948,10 +1024,12 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
           {listening ? "🎤 Mendengarkan…" : "🎤 Mulai Berbicara"}
         </button>
         <button className="link-btn" onClick={() => speak(prompt)}>🔊 Dengarkan soal</button>
-        <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
-          {showExample ? "Tutup contoh" : "Butuh contoh jawaban?"}
-        </button>
-        {showExample && (
+        {difficulty > 0 && (
+          <button className="link-btn" aria-expanded={showExample} onClick={() => setShowExample(!showExample)}>
+            {showExample ? "Tutup contoh" : "Butuh contoh jawaban?"}
+          </button>
+        )}
+        {(difficulty === 0 || showExample) && (
           <p className="note">Contoh: “{mode.examples[difficulty]}”{" "}
             <button className="link-btn" onClick={() => speak(mode.examples[difficulty])}>🔊 Dengarkan</button>
           </p>
@@ -970,21 +1048,15 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
             placeholder="Kalimatmu muncul di sini…" />
         </label>
         <button className="big-btn" disabled={!transcript.trim() || busy} onClick={evaluate}>
-          {busy ? "Qori menilai…" : "Minta Evaluasi Qori (hingga +10 XP)"}
+          {busy ? "Qori menilai…" : "Minta Koreksi Qori"}
         </button>
         {feedback && <div className="feedback good"><Say who="qori" expression="bangga" size={46}><strong>Evaluasi Qori</strong></Say><p className="pre">{feedback}</p></div>}
-        <p className="note">Skor speaking dari kata yang dikenali mikrofon — bukan penilaian aksen/fonetik. Teks/transkrip yang kamu kirim ke Qori diteruskan ke Google Gemini; suara dapat diproses layanan pengenalan suara browser.</p>
+        <p className="note">Suara diproses browser-mu; teks kalimatmu dikirim ke Google Gemini untuk dikoreksi Qori.</p>
+        <details className="fold">
+          <summary>Detail skor & privasi</summary>
+          <p className="note">Skor dari kata yang dikenali mikrofon — bukan penilaian aksen/fonetik. Teks/transkrip yang kamu kirim ke Qori diteruskan ke Google Gemini; suara dapat diproses layanan pengenalan suara browser.</p>
+        </details>
       </section>
-
-      <h2 className="section-title">Latihan lain</h2>
-      <div className="mode-grid">
-        {SPEAKING_MODES.map((m) => (
-          <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
-            onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-            <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
-          </button>
-        ))}
-      </div>
 
       <details className="card fold-card">
         <summary>💬 Ngobrol dengan Qori</summary>
@@ -1002,12 +1074,34 @@ function Speaking({ progress, setProgress }: { progress: Progress; setProgress: 
         </div>
       </details>
 
+      <h2 className="section-title">Latihan lain</h2>
+      <div className="mode-grid">
+        {SPEAKING_MODES.filter((m) => ["daily", "pronunciation", "freetalk"].includes(m.id)).map((m) => (
+          <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
+            onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
+          </button>
+        ))}
+      </div>
+      <details className="card fold-card">
+        <summary>🌱 Nanti kalau sudah lebih berani</summary>
+        <p className="sub">Latihan yang lebih menantang. Tidak wajib sekarang.</p>
+        <div className="mode-grid">
+          {SPEAKING_MODES.filter((m) => ["public", "debate", "interpreter"].includes(m.id)).map((m) => (
+            <button key={m.id} className={`mode-card ${mode.id === m.id ? "picked" : ""}`} aria-pressed={mode.id === m.id}
+              onClick={() => { setMode(m); setFeedback(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+              <span aria-hidden>{m.icon}</span><strong>{m.title}</strong><small>{m.desc}</small>
+            </button>
+          ))}
+        </div>
+      </details>
+
       {progress.speaking.length > 0 && (
         <section className="card">
-          <h2>Riwayat Speaking</h2>
+          <h2>Riwayat Bicara</h2>
           <ul className="history">
             {[...progress.speaking].reverse().slice(0, 5).map((s, i) => (
-              <li key={i}><strong>{s.mode}</strong> · skor {s.score}<small>“{s.transcript}”</small></li>
+              <li key={i}><strong>{s.mode}</strong> · skor {s.score}/100<small>“{s.transcript}”</small></li>
             ))}
           </ul>
         </section>
@@ -1027,7 +1121,6 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
   const [keyMsg, setKeyMsg] = useState("");
   const [testing, setTesting] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [targetText, setTargetText] = useState(String(progress.dailyTarget));
   const [installMsg, setInstallMsg] = useState("");
   const [sound, setSound] = useState(() => soundOn());
 
@@ -1092,10 +1185,10 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
     <main className="page">
       <h1>Profil</h1>
       <section className="card stats">
-        <div><strong>{progress.xp}</strong><small>Total XP</small></div>
-        <div><strong>🔥 {streak}</strong><small>Hari beruntun</small></div>
-        <div><strong>{progress.completed.length}/{LESSONS.length}</strong><small>Pelajaran selesai</small></div>
-        <div><strong>{UNITS.length} unit</strong><small>Materi A1–C1, bertambah bertahap</small></div>
+        <div><strong>{progress.xp} XP</strong><small>Poin belajar · Level {levelOf(progress.xp)}</small></div>
+        <div><strong>🔥 {streak} hari</strong><small>Belajar beruntun</small></div>
+        <div><strong>{progress.completed.length}</strong><small>Level selesai</small></div>
+        <div><strong>🏃 {progress.verbDone.length} dari 3</strong><small>Level Belajar Verb</small></div>
       </section>
       <section className="card">
         <h2>Level Bahasa Inggrismu</h2>
@@ -1117,7 +1210,11 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
       <details className="card fold-card">
         <summary>🏆 Pencapaian</summary>
         <ul className="history">
-          {achievements.map(([label, got]) => <li key={label} className={got ? "" : "dim"}>{got ? "✅" : "🔒"} {label}</li>)}
+          {achievements.filter(([, got]) => got).map(([label]) => <li key={label}>✅ {label}</li>)}
+          {achievements.find(([, got]) => !got) && (
+            <li className="dim">🎯 Berikutnya: {achievements.find(([, got]) => !got)![0]}</li>
+          )}
+          {achievements.every(([, got]) => got) && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
         </ul>
       </details>
       <details className="card fold-card">
@@ -1126,17 +1223,17 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           <input value={progress.name} placeholder="Nama panggilan"
             onChange={(e) => setProgress((p) => ({ ...p, name: e.target.value }))} />
         </label>
-        <label className="field">Target XP per hari
-          <input type="number" min={5} max={200} value={targetText}
-            onChange={(e) => {
-              setTargetText(e.target.value);
-              const n = Number(e.target.value);
-              if (Number.isFinite(n) && n >= 5 && n <= 200) {
-                setProgress((p) => ({ ...p, dailyTarget: n }));
-              }
-            }}
-            onBlur={() => setTargetText(String(progress.dailyTarget))} />
-        </label>
+        <div className="field">Target belajar per hari
+          <div className="segmented" role="group" aria-label="Target XP per hari">
+            {([["Ringan", 10], ["Sedang", 30], ["Serius", 50]] as const).map(([label, n]) => (
+              <button key={label} className={progress.dailyTarget === n ? "active" : ""} aria-pressed={progress.dailyTarget === n}
+                onClick={() => setProgress((p) => ({ ...p, dailyTarget: n }))}>
+                {label}<small className="chip-sub">{n} XP</small>
+              </button>
+            ))}
+          </div>
+          <small className="note">Sedang ≈ 1–2 level per hari. XP = poin yang kamu dapat setiap selesai belajar.</small>
+        </div>
         <button className="row-btn" data-sound="none" aria-pressed={sound} onClick={() => { const next = !sound; setSound(next); setSoundOn(next); }}>
           <span>{sound ? "🔊" : "🔇"}</span><span><strong>Suara tombol & efek</strong><small>{sound ? "Nyala — pop lembut saat mengetuk" : "Mati — tidak ada bunyi tombol"}</small></span>
           <span aria-hidden>{sound ? "Nyala" : "Mati"}</span>
@@ -1163,7 +1260,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           </span>
         </label>
         <button className="big-btn" disabled={!newKey.trim() || testing !== null} onClick={addAndTest}>
-          {testing ? "Menguji…" : "Connect & Tes Koneksi"}
+          {testing ? "Menguji…" : "Sambungkan & Tes"}
         </button>
         {keyMsg && <p className="note" role="status">{keyMsg}</p>}
         {keys.length > 0 && (
@@ -1207,7 +1304,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           </>
         )}
       </details>
-      <p className="note center">Belajar Bahasa Inggris v1.0 · Learn English. Play. Level Up. · Progres tersimpan lokal di perangkat ini.</p>
+      <p className="note center">Belajar Bahasa Inggris · Progresmu tersimpan di browser HP ini saja.</p>
     </main>
   );
 }

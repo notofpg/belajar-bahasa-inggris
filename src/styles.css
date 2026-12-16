@@ -255,10 +255,60 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 
 /* Peta panjang (Fase 2): tombol lompat ke level saat ini, menempel di atas. */
 .map-jump {
-  position: sticky; top: 64px; z-index: 5; display: block; margin: 10px auto 4px;
+  position: sticky; top: 118px; z-index: 5; display: block; margin: 10px auto 4px;
   background: var(--card, #fff); color: var(--green-btn, #46a302);
   border: 2px solid var(--green-btn, #46a302); border-radius: 999px;
   padding: 8px 18px; font-weight: 700; font-size: 15px; cursor: pointer;
   box-shadow: 0 3px 0 rgba(0,0,0,.15);
 }
 .map-jump:active { transform: translateY(2px); box-shadow: none; }
+
+/* --- Fase 3: rapikan semua layar, satu langkah jelas per layar --- */
+/* Belajar Verb tidak lagi terkubur di atas peta: toggle sejajar di tab Belajar,
+   kartu selebar layar di Beranda, pintu di Latihan. */
+.belajar-toggle {
+  grid-template-columns: 1fr 1fr; position: sticky; top: 44px; z-index: 6;
+  background: var(--cream); padding: 6px 0; margin: 4px 0 8px;
+}
+.belajar-toggle button { padding: 14px 8px; font-size: 16px; }
+.verb-home { border-color: var(--green); background: #f0fbe2; }
+.verb-home strong { font-size: 17px; }
+@media (prefers-color-scheme: dark) { .verb-home { background: #24351c; } }
+.lock-msg { margin: 8px 0 0; font-weight: 700; }
+.map-row { max-width: calc(100% - 56px); }
+/* Latihan: satu pintu utama, sisanya baris biasa. */
+.practice-hero {
+  display: grid; gap: 2px; width: 100%; text-align: left; margin: 10px 0;
+  background: linear-gradient(160deg, #58cc02, #46a302); color: #fff;
+  border: 0; border-radius: 20px; padding: 16px; box-shadow: 0 5px 0 #358000;
+}
+.practice-hero-eyebrow { font-size: 12px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; color: #eaf7d8; }
+.practice-hero strong { font-size: 22px; }
+.practice-hero small { color: #f2ffe2; line-height: 1.4; }
+.practice-hero-btn {
+  justify-self: start; margin-top: 10px; background: #fff; color: var(--green-dark);
+  font-weight: 900; border-radius: 13px; padding: 11px 22px; box-shadow: 0 4px 0 #358000;
+}
+.practice-hero:active .practice-hero-btn { transform: translateY(2px); box-shadow: 0 2px 0 #358000; }
+/* Tombol sekunder: jelas lebih ringan dari tombol utama. */
+.secondary-btn {
+  display: block; width: 100%; margin: 10px 0; padding: 14px 16px;
+  background: var(--card); color: var(--muted); border: 2px solid var(--line);
+  border-radius: 16px; font-size: 16px; font-weight: 800; box-shadow: 0 3px 0 var(--line);
+}
+/* Cek level: dua pilihan setara besar. */
+.choice-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  background: var(--card); border: 2px solid var(--line); border-radius: 20px;
+  padding: 18px 16px; margin: 12px 0; box-shadow: 0 3px 0 var(--line); color: var(--ink);
+}
+.choice-card > span:first-child { font-size: 34px; }
+.choice-card > span:nth-child(2) { flex: 1; }
+.choice-card strong { font-size: 18px; display: block; }
+.choice-card small { display: block; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+.choice-card:active { border-color: var(--green); background: #f0fbe2; }
+@media (prefers-color-scheme: dark) { .choice-card:active { background: #24351c; } }
+/* Chip dua baris (label manusia + kode kecil). */
+.chip-sub { display: block; font-size: 11px; font-weight: 700; opacity: .75; margin-top: 1px; }
+.bank-levels { grid-template-columns: repeat(3, 1fr); }
+.segmented button { min-height: 48px; }
