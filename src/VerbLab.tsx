@@ -2,12 +2,13 @@ import { useState } from "react";
 import { ChevronDown, Play, Volume2 } from "lucide-react";
 import { VERBS } from "./verbs";
 import type { VerbMode } from "./exercises";
+import { pronounceGuide } from "./pronounce";
 import { speak } from "./speech";
-import { Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
+import { SpeechRow } from "./Mascot";
 
-// Layar Belajar Verb: penjelasan 3 bentuk kata kerja dengan bahasa
-// sangat sederhana, daftar kata kerja yang bisa didengarkan bunyinya,
-// lalu satu tombol besar untuk main kuis verb (dapat XP seperti latihan lain).
+// Belajar Verb: tiga bentuk kata kerja dijelaskan sangat sederhana,
+// satu tombol utama kuis, level verb dan daftar verb sebagai baris
+// ramping dengan panduan bunyi + tombol suara.
 
 type Filter = "semua" | "tidak-beraturan" | "beraturan";
 
@@ -37,7 +38,7 @@ export function VerbLab({
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
       <div className="pt-safe">
-        <div className="mx-auto w-full max-w-xl px-4 pb-36 pt-4">
+        <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -47,66 +48,42 @@ export function VerbLab({
             <ChevronDown size={26} className="rotate-90" />
           </button>
 
-          <div
-            className="mt-2 rounded-2xl p-5 text-white"
-            style={{ background: "#ce82ff", boxShadow: "0 4px 0 #a560d8" }}
-          >
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-black uppercase tracking-wider opacity-90">
-                  Kata kerja · {VERBS.length} kata paling sering dipakai
-                </p>
-                <h2 className="mt-1 font-display text-3xl font-bold leading-tight">Belajar Verb</h2>
-                <p className="font-semibold opacity-95">
-                  Verb artinya kata kerja, seperti pergi, makan, tidur. Setiap verb punya 3 bentuk.
-                </p>
-              </div>
-              <div className="shrink-0 text-center">
-                <Mascot size={84} mood="encourage" className="anim-bob" />
-                <span className="block text-xs font-black">Qori</span>
-              </div>
-            </div>
-          </div>
+          <h2 className="mt-1 font-display text-3xl font-bold leading-tight">Belajar Verb</h2>
+          <p className="font-semibold text-[var(--dim)]">
+            Verb = kata kerja (pergi, makan, tidur). {VERBS.length} kata paling sering dipakai, tiap verb punya 3 bentuk.
+          </p>
 
-          {/* Tiga bentuk, satu contoh yang sama */}
-          <section className="mt-4 grid grid-cols-3 gap-2" aria-label="Tiga bentuk verb">
-            {([
-              { title: "Verb 1", when: "Sekarang / biasa", example: "I go", sub: "Saya pergi", guide: "you" },
-              { title: "Verb 2", when: "Kemarin", example: "I went", sub: "Saya pergi kemarin", guide: "friend" },
-              { title: "Verb 3", when: "Sudah / pernah", example: "I have gone", sub: "Saya sudah pergi", guide: "teacher" },
-            ] as { title: string; when: string; example: string; sub: string; guide: GuideId }[]).map((box) => (
-              <div key={box.title} className="eq-card p-3 text-center">
-                <NamedAvatar guide={box.guide} mood="happy" size={40} className="mx-auto" />
-                <p className="mt-1 font-display text-lg font-bold text-[#a560d8]">{box.title}</p>
-                <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">{box.when}</p>
-                <p className="mt-2 font-display font-bold leading-tight">{box.example}</p>
-                <p className="text-sm font-semibold text-[var(--dim)]">{box.sub}</p>
-              </div>
-            ))}
-          </section>
           <div className="mt-4">
             <SpeechRow guide="teacher" mood="encourage" size={52}>
-              <p className="font-semibold">
-                Aku Bu Ratna. Hafalkan bertiga:{" "}
-                <strong>go → went → gone</strong>.
-                Ketuk tombol suara untuk mendengar bunyinya.
+              <p className="font-semibold leading-snug">
+                Aku Bu Ratna. Hafalkan bertiga: <strong>go → went → gone</strong>.
               </p>
             </SpeechRow>
           </div>
 
-          {/* Jalur level verb: mulai dari dasar, naik pelan-pelan */}
-          <section className="mt-5 grid gap-2" aria-label="Level belajar verb">
+          <section className="mt-4 divide-y-2 divide-[var(--border)]" aria-label="Tiga bentuk verb">
+            {[
+              { title: "Verb 1", when: "sekarang / biasa", example: "I go", sub: "Saya pergi" },
+              { title: "Verb 2", when: "kemarin", example: "I went", sub: "Saya pergi kemarin" },
+              { title: "Verb 3", when: "sudah / pernah, setelah have/has", example: "I have gone", sub: "Saya sudah pergi" },
+            ].map((row) => (
+              <div key={row.title} className="flex items-center gap-3 py-2.5">
+                <span className="w-16 shrink-0 font-display text-lg font-bold text-[#a560d8]">{row.title}</span>
+                <span className="min-w-[120px] flex-1">
+                  <span className="block font-display font-bold leading-tight">{row.example}</span>
+                  <span className="block text-sm font-semibold text-[var(--dim)]">{row.sub}</span>
+                </span>
+                <span className="max-w-[130px] text-right text-sm font-bold leading-tight text-[var(--dim)]">{row.when}</span>
+              </div>
+            ))}
+          </section>
+
+          <h3 className="mt-6 font-display text-xl font-bold">Latihan Verb</h3>
+          <div className="divide-y-2 divide-[var(--border)]">
             {LEVELS.map((level, i) => (
-              <div key={level.mode} className="eq-card flex items-center gap-3 p-3">
-                <span className="relative shrink-0">
-                  <NamedAvatar
-                    guide={(["friend", "teacher", "you"] as GuideId[])[i] ?? "friend"}
-                    mood="happy"
-                    size={48}
-                  />
-                  <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#ce82ff] font-display text-sm font-bold text-white" aria-hidden="true">
-                    {i + 1}
-                  </span>
+              <div key={level.mode} className="flex items-center gap-3 py-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ce82ff] font-display font-bold text-white" aria-hidden="true">
+                  {i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-display font-bold leading-tight">{level.title}</span>
@@ -122,17 +99,10 @@ export function VerbLab({
                 </button>
               </div>
             ))}
-          </section>
-
-          <div className="mt-6 flex items-center gap-3">
-            <NamedAvatar guide="friend" mood="happy" size={48} />
-            <div>
-              <h3 className="font-display text-xl font-bold leading-tight">Daftar Verb</h3>
-              <p className="text-sm font-semibold text-[var(--dim)]">Nara menemanimu menghafal satu-satu.</p>
-            </div>
           </div>
 
-          <div className="chip-row mt-5" role="group" aria-label="Filter jenis verb">
+          <h3 className="mt-6 font-display text-xl font-bold">Daftar Verb</h3>
+          <div className="chip-row mt-2" role="group" aria-label="Filter jenis verb">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -157,13 +127,16 @@ export function VerbLab({
                 : "Yang berubah bentuk perlu dihafal. Yang tambah -ed lebih gampang."}
           </p>
 
-          <section className="mt-4 grid gap-2" aria-label="Daftar verb">
+          <section className="divide-y-2 divide-[var(--border)]" aria-label="Daftar verb">
             {verbs.map((verb) => (
-              <div key={verb.v1} className="eq-card flex items-center gap-3 p-3">
+              <div key={verb.v1} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-lg font-bold leading-tight">
                     {verb.v1} <span className="text-[var(--dim)]">→</span> {verb.v2}{" "}
                     <span className="text-[var(--dim)]">→</span> {verb.v3}
+                  </p>
+                  <p className="text-sm font-bold text-[var(--blue-dark)]">
+                    {pronounceGuide(verb.v1)} · {pronounceGuide(verb.v2)} · {pronounceGuide(verb.v3)}
                   </p>
                   <p className="font-semibold text-[var(--dim)]">
                     {verb.id} · {verb.example}
@@ -192,10 +165,11 @@ export function VerbLab({
           <div className="mx-auto w-full max-w-xl px-4 py-3">
             <button
               type="button"
+              data-sound="primary"
               onClick={() => onPlay("campuran")}
-              className="btn3d flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
             >
-              <Play size={22} fill="currentColor" /> Kuis Campuran · Dapat XP
+              <Play size={22} fill="currentColor" /> Kuis Verb Campuran
             </button>
           </div>
         </div>

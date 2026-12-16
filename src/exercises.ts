@@ -1,5 +1,5 @@
 import { ALL_LESSONS, type FlatLesson, type SpeakerId, type Vocab } from "./curriculum";
-import type { Mistake } from "./game";
+import type { SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
 import { BANK_WORDS, bankWords, type BankWord } from "./wordbank";
 
@@ -33,6 +33,8 @@ export type Exercise = {
   historyKey?: string;
   /** Level CEFR materi soal ini (terutama soal Bank Kata tanpa pelajaran). */
   cefr?: string;
+  /** Review Ingatan: jawaban tidak ditampilkan/diperdengarkan sebelum mencoba. */
+  recall?: boolean;
 };
 
 /** Kecepatan suara per level: pemula lebih pelan agar jelas. */
@@ -118,16 +120,6 @@ export function lessonSentences(lesson: FlatLesson): Vocab[] {
   });
 }
 
-/** Pelajaran sampai indeks tertentu: distraktor tidak boleh melompat level. */
-function lessonsUpTo(index: number): FlatLesson[] {
-  return ALL_LESSONS.slice(0, Math.max(1, index + 1));
-}
-function vocabUpTo(index: number): Vocab[] {
-  return lessonsUpTo(index).flatMap((l) => l.vocab);
-}
-function sentencesUpTo(index: number): Vocab[] {
-  return lessonsUpTo(index).flatMap((l) => lessonSentences(l));
-}
 function unitVocab(lesson: FlatLesson): Vocab[] {
   return lesson.unit.lessons.flatMap((l) => l.vocab);
 }
@@ -410,55 +402,33 @@ function readingExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
   const used = new Set<string>();
-  const list: Exercise[] = [
-    vocabExercise(lesson, rand, false, "e1", used),
+  // Urutan jenis soal berputar mengikuti posisi pelajaran, jadi pelajaran
+  // berikutnya tidak terasa urutan yang sama persis. Pembuka selalu ringan
+  // (kosakata), speaking selalu penutup untuk keberanian bicara.
+  const middle: Exercise[] = [
     matchExercise(lesson, rand, "e2"),
     listeningExercise(lesson, rand, "e3", used),
     builderExercise(lesson, rand, "e4", used),
-    {
-      id: "e5", type: "grammar",
-      instruction: "Pilih jawaban grammar yang benar",
-      prompt: lesson.grammar.q,
-      answer: lesson.grammar.answer,
-      options: shuffle(lesson.grammar.options, rand),
-      speakRate: cefrRate(lesson.unit.cefr),
-      explain: lesson.grammar.why,
-      mistakeEn: lesson.grammar.q.replace("___", lesson.grammar.answer),
-      mistakeId: lesson.grammar.why,
-    },
+    grammarExerciseFor(lesson, rand, "e5"),
     fillExercise(lesson, rand, "e6", used),
-    vocabExercise(lesson, rand, true, "e7", used),
-    typingExercise(lesson, rand, "e8", used),
+    lesson.index % 2 === 0
+      ? vocabExercise(lesson, rand, true, "e7", used)
+      : sentenceTranslateExerciseFor(
+          lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e7"),
+    lesson.index % 3 === 0
+      ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e8")
+      : typingExercise(lesson, rand, "e8", used),
   ];
-  if (lesson.reading) {
-    list.push({
-      id: "e9", type: "reading",
-      instruction: "Baca teks ini, lalu jawab pertanyaannya",
-      prompt: lesson.reading.q,
-      sub: lesson.reading.text,
-      answer: lesson.reading.answer,
-      options: shuffle(lesson.reading.options, rand),
-      speakText: lesson.reading.text, speakRate: cefrRate(lesson.unit.cefr),
-      explain: `Jawaban yang benar: "${lesson.reading.answer}".`,
-      // Kesalahan reading masuk bank review dengan konteks teksnya.
-      mistakeEn: `${lesson.reading.text} — ${lesson.reading.q}`,
-      mistakeId: lesson.reading.answer,
-    });
-  }
-  if (lesson.dialogue) {
-    list.push({
-      id: "e10", type: "conversation",
-      instruction: "Pilih balasan yang paling tepat",
-      prompt: lesson.dialogue.line,
-      speaker: lesson.dialogue.speaker,
-      answer: lesson.dialogue.answer,
-      options: shuffle(lesson.dialogue.options, rand),
-      speakText: lesson.dialogue.line, speakRate: cefrRate(lesson.unit.cefr),
-      explain: lesson.dialogue.why,
-      mistakeEn: lesson.dialogue.line,
-      mistakeId: lesson.dialogue.answer,
-    });
-  }
+  const rotate = lesson.index % middle.length;
+  const rotated = [...middle.slice(rotate), ...middle.slice(0, rotate)];
+  const list: Exercise[] = [
+    vocabExercise(lesson, rand, false, "e1", used),
+    ...rotated,
+  ];
+  const reading = readingExerciseFor(lesson, rand, "e9");
+  if (reading) list.push(reading);
+  const dialogue = dialogueExerciseFor(lesson, rand, "e10");
+  if (dialogue) list.push(dialogue);
   list.push(speakingExercise(lesson, rand, "e11", used));
   return list;
 }
@@ -1021,84 +991,50 @@ export function readingSet(lessons: FlatLesson[]): Exercise[] {
 }
 
 /**
- * Review dari bank kesalahan (yang sudah jatuh tempo, diteruskan pemanggil).
- * Jenis grammar/conversation/reading ditangani sesuai bentuk datanya, dan
- * distraktor hanya dari materi sampai pelajaran asal kesalahan itu.
+ * Review pengulangan berjeda (SRS) SEMUA materi yang jatuh tempo.
+ * Mengingat aktif TANPA pilihan jawaban: bergantian mengetik dan
+ * mengucapkan bahasa Inggrisnya dari arti Indonesia. Pilihan ganda
+ * terlalu mudah ditebak dan tidak membuktikan ingatan.
  */
-export function reviewExercises(mistakes: Mistake[]): Exercise[] {
-  const rand = rng(freshSeed("review"));
-  const sorted = [...mistakes].sort((a, b) => b.count - a.count).slice(0, 8);
+export function reviewExercises(items: SrsItem[]): Exercise[] {
+  const sorted = [...items].sort((a, b) => b.wrong - a.wrong || a.due - b.due).slice(0, 8);
   return sorted.map((m, i) => {
-    const origin = ALL_LESSONS.find((l) => l.id === m.lessonId);
-    const upTo = origin ? origin.index : 2;
-    if (m.type === "grammar") {
-      const whyPool = lessonsUpTo(upTo).map((l) => l.grammar.why);
-      return {
-        id: `rv${i}`, type: "grammar" as const,
-        instruction: "Review grammar: penjelasan mana yang benar?",
-        prompt: m.en,
-        answer: m.id,
-        options: optionsFor(m.id, whyPool, rand),
-        speakText: m.en,
-        explain: m.id,
-        mistakeEn: m.en, mistakeId: m.id,
-      };
-    }
-    if (m.type === "conversation") {
-      const replyPool = lessonsUpTo(upTo)
-        .filter((l) => l.dialogue)
-        .map((l) => l.dialogue?.answer ?? "");
-      return {
-        id: `rv${i}`, type: "conversation" as const,
-        instruction: "Review percakapan: pilih balasan yang tepat",
-        prompt: m.en,
-        speaker:
-          ALL_LESSONS.find((l) => l.dialogue?.line === m.en)?.dialogue?.speaker ?? "friend",
-        answer: m.id,
-        options: optionsFor(m.id, replyPool, rand),
-        speakText: m.en,
-        explain: `Balasan yang tepat: "${m.id}"`,
-        mistakeEn: m.en, mistakeId: m.id,
-      };
-    }
-    if (m.type === "reading") {
-      const answerPool = lessonsUpTo(upTo)
-        .filter((l) => l.reading)
-        .map((l) => l.reading?.answer ?? "");
-      const [text, question] = m.en.split(" — ");
-      return {
-        id: `rv${i}`, type: "reading" as const,
-        instruction: "Review bacaan: jawab pertanyaannya",
-        prompt: question ?? m.en,
-        sub: text,
-        answer: m.id,
-        options: optionsFor(m.id, answerPool, rand),
-        explain: `Jawaban yang benar: "${m.id}".`,
-        mistakeEn: m.en, mistakeId: m.id,
-      };
-    }
-    const flip = i % 2 === 1;
-    if (flip) {
-      return {
-        id: `rv${i}`, type: "translate" as const,
-        instruction: "Review: terjemahkan ke bahasa Inggris",
-        prompt: m.id,
-        answer: m.en,
-        options: optionsFor(m.en, vocabUpTo(upTo).map((w) => w.en).concat(sentencesUpTo(upTo).map((s) => s.en)), rand),
-        speakText: m.en,
-        explain: `"${m.id}" = "${m.en}".`,
-        mistakeEn: m.en, mistakeId: m.id,
-      };
-    }
+    const speak = i % 2 === 1;
+    // Arah soal mengikuti makna pasangan en/id yang tersimpan:
+    // - conversation/reading: en = konteks/pertanyaan, id = jawaban Inggris.
+    // - grammar: en = kalimat benar, id = penjelasan sebagai petunjuk.
+    // - lainnya: en = bahasa Inggris, id = arti Indonesia.
+    const contextAnswer = m.type === "conversation" || m.type === "reading";
+    const answer = contextAnswer ? m.id : m.en;
+    const cue = contextAnswer
+      ? m.en
+      : m.type === "grammar"
+        ? `Petunjuk: ${m.id}`
+        : m.id;
+    const lesson = ALL_LESSONS.find((l) => l.id === m.lessonId);
+    const speaker = m.type === "conversation"
+      ? lesson?.dialogue?.line === m.en
+        ? lesson.dialogue.speaker
+        : ALL_LESSONS.find((l) => l.dialogue?.line === m.en)?.dialogue?.speaker
+      : undefined;
     return {
-      id: `rv${i}`, type: "vocab" as const,
-      instruction: "Review: apa artinya?",
-      prompt: m.en,
-      answer: m.id,
-      options: optionsFor(m.id, vocabUpTo(upTo).map((w) => w.id).concat(sentencesUpTo(upTo).map((s) => s.id)), rand),
-      speakText: m.en,
-      explain: `"${m.en}" artinya "${m.id}".`,
+      id: `rv${i}`,
+      type: speak ? "speaking" as const : "typing" as const,
+      instruction: speak
+        ? "Ingat-ingat: ucapkan jawabannya (tanpa pilihan)"
+        : "Ingat-ingat: ketik jawabannya (tanpa pilihan)",
+      // Petunjuk saja yang tampil; jawaban tidak dibocorkan sebelum mencoba.
+      prompt: cue,
+      sub: speak ? "Ucapkan dari ingatanmu, jangan membaca jawaban." : undefined,
+      answer,
+      speakText: answer,
+      explain: contextAnswer
+        ? `Jawaban yang tepat: "${answer}". Nanti muncul lagi sesuai jadwal pengulangan (1, 3, 7, 16, 30, lalu 90 hari).`
+        : `"${m.id}" = "${m.en}". Nanti muncul lagi sesuai jadwal pengulangan (1, 3, 7, 16, 30, lalu 90 hari).`,
       mistakeEn: m.en, mistakeId: m.id,
+      lessonId: m.lessonId || undefined,
+      speaker,
+      recall: true,
     };
   });
 }
@@ -1343,6 +1279,55 @@ export function speechScore(spoken: string, target: string): number {
   const lcs = prev[b.length] ?? 0;
   return Math.round((lcs / Math.max(a.length, b.length)) * 100);
 }
+
+export type SpeechBreakdown = {
+  /** % kata target yang dikenali mikrofon (bukan nilai fonetik). */
+  recognized: number;
+  /** % kata target yang terucap lengkap (tanpa hukuman kata tambahan). */
+  completeness: number;
+  matched: number;
+  total: number;
+  missing: string[];
+  fluencyLabel: string;
+  clarityLabel: string;
+};
+
+/**
+ * Pisahkan penilaian speaking jadi aspek jujur dari teks pengenal suara:
+ * kata dikenali, kelengkapan, kelancaran (dari jumlah kata terucap),
+ * kejelasan (kata dikenali). TIDAK menilai bunyi per huruf/fonetik/aksen.
+ */
+export function speechBreakdown(spoken: string, target: string): SpeechBreakdown {
+  const a = speechTokens(spoken);
+  const b = speechTokens(target);
+  const recognized = speechScore(spoken, target);
+  // Kelengkapan: kata target yang muncul berurutan di ucapan.
+  let matched = 0;
+  const missing: string[] = [];
+  const pool = [...a];
+  for (const w of b) {
+    const idx = pool.indexOf(w);
+    if (idx >= 0) { matched++; pool.splice(idx, 1); } else missing.push(w);
+  }
+  const completeness = b.length ? Math.round((matched / b.length) * 100) : 0;
+  const fluencyLabel = a.length === 0 ? "Belum terdengar"
+    : completeness >= 85 ? "Mengalir, hampir lengkap"
+    : completeness >= 55 ? "Cukup mengalir, ada yang terlewat"
+    : "Pelan-pelan saja, ulangi per potongan";
+  const clarityLabel = recognized >= 85 ? "Kata-katamu jelas dikenali"
+    : recognized >= 55 ? "Sebagian kata dikenali"
+    : "Banyak kata belum dikenali — dekatkan HP, bicara lebih jelas";
+  return { recognized, completeness, matched, total: b.length, missing, fluencyLabel, clarityLabel };
+}
+
+/** Latihan bunyi sulit untuk penutur Indonesia: dengar contoh, lalu tirukan. */
+export const SOUND_DRILLS = [
+  { id: "th", title: "Bunyi th", tip: "Ujung lidah di antara gigi, tiup pelan. Bukan t, bukan s.", examples: ["thank you", "I think so", "three brothers"] },
+  { id: "vf", title: "Bunyi v dan f", tip: "v: gigi atas menyentuh bibir bawah, bergetar. f: sama tapi tanpa getar.", examples: ["very fine", "I have five", "visit my friend"] },
+  { id: "ed", title: "Akhiran -ed (kemarin)", tip: "Akhir kata harus terdengar: worked, played, wanted.", examples: ["I worked yesterday", "We played together", "She wanted water"] },
+  { id: "s", title: "Akhiran -s (banyak / he-she)", tip: "Jangan telan s di akhir: books, cats, he goes.", examples: ["two books", "He goes to school", "She likes cats"] },
+] as const;
+
 
 // ============================ SET LATIHAN PER KEMAMPUAN ============================
 // Dipakai Practice (Daily/Quick/Intensive/Free/Exam) dan mini-boss unit.

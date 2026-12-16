@@ -157,10 +157,30 @@ const PLACEMENT_SHORT_IDS = new Set([
   "pl-C1-1", "pl-C1-2",
 ]);
 
-export function placementExercises(): Exercise[] {
+const PLACEMENT_LIGHT_IDS = new Set([
+  "pl-A1-1", "pl-A1-2", "pl-A1-3",
+  "pl-A2-1", "pl-A2-3",
+  "pl-B1-1", "pl-B1-2",
+  "pl-B2-2",
+]);
+
+/**
+ * Varian cek level mengikuti pengakuan pengguna di sambutan:
+ * "sedikit" = 8 soal ringan (estimasi maksimal B1, tidak menghakimi),
+ * "bisa" = 11 soal penuh sampai C1. Tanpa varian = 11 soal penuh
+ * (cek level ulang dari Profil/Latihan).
+ */
+export function placementExercises(variant?: "sedikit" | "bisa"): Exercise[] {
+  const ids = variant === "sedikit" ? PLACEMENT_LIGHT_IDS : PLACEMENT_SHORT_IDS;
   return PLACEMENT_QUESTIONS
-    .filter((q) => PLACEMENT_SHORT_IDS.has(q.exercise.id))
+    .filter((q) => ids.has(q.exercise.id))
     .map((q) => q.exercise);
+}
+
+/** Indeks pelajaran pertama satu level CEFR (titik lompat cek level). */
+export function firstLessonIndexOfLevel(level: CefrLevel): number {
+  const found = ALL_LESSONS.find((l) => l.unit.cefr === level);
+  return found ? found.index : 0;
 }
 
 export type PlacementResult = {
@@ -276,13 +296,21 @@ export type Mastery = {
 export function mastery(s: GameState, now = Date.now()): Mastery {
   const mistakeKeys = new Set(s.mistakes.map((m) => m.key));
   const vocabMastered = s.vocabLearned.filter((w) => !mistakeKeys.has(w)).length;
+  // SRS semua materi: yang terjadwal & yang jatuh tempo hari ini.
+  // Bank kesalahan lama ikut dihitung bila belum termigrasi ke SRS.
+  const srs = s.srs ?? [];
+  const scheduledKeys = new Set([...srs.map((m) => m.key), ...s.mistakes.map((m) => m.key)]);
+  const dueKeys = new Set([
+    ...srs.filter((m) => m.due <= now).map((m) => m.key),
+    ...s.mistakes.filter((m) => (m.due ?? 0) <= now).map((m) => m.key),
+  ]);
   const completed = Object.values(s.completed);
   const skills = skillStats(s).filter((x) => x.pct !== null);
   const sorted = [...skills].sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0));
   return {
     vocabMastered,
-    vocabToReview: s.mistakes.length,
-    vocabDue: s.mistakes.filter((m) => (m.due ?? 0) <= now).length,
+    vocabToReview: scheduledKeys.size,
+    vocabDue: dueKeys.size,
     lessonsMastered: completed.filter((c) => c.best >= 80).length,
     lessonsInProgress: completed.filter((c) => c.best < 80).length,
     weakestSkill: sorted[0] ?? null,

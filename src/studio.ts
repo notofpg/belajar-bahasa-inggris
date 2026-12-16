@@ -1,4 +1,4 @@
-// Konten Speaking Studio + Translator & Interpreter Academy.
+// Konten menu Bicara + Translator & Interpreter Academy.
 // Setiap modul: penjelasan bahasa Indonesia, contoh Inggris + terjemahan,
 // dan prompt latihan yang benar-benar dikerjakan pengguna (ucap/ketik),
 // lalu dievaluasi Qori. Bukan sekadar daftar bacaan.

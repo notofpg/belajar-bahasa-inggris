@@ -1,6 +1,6 @@
 // Bank Kata Belajar Bahasa Inggris: materi ORIGINAL yang ditulis untuk
 // aplikasi ini (bukan salinan Duolingo). Terstruktur per level CEFR
-// (A1, A2, B1, B2) dan per tema. Setiap kata punya arti Indonesia dan
+// (A1, A2, B1, B2, C1) dan per tema. Setiap kata punya arti Indonesia dan
 // contoh kalimat + terjemahannya; kata kerja menyertakan bentuk 2 dan 3
 // (verb 1 = sekarang/biasa, verb 2 = kemarin, verb 3 = sudah/pernah,
 // dipakai setelah have/has).
@@ -9,8 +9,10 @@
 // (curriculum.ts) dan soal Latihan Cepat / Tantangan Campuran mengambil
 // kata dari sini sesuai tingkat pengguna (exercises.ts).
 
-export type BankLevel = "A1" | "A2" | "B1" | "B2";
-export const BANK_LEVELS: BankLevel[] = ["A1", "A2", "B1", "B2"];
+import { BANK_EXTRA_RAW } from "./bankextra";
+
+export type BankLevel = "A1" | "A2" | "B1" | "B2" | "C1";
+export const BANK_LEVELS: BankLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
 /** [Inggris, arti, contoh Inggris, contoh Indonesia, verb2?, verb3?] */
 export type BankRow =
@@ -147,7 +149,7 @@ export const BANK_THEMES: BankTheme[] = [
   },
 ];
 
-export const BANK_WORDS_RAW: Record<string, Record<BankLevel, BankRow[]>> = {
+export const BANK_WORDS_RAW: Record<string, Partial<Record<BankLevel, BankRow[]>>> = {
   keluarga: {
     A1: [
       ["mother", "ibu", "My mother cooks rice every morning.", "Ibu saya memasak nasi setiap pagi."],
@@ -862,7 +864,10 @@ export type BankWord = {
 
 export const BANK_WORDS: BankWord[] = BANK_THEMES.flatMap((theme) =>
   BANK_LEVELS.flatMap((level) =>
-    (BANK_WORDS_RAW[theme.id]?.[level] ?? []).map((row) => ({
+    [
+      ...(BANK_WORDS_RAW[theme.id]?.[level] ?? []),
+      ...(BANK_EXTRA_RAW[theme.id]?.[level] ?? []),
+    ].map((row) => ({
       en: row[0],
       id: row[1],
       example: row[2],
@@ -891,11 +896,11 @@ export function bankTheme(themeId: string): BankTheme {
 
 /**
  * Kata Hari Ini dari Bank Kata: berganti tiap tanggal, sesuai level
- * pengguna (C1 memakai B2, level tertinggi di bank). Deterministik:
+ * pengguna (bank kini sampai C1). Deterministik:
  * tanggal + level yang sama selalu memberi kata yang sama hari itu.
  */
 export function wordOfDayBank(dateKey: string, level: string): BankWord {
-  const bankLevel = (BANK_LEVELS.includes(level as BankLevel) ? level : "B2") as BankLevel;
+  const bankLevel = (BANK_LEVELS.includes(level as BankLevel) ? level : "C1") as BankLevel;
   const pool = bankWords(bankLevel);
   let h = 2166136261;
   const seed = `${dateKey}-${bankLevel}`;

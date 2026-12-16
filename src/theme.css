@@ -30,12 +30,12 @@
 
 :root {
   color-scheme: light;
-  --bg: #ffffff;
+  --bg: #f2f9ec;
   --surface: #ffffff;
-  --surface2: #f7f7f7;
-  --text: #3c3c3c;
-  --dim: #777777;
-  --border: #e5e5e5;
+  --surface2: #eef6e6;
+  --text: #2f3a2a;
+  --dim: #68755f;
+  --border: #dce8d2;
   --accent: #58cc02;
   --accent-dark: #46a302;
   --on-accent: #ffffff;
@@ -117,7 +117,11 @@
 body {
   overflow-x: clip;
   font-family: var(--font-body);
-  background: var(--bg);
+  background-color: var(--bg);
+  /* Titik-titik lembut seperti kertas permainan: layar terasa hidup,
+     bukan putih kosong, tanpa mengganggu teks. */
+  background-image: radial-gradient(var(--border) 1.4px, transparent 1.5px);
+  background-size: 26px 26px;
   color: var(--text);
 }
 
@@ -216,6 +220,8 @@ body {
 /* Baris chip yang bisa digeser menyamping tanpa scrollbar terlihat */
 .chip-row {
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   gap: 0.5rem;
   overflow-x: auto;
   scrollbar-width: none;
@@ -224,3 +230,84 @@ body {
 }
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row > * { flex-shrink: 0; }
+
+/* ===== R3: tampilan fun seperti game, fokus seperti les ===== */
+
+/* Panel berwarna utama (Beranda): lingkaran dekorasi lembut di sudut */
+.eq-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+}
+.eq-hero::before,
+.eq-hero::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+.eq-hero::before { width: 190px; height: 190px; right: -70px; top: -90px; }
+.eq-hero::after { width: 120px; height: 120px; left: -50px; bottom: -70px; background: rgba(255,255,255,0.12); }
+.eq-hero > * { position: relative; z-index: 1; }
+
+/* Ubin pintasan berwarna (Verb, Bank Kata): besar, jelas, pas jempol */
+.eq-tile {
+  border-radius: 22px;
+  border-bottom-width: 5px;
+  border-bottom-style: solid;
+  transition: transform 0.08s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.eq-tile:active { transform: translateY(3px); border-bottom-width: 2px; }
+
+/* Baris latihan sebagai kartu putih lembut di atas latar berwarna */
+.eq-row {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-bottom-width: 4px;
+  border-radius: 20px;
+  transition: transform 0.08s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.eq-row:active { transform: translateY(2px); }
+
+/* Masuk layar: naik halus sekali, tidak berlebihan */
+@keyframes screen-in {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.anim-screen { animation: screen-in 0.28s ease both; }
+
+/* Indikator musik menyala: 3 bar kecil menari */
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.music-bars { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 16px; }
+.music-bars span {
+  width: 3.5px; height: 16px; border-radius: 2px; background: currentColor;
+  transform-origin: bottom; animation: eq-bar 0.9s ease-in-out infinite;
+}
+.music-bars span:nth-child(2) { animation-delay: 0.22s; }
+.music-bars span:nth-child(3) { animation-delay: 0.44s; }
+
+/* Slider volume musik: besar & mudah digeser jempol */
+input.eq-volume { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 999px;
+  background: var(--border); outline: none; }
+input.eq-volume::-webkit-slider-thumb { -webkit-appearance: none; appearance: none;
+  width: 30px; height: 30px; border-radius: 50%; background: var(--accent);
+  border: 3px solid #fff; box-shadow: 0 2px 0 var(--accent-dark); cursor: pointer; }
+input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 0 var(--accent-dark); cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-screen, .music-bars span { animation: none; }
+}
+
+/* Latar titik lembut untuk layar penuh (pelajaran/intro/selesai) */
+.eq-dots {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--border) 1.4px, transparent 1.5px);
+  background-size: 26px 26px;
+}

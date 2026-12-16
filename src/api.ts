@@ -6,14 +6,18 @@
 // INI SAJA yang diadaptasi: bentuk data & nama fungsinya sama persis dengan
 // actions Space, tetapi penyimpanannya localStorage Chrome pengguna sendiri
 // (progres per HP/browser, tidak dicampur antar pengguna) dan panggilan
-// Gemini berjalan langsung dari browser memakai key pengguna sendiri.
-// Tanpa key Gemini, tutor/coach menjawab jujur tidak terhubung (di Muse ada
-// AI bawaan; di website tidak) — tidak ada jawaban pura-pura.
+// AI berjalan langsung dari browser memakai key pengguna sendiri
+// (Gemini/OpenAI/Anthropic/OpenRouter/Groq, terdeteksi dari pola key).
+// Website ini TIDAK punya AI bawaan. Tanpa API key (atau semua key/model
+// gagal), tutor/coach memakai koreksi pola offline yang jujur — aturan pola
+// kalimat umum di kode ini, bukan AI — dan mengatakannya terang-terangan.
 
 import { ALL_LESSONS } from "./curriculum";
+import { maskKey } from "./gemini";
 import {
-  detectKeyFormat, extractKey, generateWithGemini, maskKey, testGeminiKey,
-} from "./gemini";
+  PROVIDER_LABEL, detectProvider, extractProviderKey, generateWithProvider,
+  testProviderKey, type Provider,
+} from "./provider";
 
 const STATE_KEY = "belajar-bahasa-inggris-state-v1";
 const TUTOR_KEY = "belajar-bahasa-inggris-tutor-v1";
@@ -30,7 +34,7 @@ export type TutorMessage = {
   created_at: string;
 };
 export type GeminiKeyInfo = {
-  id: number; masked: string; format: string;
+  id: number; masked: string; format: string; provider: Provider; providerLabel: string;
   status: "untested" | "connected" | "error";
   model: string | null; models: string[]; enabled: boolean; is_active: boolean;
   last_tested_at: string | null;
@@ -91,7 +95,12 @@ function migrateLegacyState(): string | null {
 
 function loadKeys(): StoredGeminiKey[] {
   const keys = read<StoredGeminiKey[]>(KEYS_KEY, []);
-  if (keys.length > 0) return keys;
+  if (keys.length > 0) {
+    return keys.map((k) => {
+      const provider = (k.provider ?? detectProvider(k.key) ?? "gemini") as Provider;
+      return { ...k, provider, providerLabel: PROVIDER_LABEL[provider], format: provider };
+    });
+  }
   // Migrasi key versi website lama agar key pengguna tidak hilang.
   const legacy = read<{ id: string; key: string; model?: string; status?: string; lastTest?: string }[]>(LEGACY_KEYS_KEY, []);
   if (!Array.isArray(legacy) || legacy.length === 0) return [];
@@ -99,7 +108,10 @@ function loadKeys(): StoredGeminiKey[] {
   const migrated: StoredGeminiKey[] = legacy
     .filter((k) => k && typeof k.key === "string")
     .map((k, i) => ({
-      id: i + 1, key: k.key, masked: maskKey(k.key), format: detectKeyFormat(k.key),
+      id: i + 1, key: k.key, masked: maskKey(k.key),
+      format: detectProvider(k.key) ?? "lain",
+      provider: (detectProvider(k.key) ?? "gemini") as Provider,
+      providerLabel: PROVIDER_LABEL[detectProvider(k.key) ?? "gemini"],
       status: k.status === "terhubung" ? "connected" : k.status === "gagal" ? "error" : "untested",
       model: k.model ?? null, models: k.model ? [k.model] : [],
       enabled: true, is_active: k.id === activeId || (activeId === null && i === 0),
@@ -112,37 +124,109 @@ function publicKeys(keys: StoredGeminiKey[]): GeminiKeyInfo[] {
   return keys.map(({ key: _key, ...info }) => info);
 }
 async function testStoredKey(keys: StoredGeminiKey[], row: StoredGeminiKey): Promise<StoredGeminiKey> {
-  const result = await testGeminiKey(row.key);
+  const result = await testProviderKey(row.key);
   const updated: StoredGeminiKey = {
     ...row,
     status: result.ok ? "connected" : "error",
     model: result.model ?? row.model,
-    models: result.model ? [result.model] : row.models,
+    models: result.models?.length ? result.models : row.models,
     last_tested_at: result.testedAt,
+    provider: result.provider,
+    providerLabel: PROVIDER_LABEL[result.provider],
+    format: result.provider,
     error: result.ok ? null : {
       code: result.status ?? 0, title: result.title,
-      cause: result.title, fix: result.fix ?? "Periksa key lalu coba lagi.",
+      cause: result.cause ?? result.title, fix: result.fix ?? "Periksa key lalu coba lagi.",
     },
   };
   const next = keys.map((k) => (k.id === row.id ? updated : k));
   write(KEYS_KEY, next);
   return updated;
 }
-function activeGemini(): StoredGeminiKey | null {
-  const keys = loadKeys();
-  return keys.find((k) => k.is_active && k.enabled && k.status === "connected" && k.model)
-    ?? keys.find((k) => k.enabled && k.status === "connected" && k.model)
-    ?? null;
+/** Urutan coba AI: key aktif dulu, lalu key terhubung lain (provider apa pun). */
+function orderedAiKeys(): StoredGeminiKey[] {
+  const keys = loadKeys().filter((k) => k.enabled && k.model);
+  const active = keys.find((k) => k.is_active);
+  const others = keys.filter((k) => k.id !== active?.id && k.status === "connected");
+  return [...(active ? [active] : []), ...others];
 }
-async function geminiJson<T>(prompt: string): Promise<T | null> {
-  const active = activeGemini();
-  if (!active || !active.model) return null;
-  try {
-    const text = await generateWithGemini(active.key, active.model,
-      `${prompt}\n\nJawab HANYA dengan JSON valid sesuai field yang diminta, tanpa markdown.`);
-    const match = text.match(/\{[\s\S]*\}/);
-    return match ? (JSON.parse(match[0]) as T) : null;
-  } catch { return null; }
+/**
+ * Minta JSON ke AI milik pengguna dengan fallback nyata: key aktif
+ * (dengan fallback model terurut di key itu), lalu key terhubung lain
+ * lintas provider, sampai ada yang menjawab. Null hanya bila semua
+ * gagal / tidak ada key. Nilai via "gemini" di UI berarti "AI dari
+ * API key milikmu" (provider apa pun), bukan khusus Gemini.
+ */
+async function aiJson<T>(prompt: string): Promise<T | null> {
+  for (const candidate of orderedAiKeys()) {
+    try {
+      const { text, model } = await generateWithProvider(
+        candidate.provider, candidate.key, candidate.model, candidate.models,
+        `${prompt}\n\nJawab HANYA dengan JSON valid sesuai field yang diminta, tanpa markdown.`);
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) continue;
+      const parsed = JSON.parse(match[0]) as T;
+      // Catat model yang benar-benar menjawab supaya chat berikut langsung
+      // memakai model itu; key aktif pilihan pengguna tidak diganti diam-diam.
+      write(KEYS_KEY, loadKeys().map((k) => k.id === candidate.id
+        ? { ...k, model, status: "connected" as const, error: null } : k));
+      return parsed;
+    } catch { /* coba key terhubung berikutnya */ }
+  }
+  return null;
+}
+
+// --- Koreksi pola offline (BUKAN AI) ---
+// Aturan pola kesalahan pemula yang umum. Jujur terbatas: hanya pola di
+// daftar ini yang dikenali; kalimat lain dijawab apa adanya sebagai
+// latihan, tanpa pura-pura memahami seperti AI.
+const OFFLINE_RULES: { pattern: RegExp; fix: (m: RegExpMatchArray) => string; why: string }[] = [
+  { pattern: /\bI (is|are)\b/i, fix: () => "I am", why: "Untuk subjek I, kata bantunya am (I am), bukan is/are." },
+  { pattern: /\b(he|she|it) are\b/i, fix: (m) => `${m[1]} is`, why: "He/she/it memakai is, bukan are." },
+  { pattern: /\b(they|we|you) is\b/i, fix: (m) => `${m[1]} are`, why: "They/we/you memakai are, bukan is." },
+  { pattern: /\b(he|she|it) (go|play|like|want|need|eat|drink|work|live|study)\b/i, fix: (m) => `${m[1]} ${{ go: "goes", study: "studies" }[m[2].toLowerCase()] ?? `${m[2]}s`}`, why: "Untuk he/she/it, kata kerja ditambah -s/-es (he goes, she plays)." },
+  { pattern: /\bI (goes|plays|likes|wants|needs|eats|drinks|works|lives)\b/i, fix: (m) => `I ${m[1].slice(0, -1)}`, why: "Untuk subjek I, kata kerja tanpa -s (I go, I play)." },
+  { pattern: /\b(he|she|it) don't\b/i, fix: (m) => `${m[1]} doesn't`, why: "He/she/it memakai doesn't, bukan don't." },
+  { pattern: /\bI am (go|play|eat|drink|study|work)\b/i, fix: (m) => `I am ${m[1]}ing`, why: "Setelah am/is/are untuk kegiatan sedang berlangsung, kata kerja ditambah -ing (I am going)." },
+  { pattern: /\bdid (\w+) (went|came|ate|drank|saw|took|gave|spoke|wrote)\b/i, fix: (m) => `did ${m[1]} ${{ went: "go", came: "come", ate: "eat", drank: "drink", saw: "see", took: "take", gave: "give", spoke: "speak", wrote: "write" }[m[2].toLowerCase()] ?? m[2]}`, why: "Setelah did, kata kerja kembali ke bentuk 1 (did you go, bukan did you went)." },
+  { pattern: /\byesterday I (go|play|eat|drink|see|come)\b/i, fix: (m) => `yesterday I ${{ go: "went", play: "played", eat: "ate", drink: "drank", see: "saw", come: "came" }[m[1].toLowerCase()] ?? m[1]}`, why: "Yesterday = masa lalu, pakai verb 2 (went, ate, saw)." },
+  { pattern: /\bmore (better|faster|bigger|easier)\b/i, fix: (m) => m[1], why: "Better/faster/bigger sudah berarti 'lebih', tidak perlu more di depannya." },
+  { pattern: /\ba ([aeiou]\w*)\b/i, fix: (m) => `an ${m[1]}`, why: "Sebelum bunyi vokal pakai an (an apple), bukan a." },
+  { pattern: /\bI very (happy|tired|hungry|sad|busy)\b/i, fix: (m) => `I am very ${m[1]}`, why: "Kalimat sifat butuh am/is/are: I am very happy." },
+];
+
+export function offlinePatternCorrection(message: string): {
+  reply: string; correction: string | null; explanation: string | null; natural: string | null;
+} {
+  const original = message.trim();
+  let corrected = original.replace(/\bi\b/g, "I");
+  const whys: string[] = [];
+  for (const rule of OFFLINE_RULES) {
+    const match = corrected.match(rule.pattern);
+    if (match) {
+      corrected = corrected.replace(rule.pattern, rule.fix(match));
+      whys.push(rule.why);
+    }
+  }
+  if (corrected && !/[.!?]$/.test(corrected)) corrected += ".";
+  if (corrected) corrected = corrected[0].toUpperCase() + corrected.slice(1);
+  const changed = corrected.toLowerCase() !== original.toLowerCase()
+    || corrected !== original;
+  const note = "Ini koreksi pola offline di website ini, bukan AI — website ini tidak punya AI bawaan. Untuk ngobrol bebas dengan AI, tempel API key kamu (Gemini/OpenAI/Claude/OpenRouter/Groq) di Profil → Pengaturan → AI Connection.";
+  if (changed && whys.length) {
+    return {
+      reply: `Bagus, berani menulis! Ada pola yang bisa diperbaiki: "${corrected}" ${note}`,
+      correction: corrected,
+      explanation: whys.join(" "),
+      natural: null,
+    };
+  }
+  return {
+    reply: `Kalimatmu: "${corrected}" Dari pola umum yang kukenal offline, tidak ada kesalahan yang kutemukan — tapi pemeriksaanku terbatas. Coba jawab: What is your name? ${note}`,
+    correction: null,
+    explanation: null,
+    natural: null,
+  };
 }
 
 export const api = {
@@ -192,32 +276,48 @@ export const api = {
       `Pesan pengguna sekarang: "${args.message}"`,
       `Field JSON wajib: reply, correction, explanation_id, natural (semua string, boleh kosong selain reply).`,
     ].filter(Boolean).join("\n\n");
-    const reply = await geminiJson<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>(prompt);
-    const ok = Boolean(reply?.reply?.trim());
+    const reply = await aiJson<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>(prompt);
+    if (reply?.reply?.trim()) {
+      const tutorMsg: TutorMessage = {
+        id: Date.now() + 1, role: "tutor", text: reply.reply.trim(),
+        correction: reply.correction?.trim() || null,
+        explanation: reply.explanation_id?.trim() || null,
+        natural: reply.natural?.trim() || null,
+        created_at: new Date().toISOString(),
+      };
+      write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
+      return { message: tutorMsg, ok: true, via: "gemini" };
+    }
+    // Semua key/model gagal atau belum ada key: koreksi pola offline jujur.
+    const offline = offlinePatternCorrection(args.message);
     const tutorMsg: TutorMessage = {
-      id: Date.now() + 1, role: "tutor",
-      text: ok ? reply!.reply.trim()
-        : "Maaf, aku belum terhubung ke AI di website ini. Tambahkan Gemini API key kamu di menu Profil → Pengaturan → Gemini AI Connection, lalu coba lagi ya. Sementara itu, kamu bisa latihan di menu Belajar.",
-      correction: reply?.correction?.trim() || null,
-      explanation: reply?.explanation_id?.trim() || null,
-      natural: reply?.natural?.trim() || null,
-      created_at: new Date().toISOString(),
+      id: Date.now() + 1, role: "tutor", text: offline.reply,
+      correction: offline.correction, explanation: offline.explanation,
+      natural: offline.natural, created_at: new Date().toISOString(),
     };
     write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
-    return { message: tutorMsg, ok, via: "gemini" };
+    return { message: tutorMsg, ok: true, via: "builtin" };
   },
   async geminiList(_args: Record<string, never>): Promise<{ keys: GeminiKeyInfo[] }> {
     return { keys: publicKeys(loadKeys()) };
   },
   async geminiAdd(args: { key: string }): Promise<{ key: GeminiKeyInfo; keys: GeminiKeyInfo[] }> {
-    const value = extractKey(args.key) ?? args.key.trim().replace(/\s+/g, "");
-    if (value.length < 10) throw new Error("Key terlalu pendek. Salin key utuh dari Google AI Studio.");
+    const value = extractProviderKey(args.key);
+    if (!value) {
+      throw new Error(
+        "Format key tidak dikenali. Yang didukung: Gemini (AIza…/AQ.…), OpenAI (sk-…), Anthropic Claude (sk-ant-…), OpenRouter (sk-or-…), Groq (gsk_…). Salin key utuh dari providernya lalu tempel lagi.",
+      );
+    }
     let keys = loadKeys();
     let row = keys.find((k) => k.key === value);
     if (!row) {
       row = {
         id: Math.max(0, ...keys.map((k) => k.id)) + 1, key: value,
-        masked: maskKey(value), format: detectKeyFormat(value), status: "untested",
+        masked: maskKey(value),
+        format: detectProvider(value) ?? "lain",
+        provider: (detectProvider(value) ?? "gemini") as Provider,
+        providerLabel: PROVIDER_LABEL[detectProvider(value) ?? "gemini"],
+        status: "untested",
         model: null, models: [], enabled: true, is_active: keys.length === 0,
         last_tested_at: null, error: null,
       };
@@ -226,7 +326,12 @@ export const api = {
     }
     const tested = await testStoredKey(keys, row);
     keys = loadKeys();
-    if (tested.is_active && tested.status === "error") {
+    if (tested.status === "connected") {
+      // Key yang baru terhubung langsung menjadi key aktif (diberitahukan
+      // ke pengguna lewat toast di GeminiSettings).
+      keys = keys.map((k) => ({ ...k, is_active: k.id === tested.id, enabled: k.id === tested.id ? true : k.enabled }));
+      write(KEYS_KEY, keys);
+    } else if (tested.is_active && tested.status === "error") {
       const healthy = keys.find((k) => k.id !== tested.id && k.enabled && k.status === "connected");
       if (healthy) {
         keys = keys.map((k) => ({ ...k, is_active: k.id === healthy.id }));
@@ -270,14 +375,46 @@ export const api = {
       `Evaluasi spesifik dari teks saja (jangan klaim menilai aksen/tempo). Label hanya "Bagus", "Cukup", atau "Perlu latihan". Maksimal 4 mistakes (wrong/correct/why_id).`,
       `Field JSON wajib: summary_id, grammar_label, grammar_note, vocab_label, vocab_note, structure_label, structure_note, clarity_label, clarity_note, fluency_note, mistakes, natural_version, drill_id, next_topic.`,
     ].filter(Boolean).join("\n\n");
-    const evaluation = await geminiJson<CoachEval>(prompt);
+    const evaluation = await aiJson<CoachEval>(prompt);
+    if (evaluation) {
+      const session: CoachSession = {
+        id: Date.now(), mode: args.mode, topic: args.topic, level: args.level ?? "A1",
+        transcript: args.transcript, evaluation, via: "gemini",
+        created_at: new Date().toISOString(),
+      };
+      write(SPEAKING_KEY, [session, ...read<CoachSession[]>(SPEAKING_KEY, [])].slice(0, 200));
+      return { session, ok: true, via: "gemini" };
+    }
+    // Tanpa key / semua gagal: evaluasi pola offline jujur (bukan AI),
+    // hanya dari pola kalimat umum + panjang ucapan.
+    const offline = offlinePatternCorrection(args.transcript);
+    const words = args.transcript.trim().split(/\s+/).filter(Boolean).length;
+    const label = offline.correction ? "Perlu latihan" : words >= 8 ? "Bagus" : "Cukup";
+    const offlineEval: CoachEval = {
+      summary_id: "Evaluasi koreksi pola offline website ini (bukan AI — website ini tidak punya AI bawaan). Tempel API key (Gemini/OpenAI/Claude/OpenRouter/Groq) di Profil untuk evaluasi AI yang lebih dalam.",
+      grammar_label: label,
+      grammar_note: offline.explanation ?? "Tidak ada pola kesalahan umum yang ditemukan pemeriksa offline; pemeriksaannya terbatas.",
+      vocab_label: words >= 12 ? "Bagus" : words >= 6 ? "Cukup" : "Perlu latihan",
+      vocab_note: `Kamu mengucapkan sekitar ${words} kata. Makin banyak kata yang berani kamu pakai, makin bagus.`,
+      structure_label: label,
+      structure_note: offline.correction ? `Coba bentuk ini: ${offline.correction}` : "Struktur kalimatmu terbaca jelas dari teksnya.",
+      clarity_label: words >= 5 ? "Cukup" : "Perlu latihan",
+      clarity_note: "Dinilai dari teks hasil pengenalan suara saja; aksen tidak dinilai.",
+      fluency_note: "Kelancaran hanya diperkirakan dari panjang ucapan di mode offline ini.",
+      mistakes: offline.correction
+        ? [{ wrong: args.transcript.trim(), correct: offline.correction, why_id: offline.explanation ?? "Pola kalimat umum." }]
+        : [],
+      natural_version: offline.correction ?? args.transcript.trim(),
+      drill_id: "Ucapkan versi yang benar tiga kali pelan-pelan, lalu sekali dengan kecepatan normal.",
+      next_topic: args.topic,
+    };
     const session: CoachSession = {
       id: Date.now(), mode: args.mode, topic: args.topic, level: args.level ?? "A1",
-      transcript: args.transcript, evaluation, via: "gemini",
+      transcript: args.transcript, evaluation: offlineEval, via: "builtin",
       created_at: new Date().toISOString(),
     };
     write(SPEAKING_KEY, [session, ...read<CoachSession[]>(SPEAKING_KEY, [])].slice(0, 200));
-    return { session, ok: evaluation !== null, via: "gemini" };
+    return { session, ok: true, via: "builtin" };
   },
   async speakingHistory(_args: Record<string, never>): Promise<{ sessions: CoachSession[] }> {
     return { sessions: read<CoachSession[]>(SPEAKING_KEY, []).slice(0, 20) };

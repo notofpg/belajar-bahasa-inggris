@@ -3,14 +3,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ALL_LESSONS, TOTAL_VOCAB, UNITS } from "../src/curriculum.ts";
-import { BANK_TOTAL } from "../src/wordbank.ts";
+import { BANK_TOTAL, BANK_WORDS } from "../src/wordbank.ts";
 import { lessonExercises, answerMatches } from "../src/exercises.ts";
 import { defaultState, normalizeState } from "../src/game.ts";
 import { detectKeyFormat, extractKey, maskKey } from "../src/gemini.ts";
 
-test("kurikulum sama dengan Space: 115 unit / 345 pelajaran berisi materi nyata", () => {
-  assert.equal(UNITS.length, 115);
-  assert.equal(ALL_LESSONS.length, 345);
+test("kurikulum sama dengan Space: 119 unit / 357 pelajaran berisi materi nyata", () => {
+  assert.equal(UNITS.length, 119);
+  assert.equal(ALL_LESSONS.length, 357);
   for (const unit of UNITS) {
     assert.ok(unit.lessons.length >= 1, unit.id);
     for (const lesson of unit.lessons) {
@@ -19,7 +19,8 @@ test("kurikulum sama dengan Space: 115 unit / 345 pelajaran berisi materi nyata"
     }
   }
   assert.ok(TOTAL_VOCAB > 500);
-  assert.ok(BANK_TOTAL > 500);
+  assert.equal(BANK_TOTAL, 1032);
+  assert.equal(new Set(BANK_WORDS.map((w) => w.en.toLowerCase())).size, 1012);
 });
 
 test("setiap pelajaran menghasilkan soal dengan jawaban valid", () => {
@@ -44,9 +45,180 @@ test("state: default valid dan normalize tahan data rusak", () => {
 });
 
 test("gemini key: format AIza/AQ terdeteksi, ekstrak & mask aman", () => {
-  assert.equal(detectKeyFormat("AIzaSyContohKeyPanjang123"), "AIza");
-  assert.equal(detectKeyFormat("AQ.AbContohKeyPanjang123"), "AQ");
-  assert.equal(extractKey("key saya: AIzaSyContohKeyPanjang12345 tolong"), "AIzaSyContohKeyPanjang12345");
-  const masked = maskKey("AIzaSyContohKeyPanjang12345");
-  assert.ok(!masked.includes("ContohKeyPanjang"));
+  assert.equal(detectKeyFormat("AIzaContoh123456"), "AIza");
+  assert.equal(detectKeyFormat("AQ.Contoh123456"), "AQ");
+  assert.equal(extractKey("key saya: AIzaContoh123456 tolong"), "AIzaContoh123456");
+  const masked = maskKey("AIzaContoh123456");
+  assert.ok(!masked.includes("Contoh1234"));
+});
+
+test("koreksi pola offline jujur: bukan AI, pola umum diperbaiki", async () => {
+  const { offlinePatternCorrection } = await import("../src/api.ts");
+  const a = offlinePatternCorrection("i is very happy");
+  assert.equal(a.correction, "I am very happy.");
+  assert.match(a.reply, /bukan AI/);
+  assert.match(a.explanation, /am/);
+  const b = offlinePatternCorrection("He go to school");
+  assert.equal(b.correction, "He goes to school.");
+  const c = offlinePatternCorrection("Did you went home?");
+  assert.equal(c.correction, "Did you go home?");
+});
+
+test("gemini fallback model: model 404 turun ke model berikutnya", async () => {
+  const { generateWithFallback, rankModels } = await import("../src/gemini.ts");
+  assert.deepEqual(
+    rankModels([
+      { name: "models/gemini-embedding-001", supportedGenerationMethods: ["embedContent"] },
+      { name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] },
+    ]),
+    ["gemini-2.5-flash"],
+  );
+  const realFetch = globalThis.fetch;
+  const tried = [];
+  globalThis.fetch = async (url) => {
+    tried.push(String(url));
+    if (String(url).includes("model-mati")) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+    return {
+      ok: true, status: 200,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: "OK" }] } }] }),
+    };
+  };
+  try {
+    const out = await generateWithFallback("kunci-uji", "model-mati", ["model-mati", "model-hidup"], "halo");
+    assert.equal(out.text, "OK");
+    assert.equal(out.model, "model-hidup");
+    assert.equal(tried.length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("SRS semua materi: benar pun terjadwal 1..90 hari, salah kembali kotak 0", async () => {
+  const { SRS_INTERVAL_DAYS, recordSrsAnswer, dueSrs, defaultState } = await import("../src/game.ts");
+  assert.deepEqual(SRS_INTERVAL_DAYS, [1, 3, 7, 16, 30, 90]);
+  const now = 1_700_000_000_000;
+  let srs = recordSrsAnswer([], { en: "hello", id: "halo", type: "vocab" }, true, { now });
+  assert.equal(srs[0].due, now + 86400000); // benar pertama: besok
+  // Benar lagi sebelum jatuh tempo: jadwal tidak dipercepat.
+  srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, true, { now: now + 1000 });
+  assert.equal(srs[0].due, now + 86400000);
+  // Ingat saat jatuh tempo berurutan sampai interval 90 hari.
+  let at = now + 86400000;
+  for (const days of [3, 7, 16, 30, 90]) {
+    srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, true, { now: at });
+    assert.equal(srs[0].due, at + days * 86400000);
+    at = srs[0].due;
+  }
+  srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, false, { now: at });
+  assert.equal(srs[0].box, 0);
+  assert.equal(dueSrs({ ...defaultState(), srs }, at).length, 1);
+});
+
+test("review mengingat aktif tanpa pilihan; migrasi kesalahan lama ke SRS", async () => {
+  const { reviewExercises } = await import("../src/exercises.ts");
+  const exs = reviewExercises([
+    { key: "hello", en: "hello", id: "halo", type: "vocab", count: 1, lessonId: "", box: 0, due: 0, seen: 1, correct: 1, wrong: 0 },
+    { key: "go", en: "go", id: "pergi", type: "vocab", count: 1, lessonId: "", box: 0, due: 0, seen: 1, correct: 0, wrong: 1 },
+  ]);
+  assert.equal(exs.length, 2);
+  for (const ex of exs) assert.equal(ex.options, undefined);
+  assert.deepEqual(exs.map((e) => e.type).sort(), ["speaking", "typing"]);
+  const migrated = normalizeState({ mistakes: [{ key: "hello", en: "hello", id: "halo", type: "vocab", count: 2, lessonId: "", box: 1, due: 123 }] });
+  assert.equal(migrated.srs.length, 1);
+  assert.equal(migrated.srs[0].wrong, 2);
+});
+
+test("export/import progres: roundtrip, tanpa API key, file asing ditolak", async () => {
+  const { makeProgressExport, parseProgressImport, APP_VERSION } = await import("../src/game.ts");
+  const s = { ...defaultState(), xp: 123, name: "x" };
+  const text = JSON.stringify(makeProgressExport(s));
+  assert.ok(!/AIza|AQ\./.test(text));
+  const back = parseProgressImport(text);
+  assert.equal(back.xp, 123);
+  assert.equal(JSON.parse(text).version, APP_VERSION);
+  assert.equal(parseProgressImport("{}"), null);
+  assert.equal(parseProgressImport("bukan json"), null);
+});
+
+test("speaking jujur: kata dikenali/kelengkapan/kelancaran/kejelasan terpisah", async () => {
+  const { speechBreakdown, SOUND_DRILLS } = await import("../src/exercises.ts");
+  const full = speechBreakdown("thank you very much", "thank you very much");
+  assert.equal(full.recognized, 100);
+  assert.equal(full.completeness, 100);
+  const partial = speechBreakdown("thank you", "thank you very much");
+  assert.equal(partial.completeness, 50);
+  assert.deepEqual(partial.missing, ["very", "much"]);
+  assert.ok(partial.fluencyLabel && partial.clarityLabel);
+  assert.deepEqual(SOUND_DRILLS.map((d) => d.id), ["th", "vf", "ed", "s"]);
+});
+
+test("API key semua provider: deteksi pola, ekstrak, format asing ditolak", async () => {
+  const { detectProvider, extractProviderKey } = await import("../src/provider.ts");
+  assert.equal(detectProvider("AIzaContoh1234567890"), "gemini");
+  assert.equal(detectProvider("AQ.Contoh1234567890"), "gemini");
+  assert.equal(detectProvider("sk-proj-contoh1234567890"), "openai");
+  assert.equal(detectProvider("sk-ant-contoh1234567890"), "anthropic");
+  assert.equal(detectProvider("sk-or-contoh1234567890"), "openrouter");
+  assert.equal(detectProvider("gsk_contoh1234567890"), "groq");
+  assert.equal(detectProvider("kunci-asing-1234567890"), null);
+  assert.equal(extractProviderKey("key saya: gsk_contoh1234567890 tolong"), "gsk_contoh1234567890");
+  assert.equal(extractProviderKey("halo apa kabar"), null);
+});
+
+test("tes koneksi nyata per provider: daftar model lalu panggilan kecil", async () => {
+  const { testProviderKey } = await import("../src/provider.ts");
+  const realFetch = globalThis.fetch;
+  const cases = [
+    ["sk-contohopenai123456", "openai", "api.openai.com", ["gpt-4o-mini", "text-embedding-3-small"]],
+    ["sk-ant-contohclaude123", "anthropic", "api.anthropic.com", ["claude-haiku-4-5"]],
+    ["sk-or-contohrouter123", "openrouter", "openrouter.ai", ["openai/gpt-4o-mini"]],
+    ["gsk_contohgroq1234567", "groq", "api.groq.com", ["llama-3.1-8b-instant", "whisper-large-v3"]],
+  ];
+  try {
+    for (const [key, provider, host, models] of cases) {
+      const urls = [];
+      globalThis.fetch = async (url, init) => {
+        urls.push(String(url));
+        assert.ok(String(url).includes(host), `${provider} harus ke endpoint resminya`);
+        // Key lewat header, tidak pernah di URL.
+        assert.ok(!String(url).includes(key));
+        if (String(url).includes("/models")) {
+          return { ok: true, status: 200, json: async () => ({ data: models.map((id) => ({ id })) }) };
+        }
+        assert.equal(init.method, "POST");
+        return provider === "anthropic"
+          ? { ok: true, status: 200, json: async () => ({ content: [{ type: "text", text: "OK" }] }) }
+          : { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "OK" } }] }) };
+      };
+      const result = await testProviderKey(key);
+      assert.equal(result.ok, true, provider);
+      assert.equal(result.provider, provider);
+      assert.ok(result.model && !/embedding|whisper/.test(result.model));
+      assert.equal(urls.length, 2, `${provider}: daftar model + tes panggilan`);
+    }
+    // Key salah: diagnosis bahasa Indonesia, bukan error mentah.
+    globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    const bad = await testProviderKey("sk-ant-salah123456789");
+    assert.equal(bad.ok, false);
+    assert.match(bad.title, /Anthropic Claude/);
+    assert.match(bad.fix, /key baru|Periksa/);
+    // Format asing: tidak ditebak providernya.
+    const foreign = await testProviderKey("kunci-asing-1234567890");
+    assert.equal(foreign.ok, false);
+    assert.match(foreign.fix, /Gemini.*OpenAI.*Claude.*OpenRouter.*Groq/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("musik latar + kostum + hearts unlimited di state bersama", async () => {
+  const { musicGainFor, MUSIC_CHORDS } = await import("../src/sound.ts");
+  assert.equal(MUSIC_CHORDS.length, 8);
+  assert.ok(musicGainFor(35, true) < musicGainFor(35, false) * 0.2);
+  const s = normalizeState({ hearts: 0, costume: "astronot", music: false });
+  assert.equal(s.hearts, 5);
+  assert.equal(s.costume, "astronot");
+  assert.equal(s.music, false);
 });

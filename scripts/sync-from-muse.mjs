@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Sinkronisasi satu sumber file: Muse Space english-quest -> standalone ini.
+// Default DRY-RUN: hanya melaporkan. Pakai --apply untuk benar-benar menyalin.
+// File runtime adapter standalone TIDAK PERNAH ditimpa (progres per Chrome,
+// Gemini dari browser, lepas SDK Muse). Lihat WORKFLOW.md.
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const spaceSrc = resolve(root, "..", "ts-spaces", "english-quest", "client", "src");
+const standaloneSrc = join(root, "src");
+const apply = process.argv.includes("--apply");
+
+// File bersama: sumbernya file asli Muse, disalin apa adanya.
+const SHARED = [
+  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx", "Mascot.tsx",
+  "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
+  "exercises.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
+  "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
+];
+// Runtime adapter standalone: jangan ditimpa sinkronisasi.
+const ADAPTERS = ["App.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts"];
+
+// Patch teks khusus website pada file bersama (visual/parity tidak berubah):
+// website TIDAK punya AI bawaan dan key disimpan di localStorage Chrome,
+// jadi klaim Muse itu diganti teks jujur setiap sinkronisasi.
+const WEBSITE_TEXT_PATCHES = {
+  "SpeakingStudio.tsx": [[
+    '" oleh AI bawaan"',
+    '" oleh koreksi pola offline website ini (bukan AI)"',
+  ]],
+};
+
+const SECRET_PATTERNS = [
+  /AIza[0-9A-Za-z_-]{20,}/, /\bAQ\.[0-9A-Za-z_-]{20,}/,
+  /ghp_[0-9A-Za-z]{20,}/, /github_pat_[0-9A-Za-z_]{20,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /sk-[0-9A-Za-z]{20,}/,
+];
+const hash = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 12);
+
+let changed = 0, same = 0, problems = 0;
+console.log(`Mode: ${apply ? "APPLY (menyalin)" : "DRY-RUN (tidak mengubah apa pun)"}`);
+console.log(`Sumber Muse : ${spaceSrc}`);
+console.log(`Standalone   : ${standaloneSrc}\n`);
+
+for (const name of SHARED) {
+  const from = join(spaceSrc, name), to = join(standaloneSrc, name);
+  if (!existsSync(from)) { console.log(`HILANG-DI-MUSE  ${name}`); problems++; continue; }
+  let srcText = readFileSync(from, "utf8");
+  for (const [oldText, newText] of WEBSITE_TEXT_PATCHES[name] ?? []) {
+    if (!srcText.includes(oldText)) {
+      console.log(`PATCH-TIDAK-KETEMU  ${name}: ${oldText} (periksa teks website manual)`);
+      problems++;
+    } else {
+      srcText = srcText.split(oldText).join(newText);
+    }
+  }
+  const srcBuf = Buffer.from(srcText, "utf8");
+  const secret = SECRET_PATTERNS.find((p) => p.test(srcBuf.toString("utf8")));
+  if (secret) { console.log(`SECRET-DITOLAK  ${name} (pola rahasia terdeteksi, tidak disalin)`); problems++; continue; }
+  const dstBuf = existsSync(to) ? readFileSync(to) : null;
+  if (dstBuf && hash(dstBuf) === hash(srcBuf)) { console.log(`SAMA            ${name}  ${hash(srcBuf)}`); same++; continue; }
+  console.log(`BERUBAH         ${name}  ${dstBuf ? hash(dstBuf) : "(baru)"} -> ${hash(srcBuf)}`);
+  changed++;
+  if (apply) writeFileSync(to, srcBuf);
+}
+console.log("\nRuntime adapter standalone (tidak ditimpa):");
+for (const name of ADAPTERS) console.log(`  ADAPTER       ${name}${existsSync(join(standaloneSrc, name)) ? "" : "  (HILANG!)"}`);
+console.log(`\nRingkasan: ${same} sama, ${changed} berubah${apply ? " (sudah disalin)" : " (dry-run, belum disalin)"}, ${problems} masalah.`);
+if (problems) process.exit(1);
+if (changed && !apply) console.log("Jalankan dengan --apply hanya setelah user menyetujui, lalu tes/build + secret scan sebelum push.");

@@ -3,9 +3,9 @@
 // Bunyi tombol/efek ada di sound.ts; modul ini memberi tahu sound.ts saat
 // pengucapan mulai/selesai agar bunyi tombol tidak menutupinya.
 import { speechScore } from "./exercises";
-import { notifySpeechEnded, notifySpeechStarted } from "./sound";
+import { notifyMicActive, notifySpeechEnded, notifySpeechStarted } from "./sound";
 
-export { playSound, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, type SoundKind } from "./sound";
 
 export function speak(text: string, rate = 0.88, onEnd?: () => void): boolean {
   try {
@@ -129,10 +129,12 @@ export function listenOnce(
   rec.onerror = (e) => {
     onError(MIC_ERRORS[e.error] ?? "Mikrofon tidak menangkap suara. Coba lagi atau ketik jawabanmu.");
   };
-  rec.onend = onEnd;
+  rec.onend = () => { notifyMicActive(false); onEnd(); };
   try {
+    notifyMicActive(true);
     rec.start();
   } catch {
+    notifyMicActive(false);
     onError("Mikrofon tidak bisa dimulai di perangkat ini. Ketik jawabanmu sebagai gantinya.");
     return null;
   }
@@ -143,7 +145,7 @@ export function listenOnce(
 
 /**
  * Dengarkan dengan hasil sementara (interim) agar pengguna melihat kata-katanya
- * muncul saat bicara di Speaking Studio. Mengembalikan fungsi berhenti.
+ * muncul saat bicara di menu Bicara. Mengembalikan fungsi berhenti.
  * lang: "en-US" untuk bahasa Inggris, "id-ID" untuk bahasa Indonesia
  * (latihan interpreter arah Indonesia -> Inggris).
  */
@@ -185,10 +187,12 @@ export function listenStream(
     if (e.error === "aborted") return;
     onError(MIC_ERRORS[e.error] ?? "Mikrofon tidak menangkap suara. Coba lagi atau ketik jawabanmu.");
   };
-  rec.onend = onEnd;
+  rec.onend = () => { notifyMicActive(false); onEnd(); };
   try {
+    notifyMicActive(true);
     rec.start();
   } catch {
+    notifyMicActive(false);
     onError("Mikrofon tidak bisa dimulai di perangkat ini. Ketik jawabanmu sebagai gantinya.");
     return null;
   }

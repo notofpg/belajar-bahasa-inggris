@@ -1,4 +1,23 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+
+// Kostum Qori: diganti dengan koin ∞ di Profil, tersimpan di progres,
+// dan tampil konsisten di semua layar lewat konteks ini.
+export type CostumeId = "penjelajah" | "pelajar" | "mahkota" | "koki" | "astronot";
+export const COSTUMES: { id: CostumeId; label: string; desc: string }[] = [
+  { id: "penjelajah", label: "Penjelajah", desc: "Syal hijau + bintang" },
+  { id: "pelajar", label: "Pelajar", desc: "Kacamata + syal biru" },
+  { id: "mahkota", label: "Mahkota", desc: "Mahkota emas + syal merah" },
+  { id: "koki", label: "Koki", desc: "Topi koki + syal oranye" },
+  { id: "astronot", label: "Astronot", desc: "Helm luar angkasa + syal ungu" },
+];
+export const CostumeContext = createContext<CostumeId>("penjelajah");
+const SCARF: Record<CostumeId, [string, string]> = {
+  penjelajah: ["#58cc02", "#46a302"],
+  pelajar: ["#1cb0f6", "#1899d6"],
+  mahkota: ["#ff4b4b", "#d33131"],
+  koki: ["#ff9600", "#e08600"],
+  astronot: ["#ce82ff", "#a560d8"],
+};
 
 // Qori, maskot rubah penjelajah Belajar Bahasa Inggris (SVG, tanpa berkas gambar).
 export function Mascot({
@@ -6,12 +25,17 @@ export function Mascot({
   mood = "happy",
   className = "",
   style,
+  costume,
 }: {
   size?: number;
   mood?: "happy" | "celebrate" | "sad" | "think" | "encourage" | "confused" | "proud";
   className?: string;
   style?: React.CSSProperties;
+  costume?: CostumeId;
 }) {
+  const contextCostume = useContext(CostumeContext);
+  const outfit = costume ?? contextCostume;
+  const [scarf, scarfDark] = SCARF[outfit];
   const eyeY = 62;
   return (
     <svg
@@ -72,9 +96,31 @@ export function Mascot({
       {mood === "encourage" && (
         <path d="M84 62 q7 4 14 0" stroke="#431407" strokeWidth="4" fill="none" strokeLinecap="round" />
       )}
-      {/* syal hijau penjelajah */}
-      <path d="M38 106 q32 14 64 0 l-4 14 q-28 10 -56 0 Z" fill="#58cc02" />
-      <path d="M88 116 l6 18 l-12 2 l-4 -16 Z" fill="#46a302" />
+      {/* aksesori kostum */}
+      {outfit === "pelajar" && (
+        <>
+          <circle cx="49" cy="62" r="13" fill="none" stroke="#3c3c3c" strokeWidth="3.5" />
+          <circle cx="91" cy="62" r="13" fill="none" stroke="#3c3c3c" strokeWidth="3.5" />
+          <path d="M62 62 h16" stroke="#3c3c3c" strokeWidth="3.5" />
+        </>
+      )}
+      {outfit === "mahkota" && (
+        <path d="M42 30 L48 8 L62 24 L70 4 L78 24 L92 8 L98 30 Q70 40 42 30 Z" fill="#ffc800" stroke="#e0a800" strokeWidth="2.5" strokeLinejoin="round" />
+      )}
+      {outfit === "koki" && (
+        <>
+          <circle cx="52" cy="18" r="14" fill="#ffffff" stroke="#e5e5e5" strokeWidth="2" />
+          <circle cx="70" cy="12" r="16" fill="#ffffff" stroke="#e5e5e5" strokeWidth="2" />
+          <circle cx="88" cy="18" r="14" fill="#ffffff" stroke="#e5e5e5" strokeWidth="2" />
+          <rect x="46" y="24" width="48" height="12" rx="4" fill="#f3f4f6" stroke="#e5e5e5" strokeWidth="2" />
+        </>
+      )}
+      {outfit === "astronot" && (
+        <circle cx="70" cy="66" r="56" fill="rgba(188,230,255,0.18)" stroke="#84d8ff" strokeWidth="5" />
+      )}
+      {/* syal sesuai kostum */}
+      <path d="M38 106 q32 14 64 0 l-4 14 q-28 10 -56 0 Z" fill={scarf} />
+      <path d="M88 116 l6 18 l-12 2 l-4 -16 Z" fill={scarfDark} />
       {/* bintang di syal */}
       <path d="M70 110 l2.4 4.8 5.3.8 -3.8 3.7 .9 5.2 -4.8 -2.5 -4.8 2.5 .9 -5.2 -3.8 -3.7 5.3 -.8 Z" fill="#ffc800" />
     </svg>

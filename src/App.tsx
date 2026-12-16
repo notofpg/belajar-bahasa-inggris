@@ -6,12 +6,12 @@ Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
 Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
 History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
 Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
-Star, Sun, Swords, Target, Trash2, Trophy, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
+Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, Music, Smartphone, Smile, type LucideIcon,
 } from "lucide-react";
-import { ALL_LESSONS, TOTAL_VOCAB, UNITS, type FlatLesson } from "./curriculum";
+import { ALL_LESSONS, UNITS, type FlatLesson } from "./curriculum";
 import {
-answerMatches, cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
+cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
 speakingSet, translationSet, unitBossSet, unitTestSet, verbExercises, vocabularySet,
@@ -19,29 +19,30 @@ writingSet, type Exercise, type SkillId,
 } from "./exercises";
 import { GeminiSettings } from "./GeminiSettings";
 import { SpeakingStudio } from "./SpeakingStudio";
-import { ACADEMY_MODULES } from "./studio";
 import {
-ACHIEVEMENTS, MAX_HEARTS, SHOP, SRS_INTERVAL_DAYS, TYPE_LABELS,
+ACHIEVEMENTS, APP_VERSION, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-difficultyLabel, dueMistakes, isUnlocked, levelOf,
-markStudied, nextLesson, nextReviewDue, normalizeState, refreshDaily,
-todayKey, weakestType, wordOfDay, type GameState,
+difficultyLabel, dueSrs, isUnlocked, levelOf, makeProgressExport,
+markStudied, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
+recordSrsAnswer, refreshDaily,
+todayKey, weakestType, type GameState,
 } from "./game";
 import { LessonRunner, type AnswerRecord } from "./LessonRunner";
 import {
-SPEAKING_SCENARIOS, TUTOR_MODES, adaptiveRecommendation, cefrEstimate,
-lessonsBelowLevel, mastery, placementExercises, planSteps, scenarioExercises,
+TUTOR_MODES, adaptiveRecommendation, cefrEstimate,
+firstLessonIndexOfLevel, mastery, placementExercises, planSteps, scenarioExercises,
 scorePlacement, skillStats, tutorContext, type PlacementResult,
 type SpeakingScenario, type TutorModeId,
 } from "./learning";
-import { Avatar, Mascot, NamedAvatar, SpeechRow, scenarioCharacter, CHARACTER_INFO } from "./Mascot";
+import { COSTUMES, CostumeContext, Mascot, NamedAvatar, SpeechRow, type CostumeId } from "./Mascot";
 import { VerbLab } from "./VerbLab";
 import { WordBank } from "./BankKata";
-import { BANK_TOTAL, wordOfDayBank, type BankLevel } from "./wordbank";
-import { listenOnce, playSound, recognitionSupported, speak, stopSpeaking, type SoundKind } from "./speech";
+import { BANK_TOTAL, type BankLevel } from "./wordbank";
+import { pronounceGuide } from "./pronounce";
+import { listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
 
-// Adaptasi runtime website: di Muse atribut input ini dibuat makro SDK
-// dari skema server; di website ditulis langsung, tampilan sama.
+// Adaptasi runtime website: atribut input yang di Muse berasal dari skema
+// server ditulis langsung di sini, tampilan sama persis.
 const FIELDS = { tutorChat: { message: { name: "message", maxLength: 600, required: true } } };
 type TutorMessage = ApiResponse<typeof api, "getState">["messages"][number];
 type Tab = "home" | "learn" | "practice" | "speaking" | "profile";
@@ -166,7 +167,6 @@ export function App() {
   const saveGen = useRef(0);
   const saveRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-
   // Muat progres tersimpan sekali di awal.
   useEffect(() => {
     if (ready || !remote.data) return;
@@ -242,8 +242,30 @@ export function App() {
     document.documentElement.dataset.theme = state.theme;
   }, [state.theme]);
 
+  // Musik latar: browser melarang audio sebelum ketukan pertama, jadi
+  // lagu mulai pada interaksi pertama pengguna, lalu mengikuti saklar
+  // Musik + slider volume di header/Pengaturan. Otomatis pelan saat
+  // listening, pengucapan, mikrofon, dan AI bicara (ducking di sound.ts).
+  const musicStarted = useRef(false);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const startOnGesture = () => {
+      musicStarted.current = true;
+      setMusicEnabled(stateRef.current.music, stateRef.current.musicVolume);
+    };
+    document.addEventListener("pointerdown", startOnGesture, { once: true });
+    document.addEventListener("keydown", startOnGesture, { once: true });
+    return () => {
+      document.removeEventListener("pointerdown", startOnGesture);
+      document.removeEventListener("keydown", startOnGesture);
+    };
+  }, [ready]);
+  useEffect(() => {
+    if (musicStarted.current) setMusicEnabled(state.music, state.musicVolume);
+  }, [state.music, state.musicVolume]);
+
   // Bunyi ketuk lembut untuk semua tombol (satu pendengar terpusat, jadi
-  // konsisten di semua layar termasuk pelajaran & Speaking Studio):
+  // konsisten di semua layar termasuk pelajaran & menu Bicara):
   // - data-sound="primary" tombol utama, "select" pilihan jawaban,
   //   "none" tombol yang bunyinya sendiri yang bicara (benar/salah/selesai,
   //   klaim, beli, saklar suara) agar tidak bunyi dobel.
@@ -272,6 +294,8 @@ export function App() {
   // iframe Muse yang bergeser bisa jadi wadah induk, bukan window,
   // jadi semua leluhur <main> digeser ke atas juga.
   useEffect(() => {
+    // Peta Belajar memposisikan dirinya di titik pengguna; jangan ditimpa.
+    if (tab === "learn") return undefined;
     const toTop = () => {
       window.scrollTo({ top: 0 });
       document.scrollingElement?.scrollTo({ top: 0 });
@@ -332,11 +356,7 @@ export function App() {
 
   // ---------- sesi belajar ----------
   function startLesson(lesson: FlatLesson) {
-    if (stateRef.current.hearts <= 0) {
-      pushToast("Hearts habis", "Isi ulang hearts di toko — koinmu unlimited (∞), jadi belajar tidak pernah berhenti!", "heart");
-      setShopOpen(true);
-      return;
-    }
+    // Hearts unlimited: pelajaran tidak pernah terblokir nyawa.
     setIntro(null);
     setFinish(null);
     setSession({
@@ -345,7 +365,7 @@ export function App() {
       // Soal bervariasi tiap percobaan agar jawaban tidak sekadar dihafal.
       exercises: lessonExercises(lesson, `-${Date.now()}`),
       lesson,
-      loseHearts: true,
+      loseHearts: false,
     });
   }
 
@@ -370,9 +390,10 @@ export function App() {
     let exercises: Exercise[] = [];
     let title = "";
     if (id === "review") {
-      const due = dueMistakes(stateRef.current);
-      if (stateRef.current.mistakes.length === 0) {
-        pushToast("Belum ada kesalahan", "Selesaikan pelajaran dulu, kesalahanmu akan muncul di sini untuk diulang.", "target");
+      // SRS semua materi: yang benar pun dijadwalkan ulang, bukan hanya salah.
+      const due = dueSrs(stateRef.current);
+      if ((stateRef.current.srs ?? []).length === 0) {
+        pushToast("Belum ada materi terjadwal", "Selesaikan satu pelajaran dulu. Semua materinya otomatis dijadwalkan untuk diulang besok, lalu makin jarang.", "target");
         return;
       }
       if (due.length === 0) {
@@ -380,11 +401,11 @@ export function App() {
         const when = nextDue
           ? new Date(nextDue).toLocaleString("id-ID", { weekday: "long", hour: "2-digit", minute: "2-digit" })
           : "nanti";
-        pushToast("Review belum jatuh tempo", `Semua kesalahanmu sudah diulang. Review berikutnya ${when}. Mengulang pada waktunya membuat ingatan lebih kuat.`, "target");
+        pushToast("Review belum jatuh tempo", `Semua materimu sudah diulang tepat waktu. Review berikutnya ${when}. Mengulang pada waktunya membuat ingatan lebih kuat.`, "target");
         return;
       }
       exercises = reviewExercises(due);
-      title = "Review Kesalahan";
+      title = "Review Ingatan";
     } else if (id === "verb" || id.startsWith("verb-")) {
       const mode = id === "verb-dasar" ? "dasar"
         : id === "verb-bentuk" ? "bentuk"
@@ -408,7 +429,7 @@ export function App() {
       title = "Listening Lab";
     } else if (id === "speaking") {
       exercises = speakingSet(pool, 6);
-      title = "Speaking Studio";
+      title = "Latihan Bicara";
     } else if (id === "conversation") {
       exercises = conversationSet(pool);
       title = "Simulasi Percakapan";
@@ -429,7 +450,7 @@ export function App() {
       title = `Intensive Training ${minutes} Menit`;
     } else if (id === "weakness") {
       const rec = adaptiveRecommendation(stateRef.current);
-      if (rec.practiceId === "review" && dueMistakes(stateRef.current).length > 0) {
+      if (rec.practiceId === "review" && dueSrs(stateRef.current).length > 0) {
         startPractice("review");
         return;
       }
@@ -510,13 +531,13 @@ export function App() {
     setSession({ kind: "practice", title, exercises, practiceId: id, loseHearts: false });
   }
 
-  function startPlacement() {
+  function startPlacement(variant?: "sedikit" | "bisa") {
     setFinish(null);
     setPlacementResult(null);
     setSession({
       kind: "placement",
       title: "Cek Level",
-      exercises: placementExercises(),
+      exercises: placementExercises(variant),
       practiceId: "placement",
       loseHearts: false,
     });
@@ -526,7 +547,7 @@ export function App() {
     setFinish(null);
     setSession({
       kind: "practice",
-      title: `Speaking: ${scenario.title}`,
+      title: `Bicara: ${scenario.title}`,
       exercises: scenarioExercises(scenario),
       practiceId: `scenario-${scenario.id}`,
       loseHearts: false,
@@ -540,7 +561,7 @@ export function App() {
     } else if (action === "tutor") {
       update((s) => ({ ...s, tutorMode: "speaking" }));
       setTab("speaking");
-    } else if (action === "review" && dueMistakes(stateRef.current).length === 0) {
+    } else if (action === "review" && dueSrs(stateRef.current).length === 0) {
       // Tidak ada yang jatuh tempo: langkah review dianggap selesai hari ini,
       // ganti dengan latihan campuran agar tetap belajar.
       markPlanStep("review");
@@ -565,6 +586,7 @@ export function App() {
       const next: GameState = {
         ...s,
         mistakes: [...s.mistakes],
+        srs: [...(s.srs ?? [])],
         weakness: { ...s.weakness },
       };
       // Soal ulangan di akhir sesi tidak mengurangi heart dan tidak
@@ -587,12 +609,9 @@ export function App() {
       }
       const mistakeKey = rec.exercise.mistakeEn?.toLowerCase();
       if (!rec.correct && !rec.skipped) {
-        if (!rec.retry && sess?.loseHearts && next.hearts > 0) {
-          if (next.hearts === MAX_HEARTS) next.heartsAt = Date.now();
-          next.hearts -= 1;
-        }
+        // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
         if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakeKey) {
-          // Salah di review: jeda 1 jam sebelum boleh diulang (anti farming hearts).
+          // Salah di review: jeda 1 jam sebelum boleh diulang.
           // Kesalahan baru dari pelajaran: langsung bisa di-review setelah sesi.
           const dueAt = sess?.practiceId === "review" ? Date.now() + 3600000 : Date.now();
           const existing = next.mistakes.find((m) => m.key === mistakeKey);
@@ -619,18 +638,33 @@ export function App() {
           }
         }
       }
-      if (rec.correct && mistakeKey) {
-        // Spaced repetition: kotak naik hanya bila materi sudah jatuh tempo
-        // (mengingat setelah jeda), bukan karena baru saja melihat jawabannya.
-        // Tiga kali ingat berjeda = materi dianggap dikuasai dan keluar bank.
-        next.mistakes = next.mistakes.flatMap((m) => {
-          if (m.key !== mistakeKey) return [m];
-          if (rec.retry || (m.due ?? 0) > Date.now()) return [m];
-          const box = (m.box ?? 0) + 1;
-          if (box >= 3) return [];
-          const interval = SRS_INTERVAL_DAYS[box] ?? 7;
-          return [{ ...m, box, due: Date.now() + interval * 86400000 }];
-        });
+      // SRS SEMUA materi: benar maupun salah masuk jadwal pengulangan
+      // 1, 3, 7, 16, 30, lalu 90 hari. Soal ulangan di akhir sesi (retry)
+      // tidak mengubah jadwal, agar tidak mengarang ingatan jangka panjang.
+      if (!rec.retry && !rec.skipped && rec.exercise.type === "match" && rec.exercise.pairs) {
+        // Soal cocokkan memuat 4 kata: semuanya masuk jadwal, bukan hanya satu.
+        for (const pair of rec.exercise.pairs) {
+          next.srs = recordSrsAnswer(next.srs, {
+            en: pair.en,
+            id: pair.id,
+            type: "vocab",
+            lessonId: sess?.lesson?.id ?? rec.exercise.lessonId ?? "",
+          }, rec.correct, { isReview: sess?.practiceId === "review" });
+        }
+      } else if (!rec.retry && !rec.skipped && rec.exercise.mistakeEn && rec.exercise.mistakeId) {
+        next.srs = recordSrsAnswer(next.srs, {
+          en: rec.exercise.mistakeEn,
+          id: rec.exercise.mistakeId,
+          type: rec.exercise.type,
+          lessonId: sess?.lesson?.id ?? rec.exercise.lessonId ?? "",
+        }, rec.correct, { isReview: sess?.practiceId === "review" });
+        // Bank kesalahan lama tetap disinkronkan untuk hearts & teks lama:
+        // materi yang sudah diingat benar saat jatuh tempo keluar dari bank.
+        if (rec.correct && mistakeKey) {
+          next.mistakes = next.mistakes.filter(
+            (m) => m.key !== mistakeKey || (m.due ?? 0) > Date.now(),
+          );
+        }
       }
       return next;
     }, { silentAchievements: true });
@@ -736,10 +770,6 @@ export function App() {
         for (const w of lesson.vocab) vocabSet.add(w.en.toLowerCase());
         next.vocabLearned = [...vocabSet];
       }
-      if (sess.practiceId === "review" && next.hearts < MAX_HEARTS) {
-        next.hearts += 1;
-        if (next.hearts >= MAX_HEARTS) next.heartsAt = Date.now();
-      }
       next = markStudied(next);
       return next;
     });
@@ -778,10 +808,6 @@ export function App() {
     const current = stateRef.current;
     // Koin unlimited (∞): mengambil item tidak pernah gagal karena koin
     // dan tidak mengurangi koin, supaya belajar sambil main tidak terhalang.
-    if (id === "hearts" && current.hearts >= MAX_HEARTS) {
-      pushToast("Hearts sudah penuh", "Kamu sudah punya 5 hearts.", "heart");
-      return false;
-    }
     if (id === "boost" && current.boost) {
       pushToast("Boost sudah aktif", "Selesaikan satu pelajaran untuk memakainya.", "zap");
       return false;
@@ -793,15 +819,12 @@ export function App() {
     let bought = false;
     update((s) => {
       // Periksa ulang di dalam update: klik ganda tidak bisa mengambil dua kali.
-      if (id === "hearts" && s.hearts >= MAX_HEARTS) return s;
       if (id === "boost" && s.boost) return s;
       if (id === "freeze" && s.freeze >= 3) return s;
       bought = true;
       return {
         ...s,
         shopBuys: s.shopBuys + 1,
-        hearts: id === "hearts" ? MAX_HEARTS : s.hearts,
-        heartsAt: id === "hearts" ? Date.now() : s.heartsAt,
         freeze: id === "freeze" ? s.freeze + 1 : s.freeze,
         boost: id === "boost" ? true : s.boost,
       };
@@ -861,56 +884,79 @@ export function App() {
     { id: "profile", label: "Profil", icon: User },
   ];
 
+  // Pengguna yang benar-benar baru: sambutan layar penuh tanpa header
+  // dan tanpa menu bawah. Pengguna lama berprogres tidak pernah melihatnya.
+  const isBrandNew = !state.levelChecked && state.xp === 0
+    && Object.keys(state.completed).length === 0;
+  if (isBrandNew && !session && !placementResult && !intro) {
+    return (
+      <WelcomeScreen
+        onStartFromZero={() => {
+          update((s) => ({ ...s, levelChecked: true, difficulty: 0, jumpIndex: 0 }));
+          setTab("home");
+          setIntro(ALL_LESSONS[0] as FlatLesson);
+        }}
+        onCheckLevel={(variant) => startPlacement(variant)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
 
-      {/* Header status game */}
+      {/* Header status: pill berwarna ringkas + tombol Musik yang jelas.
+          Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
       <header className="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
         <div className="pt-safe">
-          <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2 px-4 py-2.5">
+          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-2">
+            <div
+              className="flex min-w-0 flex-1 items-center gap-1.5"
+              aria-label={`Streak ${state.streak} hari, ${state.xp} XP level ${lvl.level}, koin unlimited`}
+            >
+              <span className="flex items-center gap-1 rounded-full bg-[#fff1e0] px-2.5 py-1 font-display text-base font-bold text-[#e08600]">
+                <Flame size={19} fill={state.streak > 0 ? "currentColor" : "none"} />{state.streak}
+              </span>
+              <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2.5 py-1 font-display text-base font-bold text-[var(--blue-dark)]">
+                {state.xp}<span className="text-xs font-black">XP</span>
+              </span>
+              <span className="flex items-center gap-1 rounded-full bg-[#fff3c4] px-2.5 py-1 font-display text-base font-bold text-[#a97b00]">
+                <Coins size={18} />∞
+              </span>
+            </div>
             <button
               type="button"
-              aria-label={`Streak ${state.streak} hari. Streak artinya hari belajar berturut-turut.`}
-              onClick={() => pushToast("Streak", "Streak adalah hari belajar berturut-turut. Belajar tiap hari agar apinya tidak padam!", "flame")}
-              className="flex items-center gap-1 font-display text-lg font-bold text-[#ff9600]"
+              data-sound="none"
+              aria-pressed={state.music}
+              aria-label={state.music
+                ? "Musik latar menyala. Ketuk untuk mematikan musik."
+                : "Musik latar mati. Ketuk untuk menyalakan musik."}
+              onClick={() => {
+                const next = !state.music;
+                musicStarted.current = true;
+                setMusicEnabled(next, state.musicVolume);
+                update((st) => ({ ...st, music: next }));
+              }}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 px-3 py-1.5 font-display text-sm font-bold ${
+                state.music
+                  ? "border-[#a560d8] bg-[#f3e8ff] text-[#7c3aed]"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+              }`}
             >
-              <Flame size={24} fill={state.streak > 0 ? "currentColor" : "none"} />
-              {state.streak}
-            </button>
-            <button
-              type="button"
-              aria-label={`${state.xp} XP, level ${lvl.level}`}
-              onClick={() => setTab("profile")}
-              className="flex items-center gap-1 font-display text-lg font-bold text-[var(--blue)]"
-            >
-              <Gem size={22} fill="currentColor" />
-              {state.xp} XP
-            </button>
-            <button
-              type="button"
-              aria-label="Koin unlimited, tidak akan habis. Ketuk untuk membuka toko."
-              onClick={() => setShopOpen(true)}
-              className="flex items-center gap-1 font-display text-lg font-bold text-[var(--gold-dark)]"
-            >
-              <Coins size={22} />
-              ∞
-            </button>
-            <button
-              type="button"
-              aria-label={`${state.hearts} hearts. Ketuk untuk membuka toko.`}
-              onClick={() => setShopOpen(true)}
-              className="flex items-center gap-1 font-display text-lg font-bold text-[var(--red)]"
-            >
-              <Heart size={22} fill="currentColor" />
-              {state.hearts}
+              {state.music ? (
+                <span className="music-bars" aria-hidden="true"><span /><span /><span /></span>
+              ) : (
+                <Music size={17} />
+              )}
+              Musik
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-xl px-4 pb-28">
+      <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
+      <main key={tab} className="anim-screen mx-auto w-full max-w-xl px-4 pb-28">
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -919,16 +965,7 @@ export function App() {
             onStartNext={() => setIntro(upcoming)}
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
-            onQuick={() => startPractice("quick")}
             onReview={() => startPractice("review")}
-            onCheckLevel={(name) => {
-              if (name) update((s) => ({ ...s, name }));
-              startPlacement();
-            }}
-            onStartFromZero={(name) => {
-              update((s) => ({ ...s, name: name || s.name, levelChecked: true, difficulty: 0 }));
-              setIntro(upcoming);
-            }}
           />
         )}
         {tab === "learn" && (
@@ -947,15 +984,17 @@ export function App() {
             weak={weak}
             onStart={startPractice}
             onOpenBank={() => setBankOpen(true)}
-            onScenario={startScenario}
-            onPlacement={startPlacement}
-            onOpenSpeaking={() => setTab("speaking")}
+            onPlacement={() => startPlacement()}
           />
         )}
         {tab === "speaking" && (
           <SpeakingStudio
             state={state}
             onScenario={startScenario}
+            onScenarioExercises={(title, exercises, practiceId) => {
+              setFinish(null);
+              setSession({ kind: "practice", title, exercises, practiceId, loseHearts: false });
+            }}
             onCoachDone={() => {
               markPlanStep("speaking");
               update((s) => {
@@ -985,7 +1024,7 @@ export function App() {
               if (stateRef.current.tutorMode === "speaking") markPlanStep("speaking");
               update((s) => {
                 // Maksimal 25 XP/hari dari tutor agar ngobrol tidak bisa
-                // dipakai farming XP/quest/liga tanpa belajar.
+                // dipakai farming XP/quest tanpa belajar.
                 const gain = s.today.tutorXp < 25 ? 5 : 0;
                 return markStudied({
                   ...s,
@@ -1008,11 +1047,9 @@ export function App() {
             doneCount={doneCount}
             progressPct={progressPct}
             onUpdate={update}
-            onPlacement={startPlacement}
+            onPlacement={() => startPlacement()}
             onOpenShop={() => setShopOpen(true)}
             onToast={(title, desc) => pushToast(title, desc, "sparkles")}
-            onExam={(id) => startPractice(id)}
-            upcoming={upcoming}
             quests={quests}
             onClaim={claimQuest}
             onChoosePlan={(minutes) => update((s) => ({ ...s, plan: { date: todayKey(), minutes, done: [] } }))}
@@ -1049,7 +1086,7 @@ export function App() {
       </main>
 
       {/* Navigasi bawah */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[var(--border)] bg-[var(--surface)]" aria-label="Menu utama">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[var(--border)] bg-[var(--surface)] shadow-[0_-4px_18px_rgba(70,163,2,0.10)]" aria-label="Menu utama">
         <div className="pb-safe">
           <div className="mx-auto grid w-full max-w-xl grid-cols-5">
             {navItems.map((item) => {
@@ -1062,12 +1099,12 @@ export function App() {
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => { stopSpeaking(); setTab(item.id); }}
-                  className={`flex flex-col items-center gap-0.5 py-2.5 font-display text-xs font-bold ${
+                  className={`flex flex-col items-center gap-0.5 py-2 font-display text-[13px] font-bold ${
                     active ? "text-[var(--accent-dark)]" : "text-[var(--dim)]"
                   }`}
                 >
-                  <span className={`flex h-9 w-14 items-center justify-center rounded-xl border-2 ${active ? "border-[#84d8ff] bg-[var(--info-bg)]" : "border-transparent"}`}>
-                    <NavIcon size={24} />
+                  <span className={`flex h-10 w-16 items-center justify-center rounded-2xl border-2 transition ${active ? "anim-pop border-[var(--accent)] bg-[var(--good-bg)]" : "border-transparent"}`}>
+                    <NavIcon size={26} strokeWidth={active ? 2.6 : 2.2} />
                   </span>
                   {item.label}
                 </button>
@@ -1082,7 +1119,6 @@ export function App() {
         <LessonIntro
           lesson={intro}
           done={Boolean(state.completed[intro.id])}
-          hearts={state.hearts}
           boost={state.boost}
           onClose={() => setIntro(null)}
           onStart={() => startLesson(intro)}
@@ -1094,12 +1130,9 @@ export function App() {
         <LessonRunner
           title={session.title}
           exercises={session.exercises}
-          hearts={state.hearts}
           sound={state.sound}
-          loseHearts={session.loseHearts}
           noRetry={session.kind === "placement"}
           onAnswer={handleAnswer}
-          onBuyHearts={() => buyItem("hearts")}
           onFinish={handleFinish}
           onQuit={() => setSession(null)}
         />
@@ -1129,23 +1162,26 @@ export function App() {
         <PlacementResultScreen
           result={placementResult}
           hasProgress={state.xp > 0 || Object.keys(state.completed).length > 0}
-          canSkip={lessonsBelowLevel(placementResult.level).some((l) => !state.completed[l.id])}
-          onStartFromLevel={() => {
-            const below = lessonsBelowLevel(placementResult.level);
-            update((s) => {
-              const completed = { ...s.completed };
-              const vocab = new Set(s.vocabLearned);
-              for (const l of below) {
-                if (!completed[l.id]) completed[l.id] = { stars: 1, best: placementResult.score, times: 1 };
-                for (const w of l.vocab) vocab.add(w.en.toLowerCase());
-              }
-              return { ...s, completed, vocabLearned: [...vocab] };
-            });
+          canSkip={placementResult.level !== "A1"
+            && firstLessonIndexOfLevel(placementResult.level) > state.jumpIndex}
+          initialName={state.name}
+          onStartFromLevel={(name) => {
+            const jump = firstLessonIndexOfLevel(placementResult.level);
+            update((s) => ({
+              ...s,
+              name: name || s.name,
+              jumpIndex: Math.max(s.jumpIndex, jump),
+            }));
             setPlacementResult(null);
-            setTab("home");
-            pushToast(`Mulai dari ${placementResult.level}`, "Pelajaran di bawah levelmu ditandai selesai dan tetap bisa diulang kapan saja.", "compass");
+            setTab("learn");
+            pushToast(
+              `Mulai dari ${placementResult.level}`,
+              "Pelajaran di bawahnya terbuka untuk diulang, tidak ditandai selesai.",
+              "compass",
+            );
           }}
-          onStartFromScratch={() => {
+          onStartFromScratch={(name) => {
+            if (name) update((s) => ({ ...s, name }));
             setPlacementResult(null);
             setTab("home");
           }}
@@ -1166,9 +1202,7 @@ export function App() {
       {/* Bank Kata */}
       {bankOpen && !session && (
         <WordBank
-          initialLevel={(difficultyLabel(state.difficulty) === "C1"
-            ? "B2"
-            : difficultyLabel(state.difficulty)) as BankLevel}
+          initialLevel={difficultyLabel(state.difficulty) as BankLevel}
           onClose={() => setBankOpen(false)}
         />
       )}
@@ -1200,19 +1234,107 @@ export function App() {
           </div>
         ))}
       </div>
+      </CostumeContext.Provider>
+    </div>
+  );
+}
+
+// ============================ SAMBUTAN PENGGUNA BARU ============================
+// Layar penuh tanpa header dan tanpa menu bawah: satu pertanyaan
+// (bahasa Inggrismu sudah sampai mana?) dan satu tombol utama.
+
+function WelcomeScreen({
+  onStartFromZero, onCheckLevel,
+}: {
+  onStartFromZero: () => void;
+  onCheckLevel: (variant: "sedikit" | "bisa") => void;
+}) {
+  const [choice, setChoice] = useState<"nol" | "sedikit" | "bisa">("nol");
+  const options = [
+    { id: "nol" as const, label: "Aku mulai dari nol", desc: "Belum bisa bahasa Inggris sama sekali" },
+    { id: "sedikit" as const, label: "Aku tahu sedikit", desc: "Tahu beberapa kata, belum bisa kalimat" },
+    { id: "bisa" as const, label: "Aku sudah bisa", desc: "Sudah bisa ngobrol, mau naik level" },
+  ];
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
+      <div className="pt-safe">
+        <main className="mx-auto flex w-full max-w-md flex-col px-5 pb-10 pt-8">
+          <div className="flex flex-col items-center text-center">
+            <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-5 pt-6 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
+              <Mascot size={124} className="anim-bob" mood="encourage" />
+              <p className="mt-1 flex items-center gap-1.5 rounded-full bg-white/25 px-3 py-1 text-sm font-bold">
+                <Music size={15} /> Ada musik latar pelan, mulai setelah ketukan pertamamu
+              </p>
+            </div>
+            <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+            <h1 className="mt-2 font-display text-3xl font-bold leading-tight">
+              Halo! Aku Qori, gurumu.
+            </h1>
+            <p className="mt-1 font-semibold text-[var(--dim)]">
+              Kita belajar bahasa Inggris sambil main, langkah demi langkah
+              dari nol sampai bisa bicara. Bahasa Inggrismu sudah sampai mana?
+            </p>
+          </div>
+
+          <div className="mt-6 grid gap-2.5" role="radiogroup" aria-label="Kemampuan bahasa Inggrismu sekarang">
+            {options.map((opt) => {
+              const active = choice === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setChoice(opt.id)}
+                  className={`rounded-2xl border-2 border-b-4 px-4 py-3.5 text-left ${
+                    active
+                      ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
+                      : "border-[var(--border)] bg-[var(--surface)]"
+                  }`}
+                >
+                  <span className="block font-display text-lg font-bold leading-tight">{opt.label}</span>
+                  <span className="block text-sm font-semibold text-[var(--dim)]">{opt.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            data-sound="primary"
+            onClick={() => (choice === "nol" ? onStartFromZero() : onCheckLevel(choice))}
+            aria-label={choice === "nol"
+              ? "Mulai dari pelajaran pertama"
+              : choice === "sedikit"
+                ? "Cek level, 8 soal ringan"
+                : "Cek level, 11 soal"}
+            className="btn3d mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-xl font-bold uppercase tracking-wide text-white"
+          >
+            <Play size={22} fill="currentColor" />
+            {choice === "nol" ? "Mulai Pelajaran 1" : "Cek Level"}
+          </button>
+          <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">
+            {choice === "nol"
+              ? "Langsung mulai dari yang paling dasar, bareng aku."
+              : choice === "sedikit"
+                ? "8 soal ringan, sekitar 2 menit. Salah atau belum bisa tidak apa-apa — soal boleh dilewati."
+                : "11 soal, sekitar 3 menit. Salah tidak apa-apa — soal boleh dilewati."}
+          </p>
+        </main>
+      </div>
     </div>
   );
 }
 
 // ============================ BERANDA ============================
-// Satu layar, satu tujuan: tombol LANJUT MAIN yang paling besar dan
-// paling jelas. Dalam 3 detik pengguna tahu tombol mana yang dipencet.
-// Quest, rencana, tantangan mingguan, dan toko pindah ke Profil
-// ("Hari Ini & Lainnya") agar beranda tidak menumpuk fitur.
+// Satu layar, satu tujuan: sapaan Qori satu baris, pelajaran berikutnya,
+// satu tombol LANJUT MAIN pas jempol, target satu baris. Sisanya
+// (quest, rencana, toko) ada di Profil.
 
 function HomeScreen({
-  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank,
-  onQuick, onReview, onCheckLevel, onStartFromZero,
+  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onReview,
 }: {
   state: GameState;
   upcoming: FlatLesson;
@@ -1220,131 +1342,71 @@ function HomeScreen({
   onStartNext: () => void;
   onOpenVerb: () => void;
   onOpenBank: () => void;
-  onQuick: () => void;
   onReview: () => void;
-  onCheckLevel: (name: string) => void;
-  onStartFromZero: (name: string) => void;
 }) {
-  const [nameInput, setNameInput] = useState(state.name);
   const goalPct = Math.min(100, Math.round((state.today.xp / state.dailyGoal) * 100));
-  // Pengguna baru yang belum cek level. Pengguna lama berprogres sudah
-  // dianggap melewatinya (lihat normalizeState), jadi tidak diganggu.
-  const isNew = !state.levelChecked && state.xp === 0
-    && Object.keys(state.completed).length === 0;
-  const wod = wordOfDayBank(todayKey(), difficultyLabel(state.difficulty));
-  const doneCount = Object.keys(state.completed).length;
   const goalReached = state.today.xp >= state.dailyGoal;
+  const doneCount = Object.keys(state.completed).length;
   const unitIndex = UNITS.findIndex((u) => u.id === upcoming.unit.id);
   const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === upcoming.unit.id);
-  const hasMistakes = state.mistakes.length > 0;
-
-  if (isNew) {
-    return (
-      <div className="pb-2 pt-6">
-        <div className="flex flex-col items-center text-center">
-          <Mascot size={120} className="anim-bob" />
-          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
-          <h2 className="mt-2 font-display text-3xl font-bold leading-tight">Halo! Aku Qori.</h2>
-          <p className="mt-1 max-w-sm font-semibold text-[var(--dim)]">
-            Sebelum mulai, aku mau tahu dulu: bahasa Inggrismu sudah sampai mana?
-            Biar titik mulai dan susahnya soal pas untukmu, tidak terlalu gampang,
-            tidak terlalu susah.
-          </p>
-        </div>
-        <label className="mt-6 block">
-          <span className="font-display font-bold">
-            Nama panggilanmu <span className="text-sm font-semibold text-[var(--dim)]">(boleh kosong)</span>
-          </span>
-          <input
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Contoh: Andi"
-            maxLength={30}
-            className="mt-1 w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-base font-semibold outline-none focus:border-[var(--blue)]"
-          />
-        </label>
-        <button
-          type="button"
-          data-sound="primary"
-          onClick={() => onCheckLevel(nameInput.trim())}
-          aria-label="Mulai cek level, 11 soal singkat"
-          className="btn3d mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-xl font-bold uppercase tracking-wide text-white"
-        >
-          <Compass size={22} /> Cek Level Dulu
-        </button>
-        <p className="mt-2 text-center text-sm font-semibold text-[var(--dim)]">
-          11 soal singkat, sekitar 3 menit. Tidak apa-apa kalau salah atau
-          belum bisa — justru itu yang mau aku tahu. Soal yang belum bisa
-          boleh dilewati.
-        </p>
-        <button
-          type="button"
-          onClick={() => onStartFromZero(nameInput.trim())}
-          className="eq-card mt-4 w-full px-4 py-3.5 font-display text-lg font-bold"
-        >
-          Aku mulai dari nol saja
-        </button>
-        <p className="mt-2 text-center text-sm font-semibold text-[var(--dim)]">
-          Mulai dari pelajaran paling dasar. Cek level tetap bisa diikuti
-          kapan saja di menu Profil.
-        </p>
-      </div>
-    );
-  }
+  const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
+  const UnitIcon = UNIT_ICONS[upcoming.unit.icon] ?? Star;
+  const previewWords = upcoming.vocab.slice(0, 3);
+  const nextSteps = ALL_LESSONS.slice(upcoming.index, upcoming.index + 3);
+  const dueCount = dueSrs(state).length;
 
   return (
-    <div className="pb-2">
-      {/* Sapaan Qori kontekstual: satu kalimat, langsung ke aksi */}
-      <div className="mt-4 flex items-end gap-2">
-        <div className="shrink-0 text-center">
-          <Mascot size={76} className="anim-bob" mood={goalReached || allDone ? "celebrate" : "happy"} />
-          <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
-        </div>
-        <div className="relative mb-3 flex-1 rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-          <p className="font-display text-lg font-bold leading-snug">
-            {allDone
-              ? `Semua ${ALL_LESSONS.length} level selesai${state.name ? `, ${state.name}` : ""}. Kamu luar biasa!`
-              : goalReached
-                ? `Selamat${state.name ? `, ${state.name}` : ""}! Target hari ini tercapai. Mau lanjut satu level lagi?`
-                : `Halo${state.name ? `, ${state.name}` : ""}! Satu ketukan, kita mulai.`}
-          </p>
-        </div>
-      </div>
+    <div className="pb-2 pt-4">
+      <SpeechRow guide="qori" mood={goalReached || allDone ? "celebrate" : "happy"} size={72}>
+        <p className="font-display text-xl font-bold leading-snug">
+          {allDone
+            ? `Semua ${ALL_LESSONS.length} level selesai${state.name ? `, ${state.name}` : ""}. Luar biasa!`
+            : goalReached
+              ? `Target hari ini tercapai${state.name ? `, ${state.name}` : ""}! Satu level lagi?`
+              : `Halo${state.name ? `, ${state.name}` : ""}! Satu ketukan, kita mulai.`}
+        </p>
+        <p className="text-sm font-semibold text-[var(--dim)]">
+          {state.music ? "Musik latar menyala pelan. " : ""}Belajar sambil main, fokus seperti les.
+        </p>
+      </SpeechRow>
 
-      {/* SATU kartu hero: pelajaran berikutnya + tombol utama */}
       <section
-        className="mt-2 rounded-3xl p-5 text-white"
-        style={{ background: upcoming.unit.color, boxShadow: `0 5px 0 ${upcoming.unit.dark}` }}
+        className="eq-hero mt-4 p-5 text-white"
+        style={{ background: upcoming.unit.color, boxShadow: `0 6px 0 ${upcoming.unit.dark}` }}
         aria-label="Pelajaran berikutnya"
       >
-        <p className="text-xs font-black uppercase tracking-wider opacity-90">
-          {upcoming.unit.cefr} · Unit {unitIndex + 1} dari {UNITS.length}
-        </p>
-        <h2 className="mt-1 font-display text-3xl font-bold leading-tight">{upcoming.unit.title}</h2>
-        <p className="font-semibold opacity-95">
-          {allDone ? "Ulangi level terakhir untuk menjaga ingatanmu." : upcoming.goal}
-        </p>
-        <div className="mt-3 flex items-center gap-2" aria-label={`Progres unit ini: ${unitLessons.filter((l) => state.completed[l.id]).length} dari ${unitLessons.length} level selesai`}>
-          {unitLessons.map((l) => {
-            const done = Boolean(state.completed[l.id]);
-            const isNext = !allDone && l.id === upcoming.id;
-            return (
-              <span
-                key={l.id}
-                aria-hidden="true"
-                className="h-3.5 w-3.5 rounded-full border-2"
-                style={{
-                  background: done ? "var(--gold)" : isNext ? "#b6f09c" : "rgba(255,255,255,0.35)",
-                  borderColor: isNext ? "#ffffff" : "rgba(255,255,255,0.8)",
-                  boxShadow: isNext ? "0 0 0 2px rgba(255,255,255,0.65)" : undefined,
-                }}
-              />
-            );
-          })}
-          <span className="ml-1 text-sm font-bold opacity-95">
-            {allDone ? "Unit selesai" : `Level berikutnya: ${upcoming.title}`}
+        <div className="flex items-start justify-between gap-3">
+          <p className="rounded-full bg-white/25 px-3 py-1 text-xs font-black uppercase tracking-wider">
+            {upcoming.unit.cefr} · Unit {unitIndex + 1}/{UNITS.length}
+          </p>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/25">
+            <UnitIcon size={28} />
           </span>
         </div>
+        <h2 className="mt-2 font-display text-[28px] font-bold leading-tight">{upcoming.unit.title}</h2>
+        <p className="font-semibold leading-snug opacity-95">
+          {allDone ? "Ulangi level terakhir untuk menjaga ingatanmu." : `Berikutnya: ${upcoming.title} — ${upcoming.goal}`}
+        </p>
+
+        <div className="mt-3 flex items-center gap-1.5" aria-label={`${unitDone} dari ${unitLessons.length} pelajaran unit ini selesai`}>
+          {unitLessons.map((l) => (
+            <span
+              key={l.id}
+              className={`h-2.5 flex-1 rounded-full ${state.completed[l.id] ? "bg-white" : "bg-white/35"}`}
+            />
+          ))}
+          <span className="ml-1 text-xs font-black">{unitDone}/{unitLessons.length}</span>
+        </div>
+
+        {previewWords.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Kata yang akan kamu pelajari">
+            {previewWords.map((w) => (
+              <span key={w.en} className="rounded-full bg-white px-3 py-1 font-display text-sm font-bold" style={{ color: upcoming.unit.dark }}>
+                {w.en} <span className="font-semibold opacity-70">· {w.id}</span>
+              </span>
+            ))}
+          </div>
+        )}
         {state.boost && (
           <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#fff3c4] px-2.5 py-0.5 font-display text-xs font-bold text-[#7a5b00]">
             <Zap size={13} /> Boost XP 2x aktif
@@ -1355,129 +1417,116 @@ function HomeScreen({
           data-sound="primary"
           onClick={onStartNext}
           aria-label={allDone ? "Ulangi level terakhir" : `Lanjut belajar: ${upcoming.title}`}
-          className="btn3d mx-auto mt-4 flex w-full max-w-sm items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide"
-          style={{ color: upcoming.unit.dark, "--btn-shadow": "rgba(0,0,0,0.18)" } as React.CSSProperties}
+          className="btn3d mx-auto mt-4 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-[22px] font-bold uppercase tracking-wide"
+          style={{ color: upcoming.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
-          <Play size={22} fill="currentColor" />{" "}
+          <Play size={24} fill="currentColor" />{" "}
           {allDone ? "Ulangi" : doneCount === 0 ? "Mulai Main" : "Lanjut Main"}
         </button>
       </section>
 
-      {/* Target harian: jelas tercapai atau kurang berapa */}
-      <div className="mt-4 px-1" aria-label="Target belajar hari ini">
-        <div className="flex items-center justify-between gap-2 font-display text-sm font-bold">
+      <section className="eq-card mt-4 p-4" aria-label="Target belajar hari ini">
+        <div className="flex items-center justify-between gap-2 font-display font-bold">
           <span className="flex items-center gap-1.5">
-            <Target size={16} className="text-[var(--red)]" />
-            {goalReached
-              ? `🎉 Target hari ini tercapai! · ${state.today.xp} XP hari ini`
-              : `Target hari ini · ${state.today.xp}/${state.dailyGoal} XP`}
+            <Target size={18} className="text-[var(--red)]" />
+            {goalReached ? `Target tercapai · ${state.today.xp} XP` : `Target hari ini · ${state.today.xp}/${state.dailyGoal} XP`}
           </span>
-          {!goalReached && (
-            <span className="shrink-0 text-[var(--dim)]">
-              kurang {state.dailyGoal - state.today.xp} XP lagi
-            </span>
-          )}
+          {!goalReached && <span className="shrink-0 text-sm text-[var(--dim)]">kurang {state.dailyGoal - state.today.xp} XP</span>}
+          {goalReached && <Check size={20} className="shrink-0 text-[var(--accent-dark)]" strokeWidth={3} />}
         </div>
-        <div className="mt-1.5">
+        <div className="mt-2">
           <ProgressBar pct={goalPct} color={goalReached ? "var(--gold)" : "var(--accent)"} height={14} />
         </div>
-        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          {goalReached
-            ? `Melewati target ${state.dailyGoal} XP. Streak ${state.streak} harimu aman.`
-            : "Satu level saja cukup untuk mencapainya."}
+        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+          {doneCount} dari {ALL_LESSONS.length} level selesai · koin ∞ tidak akan habis
         </p>
-      </div>
+      </section>
 
-      {/* Kata Hari Ini dari Bank Kata */}
-      <div className="eq-card mt-4 p-4" aria-label="Kata hari ini dari bank kata">
-        <div className="flex items-start gap-3">
-          <NamedAvatar guide="friend" mood="happy" size={48} />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">
-              Kata Hari Ini · {wod.level} · {wod.themeTitle}
-            </p>
-            <p className="font-display text-xl font-bold leading-tight">
-              {wod.en} <span className="text-base font-semibold text-[var(--dim)]">= {wod.id}</span>
-            </p>
-            {wod.v2 && (
-              <p className="mt-0.5 text-sm font-bold text-[var(--info-text)]">
-                verb 1 {wod.en} · verb 2 {wod.v2} · verb 3 {wod.v3}
-              </p>
-            )}
-            <p className="mt-1 font-semibold">{wod.example}</p>
-            <p className="text-sm font-semibold text-[var(--dim)]">{wod.exampleId}</p>
-            <button
-              type="button"
-              onClick={onOpenBank}
-              aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level`}
-              className="mt-1.5 font-display font-bold text-[var(--blue-dark)] underline"
-            >
-              Lihat Bank Kata ({BANK_TOTAL} kata)
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-label={`Dengarkan pengucapan ${wod.en}`}
-            onClick={() => speak(wod.en, cefrRate(wod.level))}
-            className="btn3d flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-            style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-          >
-            <Volume2 size={20} />
-          </button>
-        </div>
-      </div>
-
-      {/* Dua jalan pintas sejajar, tenang */}
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      {dueCount > 0 && (
         <button
           type="button"
-          onClick={hasMistakes ? onReview : onQuick}
-          aria-label={hasMistakes
-            ? `Review Kesalahan, ${state.mistakes.length} materi yang pernah salah`
-            : "Latihan Cepat, 6 soal fokus materi terakhirmu"}
-          className="eq-card flex flex-col items-start gap-1 p-4 text-left"
+          onClick={onReview}
+          aria-label={`Review ingatan, ${dueCount} materi jatuh tempo`}
+          className="eq-tile mt-3 flex w-full items-center gap-3 bg-[#fff1e0] p-4 text-left"
+          style={{ borderBottomColor: "#e08600" }}
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#fff3c4] text-[#7a5b00]">
-            {hasMistakes ? <RotateCcw size={22} /> : <Zap size={22} />}
+          <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ff9600] text-white" style={{ "--node-shadow": "#e08600" } as React.CSSProperties}>
+            <RotateCcw size={22} />
           </span>
-          <span className="font-display text-lg font-bold leading-tight">
-            {hasMistakes ? "Review Kesalahan" : "Latihan Cepat"}
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-lg font-bold leading-tight text-[#8a5200]">Review Ingatan</span>
+            <span className="block text-sm font-semibold text-[#8a5200]">{dueCount} materi waktunya diulang biar nempel lama</span>
           </span>
-          <span className="text-sm font-semibold text-[var(--dim)]">
-            {hasMistakes
-              ? `${state.mistakes.length} materi pernah salah`
-              : "6 soal, ±3 menit"}
-          </span>
+          <Play size={20} className="shrink-0 text-[#e08600]" fill="currentColor" />
         </button>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={onOpenVerb}
           aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-card flex flex-col items-start gap-1 p-4 text-left"
+          className="eq-tile bg-[#f3e8ff] p-4 text-left"
+          style={{ borderBottomColor: "#a560d8" }}
         >
-          <NamedAvatar guide="teacher" mood="encourage" size={44} />
-          <span className="font-display text-lg font-bold leading-tight">Belajar Verb</span>
-          <span className="text-sm font-semibold text-[var(--dim)]">
-            go → went → gone, bareng Bu Ratna
+          <span className="node3d flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ce82ff] text-white" style={{ "--node-shadow": "#a560d8" } as React.CSSProperties}>
+            <Repeat size={22} />
           </span>
+          <span className="mt-2 block font-display text-lg font-bold leading-tight text-[#5b21b6]">Belajar Verb</span>
+          <span className="block text-sm font-semibold text-[#7c3aed]">go → went → gone</span>
+        </button>
+        <button
+          type="button"
+          onClick={onOpenBank}
+          aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level`}
+          className="eq-tile bg-[var(--info-bg)] p-4 text-left"
+          style={{ borderBottomColor: "var(--blue-dark)" }}
+        >
+          <span className="node3d flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
+            <BookOpen size={22} />
+          </span>
+          <span className="mt-2 block font-display text-lg font-bold leading-tight text-[var(--info-text)]">Bank Kata</span>
+          <span className="block text-sm font-semibold text-[var(--info-text)]">{BANK_TOTAL} kata + bunyinya</span>
         </button>
       </div>
 
-      <p className="mt-4 text-center text-sm font-semibold text-[var(--dim)]">
-        {doneCount} dari {ALL_LESSONS.length} level selesai · koin ∞ tidak akan habis
-      </p>
+      {nextSteps.length > 1 && (
+        <section className="mt-5" aria-label="Jalur belajar berikutnya">
+          <h3 className="font-display text-lg font-bold">Jalurmu berikutnya</h3>
+          <div className="mt-2 flex items-start">
+            {nextSteps.map((l, i) => (
+              <div key={l.id} className="relative flex flex-1 flex-col items-center text-center">
+                {i < nextSteps.length - 1 && (
+                  <span aria-hidden="true" className="absolute left-1/2 top-5 h-[3px] w-full rounded bg-[var(--border)]" />
+                )}
+                <span
+                  className="node3d relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-white"
+                  style={{
+                    background: i === 0 ? l.unit.color : "var(--locked)",
+                    color: i === 0 ? "#fff" : "var(--locked-icon)",
+                    "--node-shadow": i === 0 ? l.unit.dark : "var(--locked-shadow)",
+                  } as React.CSSProperties}
+                >
+                  {i === 0 ? <Play size={18} fill="currentColor" /> : <Star size={18} />}
+                </span>
+                <span className={`mt-1.5 px-1 text-[13px] font-bold leading-tight ${i === 0 ? "" : "text-[var(--dim)]"}`}>
+                  {l.title}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
 
-// Panel "Hari Ini & Lainnya": quest, kata hari ini, rencana belajar,
-// tes level, tantangan mingguan, dan toko. Dulu menumpuk di Beranda,
-// sekarang di Profil agar Beranda bersih. Semua fitur tetap sama.
+// Panel Profil: quest harian + lipatan rencana/cek level/toko.
+// Tanpa duplikasi target dan tanpa Kata Hari Ini.
 function TodayPanel({
-  state, upcoming, quests, onClaim, onOpenShop, onPlacement, onChoosePlan, onPlanStep, onTogglePlanStep,
+  state, quests, onClaim, onOpenShop, onPlacement, onChoosePlan, onPlanStep, onTogglePlanStep,
 }: {
   state: GameState;
-  upcoming: FlatLesson;
   quests: ReturnType<typeof dailyQuests>;
   onClaim: (id: string) => void;
   onOpenShop: () => void;
@@ -1486,229 +1535,174 @@ function TodayPanel({
   onPlanStep: (action: string) => void;
   onTogglePlanStep: (stepId: string) => void;
 }) {
-  const goalPct = Math.min(100, Math.round((state.today.xp / state.dailyGoal) * 100));
-  const isNew = !state.name && state.xp === 0;
-  const wod = wordOfDay(state);
   const planToday = state.plan && state.plan.date === todayKey() ? state.plan : null;
   const steps = planToday ? planSteps(planToday.minutes) : [];
   return (
-<section className="eq-card mt-4 overflow-hidden" aria-label="Hari ini dan lainnya">
-  <div className="flex items-center justify-between px-4 pt-4">
-    <h2 className="font-display text-xl font-bold">Hari Ini &amp; Lainnya</h2>
-    <span className="rounded-full bg-[var(--surface2)] px-3 py-1 font-display text-sm font-bold text-[var(--dim)]">
-      {state.today.xp}/{state.dailyGoal} XP
-    </span>
-  </div>
-
-  {/* Target harian */}
-  <div className="px-4 pb-4 pt-2">
-    <div className="flex items-center gap-2">
-      <Target size={18} className="shrink-0 text-[var(--red)]" />
-      <div className="flex-1">
-        <ProgressBar pct={goalPct} color={goalPct >= 100 ? "var(--gold)" : "var(--accent)"} height={14} />
-      </div>
-    </div>
-    <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">
-      {goalPct >= 100
-        ? "Target hari ini tercapai. Kamu hebat!"
-        : `${state.dailyGoal - state.today.xp} XP lagi menuju target. Satu pelajaran memberi sekitar 30 XP.`}
-    </p>
-  </div>
-
-  {/* Quest harian */}
-  <div className="border-t-2 border-[var(--border)] px-4 py-4" aria-label="Quest harian">
-    <h3 className="flex items-center gap-2 font-display text-lg font-bold">
-      <Swords size={19} className="text-[var(--blue)]" /> Quest Harian
-    </h3>
-    <div className="mt-3 grid gap-3">
-      {quests.map((q) => {
-        const claimed = state.today.claimed.includes(q.id);
-        const done = q.progress >= q.target;
-        return (
-          <div key={q.id} className="flex items-center gap-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${done ? "bg-[var(--good-bg)] text-[var(--good-text)]" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
-              <Icon name={q.icon} size={20} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-display font-bold leading-tight">{q.title}</p>
-              <div className="mt-1">
-                <ProgressBar pct={(q.progress / q.target) * 100} height={9} color="var(--gold)" />
+    <section className="mt-6" aria-label="Quest harian, rencana, dan toko">
+      <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+        <Swords size={20} className="text-[var(--blue)]" /> Quest Harian
+      </h3>
+      <div className="mt-2 grid gap-3">
+        {quests.map((q) => {
+          const claimed = state.today.claimed.includes(q.id);
+          const done = q.progress >= q.target;
+          return (
+            <div key={q.id} className="flex items-center gap-3">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${done ? "bg-[var(--good-bg)] text-[var(--good-text)]" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
+                <Icon name={q.icon} size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-display font-bold leading-tight">{q.title}</p>
+                <div className="mt-1">
+                  <ProgressBar pct={(q.progress / q.target) * 100} height={9} color="var(--gold)" />
+                </div>
               </div>
-            </div>
-            {claimed ? (
-              <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--accent-dark)]">
-                <Check size={17} strokeWidth={3} /> Klaim
-              </span>
-            ) : done ? (
-              <button
-                type="button"
-                data-sound="none"
-                onClick={() => onClaim(q.id)}
-                aria-label={`Klaim hadiah quest ${q.title}, ${q.reward} koin`}
-                className="btn3d shrink-0 rounded-xl bg-[var(--gold)] px-3 py-2 font-display font-bold text-[#5c4300]"
-                style={{ "--btn-shadow": "var(--gold-dark)" } as React.CSSProperties}
-              >
-                +{q.reward} koin
-              </button>
-            ) : (
-              <span className="shrink-0 font-display font-bold text-[var(--dim)]">
-                {q.progress}/{q.target}
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  </div>
-
-  {/* Kata hari ini */}
-  <div className="flex items-center gap-3 border-t-2 border-[var(--border)] px-4 py-4" aria-label="Kata hari ini">
-    <NamedAvatar guide="friend" mood="happy" size={48} />
-    <div className="min-w-0 flex-1">
-      <p className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Kata Hari Ini · dari Nara</p>
-      <p className="font-display text-lg font-bold leading-tight">
-        {wod.en} <span className="text-sm font-semibold text-[var(--dim)]">= {wod.id}</span>
-      </p>
-    </div>
-    <button
-      type="button"
-      aria-label={`Dengarkan pengucapan ${wod.en}`}
-      onClick={() => speak(wod.en, cefrRate(upcoming.unit.cefr))}
-      className="btn3d flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-      style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-    >
-      <Volume2 size={20} />
-    </button>
-  </div>
-
-  {/* Rencana, tes level, dan toko disimpan di balik satu baris agar
-      panel Hari Ini tetap ringkas; ketuk untuk membuka. */}
-  <details className="border-t-2 border-[var(--border)]">
-    <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3.5 font-display font-bold [&::-webkit-details-marker]:hidden">
-      Rencana, tes level &amp; toko
-      <ChevronDown size={20} className="text-[var(--dim)]" />
-    </summary>
-  <div className="border-t-2 border-[var(--border)] px-4 py-4" aria-label="Rencana belajar hari ini">
-    <h3 className="flex items-center gap-2 font-display text-lg font-bold">
-      <CalendarDays size={19} className="text-[var(--accent-dark)]" /> Rencana Belajar
-    </h3>
-    {planToday ? (
-      <>
-        <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
-          Sesi {planToday.minutes} menit · {planToday.done.length}/{steps.length} langkah selesai.
-          Boleh berhenti di tengah, lanjut lagi nanti.
-        </p>
-        <div className="mt-3 grid gap-2">
-          {steps.map((step) => {
-            const done = planToday.done.includes(step.id);
-            return (
-              <div key={step.id} className="flex items-center gap-3 rounded-2xl bg-[var(--surface2)] px-3 py-2">
+              {claimed ? (
+                <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--accent-dark)]">
+                  <Check size={17} strokeWidth={3} /> Klaim
+                </span>
+              ) : done ? (
                 <button
                   type="button"
-                  aria-label={done ? `Tandai ${step.label} belum selesai` : `Tandai ${step.label} selesai`}
-                  aria-pressed={done}
-                  onClick={() => onTogglePlanStep(step.id)}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
-                    done ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-transparent"
-                  }`}
+                  data-sound="none"
+                  onClick={() => onClaim(q.id)}
+                  aria-label={`Klaim hadiah quest ${q.title}, ${q.reward} koin`}
+                  className="btn3d shrink-0 rounded-xl bg-[var(--gold)] px-3 py-2 font-display font-bold text-[#5c4300]"
+                  style={{ "--btn-shadow": "var(--gold-dark)" } as React.CSSProperties}
                 >
-                  <Check size={16} strokeWidth={3} />
+                  +{q.reward} koin
                 </button>
-                <span className={`min-w-0 flex-1 font-display font-bold leading-tight ${done ? "text-[var(--dim)] line-through" : ""}`}>
-                  {step.label}
-                  <span className="block text-xs font-semibold text-[var(--dim)]">{step.minutes} menit</span>
+              ) : (
+                <span className="shrink-0 font-display font-bold text-[var(--dim)]">
+                  {q.progress}/{q.target}
                 </span>
-                {!done && (
-                  <button
-                    type="button"
-                    aria-label={`Mulai langkah ${step.label}`}
-                    onClick={() => onPlanStep(step.action)}
-                    className="btn3d shrink-0 rounded-xl bg-[var(--accent)] px-3 py-1.5 font-display font-bold text-white"
-                  >
-                    Mulai
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {planToday.done.length >= steps.length && (
-          <p className="mt-3 rounded-2xl bg-[var(--good-bg)] p-3 text-center font-display font-bold text-[var(--good-text)]">
-            Rencana hari ini selesai. Kerja bagus!
-          </p>
-        )}
-      </>
-    ) : (
-      <>
-        <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
-          Pilih lama sesi hari ini: review, materi baru, listening, speaking, dan campuran.
-        </p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {[
-            { minutes: 10, label: "Singkat" },
-            { minutes: 30, label: "Standar" },
-            { minutes: 45, label: "Panjang" },
-          ].map((opt) => (
-            <button
-              key={opt.minutes}
-              type="button"
-              aria-label={`Pilih sesi belajar ${opt.minutes} menit`}
-              onClick={() => onChoosePlan(opt.minutes)}
-              className="rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-2 py-2 font-display font-bold"
-            >
-              {opt.minutes} menit
-              <span className="block text-xs font-semibold text-[var(--dim)]">{opt.label}</span>
-            </button>
-          ))}
-        </div>
-      </>
-    )}
-  </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-  {/* Tes level + toko sebagai baris ringkas */}
-  {!state.placement && !isNew && (
-    <button
-      type="button"
-      onClick={onPlacement}
-      className="flex w-full items-center gap-3 border-t-2 border-[var(--border)] px-4 py-3.5 text-left"
-    >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--info-bg)] text-[var(--info-text)]">
-        <Compass size={20} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-display font-bold leading-tight">Cek Level Saya</span>
-        <span className="block text-sm font-semibold text-[var(--dim)]">11 soal singkat untuk tahu levelmu, A1–C1. Progresmu tidak dihapus.</span>
-      </span>
-      <Play size={18} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
-    </button>
-  )}
-  <button
-    type="button"
-    onClick={onOpenShop}
-    className="flex w-full items-center gap-3 border-t-2 border-[var(--border)] px-4 py-3.5 text-left"
-  >
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff3c4] text-[#7a5b00]">
-      <ShoppingBag size={20} />
-    </span>
-    <span className="min-w-0 flex-1">
-      <span className="block font-display font-bold leading-tight">Toko</span>
-      <span className="block text-sm font-semibold text-[var(--dim)]">Hearts, streak freeze, dan boost XP 2x.</span>
-    </span>
-    <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--gold-dark)]">
-      <Coins size={17} /> ∞
-    </span>
-  </button>
-  </details>
-</section>
+      <details className="mt-5 border-t-2 border-[var(--border)]">
+        <summary className="flex cursor-pointer list-none items-center justify-between py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+          Rencana belajar hari ini
+          <ChevronDown size={20} className="text-[var(--dim)]" />
+        </summary>
+        <div className="pb-4">
+          {planToday ? (
+            <>
+              <p className="text-sm font-semibold text-[var(--dim)]">
+                Sesi {planToday.minutes} menit · {planToday.done.length}/{steps.length} langkah selesai.
+                Boleh berhenti di tengah, lanjut lagi nanti.
+              </p>
+              <div className="mt-3 grid gap-2">
+                {steps.map((step) => {
+                  const done = planToday.done.includes(step.id);
+                  return (
+                    <div key={step.id} className="flex items-center gap-3 py-1">
+                      <button
+                        type="button"
+                        aria-label={done ? `Tandai ${step.label} belum selesai` : `Tandai ${step.label} selesai`}
+                        aria-pressed={done}
+                        onClick={() => onTogglePlanStep(step.id)}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
+                          done ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-transparent"
+                        }`}
+                      >
+                        <Check size={16} strokeWidth={3} />
+                      </button>
+                      <span className={`min-w-0 flex-1 font-display font-bold leading-tight ${done ? "text-[var(--dim)] line-through" : ""}`}>
+                        {step.label}
+                        <span className="block text-xs font-semibold text-[var(--dim)]">{step.minutes} menit</span>
+                      </span>
+                      {!done && (
+                        <button
+                          type="button"
+                          aria-label={`Mulai langkah ${step.label}`}
+                          onClick={() => onPlanStep(step.action)}
+                          className="btn3d shrink-0 rounded-xl bg-[var(--accent)] px-3 py-1.5 font-display font-bold text-white"
+                        >
+                          Mulai
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {planToday.done.length >= steps.length && (
+                <p className="mt-3 rounded-2xl bg-[var(--good-bg)] p-3 text-center font-display font-bold text-[var(--good-text)]">
+                  Rencana hari ini selesai. Kerja bagus!
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-[var(--dim)]">
+                Pilih lama sesi hari ini: review, materi baru, listening, bicara, dan campuran.
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {[
+                  { minutes: 10, label: "Singkat" },
+                  { minutes: 30, label: "Standar" },
+                  { minutes: 45, label: "Panjang" },
+                ].map((opt) => (
+                  <button
+                    key={opt.minutes}
+                    type="button"
+                    aria-label={`Pilih sesi belajar ${opt.minutes} menit`}
+                    onClick={() => onChoosePlan(opt.minutes)}
+                    className="rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-2 py-2 font-display font-bold"
+                  >
+                    {opt.minutes} menit
+                    <span className="block text-xs font-semibold text-[var(--dim)]">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </details>
+
+      <button
+        type="button"
+        onClick={onPlacement}
+        className="flex w-full items-center gap-3 border-t-2 border-[var(--border)] py-3.5 text-left"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--info-bg)] text-[var(--info-text)]">
+          <Compass size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display font-bold leading-tight">Cek Level Saya</span>
+          <span className="block text-sm font-semibold text-[var(--dim)]">
+            11 soal singkat. Aplikasi ini fondasi A1–A2 menuju B1; B2/C1 pengenalan. Progresmu tidak dihapus.
+          </span>
+        </span>
+        <Play size={18} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
+      </button>
+      <button
+        type="button"
+        onClick={onOpenShop}
+        className="flex w-full items-center gap-3 border-t-2 border-[var(--border)] py-3.5 text-left"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff3c4] text-[#7a5b00]">
+          <ShoppingBag size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display font-bold leading-tight">Toko Bu Sari</span>
+          <span className="block text-sm font-semibold text-[var(--dim)]">Streak freeze dan boost XP 2x, pakai koin ∞.</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--gold-dark)]">
+          <Coins size={17} /> ∞
+        </span>
+      </button>
+    </section>
   );
 }
 
 // ============================ BELAJAR: PETA PETUALANGAN ============================
 // Peta perjalanan BAWAH KE ATAS seperti game petualangan: titik awal di
 // bawah, materi berikutnya bergerak naik, jalur berkelok kiri-kanan.
-// Setiap unit punya checkpoint (banner) dan mini-boss di puncaknya;
-// gerbang CEFR terbuka setelah level sebelumnya selesai. Layar otomatis
-// bergeser ke posisi pengguna saat ini.
+// Layar membuka tepat di posisi pengguna (tanpa lompat terlihat),
+// checkpoint unit hanya label teks kecil, satu chip "Posisi saya".
 
 function LearnScreen({
   state, onOpenVerb, onOpenBank, onOpenLesson, onBoss, onLocked,
@@ -1724,101 +1718,64 @@ function LearnScreen({
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const currentRef = useRef<HTMLDivElement>(null);
 
-  // Geser ke posisi saat ini sekali saat peta dibuka.
+  // Posisikan peta di titik pengguna sebelum layar sempat terlihat
+  // melompat: layout effect + geser semua leluhur yang bisa bergeser.
   useEffect(() => {
-    const t = setTimeout(() => {
-      currentRef.current?.scrollIntoView({ block: "center", behavior: "auto" });
-    }, 250);
-    return () => clearTimeout(t);
+    const el = currentRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "auto" });
+    const raf = requestAnimationFrame(() => {
+      el.scrollIntoView({ block: "center", behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const offsets = [0, 52, 74, 52, 0, -52, -74, -52];
-  // Render dari atas (C1) ke bawah (A1) di DOM, sehingga perjalanan
-  // pengguna bergerak naik: mulai di bawah, tujuan di puncak.
   const unitsTopDown = [...UNITS].reverse();
-  const cefrOrder = ["A1", "A2", "B1", "B2", "C1"];
-
-  function jumpToCefr(cefr: string) {
-    document
-      .getElementById(`gate-${cefr}`)
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
 
   return (
     <div className="py-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-bold">Peta Petualangan</h2>
+        <div className="min-w-0">
+          <h2 className="font-display text-[28px] font-bold leading-tight">Peta Petualangan</h2>
+          <p className="text-sm font-semibold text-[var(--dim)]">
+            {UNITS.length} unit · {ALL_LESSONS.length} level · naik dari bawah ke atas
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
+          className="shrink-0 rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-2 font-display font-bold text-[var(--info-text)]"
+        >
+          Posisi saya
+        </button>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={onOpenVerb}
           aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="btn3d flex shrink-0 items-center gap-1.5 rounded-full bg-[#ce82ff] px-3.5 py-2 font-display text-sm font-bold text-white"
-          style={{ "--btn-shadow": "#a560d8" } as React.CSSProperties}
+          className="eq-tile flex items-center gap-2 bg-[#f3e8ff] px-3.5 py-3 text-left font-display font-bold text-[#5b21b6]"
+          style={{ borderBottomColor: "#a560d8" }}
         >
-          <Repeat size={16} /> Belajar Verb
+          <Repeat size={20} className="shrink-0" /> Belajar Verb
         </button>
-      </div>
-      <div className="mt-3">
-        <SpeechRow guide="qori" mood="encourage" size={52}>
-          <p className="font-semibold">
-            {UNITS.length} unit, {ALL_LESSONS.length} level. Naik dari bawah
-            ke atas bersamaku — ketuk lingkaran <strong>Kamu di sini</strong> untuk lanjut.
-          </p>
-        </SpeechRow>
-      </div>
-
-      <button
-        type="button"
-        onClick={onOpenBank}
-        aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai B2`}
-        className="eq-card mt-4 flex w-full items-center gap-3 p-4 text-left"
-      >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--info-bg)] text-[var(--info-text)]">
-          <BookOpen size={22} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg font-bold leading-tight">Bank Kata</span>
-          <span className="block text-sm font-semibold text-[var(--dim)]">
-            {BANK_TOTAL} kata · 12 tema · A1–B2, lengkap dengan contoh kalimat
-          </span>
-        </span>
-        <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
-      </button>
-
-      <div className="chip-row mt-4" role="group" aria-label="Lompat ke level CEFR">
-        {cefrOrder.map((lv) => {
-          const lvLessons = ALL_LESSONS.filter((l) => l.unit.cefr === lv);
-          const lvDone = lvLessons.filter((l) => state.completed[l.id]).length;
-          return (
-            <button
-              key={lv}
-              type="button"
-              aria-label={`Lompat ke gerbang level ${lv}, ${lvDone} dari ${lvLessons.length} selesai`}
-              onClick={() => jumpToCefr(lv)}
-              className={`rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold ${
-                current.unit.cefr === lv
-                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface)]"
-              }`}
-            >
-              {lv} · {lvDone}/{lvLessons.length}
-            </button>
-          );
-        })}
         <button
           type="button"
-          onClick={() => currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
-          className="rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-2 font-display font-bold text-[var(--info-text)]"
+          onClick={onOpenBank}
+          aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai C1`}
+          className="eq-tile flex items-center gap-2 bg-[var(--info-bg)] px-3.5 py-3 text-left font-display font-bold text-[var(--info-text)]"
+          style={{ borderBottomColor: "var(--blue-dark)" }}
         >
-          Posisi saya
+          <BookOpen size={20} className="shrink-0" /> Bank Kata · {BANK_TOTAL}
         </button>
       </div>
 
       {/* Puncak perjalanan */}
       <div className="mt-6 flex flex-col items-center text-center">
         <span
-          className={`node3d flex h-[76px] w-[76px] items-center justify-center rounded-full ${
+          className={`node3d flex h-[68px] w-[68px] items-center justify-center rounded-full ${
             allDone ? "text-[#5c4300]" : "text-[var(--locked-icon)]"
           }`}
           style={{
@@ -1827,14 +1784,13 @@ function LearnScreen({
           } as React.CSSProperties}
           aria-hidden="true"
         >
-          <Crown size={38} />
+          <Crown size={34} />
         </span>
         <p className="mt-2 font-display text-lg font-bold">
-          {allDone ? "Puncak tercapai! Kamu menyelesaikan semua level." : "Puncak: Mahir Berbahasa Inggris"}
+          {allDone ? "Puncak tercapai! Semua level selesai." : "Puncak: Mahir Berbahasa Inggris"}
         </p>
         <p className="max-w-sm text-sm font-semibold text-[var(--dim)]">
           Menyelesaikan peta adalah fondasi kuat, bukan sertifikat C1 resmi.
-          Kemampuan nyata tumbuh dari latihan bicara dan review setiap hari.
         </p>
       </div>
 
@@ -1842,18 +1798,15 @@ function LearnScreen({
         const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === unit.id);
         const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
         const unitComplete = unitDone === unitLessons.length;
-        const UnitIcon = UNIT_ICONS[unit.icon] ?? Star;
         const nextUnit = unitsTopDown[unitIdx + 1];
         const showGate = !nextUnit || nextUnit.cefr !== unit.cefr;
         const gateLessons = ALL_LESSONS.filter((l) => l.unit.cefr === unit.cefr);
         const gateDone = gateLessons.filter((l) => state.completed[l.id]).length;
-        const gateOpen = gateDone > 0 || unit.cefr === "A1";
-        // Di dalam unit pun perjalanan naik: pelajaran pertama di bawah.
         const lessonsTopDown = [...unitLessons].reverse();
         return (
           <div key={unit.id}>
             {/* Mini boss di puncak unit */}
-            <div className="relative grid justify-items-center py-3">
+            <div className="relative grid justify-items-center py-2">
               <span
                 aria-hidden="true"
                 className="absolute bottom-0 left-1/2 top-0 -translate-x-1/2 border-l-[3px] border-dashed border-[var(--border)]"
@@ -1873,27 +1826,23 @@ function LearnScreen({
                           `Mini boss terbuka setelah semua pelajaran unit "${unit.title}" selesai (${unitDone}/${unitLessons.length}).`,
                         )
                   }
-                  className="node3d relative flex h-[74px] w-[74px] items-center justify-center rounded-full"
+                  className="node3d relative flex h-[64px] w-[64px] items-center justify-center rounded-full"
                   style={{
                     background: unitComplete ? "var(--gold)" : "var(--locked)",
                     color: unitComplete ? "#5c4300" : "var(--locked-icon)",
                     "--node-shadow": unitComplete ? "var(--gold-dark)" : "var(--locked-shadow)",
                   } as React.CSSProperties}
                 >
-                  {unitComplete ? <Crown size={34} /> : <Lock size={30} />}
+                  {unitComplete ? <Crown size={30} /> : <Lock size={26} />}
                 </button>
-                <span className="mt-1.5 max-w-[170px] text-center font-display text-[15px] font-bold leading-tight">
-                  Mini Boss
-                  <span className="block text-xs font-semibold text-[var(--dim)]">
-                    {unitComplete ? "10 soal campuran unit ini" : `Selesaikan unit ini dulu (${unitDone}/${unitLessons.length})`}
-                  </span>
+                <span className="mt-1 text-center text-sm font-bold text-[var(--dim)]">
+                  Mini Boss{unitComplete ? " · 10 soal" : ` · ${unitDone}/${unitLessons.length}`}
                 </span>
               </div>
             </div>
 
-            {/* Node pelajaran, berkelok kiri-kanan, naik ke atas */}
             <section aria-label={`Unit ${unit.title}, level ${unit.cefr}`} className="relative">
-              <div className="relative grid justify-items-center gap-1 py-2">
+              <div className="relative grid justify-items-center gap-1 py-1">
                 <span
                   aria-hidden="true"
                   className="absolute bottom-6 left-1/2 top-6 -translate-x-1/2 border-l-[3px] border-dashed border-[var(--border)]"
@@ -1919,9 +1868,9 @@ function LearnScreen({
                       <div className="relative">
                         {isCurrent && (
                           <Mascot
-                            size={62}
+                            size={58}
                             className="anim-bob pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-                            style={offset >= 0 ? { right: "calc(100% + 12px)" } : { left: "calc(100% + 12px)" }}
+                            style={offset >= 0 ? { right: "calc(100% + 10px)" } : { left: "calc(100% + 10px)" }}
                           />
                         )}
                         <button
@@ -1934,18 +1883,18 @@ function LearnScreen({
                                 : `${lesson.title}, masih terkunci. Selesaikan pelajaran sebelumnya.`
                           }
                           onClick={() => (unlocked || done ? onOpenLesson(lesson) : onLocked())}
-                          className={`node3d relative flex h-[68px] w-[68px] items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
+                          className={`node3d relative flex h-[64px] w-[64px] items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
                           style={{
                             background: done || unlocked ? unit.color : "var(--locked)",
                             color: done || unlocked ? "#fff" : "var(--locked-icon)",
                             "--node-shadow": done || unlocked ? unit.dark : "var(--locked-shadow)",
                           } as React.CSSProperties}
                         >
-                          <LessonIcon size={30} strokeWidth={2.6} />
+                          <LessonIcon size={28} strokeWidth={2.6} />
                         </button>
                       </div>
                       <span
-                        className={`mt-1.5 max-w-[150px] text-center text-[15px] font-bold leading-tight ${
+                        className={`mt-1 max-w-[150px] text-center text-sm font-bold leading-tight ${
                           done || unlocked ? "" : "text-[var(--dim)]"
                         }`}
                       >
@@ -1956,7 +1905,7 @@ function LearnScreen({
                           {[1, 2, 3].map((n) => (
                             <Star
                               key={n}
-                              size={14}
+                              size={13}
                               className={n <= done.stars ? "text-[var(--gold)]" : "text-[var(--border)]"}
                               fill="currentColor"
                             />
@@ -1968,45 +1917,24 @@ function LearnScreen({
                 })}
               </div>
 
-              {/* Checkpoint unit di kaki unit (awal unit saat naik) */}
+              {/* Banner unit berwarna di kaki unit: jelas unit apa & progresnya */}
               <div
-                className="mt-1 flex items-center gap-3 rounded-2xl p-4 text-white"
+                className="mx-auto mt-2 flex max-w-sm items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-white"
                 style={{ background: unit.color, boxShadow: `0 4px 0 ${unit.dark}` }}
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/25">
-                  <UnitIcon size={24} />
+                <span className="min-w-0 font-display font-bold leading-tight">
+                  ↑ {unit.cefr} · {unit.title}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black uppercase tracking-wider opacity-90">
-                    Checkpoint · {unit.cefr} · {unitDone}/{unitLessons.length} selesai
-                  </p>
-                  <h3 className="font-display text-xl font-bold leading-tight">{unit.title}</h3>
-                  <p className="text-sm font-semibold opacity-90">{unit.desc}</p>
-                </div>
-                {unitComplete && <Trophy size={26} className="shrink-0" />}
+                <span className="shrink-0 rounded-full bg-white/25 px-2.5 py-0.5 text-sm font-black">
+                  {unitComplete ? "Tuntas" : `${unitDone}/${unitLessons.length}`}
+                </span>
               </div>
             </section>
 
-            {/* Gerbang CEFR di kaki level */}
             {showGate && (
-              <div id={`gate-${unit.cefr}`} className="flex flex-col items-center py-5 text-center">
-                <span
-                  className="flex h-14 w-14 items-center justify-center rounded-2xl text-white"
-                  style={{ background: gateOpen ? "#2f7d00" : "var(--locked)", color: gateOpen ? "#fff" : "var(--locked-icon)" }}
-                  aria-hidden="true"
-                >
-                  {gateOpen ? <Compass size={28} /> : <Lock size={26} />}
-                </span>
-                <p className="mt-2 font-display text-lg font-bold">
-                  Gerbang {unit.cefr}
-                  {unit.cefr === "A1" ? " · Titik Awal" : ""}
-                </p>
-                <p className="text-sm font-semibold text-[var(--dim)]">
-                  {unit.cefr === "A1"
-                    ? "Petualanganmu dimulai di sini. Naik terus ke atas!"
-                    : gateOpen
-                      ? `${gateDone}/${gateLessons.length} pelajaran level ${unit.cefr} selesai. Terus naik!`
-                      : `Terbuka setelah level sebelumnya selesai. ${gateDone}/${gateLessons.length} pelajaran ${unit.cefr} selesai.`}
+              <div id={`gate-${unit.cefr}`} className="py-4 text-center">
+                <p className="inline-block rounded-full border-2 border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 font-display text-base font-bold text-[var(--dim)]">
+                  Gerbang {unit.cefr}{unit.cefr === "A1" ? " · titik awal petualangan" : ` · ${gateDone}/${gateLessons.length} selesai`}
                 </p>
               </div>
             )}
@@ -2018,60 +1946,54 @@ function LearnScreen({
 }
 
 // ============================ LATIHAN ============================
-// Kategori sesi: Quick, Daily Training, Intensive, Weakness, Exam, Free,
-// plus Translator & Interpreter Academy. Setiap sesi menampilkan tujuan,
-// durasi, tingkat, dan jumlah soal sebelum dimulai; hasil + rekomendasi
-// tampil di layar selesai. Tidak mengurangi hearts, koin unlimited.
+// Satu saran Qori satu baris + 3 Pilihan Cepat sebagai baris ramping.
+// Latihan lain dilipat tanpa kartu di dalam kartu. Academy dan situasi
+// bicara ada di menu Bicara. Hearts unlimited, koin ∞.
 
 function PracticeScreen({
-  state, weak, onStart, onOpenBank, onScenario, onPlacement, onOpenSpeaking,
+  state, weak, onStart, onOpenBank, onPlacement,
 }: {
   state: GameState;
   weak: { type: string; label: string; wrong: number } | null;
   onStart: (id: string) => void;
   onOpenBank: () => void;
-  onScenario: (scenario: SpeakingScenario) => void;
   onPlacement: () => void;
-  onOpenSpeaking: () => void;
 }) {
   const recommendation = adaptiveRecommendation(state);
   const level = cefrEstimate(state);
   const [freeSkill, setFreeSkill] = useState<SkillId>("vocabulary");
   const [freeLevel, setFreeLevel] = useState<string>(level);
   const [examUnit, setExamUnit] = useState<string>(nextLesson(state).unit.id);
-  const [openAcademy, setOpenAcademy] = useState<string>("");
-  const [drillAnswers, setDrillAnswers] = useState<Record<string, string>>({});
-  const [drillChecked, setDrillChecked] = useState<Record<string, boolean>>({});
 
-  const SKILLS: { id: SkillId; label: string; desc: string }[] = [
-    { id: "vocabulary", label: "Vocabulary", desc: "Kata dan artinya" },
-    { id: "grammar", label: "Grammar", desc: "Pola kalimat yang benar" },
-    { id: "listening", label: "Listening", desc: "Dengar lalu pilih arti" },
-    { id: "speaking", label: "Speaking", desc: "Ucapkan dengan mikrofon" },
-    { id: "reading", label: "Reading", desc: "Baca teks, jawab soal" },
-    { id: "writing", label: "Writing", desc: "Tulis terjemahan Inggris" },
-    { id: "translation", label: "Translation", desc: "Indonesia ⇄ Inggris" },
-    { id: "sentence", label: "Sentence Construction", desc: "Susun kata jadi kalimat" },
+  const SKILLS: { id: SkillId; label: string }[] = [
+    { id: "vocabulary", label: "Kosakata" },
+    { id: "grammar", label: "Grammar" },
+    { id: "listening", label: "Listening" },
+    { id: "speaking", label: "Bicara" },
+    { id: "reading", label: "Reading" },
+    { id: "writing", label: "Writing" },
+    { id: "translation", label: "Terjemahan" },
+    { id: "sentence", label: "Susun Kalimat" },
   ];
 
-  function sessionCard(args: {
-    id: string; title: string; goal: string; minutes: number; count: number;
-    color: string; dark: string; icon: LucideIcon; badge?: string; levelLabel?: string;
+  function row(args: {
+    id: string; title: string; desc: string; meta: string;
+    color: string; dark: string; icon: LucideIcon; badge?: string;
   }) {
-    const CardIcon = args.icon;
+    const RowIcon = args.icon;
     return (
       <button
         key={args.id}
         type="button"
-        aria-label={`Mulai ${args.title}. Tujuan: ${args.goal}. Sekitar ${args.minutes} menit, ${args.count} soal, tingkat ${args.levelLabel ?? level}.`}
+        aria-label={`Mulai ${args.title}. ${args.desc}. ${args.meta}.`}
         onClick={() => onStart(args.id)}
-        className="flex w-full items-center gap-3 eq-card p-3.5 text-left"
+        className="eq-row flex w-full items-center gap-3 px-3.5 py-3.5 text-left"
       >
         <span
-          className="node3d flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"
+          className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
           style={{ background: args.color, "--node-shadow": args.dark } as React.CSSProperties}
         >
-          <CardIcon size={26} />
+          <RowIcon size={24} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2 font-display text-lg font-bold leading-tight">
@@ -2080,77 +2002,71 @@ function PracticeScreen({
               <span className="rounded-full bg-[var(--red)] px-2 py-0.5 text-xs font-black text-white">{args.badge}</span>
             )}
           </span>
-          <span className="block text-sm font-semibold text-[var(--dim)]">{args.goal}</span>
-          <span className="mt-0.5 block text-xs font-black uppercase tracking-wide text-[var(--dim)]">
-            ±{args.minutes} menit · {args.count} soal · tingkat {args.levelLabel ?? level}
+          <span className="block text-sm font-semibold text-[var(--dim)]">
+            {args.desc} · {args.meta}
           </span>
         </span>
-        <Play size={22} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
+        <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
       </button>
     );
   }
 
-  function sectionTitle(title: string, desc: string) {
+  function fold(title: string, desc: string, children: React.ReactNode) {
     return (
-      <div className="mt-7">
-        <h3 className="font-display text-xl font-bold">{title}</h3>
-        <p className="text-sm font-semibold text-[var(--dim)]">{desc}</p>
-      </div>
+      <details className="border-t-2 border-[var(--border)]">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-lg font-bold leading-tight">{title}</span>
+            <span className="block text-sm font-semibold text-[var(--dim)]">{desc}</span>
+          </span>
+          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
+        </summary>
+        <div className="grid min-w-0 gap-2.5 pb-4 [&>*]:min-w-0">{children}</div>
+      </details>
     );
   }
 
+  const due = dueSrs(state).length;
+
   return (
     <div className="py-5">
-      <h2 className="font-display text-2xl font-bold">Latihan</h2>
-      <p className="font-semibold text-[var(--dim)]">
-        Main sebentar, dapat XP. Tidak mengurangi hearts, koin ∞ tidak pernah habis.
-      </p>
+      <h2 className="font-display text-[28px] font-bold leading-tight">Latihan</h2>
+      <div className="mt-2">
+        <SpeechRow guide="qori" mood="encourage" size={52}>
+          <p className="font-semibold leading-snug">
+            {recommendation.reason}
+            {weak ? ` Kamu paling sering salah di ${weak.label}.` : ""}
+          </p>
+        </SpeechRow>
+      </div>
 
-      <section className="mt-4 rounded-2xl border-2 border-[#b8e6ff] bg-[var(--info-bg)] p-4" aria-label="Rekomendasi Qori">
-        <div className="flex items-start gap-3">
-          <NamedAvatar guide="qori" mood="encourage" size={56} />
-          <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2 font-display font-bold text-[var(--info-text)]">
-              <Sparkles size={19} /> Saran Qori untukmu
-            </h3>
-            <p className="mt-1 font-semibold text-[var(--info-text)]">
-              {recommendation.reason}
-              {weak && ` Kamu paling sering salah di latihan ${weak.label} (${weak.wrong} kali).`}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onStart(recommendation.practiceId)}
-          className="btn3d mt-3 w-full rounded-2xl bg-[var(--blue)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
-          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-        >
-          Latih sekarang
-        </button>
-      </section>
-
-      {sectionTitle("Pilihan Cepat", "Tiga pilihan saja. Ketuk satu, langsung main. Soal berganti tiap sesi, tidak itu-itu saja.")}
-      <div className="mt-3 grid gap-3">
-        {sessionCard({
+      <h3 className="mt-5 font-display text-xl font-bold">Pilihan Cepat</h3>
+      <div className="mt-2 grid gap-2.5">
+        {row({
           id: "quick", title: "Latihan Cepat",
-          goal: "6 soal fokus materi terakhirmu, plus pengulangan kata lama dari Bank Kata. Bentuknya berganti-ganti.",
-          minutes: 3, count: 6, color: "#ffc800", dark: "#e0a800", icon: Zap,
-          levelLabel: difficultyLabel(state.difficulty),
+          desc: "Fokus materi terakhirmu, soal berganti tiap sesi",
+          meta: `6 soal · ±3 menit · tingkat ${difficultyLabel(state.difficulty)}`,
+          color: "#ffc800", dark: "#e0a800", icon: Zap,
         })}
-        {sessionCard({
+        {row({
           id: "challenge", title: "Tantangan Campuran",
-          goal: "10 soal campuran materi terbuka, Bank Kata sesuai levelmu, dan verb. XP lebih besar.",
-          minutes: 6, count: 10, color: "#58cc02", dark: "#46a302", icon: Trophy,
-          levelLabel: difficultyLabel(state.difficulty),
+          desc: "Campuran materi terbuka, Bank Kata, dan verb",
+          meta: `10 soal · ±6 menit · tingkat ${difficultyLabel(state.difficulty)}`,
+          color: "#58cc02", dark: "#46a302", icon: Dumbbell,
         })}
-        {sessionCard({ id: "verb", title: "Kuis Verb", goal: "Kata kerja verb 1, 2, 3: go → went → gone. Belajar Verb juga ada di Beranda.", minutes: 5, count: 8, color: "#ce82ff", dark: "#a560d8", icon: Repeat })}
+        {row({
+          id: "verb", title: "Kuis Verb",
+          desc: "Kata kerja verb 1, 2, 3: go → went → gone",
+          meta: "8 soal · ±5 menit",
+          color: "#ce82ff", dark: "#a560d8", icon: Repeat,
+        })}
       </div>
 
       <button
         type="button"
         onClick={onOpenBank}
-        aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai B2`}
-        className="eq-card mt-3 flex w-full items-center gap-3 p-4 text-left"
+        aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai C1`}
+        className="eq-row mt-2.5 flex w-full items-center gap-3 px-3.5 py-3.5 text-left"
       >
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--info-bg)] text-[var(--info-text)]">
           <BookOpen size={22} />
@@ -2158,394 +2074,181 @@ function PracticeScreen({
         <span className="min-w-0 flex-1">
           <span className="block font-display text-lg font-bold leading-tight">Bank Kata</span>
           <span className="block text-sm font-semibold text-[var(--dim)]">
-            Lihat {BANK_TOTAL} kata yang jadi bahan latihanmu, per tema &amp; level
+            {BANK_TOTAL} kata per tema, fondasi A1–A2 menuju B1 (B2/C1 pengenalan)
           </span>
         </span>
         <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
       </button>
 
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="friend" mood="happy" size={44} />
-          <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold leading-tight">Latihan per Kemampuan</span><span className="block text-sm font-semibold text-[var(--dim)]">Kosakata, grammar, listening, speaking, susun kalimat, review kesalahan.</span></span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-      <div className="mt-3 grid gap-3">
-        {sessionCard({ id: "daily-vocabulary", title: "Vocabulary", goal: "Ingat kata dan artinya, dua arah.", minutes: 5, count: 8, color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
-        {sessionCard({ id: "daily-grammar", title: "Grammar", goal: "Pola kalimat yang benar, dengan penjelasan.", minutes: 5, count: 8, color: "#1cb0f6", dark: "#1899d6", icon: Library })}
-        {sessionCard({ id: "listening", title: "Listening", goal: "Dengarkan kata/kalimat, pilih artinya.", minutes: 5, count: 8, color: "#00c2a8", dark: "#009e88", icon: Headphones })}
-        {sessionCard({ id: "speaking", title: "Speaking", goal: "Ucapkan kalimat dengan mikrofon (atau ketik).", minutes: 5, count: 6, color: "#58cc02", dark: "#46a302", icon: Mic })}
-        {sessionCard({ id: "daily-sentence", title: "Sentence Construction", goal: "Susun kata acak menjadi kalimat yang benar.", minutes: 5, count: 8, color: "#ff86d0", dark: "#d95fb2", icon: MessagesSquare })}
-        {sessionCard({
-          id: "review", title: "Review Kesalahan (Smart Review)",
-          goal: dueMistakes(state).length > 0
-            ? `${dueMistakes(state).length} materi jatuh tempo hari ini. Selesai review memulihkan 1 heart.`
-            : state.mistakes.length > 0
-              ? `${state.mistakes.length} materi menunggu jadwal review berikutnya (spaced repetition).`
-              : "Mengulang materi yang sering salah, dijadwalkan agar ingatan kuat. +1 heart.",
-          minutes: 5, count: Math.max(1, Math.min(8, dueMistakes(state).length || state.mistakes.length)),
-          color: "#ff4b4b", dark: "#d33131", icon: RotateCcw,
-          badge: dueMistakes(state).length > 0 ? `${dueMistakes(state).length}` : undefined,
-        })}
-      </div>
+      {fold("Latihan per Kemampuan", "Kosakata, grammar, listening, bicara, susun kalimat, review.", (
+        <>
+          {row({ id: "daily-vocabulary", title: "Kosakata", desc: "Ingat kata dan artinya, dua arah", meta: "8 soal · ±5 menit", color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
+          {row({ id: "daily-grammar", title: "Grammar", desc: "Pola kalimat yang benar, dengan penjelasan", meta: "8 soal · ±5 menit", color: "#1cb0f6", dark: "#1899d6", icon: Library })}
+          {row({ id: "listening", title: "Listening", desc: "Dengarkan kata/kalimat, pilih artinya", meta: "8 soal · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
+          {row({ id: "speaking", title: "Bicara", desc: "Ucapkan kalimat dengan mikrofon (atau ketik)", meta: "6 soal · ±5 menit", color: "#58cc02", dark: "#46a302", icon: Mic })}
+          {row({ id: "daily-sentence", title: "Susun Kalimat", desc: "Susun kata acak menjadi kalimat yang benar", meta: "8 soal · ±5 menit", color: "#ff86d0", dark: "#d95fb2", icon: MessagesSquare })}
+          {row({
+            id: "review", title: "Review Ingatan",
+            desc: due > 0
+              ? `${due} materi jatuh tempo. Ketik/ucapkan tanpa pilihan.`
+              : (state.srs ?? []).length > 0
+                ? `${(state.srs ?? []).length} materi terjadwal (1–90 hari), belum ada yang jatuh tempo`
+                : "Semua materi yang kamu jawab dijadwalkan diulang 1, 3, 7, 16, 30, 90 hari",
+            meta: "±5 menit",
+            color: "#ff4b4b", dark: "#d33131", icon: RotateCcw,
+            badge: due > 0 ? `${due}` : undefined,
+          })}
+        </>
+      ))}
 
-              </div>
-      </details>
+      {fold("Sesi Lebih Panjang & Kelemahan", "10–45 menit, plus latihan untuk materi terlemahmu.", (
+        <>
+          {row({ id: "quick-10", title: "Latihan 10 Menit", desc: "Campuran seimbang materi terbuka", meta: "12 soal", color: "#ff9600", dark: "#e08600", icon: Zap })}
+          {row({ id: "quick-15", title: "Latihan 15 Menit", desc: "Sesi campuran lebih dalam, tetap ringan", meta: "18 soal", color: "#ff4b4b", dark: "#d33131", icon: Flame })}
+          {row({ id: "intensive-30", title: "Intensive 30 Menit", desc: "Campuran, listening, dan terjemahan", meta: "24 soal", color: "#2f7d00", dark: "#1f5600", icon: Dumbbell })}
+          {row({ id: "intensive-45", title: "Intensive 45 Menit", desc: "Semua kemampuan bergantian", meta: "36 soal", color: "#0b4a6b", dark: "#07344d", icon: Mountain })}
+          {row({
+            id: "weakness", title: "Latih Kelemahanku",
+            desc: weak
+              ? `Fokus: ${weak.label} (salah ${weak.wrong} kali)`
+              : "Qori memilihkan latihan yang paling kamu butuhkan",
+            meta: "10 soal · ±8 menit",
+            color: "#ff9600", dark: "#e08600", icon: Target,
+          })}
+        </>
+      ))}
 
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="qori" mood="happy" size={44} />
-          <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold leading-tight">Sesi Lebih Panjang &amp; Latih Kelemahan</span><span className="block text-sm font-semibold text-[var(--dim)]">10–45 menit, plus latihan otomatis untuk materi terlemahmu.</span></span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-      <div className="grid gap-3">
-        {sessionCard({ id: "quick-10", title: "Latihan 10 Menit", goal: "Campuran seimbang dari pelajaran yang sudah terbuka.", minutes: 10, count: 12, color: "#ff9600", dark: "#e08600", icon: Zap })}
-        {sessionCard({ id: "quick-15", title: "Latihan 15 Menit", goal: "Sesi campuran lebih dalam, tetap ringan.", minutes: 15, count: 18, color: "#ff4b4b", dark: "#d33131", icon: Flame })}
-
-        {sessionCard({ id: "intensive-30", title: "Intensive 30 Menit", goal: "Campuran, listening, dan translation dalam satu sesi.", minutes: 30, count: 24, color: "#2f7d00", dark: "#1f5600", icon: Dumbbell })}
-        {sessionCard({ id: "intensive-45", title: "Intensive 45 Menit", goal: "Sesi terdalam: semua kemampuan bergantian.", minutes: 45, count: 36, color: "#0b4a6b", dark: "#07344d", icon: Mountain })}
-      </div>
-
-            <div className="mt-3 grid gap-3">
-        {sessionCard({
-          id: "weakness", title: "Latih Kelemahanku",
-          goal: weak
-            ? `Fokus: ${weak.label} (salah ${weak.wrong} kali). Qori memilihkan soalnya.`
-            : "Qori membaca riwayatmu dan memilih latihan yang paling kamu butuhkan.",
-          minutes: 8, count: 10, color: "#ff9600", dark: "#e08600", icon: Target,
-        })}
-      </div>
-
-              </div>
-      </details>
-
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="teacher" mood="happy" size={44} />
-          <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold leading-tight">Ujian &amp; Tes Level</span><span className="block text-sm font-semibold text-[var(--dim)]">Tes per unit, tes level CEFR, simulasi ujian, cek level.</span></span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-      <div className="mt-3 grid gap-3">
-        <div className="eq-card p-3.5">
-          <p className="font-display text-lg font-bold leading-tight">Tes per Unit</p>
-          <p className="text-sm font-semibold text-[var(--dim)]">
-            Grammar, kosakata, listening, susun kalimat dari satu unit. ±10 menit, 14 soal.
-          </p>
-          <label className="mt-2 block">
-            <span className="sr-only">Pilih unit untuk tes</span>
-            <select
-              value={examUnit}
-              onChange={(e) => setExamUnit(e.target.value)}
-              aria-label="Pilih unit untuk tes"
-              className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 font-display font-bold"
+      {fold("Ujian & Tes Level", "Tes per unit, tes CEFR, simulasi ujian, cek level.", (
+        <>
+          <div className="py-3">
+            <p className="font-display text-lg font-bold leading-tight">Tes per Unit</p>
+            <p className="text-sm font-semibold text-[var(--dim)]">Grammar, kosakata, listening, susun kalimat satu unit · 14 soal · ±10 menit</p>
+            <label className="mt-2 block">
+              <span className="sr-only">Pilih unit untuk tes</span>
+              <select
+                value={examUnit}
+                onChange={(e) => setExamUnit(e.target.value)}
+                aria-label="Pilih unit untuk tes"
+                className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 font-display font-bold"
+              >
+                {UNITS.map((u) => (
+                  <option key={u.id} value={u.id}>{u.cefr} · {u.title}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => onStart(`exam-unit-${examUnit}`)}
+              className="btn3d mt-2 w-full rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
             >
-              {UNITS.map((u) => (
-                <option key={u.id} value={u.id}>{u.cefr} · {u.title}</option>
+              Mulai Tes Unit
+            </button>
+          </div>
+          <div className="py-3">
+            <p className="font-display text-lg font-bold leading-tight">Tes per Level CEFR</p>
+            <p className="text-sm font-semibold text-[var(--dim)]">Campuran materi satu level yang sudah terbuka · ±12 menit</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Pilih level CEFR untuk tes">
+              {["A1", "A2", "B1", "B2", "C1"].map((lv) => (
+                <button
+                  key={lv}
+                  type="button"
+                  aria-label={`Mulai tes level ${lv}`}
+                  onClick={() => onStart(`exam-cefr-${lv}`)}
+                  className="rounded-full border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold"
+                >
+                  Tes {lv}
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
+          </div>
+          {row({ id: "exam-sim", title: "Simulasi Ujian", desc: "Kosakata, grammar, listening, reading, terjemahan", meta: "20 soal · ±20 menit", color: "#0b4a6b", dark: "#07344d", icon: GraduationCap })}
           <button
             type="button"
-            onClick={() => onStart(`exam-unit-${examUnit}`)}
-            className="btn3d mt-2 w-full rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
+            onClick={onPlacement}
+            className="flex w-full items-center gap-3 py-3 text-left"
           >
-            Mulai Tes Unit
+            <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
+              <Compass size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-lg font-bold leading-tight">Cek Level Saya</span>
+              <span className="block text-sm font-semibold text-[var(--dim)]">11 soal, mengatur susahnya soal latihan (fondasi A1–A2 menuju B1)</span>
+            </span>
+            <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
           </button>
-        </div>
-        <div className="eq-card p-3.5">
-          <p className="font-display text-lg font-bold leading-tight">Tes per Level CEFR</p>
-          <p className="text-sm font-semibold text-[var(--dim)]">
-            Campuran materi satu level dari pelajaran yang sudah terbuka. ±12 menit.
-          </p>
-          <div className="chip-row mt-2" role="group" aria-label="Pilih level CEFR untuk tes">
+        </>
+      ))}
+
+      {fold("Latihan Bebas", "Bebas memilih kemampuan dan tingkat kesulitan.", (
+        <div className="py-3">
+          <p className="font-display font-bold">Kemampuan</p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Pilih kemampuan latihan bebas">
+            {SKILLS.map((skill) => (
+              <button
+                key={skill.id}
+                type="button"
+                aria-pressed={freeSkill === skill.id}
+                onClick={() => setFreeSkill(skill.id)}
+                className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
+                  freeSkill === skill.id
+                    ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                {skill.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 font-display font-bold">Tingkat kesulitan</p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Pilih tingkat kesulitan latihan bebas">
             {["A1", "A2", "B1", "B2", "C1"].map((lv) => (
               <button
                 key={lv}
                 type="button"
-                aria-label={`Mulai tes level ${lv}`}
-                onClick={() => onStart(`exam-cefr-${lv}`)}
-                className="rounded-full border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold"
+                aria-pressed={freeLevel === lv}
+                aria-label={`Tingkat ${lv}`}
+                onClick={() => setFreeLevel(lv)}
+                className={`rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold ${
+                  freeLevel === lv
+                    ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
               >
-                Tes {lv}
+                {lv}
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => onStart(`skill-${freeSkill}-${freeLevel}`)}
+            aria-label={`Mulai latihan bebas ${freeSkill} tingkat ${freeLevel}`}
+            className="btn3d mt-4 w-full rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white"
+          >
+            Mulai Latihan Bebas
+          </button>
         </div>
-        {sessionCard({ id: "exam-sim", title: "Simulasi Ujian", goal: "Vocabulary, grammar, listening, reading, translation seperti ujian sungguhan.", minutes: 20, count: 20, color: "#0b4a6b", dark: "#07344d", icon: GraduationCap })}
-        <button
-          type="button"
-          onClick={onPlacement}
-          className="flex w-full items-center gap-3 eq-card p-3.5 text-left"
-        >
-          <span className="node3d flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
-            <Compass size={26} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg font-bold leading-tight">Cek Level Saya</span>
-            <span className="block text-sm font-semibold text-[var(--dim)]">
-              11 soal singkat untuk estimasi CEFR A1–C1. Hasilnya mengatur susahnya soal latihan. Ulangi sebulan sekali.
-            </span>
-          </span>
-          <Play size={22} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
-        </button>
-      </div>
+      ))}
 
-              </div>
-      </details>
-
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="you" mood="happy" size={44} />
-          <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold leading-tight">Latihan Bebas</span><span className="block text-sm font-semibold text-[var(--dim)]">Bebas memilih kemampuan dan tingkat kesulitan.</span></span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-      <div className="mt-3 eq-card p-4">
-        <p className="font-display font-bold">Kemampuan</p>
-        <div className="chip-row mt-2" role="group" aria-label="Pilih kemampuan free practice">
-          {SKILLS.map((skill) => (
-            <button
-              key={skill.id}
-              type="button"
-              aria-pressed={freeSkill === skill.id}
-              aria-label={`${skill.label}: ${skill.desc}`}
-              onClick={() => setFreeSkill(skill.id)}
-              className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
-                freeSkill === skill.id
-                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface)]"
-              }`}
-            >
-              {skill.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-3 font-display font-bold">Tingkat kesulitan</p>
-        <div className="chip-row mt-2" role="group" aria-label="Pilih tingkat kesulitan free practice">
-          {["A1", "A2", "B1", "B2", "C1"].map((lv) => (
-            <button
-              key={lv}
-              type="button"
-              aria-pressed={freeLevel === lv}
-              aria-label={`Tingkat ${lv}`}
-              onClick={() => setFreeLevel(lv)}
-              className={`rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold ${
-                freeLevel === lv
-                  ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
-                  : "border-[var(--border)] bg-[var(--surface)]"
-              }`}
-            >
-              {lv}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => onStart(`skill-${freeSkill}-${freeLevel}`)}
-          aria-label={`Mulai free practice ${freeSkill} tingkat ${freeLevel}`}
-          className="btn3d mt-4 w-full rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white"
-        >
-          Mulai Free Practice
-        </button>
-      </div>
-
-              </div>
-      </details>
-
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="tourist" mood="happy" size={44} />
-          <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold leading-tight">Translator &amp; Interpreter Academy</span><span className="block text-sm font-semibold text-[var(--dim)]">Jalur khusus penerjemah: makna dan konteks, bukan kata per kata.</span></span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-      <div className="mt-3 grid gap-3">
-        {ACADEMY_MODULES.map((mod) => {
-          const open = openAcademy === mod.id;
-          return (
-            <section key={mod.id} className="overflow-hidden eq-card">
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-label={`${mod.title}, level ${mod.cefr}`}
-                onClick={() => setOpenAcademy(open ? "" : mod.id)}
-                className="flex w-full items-center gap-3 p-4 text-left"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block font-display text-lg font-bold leading-tight">{mod.title}</span>
-                  <span className="block text-sm font-semibold text-[var(--dim)]">{mod.goal}</span>
-                </span>
-                <span className="shrink-0 rounded-full bg-[var(--info-bg)] px-2 py-0.5 text-xs font-black text-[var(--info-text)]">
-                  {mod.cefr}
-                </span>
-                <ChevronDown size={20} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
-              </button>
-              {open && (
-                <div className="border-t-2 border-[var(--border)] px-4 pb-4 pt-3">
-                  <SpeechRow guide="teacher" mood="encourage" size={48}>
-                    <p className="font-semibold leading-relaxed">{mod.explain}</p>
-                  </SpeechRow>
-                  <div className="mt-3 grid gap-2">
-                    {mod.examples.map((e) => (
-                      <div key={e.en} className="flex items-start gap-2.5 rounded-2xl bg-[var(--surface2)] p-3">
-                        <NamedAvatar guide="friend" mood="happy" size={40} />
-                        <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-display font-bold leading-snug">{e.en}</p>
-                          <button
-                            type="button"
-                            aria-label={`Dengarkan: ${e.en}`}
-                            onClick={() => speak(e.en, cefrRate(mod.cefr))}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                          >
-                            <Volume2 size={17} />
-                          </button>
-                        </div>
-                        <p className="text-sm font-semibold text-[var(--dim)]">{e.id} · {e.note}</p>
-                        </div>
-                      </div>
-                    ))}
+      {Object.keys(state.weakness).length > 0 && fold("Peta Kemampuanmu", "Ketepatan jawabanmu per jenis latihan.", (
+        <div className="grid gap-3 py-3">
+          {Object.entries(state.weakness)
+            .map(([type, w]) => ({ type, ...w, total: w.right + w.wrong }))
+            .filter((w) => w.total > 0)
+            .sort((a, b) => b.total - a.total)
+            .map((w) => {
+              const pct = Math.round((w.right / w.total) * 100);
+              return (
+                <div key={w.type}>
+                  <div className="flex justify-between font-display text-sm font-bold">
+                    <span>{TYPE_LABELS[w.type] ?? w.type}</span>
+                    <span className="text-[var(--dim)]">{w.right}/{w.total} benar · {pct}%</span>
                   </div>
-                  <p className="mt-4 font-display font-bold">Latihan terjemahan</p>
-                  <div className="mt-2 grid gap-3">
-                    {mod.drills.map((drill, i) => {
-                      const key = `${mod.id}-${i}`;
-                      const value = drillAnswers[key] ?? "";
-                      const checked = drillChecked[key];
-                      const ok = checked
-                        ? drill.keywords.every((k) => value.toLowerCase().includes(k.toLowerCase())) ||
-                          answerMatches(value, drill.reference)
-                        : false;
-                      return (
-                        <div key={key} className="rounded-2xl border-2 border-[var(--border)] p-3.5">
-                          <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">
-                            {drill.direction === "id-en" ? "Indonesia → Inggris" : "Inggris → Indonesia"}
-                          </p>
-                          <p className="mt-1 font-display text-lg font-bold leading-snug">“{drill.source}”</p>
-                          <label className="mt-2 block">
-                            <span className="sr-only">Terjemahanmu untuk: {drill.source}</span>
-                            <input
-                              value={value}
-                              onChange={(e) => {
-                                setDrillAnswers((prev) => ({ ...prev, [key]: e.target.value }));
-                                setDrillChecked((prev) => ({ ...prev, [key]: false }));
-                              }}
-                              placeholder="Tulis terjemahanmu…"
-                              autoComplete="off"
-                              className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 font-semibold outline-none focus:border-[var(--blue)]"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={!value.trim()}
-                            onClick={() => setDrillChecked((prev) => ({ ...prev, [key]: true }))}
-                            className="btn3d mt-2 w-full rounded-2xl bg-[var(--blue)] px-4 py-2.5 font-display font-bold text-white disabled:opacity-50"
-                            style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-                          >
-                            Periksa
-                          </button>
-                          {checked && (
-                            <div
-                              className={`mt-2 flex items-start gap-2.5 rounded-2xl p-3 ${ok ? "bg-[var(--good-bg)] text-[var(--good-text)]" : "bg-[var(--warn-bg)] text-[var(--warn-text)]"}`}
-                              role="status"
-                            >
-                              <NamedAvatar guide="qori" mood={ok ? "proud" : "encourage"} size={44} />
-                              <div className="min-w-0 flex-1">
-                              <p className="font-display font-bold">
-                                {ok ? "Maknanya tepat!" : "Belum tepat, bandingkan dengan acuan."}
-                              </p>
-                              <p className="mt-0.5 font-semibold">Acuan: “{drill.reference}”</p>
-                              <p className="text-sm font-semibold">{drill.note}</p>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenSpeaking}
-                    className="mt-4 w-full eq-card px-4 py-3 font-display font-bold text-[var(--accent-dark)]"
-                  >
-                    Lanjut latihan lisan di Speaking Studio
-                  </button>
+                  <ProgressBar pct={pct} height={10} color={pct >= 80 ? "var(--accent)" : pct >= 55 ? "var(--gold)" : "var(--red)"} />
                 </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
-
-              </div>
-      </details>
-
-      <details className="mt-4 eq-card overflow-hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
-          <NamedAvatar guide="friend" mood="encourage" size={44} />
-          <span className="flex-1">Speaking Situasi Nyata ({SPEAKING_SCENARIOS.length} tema)</span>
-          <ChevronDown size={20} className="text-[var(--dim)]" />
-        </summary>
-        <p className="px-4 font-semibold text-[var(--dim)]">
-          Ucapkan kalimat kehidupan nyata. Studio lengkapnya ada di menu Speaking.
-        </p>
-        <div className="grid gap-3 p-4 sm:grid-cols-2">
-          {SPEAKING_SCENARIOS.map((scenario) => (
-            <button
-              key={scenario.id}
-              type="button"
-              aria-label={`Mulai latihan speaking ${scenario.title}, level ${scenario.cefr}`}
-              onClick={() => onScenario(scenario)}
-              className="eq-card p-4 text-left"
-            >
-              <span className="flex items-center gap-2.5">
-                <Avatar character={scenarioCharacter(scenario.id)} mood="happy" size={44} className="shrink-0" />
-                <span className="min-w-0 flex-1 font-display text-lg font-bold leading-tight">{scenario.title}</span>
-                <span className="shrink-0 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-xs font-black text-[var(--good-text)]">
-                  {scenario.cefr}
-                </span>
-              </span>
-              <span className="mt-1 block text-sm font-semibold text-[var(--dim)]">{scenario.desc}</span>
-              <span className="mt-2 block text-sm font-bold text-[var(--accent-dark)]">
-                Ngobrol bareng {CHARACTER_INFO[scenarioCharacter(scenario.id)].name} · {scenario.lines.length} kalimat
-              </span>
-            </button>
-          ))}
+              );
+            })}
         </div>
-      </details>
-
-      {Object.keys(state.weakness).length > 0 && (
-        <details className="mt-4 eq-card overflow-hidden" aria-label="Kekuatan dan kelemahan">
-          <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-            <NamedAvatar guide="qori" mood="think" size={44} />
-            <span className="flex-1 font-display text-lg font-bold">Peta Kemampuanmu</span>
-            <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-          </summary>
-          <div className="px-4 pb-4">
-          <div className="mt-3 grid gap-3">
-            {Object.entries(state.weakness)
-              .map(([type, w]) => ({ type, ...w, total: w.right + w.wrong }))
-              .filter((w) => w.total > 0)
-              .sort((a, b) => b.total - a.total)
-              .map((w) => {
-                const pct = Math.round((w.right / w.total) * 100);
-                return (
-                  <div key={w.type}>
-                    <div className="flex justify-between font-display text-sm font-bold">
-                      <span>{TYPE_LABELS[w.type] ?? w.type}</span>
-                      <span className="text-[var(--dim)]">{w.right}/{w.total} benar · {pct}%</span>
-                    </div>
-                    <ProgressBar pct={pct} height={10} color={pct >= 80 ? "var(--accent)" : pct >= 55 ? "var(--gold)" : "var(--red)"} />
-                  </div>
-                );
-              })}
-          </div>
-          </div>
-        </details>
-      )}
+      ))}
     </div>
   );
 }
@@ -2601,7 +2304,7 @@ function TutorScreen({
         setFailedText("");
         onChatted();
       } else {
-        // AI gagal di server: pesan tersimpan, tapi tidak ada XP.
+        // AI/koreksi gagal: pesan tersimpan, tapi tidak ada XP.
         setFailedText(message);
       }
     },
@@ -2655,23 +2358,17 @@ function TutorScreen({
 
   const quickPrompts = [
     "Hello! I want to practice English.",
-    "I goes to school yesterday.",
     "How do I say 'saya lapar' in English?",
-    "Teach me 3 new words today.",
   ];
 
   return (
-    <div className="py-5">
-      <div className="flex items-center gap-3">
-        <Mascot size={64} className="shrink-0" />
-        <div className="flex-1">
-          <h2 className="font-display text-2xl font-bold leading-tight">Qori, AI Tutor-mu</h2>
-          <p className="font-semibold text-[var(--dim)]">
-            Ngobrol bahasa Inggris, dikoreksi dengan ramah. Levelmu: <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
-            {via === "gemini" && " · Memakai Gemini milikmu."}
-            {via === "builtin" && " · Memakai AI bawaan (atur Gemini di Profil bila mau)."}
-          </p>
-        </div>
+    <div className="py-4">
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--dim)]">
+          Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
+          {via === "gemini" && " Memakai AI dari API key milikmu."}
+          {via === "builtin" && " Memakai koreksi pola offline di website ini — bukan AI (atur API key di Profil bila mau)."}
+        </p>
         {messages.length > 0 && !confirmClear && (
           <button
             type="button"
@@ -2710,30 +2407,38 @@ function TutorScreen({
         </p>
       )}
 
-      <div className="mt-4" role="group" aria-label="Mode AI Tutor">
-        <p className="font-display font-bold">Mode Qori</p>
-        <div className="chip-row mt-2">
-          {TUTOR_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-pressed={mode === m.id}
-              aria-label={`Mode ${m.label}: ${m.desc}`}
-              onClick={() => onModeChange(m.id)}
-              className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
-                mode === m.id
-                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface)]"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
+      <details className="mt-2 border-b-2 border-[var(--border)]">
+        <summary className="flex cursor-pointer list-none items-center justify-between py-2.5 font-display font-bold [&::-webkit-details-marker]:hidden">
+          Ganti mode Qori
+          <span className="flex items-center gap-1 text-sm font-semibold text-[var(--dim)]">
+            {TUTOR_MODES.find((m) => m.id === mode)?.label}
+            <ChevronDown size={18} />
+          </span>
+        </summary>
+        <div className="pb-3" role="group" aria-label="Mode AI Tutor">
+          <div className="chip-row">
+            {TUTOR_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={mode === m.id}
+                aria-label={`Mode ${m.label}: ${m.desc}`}
+                onClick={() => onModeChange(m.id)}
+                className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
+                  mode === m.id
+                    ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">
+            {TUTOR_MODES.find((m) => m.id === mode)?.desc}
+          </p>
         </div>
-        <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">
-          {TUTOR_MODES.find((m) => m.id === mode)?.desc}
-        </p>
-      </div>
+      </details>
 
       <div className="chip-row mt-3">
         {quickPrompts.map((q) => (
@@ -2751,16 +2456,15 @@ function TutorScreen({
 
       <div className="mt-5 grid gap-3" aria-live="polite">
         {messages.length === 0 && !send.isPending && (
-          <div className="rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--surface)] p-5 text-center">
+          <div className="py-2 text-center">
             <div className="flex items-end justify-center gap-3">
-              <NamedAvatar guide="friend" mood="happy" size={52} />
               <NamedAvatar guide="qori" mood="encourage" size={64} />
               <NamedAvatar guide="you" mood="think" size={52} />
             </div>
             <p className="mt-2 font-display text-lg font-bold">Mulai ngobrol dengan Qori</p>
-            <p className="mt-1 font-semibold text-[var(--dim)]">
-              Tulis dalam bahasa Inggris sebisamu, atau bahasa Indonesia juga boleh.
-              Salah itu wajar, Qori akan membantu memperbaikinya dengan ramah.
+            <p className="mx-auto mt-1 max-w-sm font-semibold text-[var(--dim)]">
+              Tulis bahasa Inggris sebisamu, atau bahasa Indonesia juga boleh.
+              Salah itu wajar, Qori membantu memperbaikinya dengan ramah.
             </p>
           </div>
         )}
@@ -2900,8 +2604,8 @@ function TutorScreen({
 // ============================ PROFIL ============================
 
 function ProfileScreen({
-  state, lvl, doneCount, progressPct, onUpdate, onPlacement, onOpenShop, onToast, onExam, onReset,
-  upcoming, quests, onClaim, onChoosePlan, onPlanStep, onTogglePlanStep,
+  state, lvl, doneCount, progressPct, onUpdate, onPlacement, onOpenShop, onToast, onReset,
+  quests, onClaim, onChoosePlan, onPlanStep, onTogglePlanStep,
 }: {
   state: GameState;
   lvl: ReturnType<typeof levelOf>;
@@ -2911,9 +2615,7 @@ function ProfileScreen({
   onPlacement: () => void;
   onOpenShop: () => void;
   onToast: (title: string, desc: string) => void;
-  onExam: (id: string) => void;
   onReset: () => Promise<void>;
-  upcoming: FlatLesson;
   quests: ReturnType<typeof dailyQuests>;
   onClaim: (id: string) => void;
   onChoosePlan: (minutes: number) => void;
@@ -2927,17 +2629,32 @@ function ProfileScreen({
   const [view, setView] = useState<"ringkasan" | "pengaturan">("ringkasan");
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const accuracy = state.totalAnswered > 0
-    ? Math.round((state.totalCorrect / state.totalAnswered) * 100)
-    : 0;
+  const [pendingImport, setPendingImport] = useState<GameState | null>(null);
+
+  function exportProgress() {
+    const payload = JSON.stringify(makeProgressExport(state), null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `progres-belajar-bahasa-inggris-${todayKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    onToast("Progres diexport", "Simpan file-nya baik-baik. File ini tidak berisi API key.");
+  }
+
+  async function readImportFile(file: File) {
+    const imported = parseProgressImport(await file.text());
+    if (!imported) {
+      onToast("File tidak dikenal", "Itu bukan file progres Belajar Bahasa Inggris. Progresmu tidak berubah.");
+      return;
+    }
+    setPendingImport(imported);
+  }
 
   const stats = [
-    { label: "Total XP", value: state.xp.toLocaleString("id-ID"), icon: Gem, color: "var(--blue)" },
+    { label: "Total XP (progres)", value: state.xp.toLocaleString("id-ID"), icon: Zap, color: "var(--blue)" },
     { label: "Streak hari", value: `${state.streak}`, icon: Flame, color: "#ff9600" },
-    { label: "Kosakata", value: `${state.vocabLearned.length}/${TOTAL_VOCAB}`, icon: BookOpen, color: "#ce82ff" },
-    { label: "Kemajuan", value: `${progressPct}%`, icon: Target, color: "var(--accent-dark)" },
     { label: "Pelajaran selesai", value: `${doneCount}/${ALL_LESSONS.length}`, icon: GraduationCap, color: "#00c2a8" },
-    { label: "Ketepatan jawaban", value: `${accuracy}%`, icon: Award, color: "var(--gold-dark)" },
   ];
 
   return (
@@ -2974,37 +2691,27 @@ function ProfileScreen({
 
       {view === "ringkasan" && (
         <>
-      {/* Kartu profil */}
-      <section className="eq-card p-4 text-center" aria-label="Profil kamu">
-        <div className="flex items-end justify-center gap-2">
-          <div className="text-center">
-            <Mascot size={64} className="anim-bob" mood={doneCount > 0 ? "celebrate" : "happy"} />
-            <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
-          </div>
-          <NamedAvatar guide="you" mood="happy" size={52} />
-        </div>
+      <section className="text-center" aria-label="Profil kamu">
+        <NamedAvatar guide="you" mood="happy" size={64} />
         <h2 className="mt-1 font-display text-2xl font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
         <p className="font-semibold text-[var(--dim)]">
-          Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {state.freeze > 0 ? `${state.freeze} streak freeze` : "Belum ada streak freeze"}
+          Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% peta selesai
+          {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
         </p>
         <div className="mx-auto mt-3 max-w-sm">
           <div className="flex justify-between font-display text-sm font-bold">
             <span>Level {lvl.level}</span>
             <span className="text-[var(--dim)]">{lvl.into}/{lvl.need} XP ke level {lvl.level + 1}</span>
           </div>
-          <ProgressBar pct={lvl.pct} height={16} color="var(--blue)" />
+          <ProgressBar pct={lvl.pct} height={14} color="var(--blue)" />
         </div>
       </section>
 
-      {/* Statistik */}
-      <section className="eq-card mt-4 grid grid-cols-3" aria-label="Statistik belajar">
+      <section className="mt-4 grid grid-cols-3 border-y-2 border-[var(--border)]" aria-label="Statistik belajar">
         {stats.map((s, i) => {
           const StatIcon = s.icon;
           return (
-            <div
-              key={s.label}
-              className={`px-2 py-3 text-center ${i % 3 !== 0 ? "border-l-2 border-[var(--border)]" : ""} ${i >= 3 ? "border-t-2 border-[var(--border)]" : ""}`}
-            >
+            <div key={s.label} className={`px-2 py-3 text-center ${i > 0 ? "border-l-2 border-[var(--border)]" : ""}`}>
               <p className="flex items-center justify-center gap-1 font-display text-lg font-bold leading-none">
                 <StatIcon size={16} style={{ color: s.color }} /> {s.value}
               </p>
@@ -3014,11 +2721,51 @@ function ProfileScreen({
         })}
       </section>
 
+      {/* Kostum Qori: gunanya koin ∞ yang jujur dan seru */}
+      <section className="mt-5" aria-label="Kostum Qori">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+          <Coins size={20} className="text-[var(--gold-dark)]" /> Kostum Qori
+          <span className="rounded-full bg-[#fff3c4] px-2.5 py-0.5 text-sm font-black text-[#a97b00]">koin ∞</span>
+        </h3>
+        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+          Satu mata uang saja: koin ∞ untuk ganti kostum Qori sepuasnya — gratis,
+          tidak pernah habis, tidak menghalangi belajar. XP hanya penanda progres,
+          hearts unlimited.
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-2.5" role="group" aria-label="Pilih kostum Qori">
+          {COSTUMES.map((c) => {
+            const active = state.costume === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={active}
+                aria-label={`Pakai kostum Qori ${c.label}: ${c.desc}. Koin unlimited.`}
+                onClick={() => {
+                  onUpdate((st) => ({ ...st, costume: c.id }));
+                  onToast(`Kostum ${c.label} dipakai`, "Qori tampil dengan kostum ini di semua layar. Koinmu tetap ∞.");
+                }}
+                className={`flex flex-col items-center rounded-3xl border-2 border-b-4 px-2 py-3 ${
+                  active
+                    ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                <Mascot size={62} costume={c.id} mood="happy" />
+                <span className="mt-1 font-display font-bold leading-tight">{c.label}</span>
+                <span className={`mt-1 rounded-full px-2.5 py-0.5 text-xs font-black ${active ? "bg-[var(--accent)] text-white" : "bg-[#fff3c4] text-[#a97b00]"}`}>
+                  {active ? "Dipakai" : "∞ Pakai"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Quest, rencana, tantangan mingguan, toko: fitur lanjutan di sini,
           bukan menumpuk di Beranda */}
       <TodayPanel
         state={state}
-        upcoming={upcoming}
         quests={quests}
         onClaim={onClaim}
         onOpenShop={onOpenShop}
@@ -3029,14 +2776,14 @@ function ProfileScreen({
       />
 
       {/* Dashboard kemampuan */}
-      <details className="mt-4 eq-card overflow-hidden" aria-label="Dashboard kemampuan">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+      <details className="mt-2 border-b-2 border-[var(--border)]" aria-label="Dashboard kemampuan">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
           <Target size={20} className="text-[var(--accent-dark)]" />
           <span className="flex-1">Kemampuan Nyatamu</span>
           <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-sm text-[var(--dim)]">{cefrEstimate(state)}</span>
           <ChevronDown size={20} className="text-[var(--dim)]" />
         </summary>
-        <div className="px-4 pb-4">
+        <div className="pb-4">
         <p className="text-sm font-semibold text-[var(--dim)]">
           Estimasi level CEFR: <strong>{cefrEstimate(state)}</strong>
           {state.placement
@@ -3052,7 +2799,7 @@ function ProfileScreen({
           <div className="rounded-2xl bg-[var(--warn-bg)] p-3 text-center">
             <p className="font-display text-2xl font-bold leading-none text-[var(--warn-text)]">{m.vocabToReview}</p>
             <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--warn-text)]">
-              Perlu diulang{m.vocabDue > 0 ? ` (${m.vocabDue} jatuh tempo)` : ""}
+              Terjadwal diulang{m.vocabDue > 0 ? ` (${m.vocabDue} jatuh tempo)` : ""}
             </p>
           </div>
           <div className="rounded-2xl bg-[var(--info-bg)] p-3 text-center">
@@ -3107,118 +2854,15 @@ function ProfileScreen({
         </div>
       </details>
 
-      {/* Perkembangan CEFR visual + evaluasi berkala */}
-      <details className="mt-4 eq-card overflow-hidden" aria-label="Perkembangan level CEFR dan evaluasi">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
-          <Mountain size={20} className="text-[var(--accent-dark)]" />
-          <span className="flex-1">Perjalanan CEFR-mu</span>
-          <ChevronDown size={20} className="text-[var(--dim)]" />
-        </summary>
-        <div className="px-4 pb-4">
-        <p className="text-sm font-semibold text-[var(--dim)]">
-          Sudah dipelajari, sedang dipelajari, dikuasai (skor 80%+), dan perlu
-          pengulangan dibedakan dari data latihanmu — bukan dari XP atau streak.
-        </p>
-        <div className="mt-3 grid gap-3">
-          {["A1", "A2", "B1", "B2", "C1"].map((lv) => {
-            const lvLessons = ALL_LESSONS.filter((l) => l.unit.cefr === lv);
-            const learned = lvLessons.filter((l) => state.completed[l.id]).length;
-            const masteredLv = lvLessons.filter(
-              (l) => (state.completed[l.id]?.best ?? 0) >= 80,
-            ).length;
-            const isCurrent = cefrEstimate(state) === lv;
-            return (
-              <div key={lv}>
-                <div className="flex justify-between font-display text-sm font-bold">
-                  <span>
-                    {lv}
-                    {isCurrent && (
-                      <span className="ml-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-black text-white">
-                        SEDANG DIPELAJARI
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[var(--dim)]">
-                    {learned}/{lvLessons.length} dipelajari · {masteredLv} dikuasai
-                  </span>
-                </div>
-                <ProgressBar
-                  pct={(learned / Math.max(1, lvLessons.length)) * 100}
-                  height={12}
-                  color={learned === lvLessons.length ? "var(--gold)" : "var(--accent)"}
-                />
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-          Perlu pengulangan: {m.vocabToReview} materi di bank review
-          {m.vocabDue > 0 ? `, ${m.vocabDue} jatuh tempo hari ini` : ""}.
-          Evaluasi mingguan: tantang dirimu dengan Tes Level {cefrEstimate(state)}.
-          Evaluasi bulanan: ulangi Cek Level Saya dan bandingkan estimasinya.
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onExam(`exam-cefr-${cefrEstimate(state)}`)}
-            className="btn3d rounded-2xl bg-[var(--blue)] px-3 py-3 font-display font-bold text-white"
-            style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-          >
-            Tes Level {cefrEstimate(state)}
-          </button>
-          <button
-            type="button"
-            onClick={() => onExam("exam-sim")}
-            className="eq-card px-3 py-3 font-display font-bold"
-          >
-            Simulasi Ujian
-          </button>
-        </div>
-        <div className="mt-4 border-t-2 border-[var(--border)] pt-3">
-          <div className="flex items-center justify-between font-display text-sm font-bold">
-            <span className="flex items-center gap-1.5">
-              <Trophy size={16} className="text-[var(--gold-dark)]" /> Tantangan Mingguan
-            </span>
-            <span className="text-[var(--dim)]">{state.week.xp}/{state.dailyGoal * 5} XP</span>
-          </div>
-          <div className="mt-1.5">
-            <ProgressBar pct={(state.week.xp / (state.dailyGoal * 5)) * 100} height={12} color="var(--gold)" />
-          </div>
-        </div>
-        </div>
-      </details>
-
-      {/* Jajaran karakter Belajar Bahasa Inggris */}
-      <details className="mt-4 eq-card overflow-hidden" aria-label="Karakter Belajar Bahasa Inggris">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
-          <span className="flex-1 font-display text-lg font-bold">Kenalan dengan Karakter</span>
-          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
-        </summary>
-        <div className="grid grid-cols-3 gap-3 px-4 pb-4">
-          <div className="text-center">
-            <Mascot size={56} mood="encourage" className="mx-auto" />
-            <p className="font-display font-bold leading-tight">Qori</p>
-            <p className="text-xs font-semibold text-[var(--dim)]">Guru &amp; tutormu</p>
-          </div>
-          {(["friend", "seller", "teacher", "tourist", "you"] as const).map((c) => (
-            <div key={c} className="text-center">
-              <Avatar character={c} mood="happy" size={56} className="mx-auto" />
-              <p className="font-display font-bold leading-tight">{CHARACTER_INFO[c].name}</p>
-              <p className="text-xs font-semibold text-[var(--dim)]">{CHARACTER_INFO[c].role}</p>
-            </div>
-          ))}
-        </div>
-      </details>
-
       {/* Pencapaian */}
-      <details className="mt-4 eq-card overflow-hidden" aria-label="Pencapaian">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+      <details className="border-b-2 border-[var(--border)]" aria-label="Pencapaian">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
           <Award size={20} className="text-[var(--gold-dark)]" />
           <span className="flex-1">Pencapaian</span>
           <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-sm text-[var(--dim)]">{state.achievements.length}/{ACHIEVEMENTS.length}</span>
           <ChevronDown size={20} className="text-[var(--dim)]" />
         </summary>
-        <div className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 pb-4 sm:grid-cols-3">
           {ACHIEVEMENTS.map((a) => {
             const unlocked = state.achievements.includes(a.id);
             return (
@@ -3247,13 +2891,13 @@ function ProfileScreen({
 
       {/* Riwayat */}
       {state.history.length > 0 && (
-        <details className="mt-4 eq-card overflow-hidden" aria-label="Riwayat pelajaran">
-          <summary className="flex cursor-pointer list-none items-center gap-2 p-4 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+        <details className="border-b-2 border-[var(--border)]" aria-label="Riwayat pelajaran">
+          <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
             <History size={20} className="text-[var(--blue)]" />
             <span className="flex-1">Riwayat Terakhir</span>
             <ChevronDown size={20} className="text-[var(--dim)]" />
           </summary>
-          <div className="grid gap-2 px-4 pb-4">
+          <div className="grid gap-2 pb-4">
             {state.history.slice(0, 8).map((h, i) => (
               <div key={i} className="flex items-center gap-3 rounded-2xl bg-[var(--bg)] px-3 py-2.5">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${h.kind === "lesson" ? "bg-[var(--good-bg)] text-[var(--good-text)]" : "bg-[var(--info-bg)] text-[var(--info-text)]"}`}>
@@ -3381,9 +3025,134 @@ function ProfileScreen({
           diputar lewat tombol suaranya.
         </p>
 
+        <button
+          type="button"
+          data-sound="none"
+          aria-pressed={state.music}
+          aria-label={`Musik latar ${state.music ? "nyala" : "mati"}. Ketuk untuk ${state.music ? "mematikan" : "menyalakan"}.`}
+          onClick={() => {
+            const next = !state.music;
+            setMusicEnabled(next, state.musicVolume);
+            onUpdate((st) => ({ ...st, music: next }));
+          }}
+          className="mt-3 flex w-full items-center justify-between rounded-2xl border-2 border-[var(--border)] px-4 py-3 font-display font-bold"
+        >
+          <span className="flex items-center gap-2">
+            {state.music
+              ? <span className="music-bars text-[#7c3aed]" aria-hidden="true"><span /><span /><span /></span>
+              : <Music size={20} className="text-[var(--dim)]" />}
+            Musik latar (backsound)
+          </span>
+          <span className={`rounded-full px-3 py-1 text-sm ${state.music ? "bg-[#f3e8ff] text-[#7c3aed]" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
+            {state.music ? "Nyala" : "Mati"}
+          </span>
+        </button>
+        <label className="mt-3 block">
+          <span className="flex items-center justify-between font-display font-bold">
+            Volume musik
+            <span className="text-sm text-[var(--dim)]">{state.musicVolume}%</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={state.musicVolume}
+            disabled={!state.music}
+            aria-label="Volume musik latar"
+            onChange={(e) => {
+              const volume = Number(e.target.value);
+              setMusicEnabled(state.music, volume);
+              onUpdate((st) => ({ ...st, musicVolume: volume }));
+            }}
+            className="eq-volume mt-2 w-full disabled:opacity-40"
+          />
+        </label>
+        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+          Lagu ringan orisinal dari aplikasi, mulai setelah ketukan pertamamu.
+          Otomatis pelan saat listening, pengucapan, mikrofon, dan Qori bicara,
+          jadi suara belajar tidak tertutup. Tombol Musik juga ada di atas layar.
+        </p>
+
       </section>
 
-      {/* Gemini AI Connection */}
+      {/* Cadangan progres + versi: progres tidak boleh hilang diam-diam */}
+      <section className="mt-4 eq-card p-4" aria-label="Cadangan progres dan versi aplikasi">
+        <h3 className="font-display text-lg font-bold">Cadangan Progres</h3>
+        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+          Penting: di <strong>website</strong>, progres hanya tersimpan di Chrome
+          ini (HP/browser ini). Ganti HP, hapus data Chrome, atau pakai browser
+          lain = mulai dari nol. Di Muse progres tersimpan di aplikasi Muse,
+          dan keduanya tidak otomatis sama. Export file cadangan secara berkala.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={exportProgress}
+            className="btn3d rounded-2xl bg-[var(--accent)] px-3 py-3 font-display font-bold text-white"
+          >
+            Export Progres
+          </button>
+          <label className="btn3d flex cursor-pointer items-center justify-center rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-center font-display font-bold">
+            Import Progres
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              aria-label="Pilih file progres untuk diimport"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void readImportFile(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        {pendingImport && (
+          <div className="mt-3 rounded-2xl bg-[var(--warn-bg)] p-3" role="alert">
+            <p className="font-display font-bold text-[var(--warn-text)]">
+              Ganti progres sekarang dengan file ini?
+            </p>
+            <p className="text-sm font-semibold text-[var(--warn-text)]">
+              File berisi {Object.keys(pendingImport.completed).length} pelajaran selesai
+              dan {pendingImport.xp.toLocaleString("id-ID")} XP. Progres yang sekarang
+              ({doneCount} pelajaran, {state.xp.toLocaleString("id-ID")} XP) akan diganti.
+              API key tidak ikut berubah.
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="btn3d rounded-2xl bg-[var(--accent)] px-3 py-2.5 font-display font-bold text-white"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdate(() => pendingImport);
+                  setPendingImport(null);
+                  onToast("Progres diimport", "Progres dari file cadangan sudah dipakai.");
+                }}
+                className="btn3d rounded-2xl bg-[var(--red)] px-3 py-2.5 font-display font-bold text-white"
+              >
+                Ya, ganti
+              </button>
+            </div>
+          </div>
+        )}
+        <p className="mt-3 border-t-2 border-[var(--border)] pt-3 text-sm font-semibold text-[var(--dim)]">
+          {LEVEL_SCOPE_LABEL}
+        </p>
+        <p className="mt-1 text-sm font-bold text-[var(--dim)]" aria-label={`Versi aplikasi ${APP_VERSION}`}>
+          Belajar Bahasa Inggris · Versi {APP_VERSION}
+        </p>
+        <p className="text-xs font-semibold text-[var(--dim)]">
+          Cek versi ini sama di Muse dan website untuk memastikan isinya sama.
+        </p>
+      </section>
+
+      {/* AI Connection (semua provider) */}
       <GeminiSettings onToast={onToast} />
 
       {/* Zona bahaya: terpisah jelas dari pengaturan biasa */}
@@ -3393,7 +3162,7 @@ function ProfileScreen({
         </h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
           Menghapus XP, streak, bintang, pencapaian, dan riwayat. Tidak bisa
-          dibatalkan. Gemini API key tidak ikut terhapus.
+          dibatalkan. API key tidak ikut terhapus.
         </p>
         <button
           type="button"
@@ -3412,7 +3181,7 @@ function ProfileScreen({
             <Mascot size={80} mood="sad" className="mx-auto" />
             <h3 className="mt-2 font-display text-xl font-bold">Reset semua progres?</h3>
             <p className="mt-1 font-semibold text-[var(--dim)]">
-              XP, streak, koin, bintang, pencapaian, riwayat chat, dan riwayat speaking akan hilang dan kamu mulai dari nol. Gemini API key tersimpan tidak ikut dihapus (hapus terpisah di Gemini AI Connection bila mau).
+              XP, streak, koin, bintang, pencapaian, riwayat chat, dan riwayat speaking akan hilang dan kamu mulai dari nol. API key tersimpan tidak ikut dihapus (hapus terpisah di AI Connection bila mau).
               Tindakan ini tidak bisa dibatalkan.
             </p>
             <div className="mt-4 grid gap-2">
@@ -3449,22 +3218,24 @@ function ProfileScreen({
 }
 
 // ============================ PENGANTAR PELAJARAN ============================
+// Seperti les singkat satu layar: judul, contoh dengar-tirukan, kata
+// baru (maksimal 6, dengan bunyinya), penjelasan ringkas, satu tombol.
 
 function LessonIntro({
-  lesson, done, hearts, boost, onClose, onStart,
+  lesson, done, boost, onClose, onStart,
 }: {
   lesson: FlatLesson;
   done: boolean;
-  hearts: number;
   boost: boolean;
   onClose: () => void;
   onStart: () => void;
 }) {
-  const UnitIcon = UNIT_ICONS[lesson.unit.icon] ?? Star;
+  const vocab = lesson.vocab.slice(0, 6);
+  const examples = lesson.examples.slice(0, 2);
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
       <div className="pt-safe">
-        <div className="mx-auto w-full max-w-xl px-4 pb-36 pt-4">
+        <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -3474,99 +3245,70 @@ function LessonIntro({
             <ChevronDown size={26} className="rotate-90" />
           </button>
 
-          <div
-            className="mt-2 rounded-2xl p-5 text-white"
-            style={{ background: lesson.unit.color, boxShadow: `0 4px 0 ${lesson.unit.dark}` }}
-          >
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-xs font-black uppercase tracking-wider opacity-90">
-                  <UnitIcon size={16} /> {lesson.unit.cefr} · {lesson.unit.title}
-                  {done && " · Sudah selesai"}
-                </p>
-                <h2 className="mt-1 font-display text-3xl font-bold leading-tight">{lesson.title}</h2>
-                <p className="font-semibold opacity-95">Tujuan: {lesson.goal}</p>
-              </div>
-              <div className="shrink-0 text-center">
-                <Mascot size={84} mood="encourage" className="anim-bob" />
-                <span className="block text-xs font-black">Qori</span>
-              </div>
-            </div>
+          <p className="mt-1 text-xs font-black uppercase tracking-wider" style={{ color: lesson.unit.dark }}>
+            {lesson.unit.cefr} · {lesson.unit.title}{done ? " · Sudah selesai" : ""}
+          </p>
+          <h2 className="font-display text-3xl font-bold leading-tight">{lesson.title}</h2>
+          <p className="font-semibold text-[var(--dim)]">Tujuan: {lesson.goal}</p>
+
+          <div className="mt-4">
+            <SpeechRow guide="teacher" mood="encourage" size={52}>
+              <p className="font-semibold leading-relaxed">{lesson.explain}</p>
+            </SpeechRow>
           </div>
 
-          <section className="mt-4 eq-card p-4" aria-label="Penjelasan materi">
-            <h3 className="flex items-center gap-2 font-display text-lg font-bold">
-              <GraduationCap size={20} className="text-[var(--accent-dark)]" /> Penjelasan
-            </h3>
-            <div className="mt-3">
-              <SpeechRow guide="teacher" mood="encourage" size={52}>
-                <p className="leading-relaxed font-semibold">{lesson.explain}</p>
+          <h3 className="mt-5 font-display text-lg font-bold">Dengarkan &amp; tirukan</h3>
+          <div className="mt-2 grid gap-3">
+            {examples.map((e, i) => (
+              <SpeechRow
+                key={e.en}
+                guide={i % 2 === 0 ? "friend" : "you"}
+                mood="happy"
+                size={44}
+                side={i % 2 === 0 ? "left" : "right"}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-display text-lg font-bold leading-snug">{e.en}</p>
+                  <button
+                    type="button"
+                    aria-label={`Dengarkan: ${e.en}`}
+                    onClick={() => speak(e.en, cefrRate(lesson.unit.cefr))}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                  >
+                    <Volume2 size={17} />
+                  </button>
+                </div>
+                <p className="text-sm font-semibold text-[var(--dim)]">{e.id}</p>
               </SpeechRow>
-            </div>
-          </section>
+            ))}
+          </div>
 
-          <section className="mt-4 eq-card p-4" aria-label="Contoh kalimat">
-            <h3 className="font-display text-lg font-bold">Contoh Kalimat</h3>
-            <div className="mt-3 grid gap-3">
-              {lesson.examples.map((e, i) => (
-                <SpeechRow
-                  key={e.en}
-                  guide={i % 2 === 0 ? "friend" : "you"}
-                  mood="happy"
-                  size={48}
-                  side={i % 2 === 0 ? "left" : "right"}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-display text-lg font-bold leading-snug">{e.en}</p>
-                    <button
-                      type="button"
-                      aria-label={`Dengarkan: ${e.en}`}
-                      onClick={() => speak(e.en, cefrRate(lesson.unit.cefr))}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                    >
-                      <Volume2 size={17} />
-                    </button>
-                  </div>
-                  <p className="font-semibold text-[var(--dim)]">{e.id}</p>
-                  <p className="mt-1 text-sm font-semibold text-[var(--accent-dark)]">{e.note}</p>
-                </SpeechRow>
-              ))}
-            </div>
-          </section>
+          <h3 className="mt-5 font-display text-lg font-bold">Kata baru</h3>
+          <p className="text-sm font-semibold text-[var(--dim)]">
+            Ketuk kata untuk mendengar bunyinya. Tulisan kecil di bawahnya panduan bunyi sederhana.
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {vocab.map((w) => (
+              <button
+                key={w.en}
+                type="button"
+                aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
+                onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
+                className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-3 text-left"
+              >
+                <span className="flex items-center justify-between gap-1 font-display font-bold leading-tight">
+                  {w.en}
+                  <Volume2 size={15} className="shrink-0 text-[var(--blue)]" />
+                </span>
+                <span className="block text-xs font-bold text-[var(--blue-dark)]">{pronounceGuide(w.en)}</span>
+                <span className="block text-sm font-semibold text-[var(--dim)]">{w.id}</span>
+              </button>
+            ))}
+          </div>
 
-          <section className="mt-4 eq-card p-4" aria-label="Kosakata baru">
-            <div className="flex items-center gap-3">
-              <NamedAvatar guide="friend" mood="happy" size={48} />
-              <div>
-                <h3 className="font-display text-lg font-bold leading-tight">Kosakata Baru</h3>
-                <p className="text-sm font-semibold text-[var(--dim)]">Nara menemanimu. Ketuk kata untuk mendengar pengucapannya.</p>
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {lesson.vocab.map((w) => (
-                <button
-                  key={w.en}
-                  type="button"
-                  aria-label={`${w.en} artinya ${w.id}. Ketuk untuk dengar.`}
-                  onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
-                  className="rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] p-3 text-left"
-                >
-                  <span className="flex items-center justify-between gap-1 font-display font-bold leading-tight">
-                    {w.en}
-                    <Volume2 size={15} className="shrink-0 text-[var(--blue)]" />
-                  </span>
-                  <span className="text-sm font-semibold text-[var(--dim)]">{w.id}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <p className="mt-4 flex items-center justify-center gap-2 text-center font-semibold text-[var(--dim)]">
-            <Heart size={17} className="text-[var(--red)]" fill="currentColor" />
-            {hearts > 0
-              ? `Hearts kamu: ${hearts}. Jawaban salah mengurangi 1 heart.`
-              : "Hearts kamu habis. Isi ulang di toko — koinmu unlimited (∞)!"}
-            {boost && <span className="font-display font-bold text-[#7a5b00]">Boost XP 2x aktif!</span>}
+          <p className="mt-4 text-center text-sm font-semibold text-[var(--dim)]">
+            Salah tidak apa-apa: hearts unlimited, belajar tidak pernah berhenti.
+            {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
           </p>
         </div>
       </div>
@@ -3578,7 +3320,7 @@ function LessonIntro({
               type="button"
               data-sound="primary"
               onClick={onStart}
-              className="btn3d flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
             >
               <Play size={22} fill="currentColor" />
               {done ? "Ulangi Latihan" : "Mulai Latihan"}
@@ -3591,6 +3333,7 @@ function LessonIntro({
 }
 
 // ============================ SELESAI ============================
+// Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.
 
 function FinishScreen({
   info, onClose, onNext, onPractice,
@@ -3607,21 +3350,15 @@ function FinishScreen({
         ? "Hebat! Kamu menguasai materi ini."
         : info.accuracy >= 60
           ? "Bagus! Sedikit lagi menuju sempurna."
-          : "Kamu sudah berusaha, itu yang terpenting. Review kesalahannya di menu Latihan ya.";
+          : "Kamu sudah berusaha, itu yang terpenting. Materinya sudah dijadwalkan di Review Ingatan, menu Latihan.";
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <div className="flex items-end justify-center gap-2">
-            <NamedAvatar guide="friend" mood="proud" size={64} />
-            <div className="text-center">
-              <Mascot size={118} mood="celebrate" className="anim-bob" />
-              <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
-            </div>
-            <NamedAvatar guide="you" mood="proud" size={64} />
-          </div>
-          <h2 className="mt-3 font-display text-3xl font-bold">Pelajaran Selesai!</h2>
+          <Mascot size={118} mood="celebrate" className="anim-bob" />
+          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
 
           <div className="mt-4 flex gap-2" aria-label={`${info.stars} dari 3 bintang`}>
@@ -3636,71 +3373,37 @@ function FinishScreen({
             ))}
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
-
-          <div className="mt-6 grid w-full grid-cols-3 gap-3">
-            <div className="rounded-2xl border-2 border-[#ffd9a8] bg-[var(--warn-bg)] p-3">
-              <Zap size={24} className="mx-auto text-[#ff9600]" fill="currentColor" />
-              <p className="mt-1 font-display text-2xl font-bold leading-none text-[var(--warn-text)]">+{info.xp}</p>
-              <p className="text-xs font-black uppercase tracking-wide text-[var(--warn-text)]">
-                XP{info.boosted ? " (2x boost)" : ""}
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#b8e6ff] bg-[var(--info-bg)] p-3">
-              <Target size={24} className="mx-auto text-[var(--blue)]" />
-              <p className="mt-1 font-display text-2xl font-bold leading-none text-[var(--info-text)]">{info.accuracy}%</p>
-              <p className="text-xs font-black uppercase tracking-wide text-[var(--info-text)]">
-                {info.correct}/{info.total} benar
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#ffe58a] bg-[var(--warn-bg)] p-3">
-              <Coins size={24} className="mx-auto text-[var(--gold-dark)]" />
-              <p className="mt-1 font-display text-2xl font-bold leading-none text-[var(--warn-text)]">+{info.coins}</p>
-              <p className="text-xs font-black uppercase tracking-wide text-[var(--warn-text)]">Koin</p>
-            </div>
-          </div>
-
+          <p className="mt-2 font-display font-bold text-[var(--dim)]">
+            +{info.xp} XP{info.boosted ? " (2x boost)" : ""} · {info.correct}/{info.total} benar ({info.accuracy}%) · +{info.coins} koin
+            {info.newVocab > 0 ? ` · +${info.newVocab} kata baru` : ""}
+          </p>
           {info.reduced && (
-            <p className="mt-4 rounded-full bg-[var(--surface2)] px-4 py-2 font-display font-bold text-[var(--dim)]">
+            <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
               Pengulangan hari ini: XP dan koin lebih kecil. Materi baru memberi hadiah penuh.
             </p>
           )}
-          {info.newVocab > 0 && (
-            <p className="mt-4 rounded-full bg-[var(--good-bg)] px-4 py-2 font-display font-bold text-[var(--good-text)]">
-              +{info.newVocab} kosakata baru masuk koleksimu
-            </p>
-          )}
-          <p className="mt-4 eq-card p-4 font-semibold text-[var(--dim)]">
+          <p className="mt-3 max-w-sm font-semibold text-[var(--dim)]">
             {info.accuracy < 70
-              ? "Evaluasi Qori: materi ini masih perlu diulang. Buka menu Latihan lalu Review Kesalahan supaya kata yang tadi salah jadi nempel di ingatan."
+              ? "Saran Qori: besok materi ini muncul lagi di Review Ingatan supaya nempel lama."
               : info.accuracy < 90
-                ? "Evaluasi Qori: hampir dikuasai. Rekomendasi berikutnya: Review Kesalahan sebentar, lalu lanjut level berikutnya."
-                : "Evaluasi Qori: materi ini kamu kuasai. Rekomendasi berikutnya: naik ke level selanjutnya atau coba Speaking Studio untuk memakai materinya bicara."}
+                ? "Saran Qori: review sebentar, lalu lanjut level berikutnya."
+                : "Saran Qori: naik ke level selanjutnya, atau pakai materinya di menu Bicara."}
           </p>
 
-          <div className="mt-8 grid w-full gap-3">
-            {info.isLesson && info.nextTitle && (
-              <button
-                type="button"
-                data-sound="primary"
-                onClick={onNext}
-                className="btn3d w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
-              >
-                Lanjut: {info.nextTitle}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onPractice}
-              className="w-full eq-card px-4 py-3.5 font-display font-bold"
-            >
+          <button
+            type="button"
+            data-sound="primary"
+            onClick={info.isLesson && info.nextTitle ? onNext : onClose}
+            className="btn3d mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+          >
+            {info.isLesson && info.nextTitle ? `Lanjut: ${info.nextTitle}` : "Lanjut"}
+          </button>
+          <div className="mt-2 flex gap-6">
+            <button type="button" onClick={onPractice} className="py-2 font-display font-bold text-[var(--blue-dark)] underline">
               Latihan tambahan
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full rounded-2xl px-4 py-3 font-display font-bold text-[var(--dim)]"
-            >
-              Kembali ke Beranda
+            <button type="button" onClick={onClose} className="py-2 font-display font-bold text-[var(--dim)] underline">
+              Beranda
             </button>
           </div>
         </div>
@@ -3710,40 +3413,37 @@ function FinishScreen({
 }
 
 // ============================ HASIL TES LEVEL ============================
+// Nama panggilan ditanyakan di sini, sesudah cek — bukan di sambutan.
+// Lompat level tidak menandai pelajaran bawah selesai.
 
 function PlacementResultScreen({
-  result, canSkip, hasProgress, onStartFromLevel, onStartFromScratch,
+  result, canSkip, hasProgress, initialName, onStartFromLevel, onStartFromScratch,
 }: {
   result: PlacementResult;
   canSkip: boolean;
   hasProgress: boolean;
-  onStartFromLevel: () => void;
-  onStartFromScratch: () => void;
+  initialName: string;
+  onStartFromLevel: (name: string) => void;
+  onStartFromScratch: (name: string) => void;
 }) {
+  const [name, setName] = useState(initialName);
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <div className="flex items-end justify-center gap-2">
-            <div className="text-center">
-              <Mascot size={110} mood="celebrate" className="anim-bob" />
-              <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
-            </div>
-            <NamedAvatar guide="you" mood="proud" size={64} />
-          </div>
-          <h2 className="mt-3 font-display text-3xl font-bold">Estimasi Levelmu: {result.level}</h2>
+          <Mascot size={110} mood="celebrate" className="anim-bob" />
+          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <h2 className="mt-2 font-display text-3xl font-bold">Estimasi Levelmu: {result.level}</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">
-            Skor cek level {result.score}%. Kamu hanya naik level bila menguasai
-            level di bawahnya, jadi hasilnya hati-hati. Soal Latihan Cepat dan
-            Tantangan Campuran sekarang menyesuaikan level ini, lalu bergerak
-            pelan-pelan mengikuti jawabanmu.
-            {hasProgress ? " Progres belajarmu tidak dihapus." : ""}
+            Skor {result.score}%. Kamu hanya naik level bila menguasai level di
+            bawahnya, jadi hasilnya hati-hati. Soal latihan sekarang menyesuaikan
+            level ini.{hasProgress ? " Progres belajarmu tidak dihapus." : ""}
           </p>
-          <div className="mt-5 grid w-full gap-2">
+          <div className="mt-5 w-full divide-y-2 divide-[var(--border)]">
             {result.perLevel.map((row) => (
-              <div key={row.level} className="flex items-center gap-3 eq-card px-4 py-2.5">
-                <span className="w-10 font-display text-lg font-bold">{row.level}</span>
+              <div key={row.level} className="flex items-center gap-3 py-2.5">
+                <span className="w-10 text-left font-display text-lg font-bold">{row.level}</span>
                 <span className="flex-1">
                   <ProgressBar pct={row.total > 0 ? (row.correct / row.total) * 100 : 0} height={12} color={row.correct >= 2 ? "var(--accent)" : "var(--gold)"} />
                 </span>
@@ -3751,23 +3451,40 @@ function PlacementResultScreen({
               </div>
             ))}
           </div>
-          <div className="mt-7 grid w-full gap-3">
+
+          {!initialName && (
+            <label className="mt-5 block w-full text-left">
+              <span className="font-display font-bold">
+                Nama panggilanmu <span className="text-sm font-semibold text-[var(--dim)]">(boleh kosong)</span>
+              </span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Andi"
+                maxLength={30}
+                className="mt-1 w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
+              />
+            </label>
+          )}
+
+          <div className="mt-6 grid w-full gap-2">
             {canSkip ? (
               <>
                 <button
                   type="button"
-                  onClick={onStartFromLevel}
-                  className="btn3d w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+                  data-sound="primary"
+                  onClick={() => onStartFromLevel(name.trim())}
+                  className="btn3d flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
                 >
                   Mulai dari level {result.level}
                 </button>
                 <p className="text-sm font-semibold text-[var(--dim)]">
-                  Pelajaran di bawah {result.level} ditandai selesai (tetap bisa diulang kapan saja).
+                  Pelajaran di bawah {result.level} terbuka untuk diulang — tidak ditandai selesai.
                 </p>
                 <button
                   type="button"
-                  onClick={onStartFromScratch}
-                  className="w-full eq-card px-4 py-3.5 font-display font-bold"
+                  onClick={() => onStartFromScratch(name.trim())}
+                  className="py-2 font-display font-bold text-[var(--blue-dark)] underline"
                 >
                   {hasProgress ? "Tetap di titik belajarku sekarang" : "Tetap mulai dari awal (A1)"}
                 </button>
@@ -3775,8 +3492,9 @@ function PlacementResultScreen({
             ) : (
               <button
                 type="button"
-                onClick={onStartFromScratch}
-                className="btn3d w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+                data-sound="primary"
+                onClick={() => onStartFromScratch(name.trim())}
+                className="btn3d flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
               >
                 {hasProgress ? "Kembali belajar" : `Mulai belajar dari ${result.level}`}
               </button>
@@ -3819,24 +3537,23 @@ function ShopSheet({
           </span>
         </div>
         <p className="mt-1 font-semibold text-[var(--dim)]">
-          Koinmu unlimited (∞), tidak akan pernah habis — ambil hearts, freeze,
-          atau boost kapan saja biar belajar sambil main terus jalan.
-          Hearts kamu sekarang: {state.hearts}/{MAX_HEARTS}
-          {state.freeze > 0 ? ` · Streak freeze: ${state.freeze}` : ""}
+          Satu mata uang saja: koin unlimited (∞), tidak akan pernah habis.
+          Pakai untuk streak freeze, boost XP, dan ganti kostum Qori di Profil.
+          Hearts unlimited, jadi salah tidak pernah menghentikan belajar.
+          {state.freeze > 0 ? ` Streak freeze: ${state.freeze}.` : ""}
           {state.boost ? " · Boost XP aktif" : ""}
         </p>
 
         <div className="mt-4 grid gap-3">
           {SHOP.map((item) => {
             const disabled =
-              (item.id === "hearts" && state.hearts >= MAX_HEARTS) ||
               (item.id === "boost" && state.boost) ||
               (item.id === "freeze" && state.freeze >= 3);
             return (
               <div key={item.id} className="flex items-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] p-4">
                 <span
                   className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white ${
-                    item.id === "hearts" ? "bg-[var(--red)]" : item.id === "freeze" ? "bg-[var(--blue)]" : "bg-[#ff9600]"
+                    item.id === "freeze" ? "bg-[var(--blue)]" : "bg-[#ff9600]"
                   }`}
                 >
                   <Icon name={item.icon} size={28} />
@@ -3866,8 +3583,8 @@ function ShopSheet({
         <div className="mt-4 flex items-start gap-3 rounded-2xl bg-[var(--surface2)] p-4">
           <Shield size={22} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
           <p className="text-sm font-semibold">
-            Cara gratis memulihkan hearts: tunggu 30 menit per heart, atau selesaikan
-            Review Kesalahan di menu Latihan untuk +1 heart.
+            XP hanya penanda progres belajarmu, bukan mata uang. Yang bisa
+            dipakai hanya koin ∞ — dan koin tidak pernah habis.
           </p>
         </div>
 

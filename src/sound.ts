@@ -116,10 +116,30 @@ export function notifySpeechStarted(text: string, rate: number): void {
   speechActiveUntilMs = Date.now() + estimatedMs;
   // Potong ekor bunyi tombol yang masih berbunyi agar pengucapan bersih.
   silenceUiTail();
+  // Musik latar otomatis pelan (ducking) selama listening/pengucapan/AI
+  // bicara, lalu kembali sendiri setelah selesai.
+  duckMusic(true);
+  if (speechDuckTimer) clearTimeout(speechDuckTimer);
+  speechDuckTimer = setTimeout(() => {
+    speechActiveUntilMs = 0;
+    if (!micActive) duckMusic(false);
+  }, estimatedMs);
 }
 
 export function notifySpeechEnded(): void {
   speechActiveUntilMs = 0;
+  if (speechDuckTimer) clearTimeout(speechDuckTimer);
+  speechDuckTimer = null;
+  if (!micActive) duckMusic(false);
+}
+
+let speechDuckTimer: ReturnType<typeof setTimeout> | null = null;
+let micActive = false;
+
+/** Mikrofon aktif: musik latar pelan agar suara pengguna jelas terekam. */
+export function notifyMicActive(active: boolean): void {
+  micActive = active;
+  duckMusic(active || isSpeechActive());
 }
 
 export function isSpeechActive(nowMs: number = Date.now()): boolean {
@@ -130,6 +150,8 @@ export function isSpeechActive(nowMs: number = Date.now()): boolean {
 
 let audioCtx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** Titik masuk rantai keluaran (lowpass -> kompresor -> speaker). */
+let outputNode: AudioNode | null = null;
 let activeVoices = 0;
 const lastPlayedAt: Partial<Record<SoundKind, number>> = {};
 const MAX_VOICES = 4;
@@ -159,6 +181,7 @@ function ensureContext(): AudioContext | null {
     compressor.attack.value = 0.003;
     compressor.release.value = 0.16;
     master.connect(lowpass).connect(compressor).connect(audioCtx.destination);
+    outputNode = lowpass;
 
     // Hormati mode senyap sebisa mungkin: sesi audio "ambient" di
     // Safari/iOS mengikuti saklar senyap dan bercampur dengan audio lain,
@@ -177,6 +200,10 @@ function ensureContext(): AudioContext | null {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && audioCtx && audioCtx.state === "running") {
         void audioCtx.suspend();
+      } else if (!document.hidden && musicWanted && audioCtx) {
+        // Kembali terlihat & musik memang menyala: lanjutkan lagunya.
+        void audioCtx.resume();
+        startMusicScheduler();
       }
     });
   }
@@ -253,4 +280,175 @@ export function playSound(kind: SoundKind, enabled: boolean): void {
   } catch {
     /* suara opsional, abaikan kegagalan */
   }
+}
+
+// ============================ MUSIK LATAR (BACKSOUND) ============================
+// Lagu latar ORISINAL hasil sintesis langsung di aplikasi: petikan lembut
+// ala ukulele/piano kecil + bass pelan + melodi pentatonik jarang-jarang.
+// Tanpa file lagu berhak cipta, tanpa unduhan, volume sengaja kecil supaya
+// tidak mengganggu belajar. Hanya mulai setelah ketukan pengguna (aturan
+// browser), otomatis pelan saat listening/pengucapan/mikrofon/AI bicara
+// (ducking), dan berhenti saat aplikasi disembunyikan.
+
+/** Tempo santai; tidak memacu, tidak mengantukkan. */
+export const MUSIC_BPM = 92;
+/** Volume musik maksimum (gain) — selalu di bawah suara belajar. */
+export const MUSIC_MAX_GAIN = 0.14;
+/** Saat ducking musik tinggal sekian bagian dari volume normalnya. */
+export const MUSIC_DUCK_RATIO = 0.12;
+
+/**
+ * Progresi akor orisinal 8 bar (Hz akar akor + nada petiknya):
+ * C – Am – F – G – C – Am – F – G, pola cerah yang akrab di telinga.
+ */
+export const MUSIC_CHORDS: { root: number; notes: number[] }[] = [
+  { root: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
+  { root: 110.0, notes: [220.0, 261.63, 329.63, 440.0] }, // Am
+  { root: 87.31, notes: [174.61, 220.0, 261.63, 349.23] }, // F
+  { root: 98.0, notes: [196.0, 246.94, 293.66, 392.0] }, // G
+  { root: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
+  { root: 110.0, notes: [220.0, 261.63, 329.63, 440.0] }, // Am
+  { root: 87.31, notes: [174.61, 220.0, 261.63, 349.23] }, // F
+  { root: 98.0, notes: [293.66, 392.0, 493.88, 587.33] }, // G naik, penutup loop
+];
+
+/** Melodi pentatonik jarang-jarang per bar: [ketukan, Hz] (maks 2 nada/bar). */
+export const MUSIC_MELODY: [number, number][][] = [
+  [[0, 659.25], [2.5, 587.33]],
+  [[1, 523.25]],
+  [[0, 440.0], [3, 523.25]],
+  [[2, 587.33]],
+  [[0, 783.99], [2, 659.25]],
+  [[1.5, 523.25]],
+  [[0, 587.33], [2.5, 440.0]],
+  [[1, 493.88], [3, 587.33]],
+];
+
+/** Gain musik dari pengaturan volume 0-100 + keadaan ducking. Murni, teruji. */
+export function musicGainFor(volume: number, ducked: boolean): number {
+  const v = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 0)) / 100;
+  // Kurva halus: slider kecil benar-benar pelan, bukan linear kasar.
+  const base = MUSIC_MAX_GAIN * v * v + MUSIC_MAX_GAIN * 0.25 * v;
+  return ducked ? base * MUSIC_DUCK_RATIO : base;
+}
+
+let musicWanted = false;
+let musicVolume = 35;
+let musicDucked = false;
+let musicGain: GainNode | null = null;
+let musicTimer: ReturnType<typeof setInterval> | null = null;
+let nextBarAt = 0;
+let barIndex = 0;
+
+function applyMusicGain(fadeSeconds = 0.35): void {
+  if (!audioCtx || !musicGain) return;
+  const target = musicWanted ? musicGainFor(musicVolume, musicDucked) : 0.0001;
+  const now = audioCtx.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setTargetAtTime(Math.max(0.0001, target), now, fadeSeconds / 3);
+}
+
+/** Pelankan (atau kembalikan) musik latar, mis. saat TTS/mikrofon aktif. */
+export function duckMusic(ducked: boolean): void {
+  musicDucked = ducked;
+  applyMusicGain(ducked ? 0.18 : 0.6);
+}
+
+function pluck(ctx: AudioContext, freq: number, start: number, peak: number, dur: number): void {
+  if (!musicGain) return;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  gain.connect(musicGain);
+  const osc = ctx.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.value = freq;
+  osc.connect(gain);
+  const harmGain = ctx.createGain();
+  harmGain.gain.value = 0.22;
+  const harm = ctx.createOscillator();
+  harm.type = "sine";
+  harm.frequency.value = freq * 2;
+  harm.connect(harmGain).connect(gain);
+  osc.start(start);
+  harm.start(start);
+  osc.stop(start + dur + 0.05);
+  harm.stop(start + dur + 0.05);
+}
+
+function scheduleBar(ctx: AudioContext, bar: number, startAt: number): void {
+  const chord = MUSIC_CHORDS[bar % MUSIC_CHORDS.length];
+  if (!chord) return;
+  const beat = 60 / MUSIC_BPM;
+  // Bass pelan di ketukan 1 dan 3.
+  pluck(ctx, chord.root, startAt, 0.5, beat * 1.8);
+  pluck(ctx, chord.root, startAt + beat * 2, 0.34, beat * 1.6);
+  // Petikan akor bergelombang (arpagio naik-turun) tiap setengah ketukan.
+  const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
+  pattern.forEach((noteIdx, i) => {
+    const freq = chord.notes[noteIdx];
+    if (!freq) return;
+    pluck(ctx, freq, startAt + i * beat * 0.5, i % 2 === 0 ? 0.3 : 0.2, beat * 0.95);
+  });
+  // Melodi tipis di atasnya.
+  for (const [beatPos, freq] of MUSIC_MELODY[bar % MUSIC_MELODY.length] ?? []) {
+    pluck(ctx, freq, startAt + beatPos * beat, 0.26, beat * 1.7);
+  }
+}
+
+function startMusicScheduler(): void {
+  if (!musicWanted || musicTimer || typeof document === "undefined" || document.hidden) return;
+  const ctx = ensureContext();
+  if (!ctx || !outputNode) return;
+  if (!musicGain) {
+    musicGain = ctx.createGain();
+    musicGain.gain.value = 0.0001;
+    musicGain.connect(outputNode);
+  }
+  const beat = 60 / MUSIC_BPM;
+  if (nextBarAt < ctx.currentTime + 0.05) nextBarAt = ctx.currentTime + 0.08;
+  const tick = () => {
+    if (!musicWanted || !audioCtx) return;
+    // Jadwalkan bar berikutnya sedikit di depan agar tidak putus-putus.
+    while (nextBarAt < audioCtx.currentTime + beat * 4.5) {
+      scheduleBar(audioCtx, barIndex, nextBarAt);
+      barIndex += 1;
+      nextBarAt += beat * 4;
+    }
+  };
+  tick();
+  musicTimer = setInterval(tick, 400);
+  applyMusicGain(0.8);
+}
+
+function stopMusicScheduler(): void {
+  if (musicTimer) clearInterval(musicTimer);
+  musicTimer = null;
+  nextBarAt = 0;
+  applyMusicGain(0.3);
+}
+
+/**
+ * Nyalakan/matikan musik latar + atur volumenya (0-100).
+ * Dipanggil dari ketukan pengguna; sebelum ada ketukan browser memang
+ * melarang audio, jadi aplikasi memanggil ini pada interaksi pertama.
+ */
+export function setMusicEnabled(enabled: boolean, volume: number): void {
+  musicWanted = enabled;
+  musicVolume = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 35));
+  try {
+    if (enabled) {
+      startMusicScheduler();
+      applyMusicGain(0.8);
+    } else {
+      stopMusicScheduler();
+    }
+  } catch {
+    /* musik opsional, kegagalan tidak mengganggu belajar */
+  }
+}
+
+export function isMusicWanted(): boolean {
+  return musicWanted;
 }

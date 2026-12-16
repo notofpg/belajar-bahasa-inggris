@@ -45,13 +45,13 @@ export interface GeminiModel {
   supportedGenerationMethods?: string[];
 }
 
-/** Pilih model text-generation yang tersedia; jangan hardcode model mati. */
-export function pickModel(models: GeminiModel[]): string | null {
+/** Urutkan model text-generation yang tersedia; jangan hardcode model mati. */
+export function rankModels(models: GeminiModel[]): string[] {
   const usable = models
     .map((m) => ({ id: m.name.replace(/^models\//, ""), methods: m.supportedGenerationMethods ?? [] }))
     .filter((m) => m.methods.includes("generateContent"))
     .filter((m) => !/embedding|aqa|imagen|veo|tts|audio|image/i.test(m.id));
-  if (!usable.length) return null;
+  if (!usable.length) return [];
   const rank = (id: string) => {
     let score = 0;
     if (/flash/.test(id)) score += 40;
@@ -63,7 +63,12 @@ export function pickModel(models: GeminiModel[]): string | null {
     return score;
   };
   usable.sort((a, b) => rank(b.id) - rank(a.id));
-  return usable[0].id;
+  return usable.map((m) => m.id);
+}
+
+/** Pilih model text-generation terbaik yang tersedia. */
+export function pickModel(models: GeminiModel[]): string | null {
+  return rankModels(models)[0] ?? null;
 }
 
 export function errorDiagnostic(status: number | null): { title: string; fix: string } {
@@ -118,6 +123,8 @@ function diagnosticFor(err: unknown): { title: string; fix: string } {
 export interface TestResult {
   ok: boolean;
   model?: string;
+  /** Semua model teks kompatibel, terurut — untuk fallback model. */
+  models?: string[];
   status?: number | null;
   title: string;
   fix?: string;
@@ -139,25 +146,43 @@ export async function testGeminiKey(key: string): Promise<TestResult> {
     return { ok: false, status: res.status, title: d.title, fix: d.fix, testedAt };
   }
   const data = (await res.json().catch(() => ({}))) as { models?: GeminiModel[] };
-  const model = pickModel(data.models ?? []);
-  if (!model) {
-    return { ok: false, status: 404, title: "Tidak ada model teks untuk key ini", fix: "Buat key baru di Google AI Studio dari proyek yang mengaktifkan Gemini API.", testedAt };
+  const models = rankModels(data.models ?? []);
+  if (!models.length) {
+    return { ok: false, status: 404, models, title: "Tidak ada model teks untuk key ini", fix: "Buat key baru di Google AI Studio dari proyek yang mengaktifkan Gemini API.", testedAt };
   }
-  // Daftar model saja tidak cukup: buktikan generateContent benar-benar jalan.
-  try {
-    const gen = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      body: JSON.stringify({ contents: [{ parts: [{ text: "Reply with exactly: OK" }] }], generationConfig: { maxOutputTokens: 8 } }),
-    });
-    if (!gen.ok) {
+  // Daftar model saja tidak cukup: buktikan generateContent benar-benar
+  // jalan. Bila model teratas tidak tersedia (404/5xx), turun terurut ke
+  // model berikutnya; error auth/kuota tidak sembuh dengan ganti model.
+  let last: TestResult | null = null;
+  for (const model of models.slice(0, 4)) {
+    try {
+      const gen = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        body: JSON.stringify({ contents: [{ parts: [{ text: "Reply with exactly: OK" }] }], generationConfig: { maxOutputTokens: 8 } }),
+      });
+      if (gen.ok) {
+        return { ok: true, model, models, title: `Terhubung — model ${model}`, testedAt };
+      }
       const d = errorDiagnostic(gen.status);
-      return { ok: false, status: gen.status, model, title: d.title, fix: d.fix, testedAt };
+      last = { ok: false, status: gen.status, model, models, title: d.title, fix: d.fix, testedAt };
+      if ([400, 401, 403, 429].includes(gen.status)) break;
+    } catch (err) {
+      const d = diagnosticFor(err);
+      last = { ok: false, status: null, model, models, title: d.title, fix: d.fix, testedAt };
+      if (err instanceof GeminiTimeoutError) break;
     }
-  } catch (err) {
-    const d = diagnosticFor(err);
-    return { ok: false, status: null, model, title: d.title, fix: d.fix, testedAt };
   }
-  return { ok: true, model, title: `Terhubung — model ${model}`, testedAt };
+  return last as TestResult;
+}
+
+/** Error generate dengan status HTTP Google (null = jaringan/timeout). */
+export class GeminiHttpError extends Error {
+  status: number | null;
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.name = "GeminiHttpError";
+    this.status = status;
+  }
 }
 
 export async function generateWithGemini(key: string, model: string, prompt: string): Promise<string> {
@@ -169,16 +194,43 @@ export async function generateWithGemini(key: string, model: string, prompt: str
     });
   } catch (err) {
     const d = diagnosticFor(err);
-    throw new Error(`${d.title}. ${d.fix}`);
+    throw new GeminiHttpError(`${d.title}. ${d.fix}`, null);
   }
   if (!res.ok) {
     const d = errorDiagnostic(res.status);
-    throw new Error(`${d.title}. ${d.fix}`);
+    throw new GeminiHttpError(`${d.title}. ${d.fix}`, res.status);
   }
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-  if (!text) throw new Error("AI tidak memberi jawaban. Coba lagi ya.");
+  if (!text) throw new GeminiHttpError("AI tidak memberi jawaban. Coba lagi ya.", 503);
   return text;
+}
+
+/**
+ * Generate dengan fallback model terurut pada satu key: model tersimpan
+ * dulu, lalu model lain yang pernah ditemukan untuk key ini (maks. 4).
+ * Error auth/kuota (400/401/403/429) berhenti di key ini — pemanggil
+ * boleh mencoba key terhubung lain.
+ */
+export async function generateWithFallback(
+  key: string,
+  preferredModel: string | null,
+  knownModels: string[],
+  prompt: string,
+): Promise<{ text: string; model: string }> {
+  const order = [...new Set([preferredModel, ...knownModels].filter(Boolean) as string[])];
+  let lastError: unknown = new Error("Tidak ada model untuk key ini.");
+  for (const model of order.slice(0, 4)) {
+    try {
+      const text = await generateWithGemini(key, model, prompt);
+      return { text, model };
+    } catch (err) {
+      lastError = err;
+      const status = err instanceof GeminiHttpError ? err.status : null;
+      if (status !== null && [400, 401, 403, 429].includes(status)) break;
+    }
+  }
+  throw lastError;
 }
 
 // --- Penyimpanan key lokal (banyak key, tanpa batas dua) ---

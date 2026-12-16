@@ -6,6 +6,7 @@
 import {
   BANK_LEVELS, BANK_THEMES, bankWords, type BankLevel, type BankWord,
 } from "./wordbank";
+import { BANK_EXTRA_DIALOGUES } from "./bankextra";
 
 export type Vocab = { en: string; id: string };
 export type Example = { en: string; id: string; note: string };
@@ -887,11 +888,11 @@ UNITS.push(
 // file paket baru) tanpa mengubah kode lain. Urutan jalur dijaga oleh
 // pengurutan CEFR stabil di bawah, jadi paket boleh ditambah di mana saja.
 // Target perencanaan konten jangka panjang (bukan klaim sudah tercapai):
-// Target ~110 unit tercapai lewat Bank Kata (wordbank.ts): 12 tema x
-// 4 level (A1-B2) x 2 unit = 96 unit baru + 19 unit lama = 115 unit,
-// 345 pelajaran. C1 tetap 3 unit lama; bank kata berhenti di B2.
+// 12 tema x 4 level (A1-B2) x 2 unit = 96 unit bank kata + 23 unit
+// tulisan tangan (termasuk 7 unit C1) = 119 unit, 357 pelajaran.
+// Bank kata kini A1-C1 dengan 1.000+ kata unik (wordbank.ts + bankextra.ts).
 export const CURRICULUM_PLAN: Record<string, number> = {
-  A1: 29, A2: 28, B1: 28, B2: 27, C1: 3,
+  A1: 29, A2: 28, B1: 28, B2: 27, C1: 7,
 };
 
 UNITS.push(
@@ -1189,6 +1190,245 @@ UNITS.push(
 );
 
 
+// Unit C1 tambahan (tulisan tangan): menyeimbangkan C1 yang sebelumnya
+// hanya 3 unit. Ditambahkan di akhir jalur C1 agar progres lama utuh.
+UNITS.push(
+  {
+    id: "u20", cefr: "C1", title: "Bicara Mahir & Diskusi", desc: "Opini bernuansa, menyela sopan, dan merangkum",
+    color: "#ce82ff", dark: "#a560d8", icon: "chat",
+    lessons: [
+      {
+        id: "u20l1", title: "Opini Bernuansa", goal: "Menyampaikan pendapat tanpa terdengar mutlak",
+        explain: "Penutur mahir melembutkan klaim: \"It seems to me that...\" (sepertinya bagi saya), \"to some extent\" (sampai batas tertentu), \"arguably\" (bisa dibilang). Ini bukan ragu, tapi akurat: dunia jarang hitam-putih.",
+        examples: ex([
+          ["It seems to me that remote work suits parents.", "Sepertinya bagi saya kerja jarak jauh cocok untuk orang tua.", "Opini pribadi yang lembut."],
+          ["To some extent, money does buy comfort.", "Sampai batas tertentu, uang memang membeli kenyamanan.", "Mengakui sebagian kebenaran."],
+          ["Arguably, practice matters more than talent.", "Bisa dibilang, latihan lebih penting daripada bakat.", "Arguably membuka ruang debat."],
+        ]),
+        vocab: v([["arguably", "bisa dibilang"], ["to some extent", "sampai batas tertentu"], ["seem", "tampak / sepertinya"], ["nuance", "nuansa"], ["perspective", "sudut pandang"], ["tendency", "kecenderungan"]]),
+        sentences: v([
+          ["It seems to me that practice works", "Sepertinya bagi saya latihan itu berhasil"],
+          ["To some extent I agree with you", "Sampai batas tertentu saya setuju denganmu"],
+          ["Every perspective teaches us something", "Setiap sudut pandang mengajarkan sesuatu"],
+          ["Nuance matters in honest discussion", "Nuansa penting dalam diskusi jujur"],
+        ]),
+        grammar: { q: "___ , daily practice beats rare intensity.", options: ["Arguably", "Argument", "Argue to", "Argued yesterday"], answer: "Arguably", why: "Arguably di awal kalimat melembutkan klaim." },
+        dialogue: { line: "Do you think talent is everything?", speaker: "tourist", answer: "Not exactly. Talent helps, but consistent practice matters more.", options: ["Not exactly. Talent helps, but consistent practice matters more.", "Yes, talent is a thing.", "I think yesterday.", "Talent is expensive."], why: "Jawaban bernuansa mengakui sebagian lalu memberi bobot." },
+      },
+      {
+        id: "u20l2", title: "Menyela & Mengambil Giliran", goal: "Masuk percakapan dengan sopan dan tegas",
+        explain: "Menyela sopan: \"Sorry to interrupt, but...\" (maaf menyela), \"If I may add...\" (izinkan saya menambahkan), \"Let me finish this point\" (izinkan saya menyelesaikan poin ini). Tegas tanpa kasar adalah keterampilan mahir.",
+        examples: ex([
+          ["Sorry to interrupt, but the figures differ.", "Maaf menyela, tapi angkanya berbeda.", "Menyela untuk koreksi penting."],
+          ["If I may add, the village needs water first.", "Izinkan saya menambahkan, desa butuh air dulu.", "Menambah poin dengan hormat."],
+          ["Let me finish this point, then I will listen.", "Izinkan saya menyelesaikan poin ini, lalu saya mendengarkan.", "Menjaga giliran bicara."],
+        ]),
+        vocab: v([["interrupt", "menyela"], ["add a point", "menambahkan poin"], ["turn to speak", "giliran bicara"], ["clarify", "mengklarifikasi"], ["briefly", "secara singkat"], ["respectfully", "dengan hormat"]]),
+        sentences: v([
+          ["Sorry to interrupt but this matters", "Maaf menyela tapi ini penting"],
+          ["If I may add one more point", "Izinkan saya menambahkan satu poin lagi"],
+          ["Please clarify what you mean", "Tolong klarifikasi maksudmu"],
+          ["Let me explain briefly", "Izinkan saya menjelaskan secara singkat"],
+        ]),
+        grammar: { q: "If I ___ add, costs keep rising.", options: ["may", "may to", "mays", "might yesterday"], answer: "may", why: "If I may add adalah frasa sopan baku." },
+      },
+      {
+        id: "u20l3", title: "Merangkum & Menyimpulkan", goal: "Menutup diskusi dengan ringkasan yang adil",
+        explain: "Merangkum adil: \"In short...\" (singkatnya), \"The main point is...\" (poin utamanya), \"We seem to agree that...\" (kita tampaknya sepakat bahwa). Ringkasan yang baik membuat lawan merasa didengar.",
+        examples: ex([
+          ["In short, we need time and funding.", "Singkatnya, kita butuh waktu dan dana.", "In short merangkum cepat."],
+          ["The main point is consistency, not speed.", "Poin utamanya konsistensi, bukan kecepatan.", "Menegaskan inti."],
+          ["We seem to agree that practice works.", "Kita tampaknya sepakat bahwa latihan berhasil.", "Menemukan kesepakatan."],
+        ]),
+        vocab: v([["in short", "singkatnya"], ["main point", "poin utama"], ["agree that", "sepakat bahwa"], ["conclude", "menyimpulkan"], ["overall", "secara keseluruhan"], ["consensus", "kesepakatan bersama"]]),
+        sentences: v([
+          ["In short we need more time", "Singkatnya kita butuh lebih banyak waktu"],
+          ["The main point is clear", "Poin utamanya jelas"],
+          ["Overall the plan is sound", "Secara keseluruhan rencananya masuk akal"],
+          ["We reached a consensus today", "Kita mencapai kesepakatan hari ini"],
+        ]),
+        grammar: { q: "___ , the evidence supports daily practice.", options: ["Overall", "Over all to", "All over yesterday", "Overalls"], answer: "Overall", why: "Overall membuka kesimpulan umum." },
+        reading: { text: "Good discussion is not about winning. Skilled speakers listen fully, acknowledge valid points, and only then present their own view. Paradoxically, conceding a small point often strengthens the larger argument.", q: "What does the writer suggest?", options: ["Listening and conceding can strengthen arguments", "Winning is the only goal", "Never acknowledge other views", "Speaking louder persuades people"], answer: "Listening and conceding can strengthen arguments" },
+      },
+    ],
+  },
+  {
+    id: "u21", cefr: "C1", title: "Kerja & Kepemimpinan", desc: "Delegasi, konflik, dan negosiasi lanjut",
+    color: "#1cb0f6", dark: "#1899d6", icon: "briefcase",
+    lessons: [
+      {
+        id: "u21l1", title: "Mendelegasikan dengan Jelas", goal: "Memberi tugas tanpa micromanaging",
+        explain: "Delegasi jelas menyebut hasil, tenggat, dan batas wewenang: \"You own this report; the deadline is Friday; ask me only about budget.\" (kamu penanggung jawab laporan ini; tenggat Jumat; tanya saya hanya soal anggaran).",
+        examples: ex([
+          ["You own this project from today.", "Kamu penanggung jawab proyek ini mulai hari ini.", "Own = bertanggung jawab penuh."],
+          ["The deadline is Friday, no extensions.", "Tenggatnya Jumat, tanpa perpanjangan.", "Batas yang tegas dan jelas."],
+          ["Update me briefly every Monday.", "Beri saya kabar singkat setiap Senin.", "Briefly = singkat, tidak bertele-tele."],
+        ]),
+        vocab: v([["delegate", "mendelegasikan"], ["deadline", "tenggat"], ["authority", "wewenang"], ["outcome", "hasil akhir"], ["brief update", "kabar singkat"], ["accountable", "bertanggung jawab"]]),
+        sentences: v([
+          ["You own this project now", "Kamu penanggung jawab proyek ini sekarang"],
+          ["The deadline is Friday", "Tenggatnya hari Jumat"],
+          ["Update me briefly on Monday", "Beri kabar singkat hari Senin"],
+          ["Clear outcomes prevent confusion", "Hasil yang jelas mencegah kebingungan"],
+        ]),
+        grammar: { q: "She is accountable ___ the final report.", options: ["for", "to report", "with report", "by report"], answer: "for", why: "Accountable for + tanggung jawab." },
+      },
+      {
+        id: "u21l2", title: "Mengelola Konflik", goal: "Menengahi perbedaan tanpa memperkeruh",
+        explain: "Bahasa penengah: \"Let us focus on the problem, not the person\" (fokus pada masalah, bukan orangnya), \"What do you need to move forward?\" (apa yang kamu butuhkan untuk maju?). Pisahkan fakta, perasaan, dan kebutuhan.",
+        examples: ex([
+          ["Let us focus on the problem, not the person.", "Mari fokus pada masalahnya, bukan orangnya.", "Prinsip mediasi utama."],
+          ["What do you need to move forward?", "Apa yang kamu butuhkan untuk bisa maju?", "Pertanyaan membuka jalan keluar."],
+          ["I hear your frustration, and I want to help.", "Saya mendengar kekesalanmu, dan saya ingin membantu.", "Mengakui perasaan dulu."],
+        ]),
+        vocab: v([["conflict", "konflik"], ["mediate", "menengahi"], ["frustration", "kekesalan"], ["move forward", "maju / melanjutkan"], ["compromise", "kompromi"], ["tension", "ketegangan"]]),
+        sentences: v([
+          ["Focus on the problem not the person", "Fokus pada masalah bukan orangnya"],
+          ["What do you need to move forward", "Apa yang kamu butuhkan untuk maju"],
+          ["Compromise requires listening first", "Kompromi butuh mendengarkan dulu"],
+          ["Tension falls when people feel heard", "Ketegangan turun saat orang merasa didengar"],
+        ]),
+        grammar: { q: "What do you need ___ forward?", options: ["to move", "move yesterday", "moves", "moving to"], answer: "to move", why: "Need to + verb 1: need to move." },
+        dialogue: { line: "Your team keeps missing deadlines.", speaker: "teacher", answer: "You are right. Let us look at the causes and fix the schedule together.", options: ["You are right. Let us look at the causes and fix the schedule together.", "Deadlines are dates.", "My team is lazy only.", "Yes, yesterday."], why: "Mengakui masalah lalu mengajak memperbaiki bersama." },
+      },
+      {
+        id: "u21l3", title: "Negosiasi Lanjut", goal: "Tawar-menawar dengan kepentingan, bukan posisi",
+        explain: "Negosiator mahir menggali kepentingan di balik posisi: \"Help me understand your constraint\" (bantu saya memahami kendalamu). Tawarkan paket, bukan satu angka: harga, waktu, dan layanan bisa ditukar.",
+        examples: ex([
+          ["Help me understand your constraint.", "Bantu saya memahami kendalamu.", "Menggali alasan di balik posisi."],
+          ["If you extend the contract, we can lower the price.", "Jika Anda memperpanjang kontrak, kami bisa menurunkan harga.", "Tawaran paket bersyarat."],
+          ["That works for us, provided payment is monthly.", "Itu cocok bagi kami, asalkan pembayaran bulanan.", "Provided = asalkan."],
+        ]),
+        vocab: v([["negotiate", "bernegosiasi"], ["constraint", "kendala"], ["provided that", "asalkan"], ["trade-off", "tukar tambah / konsekuensi pilihan"], ["mutual benefit", "keuntungan bersama"], ["counteroffer", "tawaran balasan"]]),
+        sentences: v([
+          ["Help me understand your constraint", "Bantu saya memahami kendalamu"],
+          ["That works provided payment is monthly", "Itu cocok asalkan pembayaran bulanan"],
+          ["Mutual benefit sustains partnerships", "Keuntungan bersama menjaga kemitraan"],
+          ["Every choice involves a trade-off", "Setiap pilihan melibatkan tukar tambah"],
+        ]),
+        grammar: { q: "We can start Monday, ___ the contract is signed.", options: ["provided", "provide to", "providing yesterday", "provides"], answer: "provided", why: "Provided (that) = asalkan, syarat formal." },
+      },
+    ],
+  },
+  {
+    id: "u22", cefr: "C1", title: "Media & Informasi", desc: "Cek fakta, bias, dan menilai sumber",
+    color: "#ff9600", dark: "#e08600", icon: "book",
+    lessons: [
+      {
+        id: "u22l1", title: "Cek Fakta", goal: "Memeriksa klaim sebelum membagikannya",
+        explain: "Sebelum membagikan: siapa sumbernya, kapan, dan apakah media lain melaporkan hal sama? Frasa: \"according to\" (menurut), \"unverified\" (belum terverifikasi), \"the claim lacks evidence\" (klaimnya kekurangan bukti).",
+        examples: ex([
+          ["According to the ministry, prices fell.", "Menurut kementerian, harga turun.", "According to menyebut sumber."],
+          ["That video is still unverified.", "Video itu masih belum terverifikasi.", "Unverified = belum terbukti benar."],
+          ["The claim lacks solid evidence.", "Klaim itu kekurangan bukti kuat.", "Lacks = kekurangan."],
+        ]),
+        vocab: v([["according to", "menurut"], ["unverified", "belum terverifikasi"], ["evidence", "bukti"], ["claim", "klaim"], ["source", "sumber"], ["misleading", "menyesatkan"]]),
+        sentences: v([
+          ["According to the report prices fell", "Menurut laporan harga turun"],
+          ["That claim lacks evidence", "Klaim itu kekurangan bukti"],
+          ["Check the source before sharing", "Periksa sumbernya sebelum membagikan"],
+          ["Misleading headlines spread fast", "Judul menyesatkan menyebar cepat"],
+        ]),
+        grammar: { q: "___ the report, harvests improved this year.", options: ["According to", "According with", "Accord to", "Accordingly to"], answer: "According to", why: "Frasa baku: according to + sumber." },
+      },
+      {
+        id: "u22l2", title: "Bias & Sudut Pandang", goal: "Mengenali keberpihakan dalam berita",
+        explain: "Bias tampak dari pilihan kata (\"regime\" vs \"government\"), siapa yang dikutip, dan apa yang dihilangkan. Tanya: \"Whose voice is missing?\" (suara siapa yang hilang?).",
+        examples: ex([
+          ["Whose voice is missing in this story?", "Suara siapa yang hilang dalam berita ini?", "Pertanyaan kritis utama."],
+          ["Word choice reveals bias.", "Pilihan kata mengungkapkan keberpihakan.", "Reveal = mengungkapkan."],
+          ["Both sides deserve a hearing.", "Kedua pihak berhak didengar.", "Prinsip keberimbangan."],
+        ]),
+        vocab: v([["bias", "keberpihakan"], ["word choice", "pilihan kata"], ["missing voice", "suara yang hilang"], ["balanced", "berimbang"], ["headline", "judul berita"], ["framing", "pembingkaian"]]),
+        sentences: v([
+          ["Whose voice is missing here", "Suara siapa yang hilang di sini"],
+          ["Word choice reveals bias", "Pilihan kata mengungkapkan keberpihakan"],
+          ["Balanced reporting hears both sides", "Pemberitaan berimbang mendengar kedua pihak"],
+          ["Headlines frame how we think", "Judul membingkai cara kita berpikir"],
+        ]),
+        grammar: { q: "The article is biased ___ one party.", options: ["towards", "to bias", "with bias to", "by bias"], answer: "towards", why: "Biased towards = berpihak kepada." },
+        reading: { text: "A headline can be accurate yet misleading. Selecting one dramatic detail while omitting context shapes what readers feel before they learn the facts. Critical readers therefore read beyond headlines and compare several sources.", q: "What is the main warning?", options: ["Accurate headlines can still mislead through selection", "Headlines are always false", "Readers should avoid news", "Context never matters"], answer: "Accurate headlines can still mislead through selection" },
+      },
+      {
+        id: "u22l3", title: "Menilai Sumber", goal: "Memilih sumber yang layak dipercaya",
+        explain: "Sumber kuat: penulis jelas, tanggal jelas, data bisa ditelusuri, dan berani mengoreksi kesalahan. Frasa: \"peer-reviewed\" (ditinjau sejawat), \"primary source\" (sumber primer), \"retraction\" (penarikan kembali).",
+        examples: ex([
+          ["Peer-reviewed studies carry more weight.", "Studi yang ditinjau sejawat lebih berbobot.", "Carry weight = punya bobot kepercayaan."],
+          ["Go back to the primary source.", "Kembali ke sumber primernya.", "Sumber asal, bukan kutipan kutipan."],
+          ["The journal issued a retraction.", "Jurnal itu menerbitkan penarikan kembali.", "Retraction tanda kejujuran ilmiah."],
+        ]),
+        vocab: v([["peer-reviewed", "ditinjau sejawat"], ["primary source", "sumber primer"], ["retraction", "penarikan kembali"], ["credible", "layak dipercaya"], ["traceable", "bisa ditelusuri"], ["correction", "koreksi"]]),
+        sentences: v([
+          ["Peer-reviewed studies carry weight", "Studi ditinjau sejawat berbobot"],
+          ["Go back to the primary source", "Kembali ke sumber primer"],
+          ["Credible sources correct mistakes", "Sumber terpercaya mengoreksi kesalahan"],
+          ["Traceable data builds trust", "Data yang bisa ditelusuri membangun kepercayaan"],
+        ]),
+        grammar: { q: "This source is more ___ than anonymous posts.", options: ["credible", "credibly", "credit to", "crediting"], answer: "credible", why: "More + kata sifat: more credible." },
+      },
+    ],
+  },
+  {
+    id: "u23", cefr: "C1", title: "Hidup & Masyarakat", desc: "Lingkungan, teknologi dan etika, masa depan",
+    color: "#00c2a8", dark: "#009e88", icon: "cloud",
+    lessons: [
+      {
+        id: "u23l1", title: "Lingkungan & Tanggung Jawab", goal: "Membahas isu lingkungan dengan bahasa tepat",
+        explain: "Kosakata lingkungan mahir: \"sustainable\" (berkelanjutan), \"carbon footprint\" (jejak karbon), \"biodiversity\" (keanekaragaman hayati). Argumen kuat menghubungkan sebab, dampak, dan solusi.",
+        examples: ex([
+          ["Planting trees protects biodiversity.", "Menanam pohon melindungi keanekaragaman hayati.", "Sebab dan dampak jelas."],
+          ["Our carbon footprint shrinks with public transport.", "Jejak karbon kita menyusut dengan transportasi umum.", "Shrink = menyusut."],
+          ["Sustainable farming feeds future generations.", "Pertanian berkelanjutan memberi makan generasi mendatang.", "Future generations = generasi mendatang."],
+        ]),
+        vocab: v([["sustainable", "berkelanjutan"], ["biodiversity", "keanekaragaman hayati"], ["carbon footprint", "jejak karbon"], ["generation", "generasi"], ["protect", "melindungi"], ["resource", "sumber daya"]]),
+        sentences: v([
+          ["Planting trees protects biodiversity", "Menanam pohon melindungi keanekaragaman hayati"],
+          ["Sustainable farming feeds generations", "Pertanian berkelanjutan memberi makan generasi"],
+          ["Protect water as a shared resource", "Lindungi air sebagai sumber daya bersama"],
+          ["Small habits shrink our footprint", "Kebiasaan kecil menyusutkan jejak kita"],
+        ]),
+        grammar: { q: "If we plant more trees, the air ___ cleaner.", options: ["will become", "becomes yesterday", "become will", "became will"], answer: "will become", why: "Syarat nyata: If + present, will + verb 1." },
+      },
+      {
+        id: "u23l2", title: "Teknologi & Etika", goal: "Menilai teknologi dari sisi manusia",
+        explain: "Pertanyaan etis teknologi: siapa diuntungkan, siapa dirugikan, dan siapa bertanggung jawab? Frasa: \"accountability\" (akuntabilitas), \"informed consent\" (persetujuan setelah paham), \"human oversight\" (pengawasan manusia).",
+        examples: ex([
+          ["Algorithms need human oversight.", "Algoritma butuh pengawasan manusia.", "Oversight = pengawasan bertanggung jawab."],
+          ["Users deserve informed consent.", "Pengguna berhak atas persetujuan setelah paham.", "Consent bukan sekadar klik setuju."],
+          ["Who is accountable when AI errs?", "Siapa bertanggung jawab saat AI keliru?", "Pertanyaan akuntabilitas inti."],
+        ]),
+        vocab: v([["accountability", "akuntabilitas"], ["informed consent", "persetujuan setelah paham"], ["oversight", "pengawasan"], ["algorithm", "algoritma"], ["privacy", "privasi"], ["transparency", "transparansi"]]),
+        sentences: v([
+          ["Algorithms need human oversight", "Algoritma butuh pengawasan manusia"],
+          ["Users deserve informed consent", "Pengguna berhak atas persetujuan paham"],
+          ["Transparency builds public trust", "Transparansi membangun kepercayaan publik"],
+          ["Privacy is a human right", "Privasi adalah hak manusia"],
+        ]),
+        grammar: { q: "Companies must be accountable ___ their algorithms.", options: ["for", "to algorithm", "with algorithm", "by algorithm"], answer: "for", why: "Accountable for + hal yang dipertanggungjawabkan." },
+        dialogue: { line: "Should schools ban phones entirely?", speaker: "friend", answer: "Not entirely. Clear rules teach responsible use better than bans.", options: ["Not entirely. Clear rules teach responsible use better than bans.", "Phones are evil only.", "Schools are big.", "Yes, yesterday."], why: "Jawaban bernuansa dengan alasan pendidikan." },
+      },
+      {
+        id: "u23l3", title: "Masa Depan & Harapan", goal: "Berbicara tentang masa depan dengan optimisme realistis",
+        explain: "Optimisme realistis: \"There are grounds for hope\" (ada alasan untuk berharap), \"challenges remain\" (tantangan tetap ada), \"step by step\" (selangkah demi selangkah). Mahir bukan berarti naif.",
+        examples: ex([
+          ["There are grounds for hope in education.", "Ada alasan untuk berharap dalam pendidikan.", "Grounds for hope = dasar harapan."],
+          ["Challenges remain, but progress is real.", "Tantangan tetap ada, tapi kemajuannya nyata.", "Dua sisi dalam satu kalimat."],
+          ["Step by step, villages are changing.", "Selangkah demi selangkah, desa-desa berubah.", "Step by step = bertahap."],
+        ]),
+        vocab: v([["grounds for hope", "alasan untuk berharap"], ["challenge", "tantangan"], ["progress", "kemajuan"], ["step by step", "selangkah demi selangkah"], ["realistic", "realistis"], ["future generations", "generasi mendatang"]]),
+        sentences: v([
+          ["There are grounds for hope", "Ada alasan untuk berharap"],
+          ["Challenges remain but progress is real", "Tantangan tetap ada tapi kemajuan nyata"],
+          ["Step by step we improve", "Selangkah demi selangkah kita membaik"],
+          ["Realistic hope sustains effort", "Harapan realistis menopang usaha"],
+        ]),
+        grammar: { q: "There ___ grounds for hope in this data.", options: ["are", "is grounds", "be", "are to"], answer: "are", why: "Grounds jamak, jadi there are." },
+        reading: { text: "Optimism without evidence is wishful thinking, while pessimism without action is surrender. Between them lies realistic hope: seeing problems clearly, trusting that effort matters, and working step by step with others.", q: "What is realistic hope, according to the text?", options: ["Clear sight plus effort with others", "Ignoring problems", "Waiting for luck", "Giving up quietly"], answer: "Clear sight plus effort with others" },
+      },
+    ],
+  },
+);
+
 // ===================== UNIT DARI BANK KATA =====================
 // 12 tema x 4 level (A1-B2) x 2 unit = 96 unit, masing-masing 3 pelajaran.
 // Unit 1 mengenalkan 6 kata pertama tema+level itu, unit 2 enam kata
@@ -1217,6 +1457,14 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "this / these", explain: "\"This\" untuk satu benda dekat, \"these\" untuk banyak benda dekat.", q: "___ are my friends.", options: ["These", "This", "That is", "It"], answer: "These", why: "Friends jamak dan dekat, jadi these." },
     { title: "in / on / at", explain: "In untuk kota/bulan/ruangan, on untuk hari/meja, at untuk jam/tempat titik.", q: "The book is ___ the table.", options: ["on", "in", "at", "to"], answer: "on", why: "Di atas meja memakai on." },
     { title: "Pertanyaan dengan do", explain: "Tanya kebiasaan: \"Do you like tea?\" Jawab singkat: \"Yes, I do.\"", q: "___ you like coffee?", options: ["Do", "Does you", "Is", "Are you like"], answer: "Do", why: "Untuk you, pertanyaan memakai Do." },
+    { title: "a / an", explain: "\"A\" sebelum bunyi konsonan, \"an\" sebelum bunyi vokal: a book, an apple.", q: "I eat ___ apple every day.", options: ["an", "a", "the apple one", "some apple"], answer: "an", why: "Apple diawali bunyi vokal, jadi an." },
+    { title: "my / your / his / her", explain: "Kata milik: my (saya), your (kamu), his (dia laki-laki), her (dia perempuan).", q: "This is Sari. ___ bag is blue.", options: ["Her", "His", "My bag is", "Your bag is"], answer: "Her", why: "Sari perempuan, jadi her." },
+    { title: "there is / there are", explain: "\"There is\" untuk satu benda, \"there are\" untuk banyak: There is a cat. There are two cats.", q: "___ three books on the table.", options: ["There are", "There is", "It is books", "They is"], answer: "There are", why: "Three books jamak, jadi there are." },
+    { title: "want to", explain: "\"Want to\" + verb 1 artinya ingin: I want to learn English.", q: "I want to ___ English.", options: ["learn", "learns", "learned yesterday", "learning to"], answer: "learn", why: "Setelah want to selalu verb 1." },
+    { title: "like + -ing", explain: "Kesukaan: like + verb-ing. I like reading. She likes cooking.", q: "She likes ___ in the morning.", options: ["cooking", "cook yesterday", "cooks to", "cook to"], answer: "cooking", why: "Setelah likes untuk kesukaan memakai verb-ing." },
+    { title: "How many / How much", explain: "How many untuk benda terhitung (books), how much untuk harga/tak terhitung (money, water).", q: "___ students are in your class?", options: ["How many", "How much", "How is", "How do"], answer: "How many", why: "Students bisa dihitung, jadi how many." },
+    { title: "can / cannot", explain: "Can = bisa, cannot/can't = tidak bisa. Keduanya diikuti verb 1.", q: "Birds can ___, but fish cannot.", options: ["fly", "flies", "flew yesterday", "flying to"], answer: "fly", why: "Setelah can memakai verb 1: fly." },
+    { title: "very / too", explain: "Very = sangat (netral), too = terlalu (berlebihan): very hot, too hot to drink.", q: "The tea is ___ hot to drink now.", options: ["too", "very to", "much to", "so to"], answer: "too", why: "Terlalu panas untuk diminum: too hot to drink." },
   ],
   A2: [
     { title: "Verb 2 (kemarin)", explain: "Kejadian kemarin memakai verb 2: go -> went, eat -> ate, play -> played.", q: "Yesterday we ___ to the market.", options: ["went", "go", "goes", "gone"], answer: "went", why: "Yesterday = kemarin, jadi verb 2: went." },
@@ -1227,6 +1475,14 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "some / any", explain: "Some untuk kalimat positif, any untuk pertanyaan dan negatif: \"I have some rice. Do you have any?\"", q: "Do you have ___ questions?", options: ["any", "some", "a", "much of"], answer: "any", why: "Dalam pertanyaan biasanya any." },
     { title: "because (karena)", explain: "\"Because\" memberi alasan: \"I stayed home because I was sick.\"", q: "I was late ___ the bus was slow.", options: ["because", "but", "so", "and then"], answer: "because", why: "Bagian kedua adalah alasan, jadi because." },
     { title: "Sedang (present continuous)", explain: "Sedang terjadi sekarang: am/is/are + verb-ing. \"She is cooking now.\"", q: "Look! The baby ___ .", options: ["is sleeping", "sleep", "sleeps yesterday", "sleeping is"], answer: "is sleeping", why: "Sedang tidur sekarang: is sleeping." },
+    { title: "will (janji/prediksi)", explain: "\"Will\" untuk janji dan prediksi: I will help you. It will rain.", q: "I ___ help you tomorrow, I promise.", options: ["will", "will to", "am will", "wills"], answer: "will", why: "Janji memakai will + verb 1." },
+    { title: "was / were", explain: "Bentuk lampau be: I/he/she was, you/we/they were. Yesterday I was sick.", q: "They ___ at home last night.", options: ["were", "was", "are yesterday", "be"], answer: "were", why: "They + were untuk masa lalu." },
+    { title: "did (tanya lampau)", explain: "Pertanyaan lampau: Did you go? Jawab: Yes, I did. Verb kembali ke bentuk 1.", q: "___ you visit your grandmother yesterday?", options: ["Did", "Do yesterday", "Does", "Are"], answer: "Did", why: "Yesterday menandakan lampau: Did you visit...?" },
+    { title: "more / most", explain: "Kata panjang: more beautiful, the most beautiful. Kata pendek: bigger, the biggest.", q: "This is the ___ interesting book I have read.", options: ["most", "more", "much", "many"], answer: "most", why: "Paling menarik: the most interesting." },
+    { title: "have to", explain: "\"Have to\" = harus karena aturan/keadaan: I have to work today.", q: "She has to ___ early tomorrow.", options: ["wake up", "wakes up", "woke up yesterday", "waking up to"], answer: "wake up", why: "Setelah has to memakai verb 1." },
+    { title: "before / after + -ing", explain: "Before/after diikuti verb-ing: Wash hands before eating.", q: "Brush your teeth before ___ to bed.", options: ["going", "go yesterday", "goes", "gone"], answer: "going", why: "Setelah before memakai verb-ing." },
+    { title: "both / either", explain: "Both = keduanya, either = salah satu: Both answers are correct.", q: "___ my parents work in the fields.", options: ["Both", "Either of", "Each are", "Every are"], answer: "Both", why: "Kedua orang tua: both my parents." },
+    { title: "too / also / as well", explain: "Juga: also di tengah, too/as well di akhir kalimat.", q: "I speak Indonesian, and I speak English ___.", options: ["too", "also to", "as well to", "either"], answer: "too", why: "Di akhir kalimat positif memakai too." },
   ],
   B1: [
     { title: "Present perfect (have + verb 3)", explain: "Pengalaman/sudah: have/has + verb 3. \"I have visited Bali.\" Waktu pastinya tidak disebut.", q: "Have you ever ___ fried rice?", options: ["eaten", "eat", "ate yesterday", "eating"], answer: "eaten", why: "Setelah have memakai verb 3: eaten." },
@@ -1237,6 +1493,14 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "although (walaupun)", explain: "\"Although\" menunjukkan pertentangan: \"Although it rained, we went out.\"", q: "___ he was tired, he finished the work.", options: ["Although", "Because", "So", "And"], answer: "Although", why: "Capek tapi tetap selesai: pertentangan, although." },
     { title: "might (mungkin)", explain: "\"Might\" artinya mungkin (belum pasti), diikuti verb 1: \"It might rain later.\"", q: "Take an umbrella. It ___ rain.", options: ["might", "might to", "mights", "might raining"], answer: "might", why: "Might + verb 1 untuk kemungkinan." },
     { title: "Reported speech dasar", explain: "Melaporkan ucapan: \"I am tired\" -> He said he was tired. Verb mundur satu langkah.", q: "She said she ___ busy.", options: ["was", "is yesterday", "be", "am"], answer: "was", why: "Ucapan dilaporkan: is menjadi was." },
+    { title: "Present perfect vs past simple", explain: "Ada waktu pasti kemarin = verb 2. Tanpa waktu pasti/sudah = have + verb 3.", q: "I ___ my keys yesterday, but I found them.", options: ["lost", "have lost yesterday", "lose yesterday", "losing"], answer: "lost", why: "Ada yesterday, jadi verb 2: lost." },
+    { title: "will vs going to", explain: "Keputusan spontan/janji = will. Rencana sudah diputuskan = going to.", q: "Watch out! You ___ drop the glass.", options: ["are going to", "will yesterday", "drop to", "drops"], answer: "are going to", why: "Kejadian yang terlihat akan terjadi: going to." },
+    { title: "Modal perfect: could have", explain: "Could have + verb 3 = sebenarnya bisa dulu, tapi tidak terjadi.", q: "You could have ___ me earlier.", options: ["called", "call", "calls", "calling"], answer: "called", why: "Setelah could have memakai verb 3." },
+    { title: "Relative clause: where", explain: "Where untuk tempat: the village where I was born.", q: "This is the school ___ I studied.", options: ["where", "which place is", "who", "when place"], answer: "where", why: "School adalah tempat, jadi where." },
+    { title: "Gerund sebagai subjek", explain: "Verb-ing bisa jadi subjek: Reading improves vocabulary.", q: "___ English daily builds confidence.", options: ["Speaking", "Speak to", "Spoke", "Speaks"], answer: "Speaking", why: "Subjek kegiatan memakai verb-ing." },
+    { title: "so / such", explain: "So + kata sifat, such + kata benda: so tired, such a long day.", q: "It was ___ a long journey that we slept early.", options: ["such", "so", "very a", "too a"], answer: "such", why: "Such a + kata benda: such a long journey." },
+    { title: "Passive lampau", explain: "Was/were + verb 3 untuk pasif lampau: The bridge was built in 1990.", q: "The house ___ built fifty years ago.", options: ["was", "is build", "were build", "builds"], answer: "was", why: "Pasif lampau tunggal: was built." },
+    { title: "Question tag", explain: "Ekor pertanyaan: You are tired, aren't you? Kalimat positif, ekor negatif.", q: "She can speak English, ___ she?", options: ["can't", "can", "isn't", "doesn't"], answer: "can't", why: "Can positif, ekornya can't." },
   ],
   B2: [
     { title: "If I were ... (pengandaian)", explain: "Pengandaian tidak nyata: If + verb 2, would + verb 1. \"If I were rich, I would travel.\"", q: "If I ___ you, I would practise daily.", options: ["were", "am", "will be", "be yesterday"], answer: "were", why: "Pengandaian memakai were untuk semua subjek." },
@@ -1247,6 +1511,24 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "wish (seandainya)", explain: "\"I wish\" + verb 2 untuk keinginan berlawanan kenyataan: \"I wish I spoke English fluently.\"", q: "I wish I ___ more time to study.", options: ["had", "have yesterday", "will have", "having"], answer: "had", why: "Setelah wish memakai verb 2: had." },
     { title: "Pertanyaan dilaporkan", explain: "\"Where do you live?\" -> She asked where I lived. Urutan kata seperti kalimat biasa.", q: "He asked where I ___ .", options: ["lived", "do live", "live yesterday", "living"], answer: "lived", why: "Pertanyaan dilaporkan memakai urutan biasa + verb lampau." },
     { title: "get used to", explain: "\"Get used to\" + -ing = terbiasa: \"I am getting used to speaking English.\"", q: "She is getting used to ___ up early.", options: ["waking", "wake", "woke", "wakes"], answer: "waking", why: "Get used to diikuti verb-ing." },
+    { title: "Mixed conditional", explain: "Syarat lampau, akibat sekarang: If I had studied, I would be fluent now.", q: "If she had saved money, she ___ rich now.", options: ["would be", "will be yesterday", "is be", "would have been yesterday"], answer: "would be", why: "Akibat sekarang dari syarat lampau: would be." },
+    { title: "Inversion: Never have I", explain: "Penekanan formal: Never have I seen such rain. Kata bantu mendahului subjek.", q: "Never ___ such a beautiful village.", options: ["have I seen", "I have seen never", "seen I have", "I seen have"], answer: "have I seen", why: "Setelah never, urutannya have I seen." },
+    { title: "Participle clause", explain: "Klausa ringkas: Walking home, she met an old friend.", q: "___ tired, he went to bed early.", options: ["Feeling", "Feel to", "Felt yesterday he", "Feels"], answer: "Feeling", why: "Klausa ringkas memakai verb-ing: Feeling tired..." },
+    { title: "Cleft sentence", explain: "Penekanan: It was Budi who helped me. What I need is rest.", q: "___ I need is a good rest.", options: ["What", "Which thing is", "That what", "It what"], answer: "What", why: "What I need is... menekankan kebutuhan." },
+    { title: "Modal deduction", explain: "Kesimpulan pasti: must be. Mustahil: can't be. Mungkin: might be.", q: "He has worked all day. He ___ be exhausted.", options: ["must", "can't to", "must to", "should yesterday"], answer: "must", why: "Kesimpulan sangat pasti: must be exhausted." },
+    { title: "Reported question sopan", explain: "Could you tell me where the station is? Urutan kalimat biasa setelahnya.", q: "Could you tell me where the station ___?", options: ["is", "is it", "does be", "be"], answer: "is", why: "Pertanyaan tidak langsung: where the station is." },
+    { title: "Future perfect", explain: "Akan sudah selesai pada waktu tertentu: By June, I will have finished.", q: "By next year, we ___ this course.", options: ["will have finished", "will finish yesterday", "finish will", "finished will"], answer: "will have finished", why: "Selesai sebelum titik masa depan: will have finished." },
+    { title: "Subjunctive formal", explain: "Usulan formal: I suggest that he study daily. Verb dasar tanpa -s.", q: "The teacher suggested that every student ___ daily.", options: ["practise", "practises to", "practised yesterday", "practising to"], answer: "practise", why: "Setelah suggested that memakai verb dasar." },
+  ],
+  C1: [
+    { title: "Hedging akademik", explain: "Bahasa akademik hati-hati: suggests, tends to, may indicate. Tidak mengklaim berlebihan.", q: "The data ___ that practice improves fluency.", options: ["suggest", "prove absolutely", "must proves", "suggests to"], answer: "suggest", why: "Data jamak + suggest; hedging tidak mengklaim mutlak." },
+    { title: "Nominalisasi", explain: "Mengubah verb jadi kata benda membuat tulisan formal: decide -> decision.", q: "The ___ to expand was unanimous.", options: ["decision", "decide", "deciding to", "decidedly"], answer: "decision", why: "Setelah the butuh kata benda: decision." },
+    { title: "Concession: granted", explain: "Mengakui lawan argumen: Granted, cost matters; nevertheless, quality wins.", q: "___, the plan is expensive; nevertheless, it is necessary.", options: ["Granted", "Because of", "Unless of", "Despite of"], answer: "Granted", why: "Granted mengakui poin lawan sebelum membantah." },
+    { title: "Parallel structure", explain: "Struktur sejajar: reading, writing, and speaking. Bentuknya harus sama.", q: "She enjoys reading, writing, and ___.", options: ["speaking", "to speaks", "spoke", "speak yesterday"], answer: "speaking", why: "Sejajar dengan reading/writing: speaking." },
+    { title: "Ellipsis formal", explain: "Penghilangan kata yang jelas: If possible, send it today.", q: "If ___, please reply by Friday.", options: ["possible", "it possible is", "possibly is", "possible is it"], answer: "possible", why: "If possible adalah bentuk ringkas baku." },
+    { title: "Register shift", explain: "Formal: purchase, assist, approximately. Santai: buy, help, about.", q: "In a formal report, 'buy' becomes ___.", options: ["purchase", "grab", "get stuff", "pick up cheap"], answer: "purchase", why: "Purchase adalah padanan formal buy." },
+    { title: "Discourse marker: in contrast", explain: "Penanda pertentangan antarparagraf: In contrast, rural areas lag behind.", q: "Cities grew fast. ___, villages lost young workers.", options: ["In contrast", "For example same", "As a result same", "In addition same"], answer: "In contrast", why: "Dua keadaan berlawanan: in contrast." },
+    { title: "Emphasis: do", explain: "Do menekankan verb: I do appreciate your help.", q: "I ___ appreciate your patience.", options: ["do", "does", "am do", "doing"], answer: "do", why: "Do + verb 1 memberi penekanan tulus." },
   ],
 };
 
@@ -1255,6 +1537,7 @@ const LEVEL_FOCUS: Record<BankLevel, [string, string]> = {
   A2: ["Cerita & Rencana", "Tanya & Jawab"],
   B1: ["Pengalaman & Opini", "Cerita Lebih Panjang"],
   B2: ["Diskusi & Alasan", "Bahasa Natural"],
+  C1: ["Nuansa Mahir", "Argumen & Gaya"],
 };
 
 const stripEnd = (s: string) => s.replace(/[.!?]+$/, "");
@@ -1292,8 +1575,10 @@ function bankUnit(
       ? words.slice(0, 3)
       : bankWords("A1", "keluarga").slice(0, 3);
   const patterns = GRAMMAR_PATTERNS[level];
-  const dialogue = theme.dialogues[level === "B2" ? 2 : level === "B1" ? 1 : 0] as
-    (typeof theme.dialogues)[number];
+  const dialogueIdx = level === "B2" ? 2 : level === "B1" ? 1 : 0;
+  const dialogue = (part === 1
+    ? BANK_EXTRA_DIALOGUES[theme.id]?.[dialogueIdx] ?? theme.dialogues[dialogueIdx]
+    : theme.dialogues[dialogueIdx]) as (typeof theme.dialogues)[number];
   const otherThemeWords = BANK_THEMES
     .filter((t) => t.id !== theme.id)
     .flatMap((t) => bankWords(level, t.id).slice(0, 2));
@@ -1328,14 +1613,28 @@ function bankUnit(
     ];
     const lesson: Lesson = {
       id: `b-${theme.id}-${level.toLowerCase()}-${part + 1}l${n + 1}`,
-      title: `${theme.title} ${part + 1} · ${titles[n]}`,
+      title: `${theme.title} ${level}-${part + 1} · ${titles[n]}`,
       goal: goals[n] as string,
       explain:
         `${pattern.explain} Di pelajaran ini kamu belajar kata tema ${theme.title} ` +
         `(${partWords.map((w) => w.en).join(", ")}). ` +
         (n === 0
-          ? "Dengarkan bunyinya, baca contohnya, lalu tirukan keras-keras."
-          : "Kata dari pelajaran dan level sebelumnya diulang lagi di sini dengan kalimat berbeda, supaya ingatanmu kuat. Tidak apa-apa kalau belum hafal; pengulangan memang caranya."),
+          ? "Dengarkan bunyinya, baca contohnya, lalu tirukan keras-keras. " +
+            (level === "A1"
+              ? "Target A1: kenal kata dan berani mengucapkannya."
+              : level === "A2"
+                ? "Target A2: pakai kata ini untuk cerita kemarin dan rencana besok."
+                : level === "B1"
+                  ? "Target B1: pakai kata ini untuk pengalaman dan pendapatmu sendiri."
+                  : "Target B2: pakai kata ini dalam diskusi dengan alasan yang jelas.")
+          : "Kata dari pelajaran dan level sebelumnya diulang lagi di sini dengan kalimat berbeda, supaya ingatanmu kuat. Tidak apa-apa kalau belum hafal; pengulangan memang caranya. " +
+            (level === "A1"
+              ? "Ucapkan tiap contoh sekali lagi sebelum latihan."
+              : level === "A2"
+                ? "Coba ubah satu contoh jadi cerita kemarin (verb 2)."
+                : level === "B1"
+                  ? "Coba tambahkan alasanmu sendiri dengan because."
+                  : "Coba buat kalimat pendapat dengan although atau despite.")),
       examples: exampleWords.map((w) => ({
         en: w.example,
         id: w.exampleId,
@@ -1369,17 +1668,42 @@ function bankUnit(
         (w): w is BankWord => Boolean(w),
       );
       const text = textWords.map((w) => w.example).join(" ");
-      const inText = (partWords[2] as BankWord).en;
-      const distractors = otherThemeWords
-        .map((w) => w.en)
-        .filter((en) => !text.toLowerCase().includes(en.toLowerCase()))
-        .slice(0, 3);
-      lesson.reading = {
-        text,
-        q: "Which word is in the text?",
-        options: [inText, ...distractors],
-        answer: inText,
-      };
+      const focus = partWords[2] as BankWord;
+      const kind = (themeIdx + part + levelIdx) % 3;
+      if (kind === 0) {
+        const distractors = otherThemeWords
+          .map((w) => w.en)
+          .filter((en) => !text.toLowerCase().includes(en.toLowerCase()))
+          .slice(0, 3);
+        lesson.reading = {
+          text,
+          q: "Which word is in the text?",
+          options: [focus.en, ...distractors],
+          answer: focus.en,
+        };
+      } else if (kind === 1) {
+        const distractors = otherThemeWords
+          .map((w) => w.id)
+          .filter((id) => id.toLowerCase() !== focus.id.toLowerCase())
+          .slice(0, 3);
+        lesson.reading = {
+          text,
+          q: `In the text, what does "${focus.en}" mean?`,
+          options: [focus.id, ...distractors],
+          answer: focus.id,
+        };
+      } else {
+        const distractors = otherThemeWords
+          .map((w) => w.example)
+          .filter((e) => e !== focus.example)
+          .slice(0, 3);
+        lesson.reading = {
+          text,
+          q: "Which sentence is true from the text?",
+          options: [focus.example, ...distractors],
+          answer: focus.example,
+        };
+      }
     }
     return lesson;
   };
@@ -1387,8 +1711,8 @@ function bankUnit(
   return {
     id: `b-${theme.id}-${level.toLowerCase()}-${part + 1}`,
     cefr: level,
-    title: `${theme.title} — ${LEVEL_FOCUS[level][part]}`,
-    desc: `Kata ${theme.title.toLowerCase()} ${level}: ${partWords.slice(0, 3).map((w) => w.en).join(", ")} dan kawan-kawan, plus pengulangan kata lama.`,
+    title: `${theme.title} ${level} — ${LEVEL_FOCUS[level][part]}`,
+    desc: `Kata ${theme.title.toLowerCase()} level ${level}: ${partWords.slice(0, 3).map((w) => w.en).join(", ")} dan kawan-kawan, plus pengulangan kata lama.`,
     color: theme.color,
     dark: theme.dark,
     icon: theme.icon,
@@ -1396,10 +1720,23 @@ function bankUnit(
   };
 }
 
-for (const level of BANK_LEVELS) {
+for (const level of BANK_LEVELS.filter((l) => l !== "C1")) {
   BANK_THEMES.forEach((_theme, themeIdx) => {
     UNITS.push(bankUnit(themeIdx, level, 0), bankUnit(themeIdx, level, 1));
   });
+}
+
+// Alfabet & bunyi adalah fondasi: unit Suara & Alfabet (u15) ditaruh
+// tepat setelah unit pertama, bukan terkubur di tengah A1. Progres lama
+// aman: pelajaran selesai tetap selesai, dan isUnlocked tidak mengunci
+// ulang titik yang sudah dilewati pengguna.
+{
+  const alphaIdx = UNITS.findIndex((u) => u.id === "u15");
+  const firstIdx = UNITS.findIndex((u) => u.id === "u1");
+  if (alphaIdx > firstIdx + 1) {
+    const [alpha] = UNITS.splice(alphaIdx, 1);
+    if (alpha) UNITS.splice(firstIdx + 1, 0, alpha);
+  }
 }
 
 // Jaga urutan jalur A1 -> C1 walau paket ditambah di posisi mana pun.

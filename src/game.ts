@@ -1,5 +1,12 @@
 import { ALL_LESSONS, type FlatLesson } from "./curriculum";
 
+/** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
+export const APP_VERSION = "2026.12.16-r3";
+
+/** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
+export const LEVEL_SCOPE_LABEL =
+  "Fondasi A1–A2 menuju awal B1. Materi B2/C1 di aplikasi ini pengenalan lanjutan, bukan jaminan mahir C1.";
+
 export type Mistake = {
   key: string;
   en: string;
@@ -11,6 +18,22 @@ export type Mistake = {
   box?: number;
   /** Timestamp kapan materi ini perlu di-review lagi. */
   due?: number;
+};
+
+/** Satu materi dalam jadwal pengulangan berjeda (SRS) — SEMUA materi yang
+ * pernah dijawab masuk sini, bukan hanya yang salah. */
+export type SrsItem = {
+  key: string;
+  en: string;
+  id: string;
+  type: string;
+  lessonId: string;
+  /** Kotak 0-5; intervalnya SRS_INTERVAL_DAYS[box] hari. */
+  box: number;
+  due: number;
+  seen: number;
+  correct: number;
+  wrong: number;
 };
 
 export type HistoryItem = {
@@ -33,10 +56,18 @@ export type GameState = {
   boost: boolean;
   dailyGoal: number;
   sound: boolean;
+  /** Musik latar (backsound) orisinal; mulai setelah ketukan pertama. */
+  music: boolean;
+  /** Volume musik latar 0-100 (kecil secara bawaan). */
+  musicVolume: number;
+  /** Kostum Qori yang dipakai (diganti dengan koin ∞, tersimpan). */
+  costume: string;
   theme: "system" | "light" | "dark";
   completed: Record<string, { stars: number; best: number; times: number }>;
   vocabLearned: string[];
   mistakes: Mistake[];
+  /** Jadwal SRS semua materi (benar maupun salah). */
+  srs: SrsItem[];
   weakness: Record<string, { right: number; wrong: number }>;
   today: { date: string; xp: number; lessons: number; correct: number; claimed: string[]; tutorXp: number; speaking: number };
   week: { key: string; xp: number };
@@ -71,6 +102,13 @@ export type GameState = {
   plan: { date: string; minutes: number; done: string[] } | null;
   /** Mode AI Tutor Qori yang terakhir dipilih. */
   tutorMode: string;
+  /**
+   * Titik lompat dari cek level: indeks pelajaran pertama level hasil tes.
+   * Pelajaran di bawahnya TIDAK ditandai selesai (itu mengarang progres);
+   * mereka hanya terbuka untuk diulang, dan pelajaran berikutnya dicari
+   * mulai dari titik ini.
+   */
+  jumpIndex: number;
 };
 
 export const MAX_HEARTS = 5;
@@ -107,10 +145,14 @@ export function defaultState(): GameState {
     boost: false,
     dailyGoal: 30,
     sound: true,
+    music: true,
+    musicVolume: 35,
+    costume: "penjelajah",
     theme: "system",
     completed: {},
     vocabLearned: [],
     mistakes: [],
+    srs: [],
     weakness: {},
     today: { date: todayKey(), xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0 },
     placement: null,
@@ -119,6 +161,7 @@ export function defaultState(): GameState {
     recentQuestions: [],
     plan: null,
     tutorMode: "beginner",
+    jumpIndex: 0,
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -194,6 +237,38 @@ export function normalizeState(raw: unknown): GameState {
     .filter((m): m is Mistake => m !== null)
     .slice(-60);
 
+  const srsRaw: SrsItem[] = (Array.isArray(r.srs) ? r.srs : [])
+    .map((value): SrsItem | null => {
+      const v = asRecord(value);
+      const en = asString(v.en, 600);
+      const id = asString(v.id, 600);
+      if (!en || !id) return null;
+      return {
+        key: asString(v.key, 600) || en.toLowerCase(),
+        en, id,
+        type: asString(v.type, 30) || "vocab",
+        lessonId: knownLessons.has(asString(v.lessonId, 30)) ? asString(v.lessonId, 30) : "",
+        box: clampInt(v.box, 0, 5, 0),
+        due: clampInt(v.due, 0, Date.now() + 400 * 86400000, 0),
+        seen: clampInt(v.seen, 0, 100000, 1),
+        correct: clampInt(v.correct, 0, 100000, 0),
+        wrong: clampInt(v.wrong, 0, 100000, 0),
+      };
+    })
+    .filter((m): m is SrsItem => m !== null);
+  // Migrasi progres lama: bank kesalahan lama masuk jadwal SRS, tidak hilang.
+  const srsByKey = new Map(srsRaw.map((m) => [m.key, m]));
+  for (const m of mistakes) {
+    if (!srsByKey.has(m.key)) {
+      srsByKey.set(m.key, {
+        key: m.key, en: m.en, id: m.id, type: m.type, lessonId: m.lessonId,
+        box: Math.min(5, m.box ?? 0), due: m.due ?? 0,
+        seen: m.count, correct: 0, wrong: m.count,
+      });
+    }
+  }
+  const srs = [...srsByKey.values()].slice(-400);
+
   const todayRaw = asRecord(r.today);
   const weekRaw = asRecord(r.week);
   const dailyGoalRaw = clampInt(r.dailyGoal, 5, 500, base.dailyGoal);
@@ -221,7 +296,7 @@ export function normalizeState(raw: unknown): GameState {
     name: asString(r.name, 30),
     xp: clampInt(r.xp, 0, 10000000, 0),
     coins: clampInt(r.coins, 0, 1000000, base.coins),
-    hearts: clampInt(r.hearts, 0, MAX_HEARTS, MAX_HEARTS),
+    hearts: MAX_HEARTS, // hearts unlimited: selalu penuh, salah tidak menghukum
     heartsAt: clampInt(r.heartsAt, 0, Date.now(), Date.now()),
     streak: clampInt(r.streak, 0, 10000, 0),
     lastStudy: /^\d{4}-\d{2}-\d{2}$/.test(asString(r.lastStudy, 10)) ? asString(r.lastStudy, 10) : "",
@@ -229,12 +304,20 @@ export function normalizeState(raw: unknown): GameState {
     boost: r.boost === true,
     dailyGoal: [15, 30, 50].includes(dailyGoalRaw) ? dailyGoalRaw : base.dailyGoal,
     sound: r.sound !== false,
+    // Progres lama belum punya field musik: ikuti pengaturan suara yang
+    // sudah ada (suara mati = musik ikut mati sampai dinyalakan sendiri).
+    music: typeof r.music === "boolean" ? r.music : r.sound !== false,
+    musicVolume: clampInt(r.musicVolume, 0, 100, 35),
+    costume: ["penjelajah", "pelajar", "mahkota", "koki", "astronot"].includes(asString(r.costume, 20))
+      ? asString(r.costume, 20)
+      : "penjelajah",
     theme: r.theme === "light" || r.theme === "dark" || r.theme === "system" ? r.theme : "system",
     completed,
     vocabLearned: [...new Set((Array.isArray(r.vocabLearned) ? r.vocabLearned : [])
       .filter((v): v is string => typeof v === "string")
       .map((v) => v.toLowerCase().slice(0, 80)))].slice(0, 5000),
     mistakes,
+    srs,
     weakness,
     today: {
       date: /^\d{4}-\d{2}-\d{2}$/.test(asString(todayRaw.date, 10)) ? asString(todayRaw.date, 10) : todayKey(),
@@ -303,6 +386,7 @@ export function normalizeState(raw: unknown): GameState {
     tutorMode: ["beginner", "conversation", "grammar", "vocab", "speaking", "free", "public", "debate", "story"].includes(asString(r.tutorMode, 20))
       ? asString(r.tutorMode, 20)
       : "beginner",
+    jumpIndex: clampInt(r.jumpIndex, 0, Math.max(0, ALL_LESSONS.length - 1), 0),
   };
 }
 
@@ -334,17 +418,9 @@ export function refreshDaily(s: GameState): GameState {
     }
   }
 
-  // Hearts pulih 1 per 30 menit.
-  if (next.hearts < MAX_HEARTS) {
-    const elapsed = Date.now() - next.heartsAt;
-    const gained = Math.floor(elapsed / HEART_REGEN_MS);
-    if (gained > 0) {
-      next.hearts = Math.min(MAX_HEARTS, next.hearts + gained);
-      next.heartsAt = next.hearts >= MAX_HEARTS ? Date.now() : next.heartsAt + gained * HEART_REGEN_MS;
-    }
-  } else {
-    next.heartsAt = Date.now();
-  }
+  // Hearts unlimited: selalu penuh, tidak ada regenerasi/pembatas.
+  next.hearts = MAX_HEARTS;
+  next.heartsAt = Date.now();
   return next;
 }
 
@@ -405,13 +481,25 @@ export function cefrOf(s: GameState): CefrLevel {
 }
 
 export function nextLesson(s: GameState): FlatLesson {
-  return ALL_LESSONS.find((l) => !s.completed[l.id]) ?? (ALL_LESSONS[ALL_LESSONS.length - 1] as FlatLesson);
+  // Mulai dari titik lompat cek level; pelajaran lama di bawahnya yang
+  // belum selesai tetap bisa diulang dari peta, tapi tidak menahan maju.
+  const fromJump = ALL_LESSONS.find((l) => l.index >= s.jumpIndex && !s.completed[l.id]);
+  if (fromJump) return fromJump;
+  return ALL_LESSONS.find((l) => !s.completed[l.id])
+    ?? (ALL_LESSONS[ALL_LESSONS.length - 1] as FlatLesson);
 }
 
 export function isUnlocked(s: GameState, index: number): boolean {
   if (index === 0) return true;
+  const lesson = ALL_LESSONS[index];
+  if (lesson && s.completed[lesson.id]) return true;
+  // Titik lompat cek level: semua sampai titik itu terbuka untuk diulang.
+  if (index <= s.jumpIndex) return true;
   const prev = ALL_LESSONS[index - 1];
-  return prev ? Boolean(s.completed[prev.id]) : false;
+  if (prev && s.completed[prev.id]) return true;
+  // Pengguna yang sudah melewati titik ini (mis. unit baru disisipkan di
+  // tengah jalur) tidak pernah terkunci ulang.
+  return ALL_LESSONS.some((l) => l.index >= index && s.completed[l.id]);
 }
 
 export type Quest = {
@@ -468,7 +556,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "first-lesson", title: "Langkah Pertama", desc: "Selesaikan pelajaran pertamamu", icon: "footprints", test: (s) => Object.keys(s.completed).length >= 1 },
   { id: "lessons-10", title: "Penjelajah", desc: "Selesaikan 10 pelajaran", icon: "compass", test: (s) => Object.keys(s.completed).length >= 10 },
   { id: "lessons-25", title: "Petualang Hebat", desc: "Selesaikan 25 pelajaran", icon: "mountain", test: (s) => Object.keys(s.completed).length >= 25 },
-  { id: "all-lessons", title: "Master Bahasa Inggris", desc: "Selesaikan semua pelajaran A1-C1", icon: "crown", test: (s) => Object.keys(s.completed).length >= ALL_LESSONS.length },
+  { id: "all-lessons", title: "Master Bahasa Inggris", desc: "Selesaikan semua pelajaran (fondasi A1–A2 menuju B1, B2/C1 pengenalan)", icon: "crown", test: (s) => Object.keys(s.completed).length >= ALL_LESSONS.length },
   { id: "xp-500", title: "Bintang XP", desc: "Kumpulkan 500 XP", icon: "star", test: (s) => s.xp >= 500 },
   { id: "xp-2000", title: "Legenda XP", desc: "Kumpulkan 2.000 XP", icon: "gem", test: (s) => s.xp >= 2000 },
   { id: "streak-3", title: "Hangat Terus", desc: "Streak belajar 3 hari", icon: "flame", test: (s) => s.streak >= 3 },
@@ -495,21 +583,10 @@ export function checkAchievements(s: GameState): Achievement[] {
 /** Item toko. Koin unlimited (∞): item diambil tanpa mengurangi koin,
  * supaya belajar sambil main tidak pernah terhalang koin habis. */
 export const SHOP = [
-  { id: "hearts", title: "Isi Ulang Hearts", desc: "Pulihkan semua nyawa (5 hearts) sekarang juga.", icon: "heart" },
   { id: "freeze", title: "Streak Freeze", desc: "Lindungi streak-mu 1 hari bila kamu lupa belajar.", icon: "snow" },
   { id: "boost", title: "Boost XP 2x", desc: "XP pelajaran berikutnya menjadi dua kali lipat.", icon: "zap" },
 ] as const;
 
-/** Rival latihan (bot) untuk liga mingguan - diberi label jelas di UI. */
-export const RIVALS = [
-  { name: "Rani si Rajin", xp: 320, color: "#ff86d0" },
-  { name: "Bimo Berani", xp: 260, color: "#1cb0f6" },
-  { name: "Sinta Cerdas", xp: 210, color: "#ce82ff" },
-  { name: "Dimas Disiplin", xp: 160, color: "#ff9600" },
-  { name: "Putri Pantang Menyerah", xp: 110, color: "#00c2a8" },
-  { name: "Eko Eksplor", xp: 70, color: "#f59e0b" },
-  { name: "Lala Lincah", xp: 35, color: "#22c55e" },
-];
 
 export const TYPE_LABELS: Record<string, string> = {
   vocab: "Kosakata",
@@ -537,20 +614,101 @@ export function weakestType(s: GameState): { type: string; label: string; wrong:
   return { type: worst.type, label: TYPE_LABELS[worst.type] ?? worst.type, wrong: worst.wrong };
 }
 
-/** Interval spaced repetition per kotak (hari). */
-export const SRS_INTERVAL_DAYS = [1, 3, 7, 16];
+/** Interval pengulangan berjeda per kotak (hari), termasuk jangka panjang. */
+export const SRS_INTERVAL_DAYS = [1, 3, 7, 16, 30, 90];
 
-/** Kesalahan yang sudah jatuh tempo untuk di-review sekarang. */
+/** SEMUA materi yang jatuh tempo untuk di-review sekarang (bukan hanya kesalahan). */
+export function dueSrs(s: GameState, now = Date.now()): SrsItem[] {
+  return (s.srs ?? [])
+    .filter((m) => m.due <= now)
+    .sort((a, b) => b.wrong - a.wrong || a.due - b.due);
+}
+
+/** Kompatibilitas lama: kesalahan jatuh tempo (untuk hearts/teks lama). */
 export function dueMistakes(s: GameState, now = Date.now()): Mistake[] {
   return s.mistakes
     .filter((m) => (m.due ?? 0) <= now)
     .sort((a, b) => b.count - a.count || (a.due ?? 0) - (b.due ?? 0));
 }
 
-/** Kapan review berikutnya jatuh tempo (null bila bank kosong). */
+/** Kapan review berikutnya jatuh tempo (null bila jadwal kosong). */
 export function nextReviewDue(s: GameState, now = Date.now()): number | null {
-  const future = s.mistakes.map((m) => m.due ?? 0).filter((d) => d > now);
+  const future = (s.srs ?? []).map((m) => m.due).filter((d) => d > now);
   return future.length > 0 ? Math.min(...future) : null;
+}
+
+/**
+ * Catat satu jawaban ke jadwal SRS. Materi BENAR pun dijadwalkan ulang
+ * (besok, lalu makin jarang sampai 90 hari) supaya tidak lupa diam-diam.
+ * Kotak hanya naik bila mengingat setelah jatuh tempo; menjawab benar
+ * berkali-kali di sesi yang sama tidak mempercepat jadwal.
+ * Salah: kembali ke kotak 0 (di review diberi jeda 1 jam anti-farming).
+ */
+export function recordSrsAnswer(
+  srs: SrsItem[],
+  item: { en: string; id: string; type: string; lessonId?: string },
+  correct: boolean,
+  opts: { now?: number; isReview?: boolean } = {},
+): SrsItem[] {
+  const now = opts.now ?? Date.now();
+  const key = item.en.toLowerCase();
+  const existing = srs.find((m) => m.key === key);
+  if (!existing) {
+    const fresh: SrsItem = {
+      key, en: item.en, id: item.id, type: item.type,
+      lessonId: item.lessonId ?? "", box: 0,
+      due: correct ? now + SRS_INTERVAL_DAYS[0]! * 86400000 : now,
+      seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
+    };
+    return [...srs, fresh].slice(-400);
+  }
+  return srs.map((m) => {
+    if (m.key !== key) return m;
+    const base = {
+      ...m, en: item.en, id: item.id, type: item.type,
+      lessonId: item.lessonId || m.lessonId,
+      seen: m.seen + 1,
+      correct: m.correct + (correct ? 1 : 0),
+      wrong: m.wrong + (correct ? 0 : 1),
+    };
+    if (!correct) {
+      return { ...base, box: 0, due: opts.isReview ? now + 3600000 : now };
+    }
+    if (m.due > now) return base; // belum jatuh tempo: jadwal tidak berubah
+    const box = Math.min(SRS_INTERVAL_DAYS.length - 1, m.box + 1);
+    return { ...base, box, due: now + SRS_INTERVAL_DAYS[box]! * 86400000 };
+  });
+}
+
+// ============================ EXPORT / IMPORT PROGRES ============================
+// Progres website hanya ada di Chrome ini; file export adalah cadangannya.
+// File TIDAK berisi Gemini API key.
+
+export type ProgressExport = {
+  app: "belajar-bahasa-inggris";
+  version: string;
+  exportedAt: string;
+  state: GameState;
+};
+
+export function makeProgressExport(state: GameState): ProgressExport {
+  return {
+    app: "belajar-bahasa-inggris",
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    state: normalizeState(state),
+  };
+}
+
+/** Baca file export; null bila bukan file progres Belajar Bahasa Inggris. */
+export function parseProgressImport(text: string): GameState | null {
+  try {
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    if (raw.app !== "belajar-bahasa-inggris" || !raw.state) return null;
+    return normalizeState(raw.state);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -571,11 +729,3 @@ export function wordOfDay(s: GameState): { en: string; id: string; lessonTitle: 
   return pool[idx] ?? { en: "hello", id: "halo", lessonTitle: upcoming.title };
 }
 
-/** XP rival bot bervariasi tiap minggu (deterministik dari kunci minggu). */
-export function rivalXp(baseXp: number, name: string, week: string): number {
-  let h = 0;
-  const seed = `${week}:${name}`;
-  for (let i = 0; i < seed.length; i++) h = (Math.imul(h, 31) + seed.charCodeAt(i)) | 0;
-  const delta = (Math.abs(h) % 61) - 30; // -30..+30
-  return Math.max(10, baseXp + delta);
-}

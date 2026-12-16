@@ -1,6 +1,7 @@
 # Belajar Bahasa Inggris — Learn English. Play. Level Up. 🦉
 
-Aplikasi belajar bahasa Inggris sambil main game, dari nol sampai mahir,
+Aplikasi belajar bahasa Inggris sambil main game: **fondasi A1–A2 menuju awal B1**
+(materi B2/C1 sebagai pengenalan lanjutan, bukan jaminan mahir C1),
 terinspirasi Duolingo: peta petualangan dari bawah ke atas, XP, streak,
 hearts, koin **unlimited (∞)** supaya belajar tidak pernah berhenti
 gara-gara koin habis, dan guru AI **Qori**.
@@ -30,18 +31,19 @@ Yang diadaptasi HANYA lapisan penyimpanan/runtime (`src/api.ts`,
 - **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
 - **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
   checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
-- **Kurikulum 115 unit / 345 pelajaran** (sama persis dengan Muse) A1–C1 (penjelasan bahasa Indonesia,
+- **Kurikulum 119 unit / 357 pelajaran** (sama persis dengan Muse), fondasi A1–A2 menuju B1 + pengenalan B2/C1 (penjelasan bahasa Indonesia,
   contoh + terjemahan, kosakata, latihan, tantangan unit), termasuk
-  **bank kata 576 kata** (keluarga, makanan, rumah, sekolah,
+  **bank kata 1.032 kata/frasa (1.012 unik)** (keluarga, makanan, rumah, sekolah,
   kerja, perjalanan, kesehatan, teknologi, bisnis, budaya, akademik, dll)
   yang dipakai pelajaran dan soal latihan. Cek level singkat untuk pengguna
   baru menentukan titik mulai; kesulitan adaptif mengikuti jawaban.
 - **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
   verb 1/2/3 dan kapan dipakai (go → went → gone), Level 3 benar-vs-salah,
   daftar 28 verb dengan suara.
-- **Latihan**: cepat, tantangan campuran, kuis verb, review terjadwal
-  (kesalahan diulang berjarak 1/3/7/16 hari dalam bentuk soal berbeda,
-  ditambah kata materi lama supaya tidak lupa).
+- **Latihan**: cepat, tantangan campuran, kuis verb, **Review Ingatan (SRS
+  semua materi)**: materi benar maupun salah dijadwalkan ulang 1, 3, 7, 16,
+  30, lalu 90 hari, dan di-review dengan mengingat aktif ketik/ucapkan
+  tanpa pilihan jawaban.
 - **Misi harian** sederhana (1 level, 10 soal, 3 kalimat bicara) dan
   **pencapaian** pribadi — hanya penyemangat diri sendiri, **tanpa liga/
   leaderboard/kompetisi antar pengguna**. Koin dan nyawa tetap ∞.
@@ -122,7 +124,11 @@ vercel.json      Konfigurasi deploy Vercel
 
 - Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
   butuh internet. Belum teruji di semua HP.
-- 345 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
-  penuh atau sertifikasi C1.
-- Progres lokal hilang bila data browser dibersihkan/ganti perangkat
-  (tidak ada akun/sinkronisasi di versi standalone ini).
+- 357 pelajaran mengantar ke pintu B1 (fondasi A1–A2 kuat), bukan jaminan
+  mahir B2/C1 atau sertifikasi CEFR. Bank kata ~1.012 unik; menuju mahir
+  masih butuh 3.000+ kata, listening/reading autentik, dan produksi bebas
+  yang dinilai manusia/AI.
+- Progres website hanya di Chrome ini dan hilang bila data browser
+  dibersihkan/ganti perangkat. Gunakan **Profil > Pengaturan > Export
+  Progres** untuk cadangan file dan Import untuk memulihkannya (file tidak
+  berisi Gemini API key). Versi aplikasi terlihat di tempat yang sama.

@@ -5,7 +5,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
-  "description": "Belajar Bahasa Inggris — belajar bahasa Inggris sambil main game, dari nol sampai mahir. PWA mandiri, progres tersimpan lokal, Qori memakai API key Gemini milik pengguna.",
+  "description": "Belajar Bahasa Inggris — fondasi A1-A2 menuju awal B1 (B2/C1 pengenalan), sambil main game. PWA mandiri, progres lokal di Chrome ini dengan export/import, Qori memakai API key Gemini milik pengguna.",
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.5",
@@ -33,5 +33,5 @@
     "typecheck": "tsc --noEmit"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
