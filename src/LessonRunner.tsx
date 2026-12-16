@@ -229,13 +229,13 @@ export function LessonRunner({
 
       {/* Isi soal */}
       <div className="flex-1 overflow-y-auto">
-        <div className={`mx-auto w-full max-w-xl px-4 py-5 ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
+        <div className={`mx-auto w-full max-w-xl px-4 py-4 ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
             <SpeechRow guide={guide} mood="encourage" size={52}>
-              <h2 className="font-display text-[22px] font-bold leading-snug">{ex.instruction}</h2>
+              <h2 className="font-display text-xl font-bold leading-snug">{ex.instruction}</h2>
             </SpeechRow>
           ) : (
-            <h2 className="font-display text-2xl font-bold leading-snug">{ex.instruction}</h2>
+            <h2 className="font-display text-[22px] font-bold leading-snug">{ex.instruction}</h2>
           )}
 
           {ex.type === "reading" && ex.sub && (
@@ -331,7 +331,7 @@ export function LessonRunner({
           {(ex.type === "vocab" || ex.type === "translate" || ex.type === "grammar" || ex.type === "fill") && (
             <div className="mt-4">
               <div className="flex items-center gap-3">
-                <p className="font-display text-3xl font-bold leading-tight">{ex.prompt}</p>
+                <p className="min-w-0 break-words font-display text-[26px] font-bold leading-tight">{ex.prompt}</p>
                 {/* Tombol suara hanya untuk soal kosakata (prompt bahasa Inggris).
                     Di soal translate, suara akan membocorkan jawaban. */}
                 {ex.speakText && ex.type === "vocab" && (
@@ -367,8 +367,8 @@ export function LessonRunner({
 
           {/* Pilihan jawaban */}
           {ex.options && (
-            <div className="mt-6 grid gap-3">
-              {ex.options.map((opt) => {
+            <div className="mt-5 grid gap-2.5">
+              {ex.options.map((opt, optIndex) => {
                 const isSel = selected === opt;
                 const showState = feedback !== null;
                 const isAnswer = opt === ex.answer;
@@ -384,9 +384,23 @@ export function LessonRunner({
                     disabled={feedback !== null}
                     aria-pressed={isSel}
                     onClick={() => setSelected(opt)}
-                    className={`w-full rounded-2xl border-2 border-b-4 px-4 py-3.5 text-left text-base font-bold transition ${cls}`}
+                    className={`flex w-full items-center gap-3 rounded-2xl border-2 border-b-4 px-3.5 py-3 text-left text-base font-bold transition ${cls}`}
                   >
-                    {opt}
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 font-display text-sm font-black ${
+                        showState && isAnswer
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : showState && isSel
+                            ? "border-[var(--gold)] bg-[var(--gold)] text-white"
+                            : isSel
+                              ? "border-[var(--blue)] bg-[var(--blue)] text-white"
+                              : "border-[var(--border)] text-[var(--dim)]"
+                      }`}
+                    >
+                      {showState && isAnswer ? <Check size={16} strokeWidth={3.5} /> : showState && isSel ? <X size={16} strokeWidth={3.5} /> : "ABCD"[optIndex]}
+                    </span>
+                    <span className="min-w-0 flex-1">{opt}</span>
                   </button>
                 );
               })}
@@ -660,7 +674,7 @@ export function LessonRunner({
                 <Mascot size={54} mood={feedback.correct ? "proud" : "encourage"} />
                 <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
                 <span
-                  className={`absolute -top-1 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
+                  className={`absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
                     feedback.correct ? "text-[var(--accent-dark)]" : "text-[var(--warn-text)]"
                   }`}
                   aria-hidden="true"

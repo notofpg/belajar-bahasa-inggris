@@ -48,7 +48,7 @@ export function VerbLab({
             <ChevronDown size={26} className="rotate-90" />
           </button>
 
-          <h2 className="mt-1 font-display text-3xl font-bold leading-tight">Belajar Verb</h2>
+          <h2 className="mt-1 font-display text-[28px] font-bold leading-tight">Belajar Verb</h2>
           <p className="font-semibold text-[var(--dim)]">
             Verb = kata kerja (pergi, makan, tidur). {VERBS.length} kata paling sering dipakai, tiap verb punya 3 bentuk.
           </p>
@@ -81,7 +81,7 @@ export function VerbLab({
           <h3 className="mt-6 font-display text-xl font-bold">Latihan Verb</h3>
           <div className="divide-y-2 divide-[var(--border)]">
             {LEVELS.map((level, i) => (
-              <div key={level.mode} className="flex items-center gap-3 py-3">
+              <div key={level.mode} className="flex items-center gap-3 py-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ce82ff] font-display font-bold text-white" aria-hidden="true">
                   {i + 1}
                 </span>
@@ -93,7 +93,7 @@ export function VerbLab({
                   type="button"
                   aria-label={`Main ${level.title}, 8 soal, dapat XP`}
                   onClick={() => onPlay(level.mode)}
-                  className="btn3d shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2 font-display font-bold uppercase tracking-wide text-white"
+                  className="shrink-0 rounded-xl border-2 border-b-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2 font-display font-bold uppercase tracking-wide text-[var(--accent-dark)]"
                 >
                   Main
                 </button>
@@ -129,7 +129,7 @@ export function VerbLab({
 
           <section className="divide-y-2 divide-[var(--border)]" aria-label="Daftar verb">
             {verbs.map((verb) => (
-              <div key={verb.v1} className="flex items-center gap-3 py-3">
+              <div key={verb.v1} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-lg font-bold leading-tight">
                     {verb.v1} <span className="text-[var(--dim)]">→</span> {verb.v2}{" "}

@@ -55,7 +55,7 @@ export function WordBank({
             <ChevronDown size={26} className="rotate-90" />
           </button>
 
-          <h2 className="mt-1 font-display text-3xl font-bold leading-tight">Bank Kata</h2>
+          <h2 className="mt-1 font-display text-[28px] font-bold leading-tight">Bank Kata</h2>
           <p className="font-semibold text-[var(--dim)]">
             {BANK_TOTAL} kata &amp; frasa · 12 tema · fondasi A1–A2 menuju B1, B2/C1 pengenalan
           </p>
@@ -88,13 +88,13 @@ export function WordBank({
           </div>
           <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">{LEVEL_DESC[level]}</p>
 
-          <label className="mt-3 flex items-center gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+          <label className="mt-3 flex items-center gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
             <Search size={20} className="shrink-0 text-[var(--dim)]" />
             <span className="sr-only">Cari kata di bank kata level {level}</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Cari kata level ${level}… contoh: family / keluarga`}
+              placeholder="Cari kata… family / keluarga"
               className="min-w-0 flex-1 bg-transparent font-semibold outline-none"
             />
           </label>
@@ -108,7 +108,7 @@ export function WordBank({
                   aria-label={`Tema ${t.title}`}
                   aria-pressed={themeId === t.id}
                   onClick={() => setThemeId(t.id)}
-                  className="rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold"
+                  className="rounded-full border-2 border-b-4 px-3.5 py-1.5 font-display text-sm font-bold"
                   style={themeId === t.id
                     ? { background: t.color, borderColor: t.dark, color: "#fff" }
                     : { borderColor: "var(--border)", background: "var(--surface)" }}
@@ -135,7 +135,7 @@ export function WordBank({
                 const key = `${w.themeId}-${w.level}-${w.en}`;
                 const open = openWord === key;
                 return (
-                  <article key={key} className="py-3">
+                  <article key={key} className="py-2.5">
                     <div className="flex items-center gap-3">
                       <button
                         type="button"

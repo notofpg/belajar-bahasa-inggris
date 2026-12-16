@@ -910,18 +910,18 @@ export function App() {
           Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
       <header className="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
         <div className="pt-safe">
-          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-2">
+          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5">
             <div
               className="flex min-w-0 flex-1 items-center gap-1.5"
               aria-label={`Streak ${state.streak} hari, ${state.xp} XP level ${lvl.level}, koin unlimited`}
             >
-              <span className="flex items-center gap-1 rounded-full bg-[#fff1e0] px-2.5 py-1 font-display text-base font-bold text-[#e08600]">
+              <span className="flex items-center gap-1 rounded-full bg-[#fff1e0] px-2 py-0.5 font-display text-[15px] font-bold text-[#e08600]">
                 <Flame size={19} fill={state.streak > 0 ? "currentColor" : "none"} />{state.streak}
               </span>
-              <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2.5 py-1 font-display text-base font-bold text-[var(--blue-dark)]">
+              <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2 py-0.5 font-display text-[15px] font-bold text-[var(--blue-dark)]">
                 {state.xp}<span className="text-xs font-black">XP</span>
               </span>
-              <span className="flex items-center gap-1 rounded-full bg-[#fff3c4] px-2.5 py-1 font-display text-base font-bold text-[#a97b00]">
+              <span className="flex items-center gap-1 rounded-full bg-[#fff3c4] px-2 py-0.5 font-display text-[15px] font-bold text-[#a97b00]">
                 <Coins size={18} />∞
               </span>
             </div>
@@ -938,7 +938,7 @@ export function App() {
                 setMusicEnabled(next, state.musicVolume);
                 update((st) => ({ ...st, music: next }));
               }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 px-3 py-1.5 font-display text-sm font-bold ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 px-2.5 py-1 font-display text-sm font-bold ${
                 state.music
                   ? "border-[#a560d8] bg-[#f3e8ff] text-[#7c3aed]"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
@@ -956,7 +956,7 @@ export function App() {
       </header>
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
-      <main key={tab} className="anim-screen mx-auto w-full max-w-xl px-4 pb-28">
+      <main key={tab} className="mx-auto w-full max-w-xl px-4 pb-24">
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -1099,12 +1099,12 @@ export function App() {
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => { stopSpeaking(); setTab(item.id); }}
-                  className={`flex flex-col items-center gap-0.5 py-2 font-display text-[13px] font-bold ${
+                  className={`flex flex-col items-center gap-0.5 py-1.5 font-display text-xs font-bold ${
                     active ? "text-[var(--accent-dark)]" : "text-[var(--dim)]"
                   }`}
                 >
-                  <span className={`flex h-10 w-16 items-center justify-center rounded-2xl border-2 transition ${active ? "anim-pop border-[var(--accent)] bg-[var(--good-bg)]" : "border-transparent"}`}>
-                    <NavIcon size={26} strokeWidth={active ? 2.6 : 2.2} />
+                  <span className={`flex h-9 w-14 items-center justify-center rounded-2xl border-2 transition ${active ? "anim-pop border-[var(--accent)] bg-[var(--good-bg)]" : "border-transparent"}`}>
+                    <NavIcon size={24} strokeWidth={active ? 2.6 : 2.2} />
                   </span>
                   {item.label}
                 </button>
@@ -1260,16 +1260,16 @@ function WelcomeScreen({
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
       <div className="pt-safe">
-        <main className="mx-auto flex w-full max-w-md flex-col px-5 pb-10 pt-8">
+        <main className="mx-auto flex w-full max-w-md flex-col px-5 pb-8 pt-5">
           <div className="flex flex-col items-center text-center">
-            <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-5 pt-6 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
-              <Mascot size={124} className="anim-bob" mood="encourage" />
-              <p className="mt-1 flex items-center gap-1.5 rounded-full bg-white/25 px-3 py-1 text-sm font-bold">
-                <Music size={15} /> Ada musik latar pelan, mulai setelah ketukan pertamamu
+            <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-4 pt-5 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
+              <Mascot size={108} className="anim-bob" mood="encourage" />
+              <span className="text-sm font-black leading-tight text-white">Qori</span>
+              <p className="mt-2 flex items-center gap-1.5 rounded-full bg-white/25 px-3 py-1 text-xs font-bold">
+                <Music size={15} /> Musik latar pelan setelah ketukan pertama
               </p>
             </div>
-            <span className="text-xs font-black text-[var(--dim)]">Qori</span>
-            <h1 className="mt-2 font-display text-3xl font-bold leading-tight">
+            <h1 className="mt-2 font-display text-[28px] font-bold leading-tight">
               Halo! Aku Qori, gurumu.
             </h1>
             <p className="mt-1 font-semibold text-[var(--dim)]">
@@ -1278,7 +1278,7 @@ function WelcomeScreen({
             </p>
           </div>
 
-          <div className="mt-6 grid gap-2.5" role="radiogroup" aria-label="Kemampuan bahasa Inggrismu sekarang">
+          <div className="mt-5 grid gap-2.5" role="radiogroup" aria-label="Kemampuan bahasa Inggrismu sekarang">
             {options.map((opt) => {
               const active = choice === opt.id;
               return (
@@ -1288,7 +1288,7 @@ function WelcomeScreen({
                   role="radio"
                   aria-checked={active}
                   onClick={() => setChoice(opt.id)}
-                  className={`rounded-2xl border-2 border-b-4 px-4 py-3.5 text-left ${
+                  className={`rounded-2xl border-2 border-b-4 px-4 py-3 text-left ${
                     active
                       ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
                       : "border-[var(--border)] bg-[var(--surface)]"
@@ -1310,7 +1310,7 @@ function WelcomeScreen({
               : choice === "sedikit"
                 ? "Cek level, 8 soal ringan"
                 : "Cek level, 11 soal"}
-            className="btn3d mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-xl font-bold uppercase tracking-wide text-white"
+            className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
           >
             <Play size={22} fill="currentColor" />
             {choice === "nol" ? "Mulai Pelajaran 1" : "Cek Level"}
@@ -1356,9 +1356,9 @@ function HomeScreen({
   const dueCount = dueSrs(state).length;
 
   return (
-    <div className="pb-2 pt-4">
-      <SpeechRow guide="qori" mood={goalReached || allDone ? "celebrate" : "happy"} size={72}>
-        <p className="font-display text-xl font-bold leading-snug">
+    <div className="pb-2 pt-3">
+      <SpeechRow guide="qori" mood={goalReached || allDone ? "celebrate" : "happy"} size={64}>
+        <p className="font-display text-lg font-bold leading-snug">
           {allDone
             ? `Semua ${ALL_LESSONS.length} level selesai${state.name ? `, ${state.name}` : ""}. Luar biasa!`
             : goalReached
@@ -1371,7 +1371,7 @@ function HomeScreen({
       </SpeechRow>
 
       <section
-        className="eq-hero mt-4 p-5 text-white"
+        className="eq-hero mt-3 p-4 text-white"
         style={{ background: upcoming.unit.color, boxShadow: `0 6px 0 ${upcoming.unit.dark}` }}
         aria-label="Pelajaran berikutnya"
       >
@@ -1379,11 +1379,11 @@ function HomeScreen({
           <p className="rounded-full bg-white/25 px-3 py-1 text-xs font-black uppercase tracking-wider">
             {upcoming.unit.cefr} · Unit {unitIndex + 1}/{UNITS.length}
           </p>
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/25">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/25">
             <UnitIcon size={28} />
           </span>
         </div>
-        <h2 className="mt-2 font-display text-[28px] font-bold leading-tight">{upcoming.unit.title}</h2>
+        <h2 className="mt-2 font-display text-[26px] font-bold leading-tight">{upcoming.unit.title}</h2>
         <p className="font-semibold leading-snug opacity-95">
           {allDone ? "Ulangi level terakhir untuk menjaga ingatanmu." : `Berikutnya: ${upcoming.title} — ${upcoming.goal}`}
         </p>
@@ -1401,7 +1401,7 @@ function HomeScreen({
         {previewWords.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Kata yang akan kamu pelajari">
             {previewWords.map((w) => (
-              <span key={w.en} className="rounded-full bg-white px-3 py-1 font-display text-sm font-bold" style={{ color: upcoming.unit.dark }}>
+              <span key={w.en} className="rounded-full bg-white px-2.5 py-1 font-display text-[13px] font-bold" style={{ color: upcoming.unit.dark }}>
                 {w.en} <span className="font-semibold opacity-70">· {w.id}</span>
               </span>
             ))}
@@ -1417,7 +1417,7 @@ function HomeScreen({
           data-sound="primary"
           onClick={onStartNext}
           aria-label={allDone ? "Ulangi level terakhir" : `Lanjut belajar: ${upcoming.title}`}
-          className="btn3d mx-auto mt-4 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-[22px] font-bold uppercase tracking-wide"
+          className="btn3d mx-auto mt-3.5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide"
           style={{ color: upcoming.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
@@ -1425,7 +1425,7 @@ function HomeScreen({
         </button>
       </section>
 
-      <section className="eq-card mt-4 p-4" aria-label="Target belajar hari ini">
+      <section className="eq-card mt-3 p-3.5" aria-label="Target belajar hari ini">
         <div className="flex items-center justify-between gap-2 font-display font-bold">
           <span className="flex items-center gap-1.5">
             <Target size={18} className="text-[var(--red)]" />
@@ -1447,7 +1447,7 @@ function HomeScreen({
           type="button"
           onClick={onReview}
           aria-label={`Review ingatan, ${dueCount} materi jatuh tempo`}
-          className="eq-tile mt-3 flex w-full items-center gap-3 bg-[#fff1e0] p-4 text-left"
+          className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#fff1e0] p-3.5 text-left"
           style={{ borderBottomColor: "#e08600" }}
         >
           <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ff9600] text-white" style={{ "--node-shadow": "#e08600" } as React.CSSProperties}>
@@ -1461,15 +1461,15 @@ function HomeScreen({
         </button>
       )}
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={onOpenVerb}
           aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-tile bg-[#f3e8ff] p-4 text-left"
+          className="eq-tile bg-[#f3e8ff] p-3.5 text-left"
           style={{ borderBottomColor: "#a560d8" }}
         >
-          <span className="node3d flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ce82ff] text-white" style={{ "--node-shadow": "#a560d8" } as React.CSSProperties}>
+          <span className="node3d flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ce82ff] text-white" style={{ "--node-shadow": "#a560d8" } as React.CSSProperties}>
             <Repeat size={22} />
           </span>
           <span className="mt-2 block font-display text-lg font-bold leading-tight text-[#5b21b6]">Belajar Verb</span>
@@ -1479,10 +1479,10 @@ function HomeScreen({
           type="button"
           onClick={onOpenBank}
           aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level`}
-          className="eq-tile bg-[var(--info-bg)] p-4 text-left"
+          className="eq-tile bg-[var(--info-bg)] p-3.5 text-left"
           style={{ borderBottomColor: "var(--blue-dark)" }}
         >
-          <span className="node3d flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
+          <span className="node3d flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
             <BookOpen size={22} />
           </span>
           <span className="mt-2 block font-display text-lg font-bold leading-tight text-[var(--info-text)]">Bank Kata</span>
@@ -1491,7 +1491,7 @@ function HomeScreen({
       </div>
 
       {nextSteps.length > 1 && (
-        <section className="mt-5" aria-label="Jalur belajar berikutnya">
+        <section className="mt-4" aria-label="Jalur belajar berikutnya">
           <h3 className="font-display text-lg font-bold">Jalurmu berikutnya</h3>
           <div className="mt-2 flex items-start">
             {nextSteps.map((l, i) => (
@@ -1735,10 +1735,10 @@ function LearnScreen({
   const unitsTopDown = [...UNITS].reverse();
 
   return (
-    <div className="py-5">
+    <div className="py-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-[28px] font-bold leading-tight">Peta Petualangan</h2>
+          <h2 className="font-display text-[26px] font-bold leading-tight">Peta Petualangan</h2>
           <p className="text-sm font-semibold text-[var(--dim)]">
             {UNITS.length} unit · {ALL_LESSONS.length} level · naik dari bawah ke atas
           </p>
@@ -1756,7 +1756,7 @@ function LearnScreen({
           type="button"
           onClick={onOpenVerb}
           aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-tile flex items-center gap-2 bg-[#f3e8ff] px-3.5 py-3 text-left font-display font-bold text-[#5b21b6]"
+          className="eq-tile flex items-center gap-2 bg-[#f3e8ff] px-3.5 py-2.5 text-left font-display font-bold text-[#5b21b6]"
           style={{ borderBottomColor: "#a560d8" }}
         >
           <Repeat size={20} className="shrink-0" /> Belajar Verb
@@ -1765,7 +1765,7 @@ function LearnScreen({
           type="button"
           onClick={onOpenBank}
           aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai C1`}
-          className="eq-tile flex items-center gap-2 bg-[var(--info-bg)] px-3.5 py-3 text-left font-display font-bold text-[var(--info-text)]"
+          className="eq-tile flex items-center gap-2 bg-[var(--info-bg)] px-3.5 py-2.5 text-left font-display font-bold text-[var(--info-text)]"
           style={{ borderBottomColor: "var(--blue-dark)" }}
         >
           <BookOpen size={20} className="shrink-0" /> Bank Kata · {BANK_TOTAL}
@@ -1773,9 +1773,9 @@ function LearnScreen({
       </div>
 
       {/* Puncak perjalanan */}
-      <div className="mt-6 flex flex-col items-center text-center">
+      <div className="mt-5 flex flex-col items-center text-center">
         <span
-          className={`node3d flex h-[68px] w-[68px] items-center justify-center rounded-full ${
+          className={`node3d flex h-[60px] w-[60px] items-center justify-center rounded-full ${
             allDone ? "text-[#5c4300]" : "text-[var(--locked-icon)]"
           }`}
           style={{
@@ -1784,7 +1784,7 @@ function LearnScreen({
           } as React.CSSProperties}
           aria-hidden="true"
         >
-          <Crown size={34} />
+          <Crown size={30} />
         </span>
         <p className="mt-2 font-display text-lg font-bold">
           {allDone ? "Puncak tercapai! Semua level selesai." : "Puncak: Mahir Berbahasa Inggris"}
@@ -1826,16 +1826,16 @@ function LearnScreen({
                           `Mini boss terbuka setelah semua pelajaran unit "${unit.title}" selesai (${unitDone}/${unitLessons.length}).`,
                         )
                   }
-                  className="node3d relative flex h-[64px] w-[64px] items-center justify-center rounded-full"
+                  className="node3d relative flex h-[58px] w-[58px] items-center justify-center rounded-full"
                   style={{
                     background: unitComplete ? "var(--gold)" : "var(--locked)",
                     color: unitComplete ? "#5c4300" : "var(--locked-icon)",
                     "--node-shadow": unitComplete ? "var(--gold-dark)" : "var(--locked-shadow)",
                   } as React.CSSProperties}
                 >
-                  {unitComplete ? <Crown size={30} /> : <Lock size={26} />}
+                  {unitComplete ? <Crown size={27} /> : <Lock size={23} />}
                 </button>
-                <span className="mt-1 text-center text-sm font-bold text-[var(--dim)]">
+                <span className="mt-1 text-center text-[13px] font-bold text-[var(--dim)]">
                   Mini Boss{unitComplete ? " · 10 soal" : ` · ${unitDone}/${unitLessons.length}`}
                 </span>
               </div>
@@ -1867,11 +1867,13 @@ function LearnScreen({
                       )}
                       <div className="relative">
                         {isCurrent && (
-                          <Mascot
-                            size={58}
-                            className="anim-bob pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-                            style={offset >= 0 ? { right: "calc(100% + 10px)" } : { left: "calc(100% + 10px)" }}
-                          />
+                          <span
+                            className="anim-bob pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 flex-col items-center"
+                            style={offset >= 0 ? { right: "calc(100% + 8px)" } : { left: "calc(100% + 8px)" }}
+                          >
+                            <Mascot size={52} />
+                            <span className="text-[11px] font-black leading-tight text-[var(--dim)]">Qori</span>
+                          </span>
                         )}
                         <button
                           type="button"
@@ -1883,18 +1885,18 @@ function LearnScreen({
                                 : `${lesson.title}, masih terkunci. Selesaikan pelajaran sebelumnya.`
                           }
                           onClick={() => (unlocked || done ? onOpenLesson(lesson) : onLocked())}
-                          className={`node3d relative flex h-[64px] w-[64px] items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
+                          className={`node3d relative flex h-[58px] w-[58px] items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
                           style={{
                             background: done || unlocked ? unit.color : "var(--locked)",
                             color: done || unlocked ? "#fff" : "var(--locked-icon)",
                             "--node-shadow": done || unlocked ? unit.dark : "var(--locked-shadow)",
                           } as React.CSSProperties}
                         >
-                          <LessonIcon size={28} strokeWidth={2.6} />
+                          <LessonIcon size={25} strokeWidth={2.6} />
                         </button>
                       </div>
                       <span
-                        className={`mt-1 max-w-[150px] text-center text-sm font-bold leading-tight ${
+                        className={`mt-1 max-w-[150px] text-center text-[13px] font-bold leading-tight ${
                           done || unlocked ? "" : "text-[var(--dim)]"
                         }`}
                       >
@@ -1987,22 +1989,22 @@ function PracticeScreen({
         type="button"
         aria-label={`Mulai ${args.title}. ${args.desc}. ${args.meta}.`}
         onClick={() => onStart(args.id)}
-        className="eq-row flex w-full items-center gap-3 px-3.5 py-3.5 text-left"
+        className="eq-row flex w-full items-center gap-3 px-3 py-3 text-left"
       >
         <span
-          className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
+          className="node3d flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white"
           style={{ background: args.color, "--node-shadow": args.dark } as React.CSSProperties}
         >
           <RowIcon size={24} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2 font-display text-lg font-bold leading-tight">
+          <span className="flex flex-wrap items-center gap-2 font-display text-base font-bold leading-tight">
             {args.title}
             {args.badge && (
               <span className="rounded-full bg-[var(--red)] px-2 py-0.5 text-xs font-black text-white">{args.badge}</span>
             )}
           </span>
-          <span className="block text-sm font-semibold text-[var(--dim)]">
+          <span className="block text-[13px] font-semibold leading-snug text-[var(--dim)]">
             {args.desc} · {args.meta}
           </span>
         </span>
@@ -2029,10 +2031,10 @@ function PracticeScreen({
   const due = dueSrs(state).length;
 
   return (
-    <div className="py-5">
-      <h2 className="font-display text-[28px] font-bold leading-tight">Latihan</h2>
+    <div className="py-4">
+      <h2 className="font-display text-[26px] font-bold leading-tight">Latihan</h2>
       <div className="mt-2">
-        <SpeechRow guide="qori" mood="encourage" size={52}>
+        <SpeechRow guide="qori" mood="encourage" size={48}>
           <p className="font-semibold leading-snug">
             {recommendation.reason}
             {weak ? ` Kamu paling sering salah di ${weak.label}.` : ""}
@@ -2040,7 +2042,7 @@ function PracticeScreen({
         </SpeechRow>
       </div>
 
-      <h3 className="mt-5 font-display text-xl font-bold">Pilihan Cepat</h3>
+      <h3 className="mt-4 font-display text-xl font-bold">Pilihan Cepat</h3>
       <div className="mt-2 grid gap-2.5">
         {row({
           id: "quick", title: "Latihan Cepat",
@@ -2066,13 +2068,13 @@ function PracticeScreen({
         type="button"
         onClick={onOpenBank}
         aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level A1 sampai C1`}
-        className="eq-row mt-2.5 flex w-full items-center gap-3 px-3.5 py-3.5 text-left"
+        className="eq-row mt-2.5 flex w-full items-center gap-3 px-3 py-3 text-left"
       >
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--info-bg)] text-[var(--info-text)]">
           <BookOpen size={22} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg font-bold leading-tight">Bank Kata</span>
+          <span className="block font-display text-base font-bold leading-tight">Bank Kata</span>
           <span className="block text-sm font-semibold text-[var(--dim)]">
             {BANK_TOTAL} kata per tema, fondasi A1–A2 menuju B1 (B2/C1 pengenalan)
           </span>
@@ -2471,7 +2473,7 @@ function TutorScreen({
         {messages.map((m) =>
           m.role === "user" ? (
             <div key={m.id} className="flex items-start justify-end gap-2">
-              <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-[var(--accent)] px-4 py-3 font-semibold text-white">
+              <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-[var(--accent)] px-3.5 py-2.5 font-semibold text-white">
                 {m.text}
               </div>
               <NamedAvatar guide="you" mood="happy" size={40} />
@@ -2479,7 +2481,7 @@ function TutorScreen({
           ) : (
             <div key={m.id} className="flex items-start gap-2">
               <NamedAvatar guide="qori" mood="happy" size={44} className="mt-0.5" />
-              <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
                 <p className="font-semibold leading-relaxed">{m.text}</p>
                 <button
                   type="button"
@@ -2548,7 +2550,7 @@ function TutorScreen({
       {micNote && <p className="mt-3 text-center font-semibold text-[var(--red)]">{micNote}</p>}
 
       <form
-        className="sticky bottom-24 mt-5 flex items-end gap-2 eq-card p-2 shadow-sm"
+        className="sticky bottom-20 mt-4 flex items-end gap-2 eq-card p-2 shadow-sm"
         onSubmit={(e) => {
           e.preventDefault();
           submit(input);
@@ -2658,10 +2660,10 @@ function ProfileScreen({
   ];
 
   return (
-    <div className="py-5">
+    <div className="py-4">
       {/* Dua tab jelas: Ringkasan untuk progres, Pengaturan untuk semua
           pengaturan. Pengaturan tidak lagi terkubur di bawah belasan kartu. */}
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] p-1" role="tablist" aria-label="Bagian Profil">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] p-1" role="tablist" aria-label="Bagian Profil">
         {(
           [
             { id: "ringkasan", label: "Ringkasan", icon: User },
@@ -2677,7 +2679,7 @@ function ProfileScreen({
               role="tab"
               aria-selected={active}
               onClick={() => setView(t.id)}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 font-display font-bold ${
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 font-display font-bold ${
                 active
                   ? "bg-[var(--surface)] text-[var(--accent-dark)] shadow-sm"
                   : "text-[var(--dim)]"
@@ -2692,8 +2694,8 @@ function ProfileScreen({
       {view === "ringkasan" && (
         <>
       <section className="text-center" aria-label="Profil kamu">
-        <NamedAvatar guide="you" mood="happy" size={64} />
-        <h2 className="mt-1 font-display text-2xl font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
+        <NamedAvatar guide="you" mood="happy" size={56} />
+        <h2 className="mt-1 font-display text-[22px] font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
         <p className="font-semibold text-[var(--dim)]">
           Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% peta selesai
           {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
@@ -2711,7 +2713,7 @@ function ProfileScreen({
         {stats.map((s, i) => {
           const StatIcon = s.icon;
           return (
-            <div key={s.label} className={`px-2 py-3 text-center ${i > 0 ? "border-l-2 border-[var(--border)]" : ""}`}>
+            <div key={s.label} className={`px-2 py-2.5 text-center ${i > 0 ? "border-l-2 border-[var(--border)]" : ""}`}>
               <p className="flex items-center justify-center gap-1 font-display text-lg font-bold leading-none">
                 <StatIcon size={16} style={{ color: s.color }} /> {s.value}
               </p>
@@ -2728,11 +2730,10 @@ function ProfileScreen({
           <span className="rounded-full bg-[#fff3c4] px-2.5 py-0.5 text-sm font-black text-[#a97b00]">koin ∞</span>
         </h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Satu mata uang saja: koin ∞ untuk ganti kostum Qori sepuasnya — gratis,
-          tidak pernah habis, tidak menghalangi belajar. XP hanya penanda progres,
-          hearts unlimited.
+          Koin ∞ untuk ganti kostum Qori sepuasnya — gratis dan tidak pernah
+          habis. XP hanya penanda progres, hearts unlimited.
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-2.5" role="group" aria-label="Pilih kostum Qori">
+        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Pilih kostum Qori">
           {COSTUMES.map((c) => {
             const active = state.costume === c.id;
             return (
@@ -2745,13 +2746,13 @@ function ProfileScreen({
                   onUpdate((st) => ({ ...st, costume: c.id }));
                   onToast(`Kostum ${c.label} dipakai`, "Qori tampil dengan kostum ini di semua layar. Koinmu tetap ∞.");
                 }}
-                className={`flex flex-col items-center rounded-3xl border-2 border-b-4 px-2 py-3 ${
+                className={`flex flex-col items-center rounded-2xl border-2 border-b-4 px-2 py-2.5 ${
                   active
                     ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
                     : "border-[var(--border)] bg-[var(--surface)]"
                 }`}
               >
-                <Mascot size={62} costume={c.id} mood="happy" />
+                <Mascot size={54} costume={c.id} mood="happy" />
                 <span className="mt-1 font-display font-bold leading-tight">{c.label}</span>
                 <span className={`mt-1 rounded-full px-2.5 py-0.5 text-xs font-black ${active ? "bg-[var(--accent)] text-white" : "bg-[#fff3c4] text-[#a97b00]"}`}>
                   {active ? "Dipakai" : "∞ Pakai"}
@@ -3069,9 +3070,8 @@ function ProfileScreen({
           />
         </label>
         <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          Lagu ringan orisinal dari aplikasi, mulai setelah ketukan pertamamu.
-          Otomatis pelan saat listening, pengucapan, mikrofon, dan Qori bicara,
-          jadi suara belajar tidak tertutup. Tombol Musik juga ada di atas layar.
+          Lagu orisinal “Belajar Santai”, mulai setelah ketukan pertamamu dan
+          otomatis pelan saat listening, mikrofon, dan Qori bicara.
         </p>
 
       </section>
@@ -3080,10 +3080,9 @@ function ProfileScreen({
       <section className="mt-4 eq-card p-4" aria-label="Cadangan progres dan versi aplikasi">
         <h3 className="font-display text-lg font-bold">Cadangan Progres</h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Penting: di <strong>website</strong>, progres hanya tersimpan di Chrome
-          ini (HP/browser ini). Ganti HP, hapus data Chrome, atau pakai browser
-          lain = mulai dari nol. Di Muse progres tersimpan di aplikasi Muse,
-          dan keduanya tidak otomatis sama. Export file cadangan secara berkala.
+          Di <strong>website</strong>, progres hanya tersimpan di Chrome ini —
+          ganti HP/browser berarti mulai dari nol. Di Muse progres tersimpan di
+          aplikasi Muse. Export cadangan secara berkala.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
@@ -3248,16 +3247,20 @@ function LessonIntro({
           <p className="mt-1 text-xs font-black uppercase tracking-wider" style={{ color: lesson.unit.dark }}>
             {lesson.unit.cefr} · {lesson.unit.title}{done ? " · Sudah selesai" : ""}
           </p>
-          <h2 className="font-display text-3xl font-bold leading-tight">{lesson.title}</h2>
+          <h2 className="font-display text-[28px] font-bold leading-tight">{lesson.title}</h2>
           <p className="font-semibold text-[var(--dim)]">Tujuan: {lesson.goal}</p>
 
           <div className="mt-4">
             <SpeechRow guide="teacher" mood="encourage" size={52}>
-              <p className="font-semibold leading-relaxed">{lesson.explain}</p>
+              <div className="grid gap-1.5">
+                {lesson.explain.split(/(?<=[.!?])\s+/).filter(Boolean).map((sentence) => (
+                  <p key={sentence} className="font-semibold leading-snug">{sentence}</p>
+                ))}
+              </div>
             </SpeechRow>
           </div>
 
-          <h3 className="mt-5 font-display text-lg font-bold">Dengarkan &amp; tirukan</h3>
+          <h3 className="mt-4 font-display text-lg font-bold">Dengarkan &amp; tirukan</h3>
           <div className="mt-2 grid gap-3">
             {examples.map((e, i) => (
               <SpeechRow
@@ -3283,7 +3286,7 @@ function LessonIntro({
             ))}
           </div>
 
-          <h3 className="mt-5 font-display text-lg font-bold">Kata baru</h3>
+          <h3 className="mt-4 font-display text-lg font-bold">Kata baru</h3>
           <p className="text-sm font-semibold text-[var(--dim)]">
             Ketuk kata untuk mendengar bunyinya. Tulisan kecil di bawahnya panduan bunyi sederhana.
           </p>
@@ -3294,7 +3297,7 @@ function LessonIntro({
                 type="button"
                 aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
                 onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
-                className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-3 text-left"
+                className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2.5 text-left"
               >
                 <span className="flex items-center justify-between gap-1 font-display font-bold leading-tight">
                   {w.en}
@@ -3356,7 +3359,7 @@ function FinishScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={118} mood="celebrate" className="anim-bob" />
+          <Mascot size={104} mood="celebrate" className="anim-bob" />
           <span className="text-xs font-black text-[var(--dim)]">Qori</span>
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
@@ -3432,7 +3435,7 @@ function PlacementResultScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={110} mood="celebrate" className="anim-bob" />
+          <Mascot size={100} mood="celebrate" className="anim-bob" />
           <span className="text-xs font-black text-[var(--dim)]">Qori</span>
           <h2 className="mt-2 font-display text-3xl font-bold">Estimasi Levelmu: {result.level}</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">

@@ -20,7 +20,7 @@ import type { GameState } from "./game";
 import {
   SPEAKING_SCENARIOS, cefrEstimate, tutorContext, type SpeakingScenario,
 } from "./learning";
-import { Avatar, NamedAvatar, SpeechRow, scenarioCharacter, CHARACTER_INFO, type GuideId } from "./Mascot";
+import { NamedAvatar, SpeechRow, scenarioCharacter, CHARACTER_INFO, type GuideId } from "./Mascot";
 import { listenStream, recognitionSupported, speak, stopSpeaking } from "./speech";
 import {
   DEBATE_MODULES, INTERPRETER_ITEMS, PRONUNCIATION_MODULES,
@@ -476,10 +476,10 @@ export function SpeakingStudio({
   const firstScenario = scenarios[0];
 
   return (
-    <div className="py-5">
-      <h2 className="font-display text-[28px] font-bold leading-tight">Bicara</h2>
+    <div className="py-4">
+      <h2 className="font-display text-[26px] font-bold leading-tight">Bicara</h2>
       <div className="mt-2">
-        <SpeechRow guide="qori" mood="encourage" size={52}>
+        <SpeechRow guide="qori" mood="encourage" size={48}>
           <p className="font-semibold leading-snug">
             Berani bicara saja, aku yang mengoreksi dengan ramah. Tingkatmu {level}.
           </p>
@@ -539,12 +539,12 @@ export function SpeakingStudio({
                 type="button"
                 aria-label={`Mulai percakapan ${scenario.title}, level ${scenario.cefr}, bareng ${CHARACTER_INFO[scenarioCharacter(scenario.id)].name}`}
                 onClick={() => onScenario(scenario)}
-                className="eq-row flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                className="eq-row flex w-full items-center gap-3 px-3 py-2.5 text-left"
               >
-                <Avatar character={scenarioCharacter(scenario.id)} mood="encourage" size={46} className="shrink-0" />
+                <NamedAvatar guide={scenarioCharacter(scenario.id)} mood="encourage" size={44} />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-display text-lg font-bold leading-tight">{scenario.title}</span>
-                  <span className="block text-sm font-semibold text-[var(--dim)]">
+                  <span className="block font-display text-base font-bold leading-tight">{scenario.title}</span>
+                  <span className="block text-[13px] font-semibold leading-snug text-[var(--dim)]">
                     {scenario.desc} · {scenario.lines.length} kalimat
                   </span>
                 </span>
@@ -560,9 +560,9 @@ export function SpeakingStudio({
             type="button"
             onClick={() => pickMode("free")}
             aria-label="Ngobrol bebas dengan Qori, dikoreksi ramah"
-            className="eq-row mt-2.5 flex w-full items-center gap-3 px-3.5 py-3.5 text-left"
+            className="eq-row mt-2.5 flex w-full items-center gap-3 px-3 py-2.5 text-left"
           >
-            <NamedAvatar guide="qori" mood="happy" size={46} />
+            <NamedAvatar guide="qori" mood="happy" size={44} />
             <span className="min-w-0 flex-1">
               <span className="block font-display text-lg font-bold leading-tight">Ngobrol Bebas dengan Qori</span>
               <span className="block text-sm font-semibold text-[var(--dim)]">

@@ -312,7 +312,7 @@ export function NamedAvatar({
   return (
     <div className={`flex shrink-0 flex-col items-center ${className}`}>
       <GuideAvatar guide={guide} mood={mood} size={size} />
-      <span className="mt-0.5 max-w-[72px] text-center text-xs font-black leading-tight text-[var(--dim)]">
+      <span className="mt-0.5 max-w-[72px] text-center text-[11px] font-black leading-tight text-[var(--dim)]">
         {GUIDE_INFO[guide].name}
       </span>
     </div>
@@ -345,7 +345,7 @@ export function SpeechRow({
   return (
     <div className={`flex items-start gap-2.5 ${side === "right" ? "flex-row-reverse" : ""}`}>
       <NamedAvatar guide={guide} mood={mood} size={size} />
-      <div className={`relative min-w-0 flex-1 px-4 py-3 ${bubble} ${bubbleClassName}`}>
+      <div className={`relative min-w-0 flex-1 px-3.5 py-2.5 ${bubble} ${bubbleClassName}`}>
         {children}
       </div>
     </div>

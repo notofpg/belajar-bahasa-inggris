@@ -212,8 +212,8 @@ body {
 /* Kartu standar: satu gaya untuk semua layar agar rapi & konsisten */
 .eq-card {
   border: 2px solid var(--border);
-  border-bottom-width: 4px;
-  border-radius: 16px;
+  border-bottom-width: 3px;
+  border-radius: 20px;
   background: var(--surface);
 }
 
@@ -265,19 +265,20 @@ body {
 .eq-row {
   background: var(--surface);
   border: 2px solid var(--border);
-  border-bottom-width: 4px;
-  border-radius: 20px;
+  border-bottom-width: 3px;
+  border-radius: 18px;
   transition: transform 0.08s ease, border-color 0.15s ease;
   -webkit-tap-highlight-color: transparent;
 }
 .eq-row:active { transform: translateY(2px); }
 
-/* Masuk layar: naik halus sekali, tidak berlebihan */
+/* Masuk layar: memudar halus saja. Tanpa transform, supaya modal di
+   dalam layar (mis. konfirmasi reset) tidak terjebak di bawah menu bawah. */
 @keyframes screen-in {
-  from { transform: translateY(10px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.anim-screen { animation: screen-in 0.28s ease both; }
+.anim-screen { animation: screen-in 0.22s ease both; }
 
 /* Indikator musik menyala: 3 bar kecil menari */
 @keyframes eq-bar {

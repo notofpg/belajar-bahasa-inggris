@@ -138,13 +138,10 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
           : "Belum ada key aktif. Website ini tidak punya AI bawaan, jadi Qori hanya memberi koreksi pola offline (bukan AI). Tempel API key milikmu bila ingin Qori memakai AI."}
       </p>
       <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-        Cukup tempel key-nya, provider terdeteksi otomatis dan model dipilih
-        + diuji otomatis. Key baru yang berhasil terhubung langsung menjadi
-        key aktif. Bila key aktif gagal di tengah chat, aplikasi mencoba model
-        berikutnya di key yang sama, lalu key terhubung lainmu (provider apa
-        pun); bila semua gagal, koreksi pola offline (bukan AI) mengambil alih
-        supaya belajar tidak berhenti. Key disimpan di localStorage Chrome
-        ini, bukan di server, dan tidak ikut export progres.
+        Cukup tempel key: provider dan model terdeteksi serta diuji otomatis.
+        Key baru yang terhubung langsung aktif; bila gagal, Qori pindah ke key
+        terhubung lainmu, lalu koreksi pola offline (bukan AI). Key disimpan di
+        localStorage Chrome ini dan tidak ikut export progres.
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Provider yang didukung">
@@ -164,7 +161,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
               type={show ? "text" : "password"}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Tempel key di sini (provider terdeteksi otomatis)"
+              placeholder="Tempel API key di sini"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"

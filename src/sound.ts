@@ -150,8 +150,11 @@ export function isSpeechActive(nowMs: number = Date.now()): boolean {
 
 let audioCtx: AudioContext | null = null;
 let master: GainNode | null = null;
-/** Titik masuk rantai keluaran (lowpass -> kompresor -> speaker). */
-let outputNode: AudioNode | null = null;
+/**
+ * Kompresor bersama. Musik latar masuk langsung ke sini (melewati lowpass
+ * 2400 Hz bunyi UI) supaya piano/pad tetap jernih, tidak teredam robot.
+ */
+let compressorNode: AudioNode | null = null;
 let activeVoices = 0;
 const lastPlayedAt: Partial<Record<SoundKind, number>> = {};
 const MAX_VOICES = 4;
@@ -181,7 +184,7 @@ function ensureContext(): AudioContext | null {
     compressor.attack.value = 0.003;
     compressor.release.value = 0.16;
     master.connect(lowpass).connect(compressor).connect(audioCtx.destination);
-    outputNode = lowpass;
+    compressorNode = compressor;
 
     // Hormati mode senyap sebisa mungkin: sesi audio "ambient" di
     // Safari/iOS mengikuti saklar senyap dan bercampur dengan audio lain,
@@ -283,69 +286,510 @@ export function playSound(kind: SoundKind, enabled: boolean): void {
 }
 
 // ============================ MUSIK LATAR (BACKSOUND) ============================
-// Lagu latar ORISINAL hasil sintesis langsung di aplikasi: petikan lembut
-// ala ukulele/piano kecil + bass pelan + melodi pentatonik jarang-jarang.
-// Tanpa file lagu berhak cipta, tanpa unduhan, volume sengaja kecil supaya
-// tidak mengganggu belajar. Hanya mulai setelah ketukan pengguna (aturan
-// browser), otomatis pelan saat listening/pengucapan/mikrofon/AI bicara
-// (ducking), dan berhenti saat aplikasi disembunyikan.
+// Lagu latar ORISINAL "Belajar Santai" yang disintesis langsung di aplikasi
+// (tanpa file lagu berhak cipta, tanpa unduhan): pad akor lembut yang saling
+// tumpang tindih antar-akor, melodi piano hangat, iringan piano jarang,
+// bass pelan, shaker/kick sangat lembut, bel sesekali, reverb + delay
+// secukupnya. Ini pengganti versi lama (petikan triangle berulang yang
+// terdengar seperti robot/beep dan teredam lowpass bunyi UI).
+//
+// Sifatnya:
+// - Loop 16 bar (~50 detik) mengalir terus tanpa jeda/potongan: scheduler
+//   menjadwalkan bar berikutnya di depan pada jam audio, ekor pad/reverb
+//   bar terakhir menyambung alami ke bar pertama.
+// - Volume kecil, di bawah suara belajar; ducking otomatis saat listening/
+//   pengucapan/mikrofon/AI bicara; hanya mulai setelah ketukan pengguna.
+// - Timing & velocity dihumanisasi sedikit (acak terdeterministik per bar)
+//   supaya tidak kaku seperti mesin, dan tiap putaran loop sedikit berbeda.
 
-/** Tempo santai; tidak memacu, tidak mengantukkan. */
-export const MUSIC_BPM = 92;
-/** Volume musik maksimum (gain) — selalu di bawah suara belajar. */
-export const MUSIC_MAX_GAIN = 0.14;
+/** Tempo santai tapi tetap ceria; tidak memacu, tidak mengantukkan. */
+export const MUSIC_BPM = 76;
+/** Gain musik maksimum (slider 100%) — tetap di bawah suara belajar. */
+export const MUSIC_MAX_GAIN = 0.55;
 /** Saat ducking musik tinggal sekian bagian dari volume normalnya. */
 export const MUSIC_DUCK_RATIO = 0.12;
+/** Panjang satu loop dalam bar. */
+export const MUSIC_LOOP_BARS = 16;
+
+export type MusicBar = {
+  /** Nama akor (untuk keterbacaan partitur). */
+  chord: string;
+  /** Nada bass akar (MIDI). */
+  bass: number;
+  /** Voicing pad 4 nada (MIDI), voice-leading halus antar-bar. */
+  pad: number[];
+  /** Melodi piano: [ketukan, MIDI, durasi ketukan, velocity 0-1]. */
+  melody: [number, number, number, number][];
+};
 
 /**
- * Progresi akor orisinal 8 bar (Hz akar akor + nada petiknya):
- * C – Am – F – G – C – Am – F – G, pola cerah yang akrab di telinga.
+ * Partitur orisinal 16 bar di F mayor:
+ * Fmaj7 Dm7 Bbmaj7 Cadd9 | Fmaj7 Am7 Bbmaj7 Gm7 |
+ * Dm7 Bbmaj7 Fmaj7 Am7 | Gm7 Bbmaj7 Fmaj7 Cadd9 (turnaround ke awal).
+ * Melodi motif yang diulang dengan variasi, seperti lagu sungguhan.
  */
-export const MUSIC_CHORDS: { root: number; notes: number[] }[] = [
-  { root: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
-  { root: 110.0, notes: [220.0, 261.63, 329.63, 440.0] }, // Am
-  { root: 87.31, notes: [174.61, 220.0, 261.63, 349.23] }, // F
-  { root: 98.0, notes: [196.0, 246.94, 293.66, 392.0] }, // G
-  { root: 130.81, notes: [261.63, 329.63, 392.0, 523.25] }, // C
-  { root: 110.0, notes: [220.0, 261.63, 329.63, 440.0] }, // Am
-  { root: 87.31, notes: [174.61, 220.0, 261.63, 349.23] }, // F
-  { root: 98.0, notes: [293.66, 392.0, 493.88, 587.33] }, // G naik, penutup loop
-];
-
-/** Melodi pentatonik jarang-jarang per bar: [ketukan, Hz] (maks 2 nada/bar). */
-export const MUSIC_MELODY: [number, number][][] = [
-  [[0, 659.25], [2.5, 587.33]],
-  [[1, 523.25]],
-  [[0, 440.0], [3, 523.25]],
-  [[2, 587.33]],
-  [[0, 783.99], [2, 659.25]],
-  [[1.5, 523.25]],
-  [[0, 587.33], [2.5, 440.0]],
-  [[1, 493.88], [3, 587.33]],
+export const MUSIC_BARS: MusicBar[] = [
+  { chord: "Fmaj7", bass: 41, pad: [53, 57, 60, 64], melody: [[0, 69, 1, 0.85], [1, 72, 1, 0.8], [2, 77, 1.5, 1], [3.5, 76, 0.5, 0.7]] },
+  { chord: "Dm7", bass: 38, pad: [53, 57, 60, 62], melody: [[0, 74, 2, 0.95], [2, 69, 1, 0.75], [3, 65, 1, 0.7]] },
+  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 67, 1, 0.75], [1, 69, 1, 0.8], [2, 74, 2, 0.95]] },
+  { chord: "Cadd9", bass: 36, pad: [52, 55, 60, 62], melody: [[0, 76, 1.5, 0.95], [1.5, 74, 0.5, 0.7], [2, 72, 2, 0.85]] },
+  { chord: "Fmaj7", bass: 41, pad: [53, 57, 60, 64], melody: [[0, 69, 1, 0.85], [1, 72, 1, 0.8], [2, 77, 1, 1], [3, 79, 1, 0.9]] },
+  { chord: "Am7", bass: 45, pad: [52, 55, 60, 64], melody: [[0, 76, 2, 0.95], [2, 72, 1, 0.75], [3, 69, 1, 0.7]] },
+  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 74, 1.5, 0.95], [1.5, 72, 0.5, 0.7], [2, 69, 1, 0.75], [3, 67, 1, 0.7]] },
+  { chord: "Gm7", bass: 43, pad: [53, 58, 62, 65], melody: [[0, 69, 2, 0.9], [3, 65, 1, 0.7]] },
+  { chord: "Dm7", bass: 38, pad: [53, 57, 60, 62], melody: [[0, 77, 1, 0.95], [1, 76, 1, 0.85], [2, 74, 2, 0.9]] },
+  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 74, 1, 0.85], [1, 77, 1.5, 1], [2.5, 76, 0.5, 0.7], [3, 74, 1, 0.8]] },
+  { chord: "Fmaj7", bass: 41, pad: [57, 60, 64, 65], melody: [[0, 72, 2, 0.9], [2, 69, 1, 0.75], [3, 72, 1, 0.8]] },
+  { chord: "Am7", bass: 45, pad: [55, 60, 64, 67], melody: [[0, 76, 1.5, 0.95], [1.5, 74, 0.5, 0.7], [2, 72, 1, 0.8], [3, 71, 1, 0.7]] },
+  { chord: "Gm7", bass: 43, pad: [58, 62, 65, 67], melody: [[0, 70, 2, 0.9], [2, 69, 1, 0.75], [3, 67, 1, 0.7]] },
+  { chord: "Bbmaj7", bass: 46, pad: [57, 62, 65, 69], melody: [[0, 69, 1, 0.8], [1, 74, 1, 0.85], [2, 77, 2, 1]] },
+  { chord: "Fmaj7", bass: 41, pad: [57, 60, 64, 65], melody: [[0, 76, 1.5, 0.95], [1.5, 77, 0.5, 0.8], [2, 79, 1, 0.9], [3, 77, 1, 0.85]] },
+  { chord: "Cadd9", bass: 36, pad: [52, 55, 60, 62], melody: [[0, 76, 2, 0.95], [2, 74, 1, 0.8], [3, 72, 1, 0.75]] },
 ];
 
 /** Gain musik dari pengaturan volume 0-100 + keadaan ducking. Murni, teruji. */
 export function musicGainFor(volume: number, ducked: boolean): number {
   const v = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 0)) / 100;
-  // Kurva halus: slider kecil benar-benar pelan, bukan linear kasar.
-  const base = MUSIC_MAX_GAIN * v * v + MUSIC_MAX_GAIN * 0.25 * v;
+  // Kurva halus: slider kecil benar-benar pelan, 35% jelas terdengar lembut,
+  // 100% pun tetap di bawah suara belajar.
+  const base = MUSIC_MAX_GAIN * (0.45 * v + 0.55 * v * v);
   return ducked ? base * MUSIC_DUCK_RATIO : base;
 }
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+/** Acak terdeterministik per bar: humanisasi konsisten, loop bervariasi. */
+function barRandom(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// ---------- Bus musik: dry + reverb + delay ----------
+
+export type MusicBus = {
+  pad: GainNode;
+  piano: GainNode;
+  bass: GainNode;
+  perc: GainNode;
+  bell: GainNode;
+  /** Lepas semua simpul bus (setelah fade-out selesai). */
+  dispose: () => void;
+};
+
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  let buf = noiseBuffers.get(ctx);
+  if (!buf) {
+    buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuffers.set(ctx, buf);
+  }
+  return buf;
+}
+
+const impulseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+function impulseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  let buf = impulseBuffers.get(ctx);
+  if (!buf) {
+    // Ruang lembut ~2,6 detik: derau stereo yang memudar halus.
+    const seconds = 2.6;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.4);
+      }
+    }
+    impulseBuffers.set(ctx, buf);
+  }
+  return buf;
+}
+
+/**
+ * Buat bus musik yang bermuara ke `destination` (gain volume/ducking).
+ * Dipakai scheduler aplikasi; juga bisa dipakai render offline untuk
+ * mengukur gelombang/level/sambungan loop dari mesin yang sama persis.
+ */
+export function createMusicBus(ctx: BaseAudioContext, destination: AudioNode): MusicBus {
+  const beat = 60 / MUSIC_BPM;
+  // Nada akhir musik: lowpass sangat tinggi hanya membuang desis kasar,
+  // bukan meredam musik seperti lowpass bunyi UI.
+  const tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = 7800;
+  tone.Q.value = 0.3;
+  tone.connect(destination);
+
+  const dry = ctx.createGain();
+  dry.gain.value = 1;
+  dry.connect(tone);
+
+  const convolver = ctx.createConvolver();
+  convolver.buffer = impulseBuffer(ctx);
+  const reverbReturn = ctx.createGain();
+  reverbReturn.gain.value = 0.85;
+  convolver.connect(reverbReturn).connect(tone);
+  const reverbSend = ctx.createGain();
+  reverbSend.gain.value = 1;
+  reverbSend.connect(convolver);
+
+  // Delay dotted-eighth yang hangat: umpan balik lewat lowpass agar
+  // pantulannya makin lembut, bukan mengulang bunyi robotik.
+  const delay = ctx.createDelay(2);
+  delay.delayTime.value = beat * 0.75;
+  const delayFilter = ctx.createBiquadFilter();
+  delayFilter.type = "lowpass";
+  delayFilter.frequency.value = 2400;
+  const delayFeedback = ctx.createGain();
+  delayFeedback.gain.value = 0.34;
+  delay.connect(delayFilter).connect(delayFeedback).connect(delay);
+  const delayReturn = ctx.createGain();
+  delayReturn.gain.value = 0.8;
+  delay.connect(delayReturn).connect(tone);
+  const delayToReverb = ctx.createGain();
+  delayToReverb.gain.value = 0.25;
+  delay.connect(delayToReverb).connect(reverbSend);
+  const delaySend = ctx.createGain();
+  delaySend.gain.value = 1;
+  delaySend.connect(delay);
+
+  const makeSend = (dryLevel: number, reverbLevel: number, delayLevel: number): GainNode => {
+    const input = ctx.createGain();
+    const d = ctx.createGain(); d.gain.value = dryLevel; input.connect(d).connect(dry);
+    if (reverbLevel > 0) {
+      const r = ctx.createGain(); r.gain.value = reverbLevel; input.connect(r).connect(reverbSend);
+    }
+    if (delayLevel > 0) {
+      const e = ctx.createGain(); e.gain.value = delayLevel; input.connect(e).connect(delaySend);
+    }
+    return input;
+  };
+
+  return {
+    pad: makeSend(0.8, 0.55, 0),
+    piano: makeSend(1, 0.3, 0.16),
+    bass: makeSend(1, 0.06, 0),
+    perc: makeSend(0.75, 0.14, 0),
+    bell: makeSend(0.6, 0.55, 0.35),
+    dispose: () => {
+      try { tone.disconnect(); } catch { /* sudah lepas */ }
+    },
+  };
+}
+
+function panNode(ctx: BaseAudioContext, pan: number): AudioNode | null {
+  if (typeof ctx.createStereoPanner !== "function") return null;
+  const node = ctx.createStereoPanner();
+  node.pan.value = Math.max(-1, Math.min(1, pan));
+  return node;
+}
+
+function connectPanned(ctx: BaseAudioContext, source: AudioNode, dest: AudioNode, pan: number): void {
+  const panner = panNode(ctx, pan);
+  if (panner) source.connect(panner).connect(dest);
+  else source.connect(dest);
+}
+
+// ---------- Instrumen ----------
+
+/** Pad akor: dua saw detune halus lewat lowpass, serangan & lepas lambat
+ *  sehingga akor berikutnya masuk sebelum yang lama hilang (tanpa potongan). */
+function padNote(
+  ctx: BaseAudioContext, bus: MusicBus, midi: number,
+  start: number, barDur: number, pan: number,
+): void {
+  const freq = midiToFreq(midi);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = Math.min(1750, Math.max(850, 1150 + (midi - 53) * 26));
+  filter.Q.value = 0.4;
+  // Gerakan filter sangat lambat: pad terasa hidup, bukan datar.
+  const lfo = ctx.createOscillator();
+  lfo.type = "sine";
+  lfo.frequency.value = 0.06;
+  const lfoGain = ctx.createGain();
+  lfoGain.gain.value = 160;
+  lfo.connect(lfoGain).connect(filter.frequency);
+
+  const gain = ctx.createGain();
+  const peak = 0.046;
+  const end = start + barDur + 1.5;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(peak, start + 1.25);
+  gain.gain.setValueAtTime(peak, start + Math.max(1.3, barDur - 0.35));
+  gain.gain.linearRampToValueAtTime(0.0001, end);
+  gain.connect(filter);
+  connectPanned(ctx, filter, bus.pad, pan);
+
+  for (const detune of [-7, 7]) {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    const oscGain = ctx.createGain();
+    oscGain.gain.value = 0.5;
+    osc.connect(oscGain).connect(gain);
+    osc.start(start);
+    osc.stop(end + 0.05);
+  }
+  // Badan triangle satu oktaf di bawah, sangat pelan, untuk kehangatan.
+  const body = ctx.createOscillator();
+  body.type = "triangle";
+  body.frequency.value = freq / 2;
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.value = 0.22;
+  body.connect(bodyGain).connect(gain);
+  body.start(start);
+  body.stop(end + 0.05);
+  lfo.start(start);
+  lfo.stop(end + 0.05);
+}
+
+/** Piano hangat: tumpukan harmonik dengan inharmonisitas tipis + bunyi
+ *  palu sangat pelan; ekor memudar alami seperti piano sungguhan. */
+function pianoNote(
+  ctx: BaseAudioContext, bus: MusicBus, midi: number,
+  start: number, durBeats: number, velocity: number, peak: number, pan: number,
+): void {
+  const beat = 60 / MUSIC_BPM;
+  const freq = midiToFreq(midi);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 3000 + velocity * 3000;
+  filter.Q.value = 0.3;
+  connectPanned(ctx, filter, bus.piano, pan);
+
+  const sustain = Math.min(3.4, Math.max(1.1, durBeats * beat * 2.1));
+  const partials: [number, number, number][] = [
+    // [harmonik, level relatif, faktor panjang ekor]
+    [1, 1, 1], [2, 0.6, 0.68], [3, 0.34, 0.45], [4, 0.18, 0.3], [5, 0.09, 0.2],
+  ];
+  for (const [harmonic, level, tailFactor] of partials) {
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    // Inharmonisitas piano: harmonik tinggi sedikit lebih tajam.
+    osc.frequency.value = freq * harmonic * Math.sqrt(1 + 0.00022 * harmonic * harmonic);
+    const gain = ctx.createGain();
+    const notePeak = Math.max(0.0002, peak * velocity * level);
+    const decay = sustain * tailFactor;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(notePeak, start + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+    osc.connect(gain).connect(filter);
+    osc.start(start);
+    osc.stop(start + decay + 0.05);
+  }
+  // Sentuhan palu: derau terfilter sangat pendek & pelan.
+  const hammer = ctx.createBufferSource();
+  hammer.buffer = noiseBuffer(ctx);
+  const hammerFilter = ctx.createBiquadFilter();
+  hammerFilter.type = "bandpass";
+  hammerFilter.frequency.value = Math.min(5200, freq * 5);
+  hammerFilter.Q.value = 0.9;
+  const hammerGain = ctx.createGain();
+  hammerGain.gain.setValueAtTime(0.014 * velocity, start);
+  hammerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.04);
+  hammer.connect(hammerFilter).connect(hammerGain).connect(filter);
+  hammer.start(start, Math.random() * 0.5);
+  hammer.stop(start + 0.06);
+}
+
+/** Bass lembut: sine berisi + harmonik oktaf tipis, serangan empuk. */
+function bassNote(
+  ctx: BaseAudioContext, bus: MusicBus, midi: number,
+  start: number, durSeconds: number, velocity: number,
+): void {
+  const freq = midiToFreq(midi);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 340;
+  filter.Q.value = 0.4;
+  filter.connect(bus.bass);
+  const gain = ctx.createGain();
+  const peak = 0.17 * velocity;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(peak, start + 0.018);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.45), start + Math.min(0.65, durSeconds * 0.6));
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + durSeconds);
+  gain.connect(filter);
+
+  const osc = ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  osc.connect(gain);
+  osc.start(start);
+  osc.stop(start + durSeconds + 0.05);
+  const octave = ctx.createOscillator();
+  octave.type = "triangle";
+  octave.frequency.value = freq * 2;
+  const octaveGain = ctx.createGain();
+  octaveGain.gain.value = 0.16;
+  octave.connect(octaveGain).connect(gain);
+  octave.start(start);
+  octave.stop(start + durSeconds + 0.05);
+}
+
+/** Shaker sikat lembut: derau bandpass tinggi, volume sangat kecil. */
+function shaker(ctx: BaseAudioContext, bus: MusicBus, start: number, velocity: number, pan: number): void {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx);
+  src.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 6800;
+  filter.Q.value = 0.7;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(0.03 * velocity, start + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+  src.connect(filter).connect(gain);
+  connectPanned(ctx, gain, bus.perc, pan);
+  src.start(start, Math.random() * 0.5);
+  src.stop(start + 0.12);
+}
+
+/** Kick empuk sangat pelan: denyut, bukan dentuman. */
+function softKick(ctx: BaseAudioContext, bus: MusicBus, start: number, velocity: number): void {
+  const osc = ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(98, start);
+  osc.frequency.exponentialRampToValueAtTime(50, start + 0.12);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(0.1 * velocity, start + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.17);
+  osc.connect(gain).connect(bus.perc);
+  osc.start(start);
+  osc.stop(start + 0.2);
+}
+
+/** Bel sesekali: kilau tipis dengan ekor panjang masuk delay/reverb. */
+function bellNote(ctx: BaseAudioContext, bus: MusicBus, midi: number, start: number, velocity: number): void {
+  const freq = midiToFreq(midi);
+  for (const [ratio, level, decay] of [[1, 0.05, 2.4], [2.74, 0.015, 1.1]] as const) {
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = freq * ratio;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(level * velocity, start + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+    osc.connect(gain);
+    connectPanned(ctx, gain, bus.bell, -0.15);
+    osc.start(start);
+    osc.stop(start + decay + 0.05);
+  }
+}
+
+// Pola iringan piano per bar (bergantian agar tidak monoton):
+// [ketukan, indeks nada akor, velocity]
+const COMP_PATTERNS: [number, number, number][][] = [
+  [[0, 0, 0.8], [1.5, 2, 0.6], [2.5, 1, 0.7], [3.5, 3, 0.55]],
+  [[0, 1, 0.75], [1, 3, 0.55], [2, 2, 0.65], [3, 0, 0.6]],
+  [[0, 0, 0.8], [2, 2, 0.7], [3.5, 1, 0.55]],
+  [[0.5, 2, 0.6], [1.5, 3, 0.55], [2.5, 1, 0.65], [3.5, 2, 0.5]],
+];
+const SHAKER_VELOCITY = [0.45, 0.85, 0.55, 0.9, 0.5, 0.85, 0.6, 0.95];
+const PAD_PANS = [-0.35, -0.12, 0.12, 0.35];
+
+/**
+ * Jadwalkan satu bar penuh pada waktu audio `startAt`.
+ * `barCounter` berjalan terus melewati loop (0,1,2,...) sehingga
+ * humanisasi & pola iringan bervariasi antar-putaran.
+ */
+export function scheduleMusicBar(
+  ctx: BaseAudioContext, bus: MusicBus, barCounter: number, startAt: number,
+): void {
+  const beat = 60 / MUSIC_BPM;
+  const barDur = beat * 4;
+  const barIndex = ((barCounter % MUSIC_LOOP_BARS) + MUSIC_LOOP_BARS) % MUSIC_LOOP_BARS;
+  const bar = MUSIC_BARS[barIndex];
+  if (!bar) return;
+  const rand = barRandom(barCounter + 1);
+  const human = (amount: number) => (rand() - 0.5) * amount;
+  const vel = (base: number) => Math.min(1, Math.max(0.3, base * (0.92 + rand() * 0.16)));
+
+  // Pad akor menyebar stereo, tumpang tindih ke bar berikutnya.
+  bar.pad.forEach((midi, i) => {
+    padNote(ctx, bus, midi, startAt, barDur, PAD_PANS[i] ?? 0);
+  });
+
+  // Bass: akar di ketukan 1, kuint di ketukan 3, oktaf hantu di 4.5.
+  bassNote(ctx, bus, bar.bass, startAt, beat * 1.9, 1);
+  bassNote(ctx, bus, bar.bass + 7, startAt + beat * 2 + human(0.008), beat * 1.05, 0.72);
+  const ghostMidi = barIndex === MUSIC_LOOP_BARS - 1 ? bar.bass + 16 : bar.bass + 12;
+  bassNote(ctx, bus, ghostMidi, startAt + beat * 3.5 + human(0.008), beat * 0.45, 0.42);
+
+  // Iringan piano jarang dari nada akor (dua nada bawah naik satu oktaf
+  // agar berada di bawah melodi), pan bergantian kiri-kanan.
+  const pattern = COMP_PATTERNS[barIndex % COMP_PATTERNS.length] ?? COMP_PATTERNS[0] ?? [];
+  pattern.forEach(([beatPos, toneIndex, velocity], i) => {
+    const tone = bar.pad[toneIndex];
+    if (tone === undefined) return;
+    const midi = tone + (toneIndex < 2 ? 12 : 0);
+    pianoNote(
+      ctx, bus, midi,
+      startAt + beatPos * beat + human(0.01),
+      1.4, vel(velocity), 0.11, i % 2 === 0 ? -0.2 : 0.2,
+    );
+  });
+
+  // Melodi utama piano hangat.
+  for (const [beatPos, midi, durBeats, velocity] of bar.melody) {
+    pianoNote(
+      ctx, bus, midi,
+      startAt + beatPos * beat + human(0.012),
+      durBeats, vel(velocity), 0.26, 0.08,
+    );
+  }
+
+  // Ritme sangat lembut: shaker 8th dengan swing tipis + kick empuk.
+  SHAKER_VELOCITY.forEach((velocity, i) => {
+    const swing = i % 2 === 1 ? 0.055 : 0;
+    shaker(
+      ctx, bus,
+      startAt + (i * 0.5 + swing) * beat + human(0.006),
+      vel(velocity), i % 2 === 0 ? -0.25 : 0.25,
+    );
+  });
+  softKick(ctx, bus, startAt, 0.9);
+  softKick(ctx, bus, startAt + beat * 2, 0.62);
+  if (barIndex % 4 === 3) softKick(ctx, bus, startAt + beat * 3.5, 0.34);
+
+  // Bel kilau sesekali saja, bukan tiap bar.
+  const topTone = bar.pad[3];
+  if (topTone !== undefined && barIndex % 4 === 1) {
+    bellNote(ctx, bus, topTone + 12, startAt + human(0.01), 0.8);
+  } else if (topTone !== undefined && barIndex % 4 === 3) {
+    bellNote(ctx, bus, topTone + 12, startAt + beat * 2 + human(0.01), 0.65);
+  }
+}
+
+// ---------- Mesin pemutar musik ----------
 
 let musicWanted = false;
 let musicVolume = 35;
 let musicDucked = false;
-let musicGain: GainNode | null = null;
+let musicGainNode: GainNode | null = null;
+let musicBus: MusicBus | null = null;
 let musicTimer: ReturnType<typeof setInterval> | null = null;
 let nextBarAt = 0;
-let barIndex = 0;
+let barCounter = 0;
 
 function applyMusicGain(fadeSeconds = 0.35): void {
-  if (!audioCtx || !musicGain) return;
+  if (!audioCtx || !musicGainNode) return;
   const target = musicWanted ? musicGainFor(musicVolume, musicDucked) : 0.0001;
   const now = audioCtx.currentTime;
-  musicGain.gain.cancelScheduledValues(now);
-  musicGain.gain.setTargetAtTime(Math.max(0.0001, target), now, fadeSeconds / 3);
+  musicGainNode.gain.cancelScheduledValues(now);
+  musicGainNode.gain.setTargetAtTime(Math.max(0.0001, target), now, fadeSeconds / 3);
 }
 
 /** Pelankan (atau kembalikan) musik latar, mis. saat TTS/mikrofon aktif. */
@@ -354,79 +798,57 @@ export function duckMusic(ducked: boolean): void {
   applyMusicGain(ducked ? 0.18 : 0.6);
 }
 
-function pluck(ctx: AudioContext, freq: number, start: number, peak: number, dur: number): void {
-  if (!musicGain) return;
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-  gain.connect(musicGain);
-  const osc = ctx.createOscillator();
-  osc.type = "triangle";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  const harmGain = ctx.createGain();
-  harmGain.gain.value = 0.22;
-  const harm = ctx.createOscillator();
-  harm.type = "sine";
-  harm.frequency.value = freq * 2;
-  harm.connect(harmGain).connect(gain);
-  osc.start(start);
-  harm.start(start);
-  osc.stop(start + dur + 0.05);
-  harm.stop(start + dur + 0.05);
-}
-
-function scheduleBar(ctx: AudioContext, bar: number, startAt: number): void {
-  const chord = MUSIC_CHORDS[bar % MUSIC_CHORDS.length];
-  if (!chord) return;
-  const beat = 60 / MUSIC_BPM;
-  // Bass pelan di ketukan 1 dan 3.
-  pluck(ctx, chord.root, startAt, 0.5, beat * 1.8);
-  pluck(ctx, chord.root, startAt + beat * 2, 0.34, beat * 1.6);
-  // Petikan akor bergelombang (arpagio naik-turun) tiap setengah ketukan.
-  const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
-  pattern.forEach((noteIdx, i) => {
-    const freq = chord.notes[noteIdx];
-    if (!freq) return;
-    pluck(ctx, freq, startAt + i * beat * 0.5, i % 2 === 0 ? 0.3 : 0.2, beat * 0.95);
-  });
-  // Melodi tipis di atasnya.
-  for (const [beatPos, freq] of MUSIC_MELODY[bar % MUSIC_MELODY.length] ?? []) {
-    pluck(ctx, freq, startAt + beatPos * beat, 0.26, beat * 1.7);
-  }
-}
-
 function startMusicScheduler(): void {
-  if (!musicWanted || musicTimer || typeof document === "undefined" || document.hidden) return;
+  if (!musicWanted || typeof document === "undefined" || document.hidden) return;
   const ctx = ensureContext();
-  if (!ctx || !outputNode) return;
-  if (!musicGain) {
-    musicGain = ctx.createGain();
-    musicGain.gain.value = 0.0001;
-    musicGain.connect(outputNode);
+  if (!ctx || !compressorNode) return;
+  if (musicBus && musicTimer) {
+    applyMusicGain(0.4);
+    return;
   }
-  const beat = 60 / MUSIC_BPM;
-  if (nextBarAt < ctx.currentTime + 0.05) nextBarAt = ctx.currentTime + 0.08;
+  if (!musicBus) {
+    // Bus baru tiap mulai: nada lama yang sudah terjadwal dari sesi
+    // sebelumnya tidak bisa bocor masuk lagi saat musik dinyalakan ulang.
+    musicGainNode = ctx.createGain();
+    musicGainNode.gain.value = 0.0001;
+    musicGainNode.connect(compressorNode);
+    musicBus = createMusicBus(ctx, musicGainNode);
+    nextBarAt = ctx.currentTime + 0.07;
+  }
+  const barDur = (60 / MUSIC_BPM) * 4;
   const tick = () => {
-    if (!musicWanted || !audioCtx) return;
-    // Jadwalkan bar berikutnya sedikit di depan agar tidak putus-putus.
-    while (nextBarAt < audioCtx.currentTime + beat * 4.5) {
-      scheduleBar(audioCtx, barIndex, nextBarAt);
-      barIndex += 1;
-      nextBarAt += beat * 4;
+    if (!musicWanted || !audioCtx || !musicBus) return;
+    // Jadwalkan bar berikutnya di depan pada jam audio: sambungan antar-bar
+    // dan antar-loop mulus, tanpa jeda walau timer browser tersendat.
+    while (nextBarAt < audioCtx.currentTime + barDur * 0.75) {
+      scheduleMusicBar(audioCtx, musicBus, barCounter, nextBarAt);
+      barCounter += 1;
+      nextBarAt += barDur;
     }
   };
   tick();
-  musicTimer = setInterval(tick, 400);
-  applyMusicGain(0.8);
+  if (!musicTimer) musicTimer = setInterval(tick, 150);
+  applyMusicGain(0.9);
 }
 
 function stopMusicScheduler(): void {
   if (musicTimer) clearInterval(musicTimer);
   musicTimer = null;
-  nextBarAt = 0;
-  applyMusicGain(0.3);
+  const bus = musicBus;
+  const gainNode = musicGainNode;
+  musicBus = null;
+  musicGainNode = null;
+  if (audioCtx && gainNode) {
+    const now = audioCtx.currentTime;
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setTargetAtTime(0.0001, now, 0.1);
+    // Lepas bus setelah fade-out agar ekor reverb tidak terpotong kasar
+    // dan nada terjadwal tidak menggantung.
+    setTimeout(() => {
+      bus?.dispose();
+      try { gainNode.disconnect(); } catch { /* sudah lepas */ }
+    }, 600);
+  }
 }
 
 /**
@@ -440,7 +862,7 @@ export function setMusicEnabled(enabled: boolean, volume: number): void {
   try {
     if (enabled) {
       startMusicScheduler();
-      applyMusicGain(0.8);
+      applyMusicGain(0.5);
     } else {
       stopMusicScheduler();
     }
