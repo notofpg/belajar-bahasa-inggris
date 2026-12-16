@@ -1,0 +1,797 @@
+// Speaking Studio: satu layar sederhana — pilih jenis latihan, pilih tingkat
+// kesulitan, mulai berbicara. Enam mode: percakapan sehari-hari, public
+// speaking, pronunciation, free talk (Qori), debat, interpreter training.
+// Mikrofon nyata dengan transkrip langsung, contoh pengucapan (TTS),
+// evaluasi Qori (grammar/kosakata/struktur/kejelasan dari teks), versi
+// natural, latihan perbaikan, dan riwayat tersimpan. Skor pengucapan tidak
+// diklaim: speech-to-text bukan penilaian fonetik.
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeftRight, Check, ChevronDown, History, Languages, Loader2,
+  MessagesSquare, Mic, Presentation, Repeat, Sparkles, Square,
+  Trash2, Trophy, Volume2,
+} from "lucide-react";
+import { api, type ApiResponse } from "./api";
+import { answerMatches, cefrRate, speechScore } from "./exercises";
+import type { GameState } from "./game";
+import {
+  SPEAKING_SCENARIOS, cefrEstimate, tutorContext, type SpeakingScenario,
+} from "./learning";
+import { Avatar, Mascot, NamedAvatar, SpeechRow, scenarioCharacter, CHARACTER_INFO, type GuideId } from "./Mascot";
+import { listenStream, recognitionSupported, speak, stopSpeaking } from "./speech";
+import {
+  DEBATE_MODULES, INTERPRETER_ITEMS, PRONUNCIATION_MODULES,
+  PUBLIC_SPEAKING_MODULES, type SpeakingModule, type StudioLevel,
+} from "./studio";
+
+type CoachSession = ApiResponse<typeof api, "coachEvaluate">["session"];
+type ModeId = "conversation" | "public" | "pronunciation" | "free" | "debate" | "interpreter";
+
+const MODES: { id: ModeId; label: string; desc: string; icon: typeof Mic; color: string; dark: string }[] = [
+  { id: "conversation", label: "Percakapan Sehari-hari", desc: "Perkenalan, pesan makanan, belanja, tanya arah, pekerjaan.", icon: MessagesSquare, color: "#58cc02", dark: "#46a302" },
+  { id: "public", label: "Public Speaking", desc: "Berani bicara di depan umum: struktur, pembuka, tempo, cerita, persuasi.", icon: Presentation, color: "#ff9600", dark: "#e08600" },
+  { id: "pronunciation", label: "Pronunciation", desc: "Bunyi vokal/konsonan, tekanan kata & kalimat, intonasi, connected speech.", icon: Volume2, color: "#1cb0f6", dark: "#1899d6" },
+  { id: "free", label: "Free Talk dengan Qori", desc: "Ngobrol bebas tanpa skrip, dikoreksi ramah dalam bahasa Indonesia.", icon: Sparkles, color: "#ce82ff", dark: "#a560d8" },
+  { id: "debate", label: "Debate & Discussion", desc: "Pendapat, setuju/tidak setuju sopan, dan argumen yang kuat.", icon: Trophy, color: "#ff4b4b", dark: "#d33131" },
+  { id: "interpreter", label: "Interpreter Training", desc: "Terjemahkan ucapan Indonesia ⇄ Inggris, makin lama makin sulit.", icon: Languages, color: "#00c2a8", dark: "#009e88" },
+];
+
+const LEVELS: StudioLevel[] = ["A1", "A2", "B1", "B2", "C1"];
+const LEVEL_RANK: Record<string, number> = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
+
+function labelChip(label: string) {
+  const cls = label === "Bagus"
+    ? "bg-[var(--good-bg)] text-[var(--good-text)]"
+    : label === "Cukup"
+      ? "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+      : "bg-[var(--bad-bg)] text-[var(--bad-text)]";
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-black ${cls}`}>{label}</span>;
+}
+
+export function EvaluationCard({ session }: { session: CoachSession }) {
+  const ev = session.evaluation;
+  if (!ev) {
+    return (
+      <div className="flex items-start gap-3 rounded-2xl border-2 border-[#ffd9a8] bg-[var(--warn-bg)] p-4" role="alert">
+        <NamedAvatar guide="qori" mood="confused" size={52} />
+        <div className="min-w-0 flex-1">
+        <p className="font-display font-bold text-[var(--warn-text)]">Evaluasi belum berhasil</p>
+        <p className="mt-1 font-semibold text-[var(--warn-text)]">
+          Ucapanmu tersimpan di riwayat, tapi AI sedang tidak bisa dihubungi.
+          Periksa koneksi lalu coba minta evaluasi lagi.
+        </p>
+        </div>
+      </div>
+    );
+  }
+  const aspects = [
+    { label: "Grammar", value: ev.grammar_label, note: ev.grammar_note },
+    { label: "Kosakata", value: ev.vocab_label, note: ev.vocab_note },
+    { label: "Struktur kalimat", value: ev.structure_label, note: ev.structure_note },
+    { label: "Kejelasan", value: ev.clarity_label, note: ev.clarity_note },
+  ];
+  return (
+    <section className="eq-card p-4" aria-label="Evaluasi Qori">
+      <div className="flex items-start gap-3">
+        <NamedAvatar guide="qori" mood="celebrate" size={56} />
+        <div className="min-w-0 flex-1">
+          <h4 className="font-display text-lg font-bold leading-tight">Evaluasi Qori</h4>
+          <p className="font-semibold text-[var(--dim)]">{ev.summary_id}</p>
+          <p className="mt-0.5 text-xs font-bold text-[var(--dim)]">
+            Dinilai dari teks hasil pengenalan suara{session.via === "gemini" ? " oleh Gemini milikmu" : " oleh AI bawaan"}.
+            Pengucapan per bunyi (fonetik) dan aksen tidak dinilai dari teks.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-2.5">
+        {aspects.map((a) => (
+          <div key={a.label} className="rounded-2xl bg-[var(--surface2)] p-3">
+            <p className="flex items-center justify-between gap-2 font-display font-bold">
+              {a.label} {labelChip(a.value)}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">{a.note}</p>
+          </div>
+        ))}
+        <div className="rounded-2xl bg-[var(--surface2)] p-3">
+          <p className="font-display font-bold">Kelancaran (dari teks)</p>
+          <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">{ev.fluency_note}</p>
+        </div>
+      </div>
+
+      {ev.mistakes.length > 0 && (
+        <div className="mt-3">
+          <p className="font-display font-bold">Kesalahan yang ditemukan</p>
+          <div className="mt-2 grid gap-2">
+            {ev.mistakes.map((m, i) => (
+              <div key={i} className="rounded-2xl border-2 border-[var(--border)] p-3">
+                <p className="font-semibold">
+                  <span className="text-[var(--red)] line-through decoration-2">{m.wrong}</span>
+                  {" → "}
+                  <span className="font-display font-bold text-[var(--accent-dark)]">{m.correct}</span>
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">{m.why_id}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 rounded-2xl bg-[var(--good-bg)] p-3">
+        <p className="text-xs font-black uppercase tracking-wide text-[var(--good-text)]">Versi lebih natural</p>
+        <p className="font-display font-bold text-[var(--good-text)]">{ev.natural_version}</p>
+        <button
+          type="button"
+          aria-label="Dengarkan versi lebih natural"
+          onClick={() => speak(ev.natural_version, 0.9)}
+          className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-[var(--good-text)]"
+        >
+          <Volume2 size={15} /> Dengarkan, lalu tirukan
+        </button>
+      </div>
+
+      <div className="mt-3 rounded-2xl bg-[var(--info-bg)] p-3">
+        <p className="text-xs font-black uppercase tracking-wide text-[var(--info-text)]">Latihan perbaikan</p>
+        <p className="font-semibold text-[var(--info-text)]">{ev.drill_id}</p>
+        <p className="mt-2 text-xs font-black uppercase tracking-wide text-[var(--info-text)]">Berikutnya</p>
+        <p className="font-semibold text-[var(--info-text)]">{ev.next_topic}</p>
+        <p className="mt-2 text-sm font-semibold text-[var(--info-text)]">
+          Refleksi kepercayaan diri: seberapa berani kamu tadi, 1–10? Tidak ada nilai
+          benar/salah — yang penting kamu berani bicara lagi besok.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Kotak bicara: tombol mikrofon besar, indikator merekam, transkrip langsung. */
+function SpeakBox({
+  value, onChange, lang, target, placeholder,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  lang: "en-US" | "id-ID";
+  target?: string;
+  placeholder: string;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [note, setNote] = useState("");
+  const stopRef = useRef<(() => void) | null>(null);
+  const canMic = useMemo(() => recognitionSupported(), []);
+  const score = target && value.trim() ? speechScore(value, target) : null;
+
+  function toggleMic() {
+    if (recording) {
+      stopRef.current?.();
+      setRecording(false);
+      return;
+    }
+    setNote("");
+    stopSpeaking();
+    const stop = listenStream(
+      (text) => onChange(text),
+      (text) => onChange(text),
+      (msg) => {
+        setNote(msg);
+        setRecording(false);
+      },
+      () => setRecording(false),
+      lang,
+    );
+    if (stop) {
+      stopRef.current = stop;
+      setRecording(true);
+    } else {
+      setNote("Browser/perangkat ini tidak mendukung pengenalan suara. Ketik jawabanmu di kotak ini — tetap bisa dievaluasi Qori.");
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex flex-col items-center gap-2 py-2">
+        <div className="flex items-center gap-4">
+          <NamedAvatar guide="you" mood={recording ? "encourage" : "think"} size={60} />
+        <button
+          type="button"
+          onClick={toggleMic}
+          aria-label={recording ? "Berhenti merekam" : "Mulai berbicara dengan mikrofon"}
+          aria-pressed={recording}
+          className={`btn3d flex h-20 w-20 items-center justify-center rounded-full text-white ${
+            recording ? "anim-pulse-ring bg-[var(--red)]" : "bg-[var(--accent)]"
+          }`}
+          style={recording ? ({ "--btn-shadow": "var(--red-dark)" } as React.CSSProperties) : undefined}
+        >
+          {recording ? <Square size={32} fill="currentColor" /> : <Mic size={36} />}
+        </button>
+        </div>
+        <p className="text-center font-display font-bold" role="status">
+          {recording
+            ? "Merekam… bicara sekarang, ketuk lagi untuk berhenti"
+            : canMic
+              ? "Ketuk mikrofon, lalu mulai berbicara"
+              : "Mikrofon tidak didukung di sini — ketik jawabanmu"}
+        </p>
+        {score !== null && (
+          <p className="rounded-full bg-[var(--surface2)] px-3 py-1 text-sm font-bold text-[var(--dim)]">
+            Kata yang dikenali cocok {score}% dengan kalimat target (bukan nilai fonetik)
+          </p>
+        )}
+      </div>
+      <label className="block">
+        <span className="font-display font-bold">Transkrip ucapanmu</span>
+        <span className="block text-sm font-semibold text-[var(--dim)]">
+          Hasil pengenalan suara muncul di sini. Boleh kamu perbaiki dulu sebelum dievaluasi.
+        </span>
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          rows={3}
+          maxLength={2000}
+          aria-label="Transkrip ucapanmu"
+          className="mt-1.5 w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-4 py-3 font-semibold outline-none focus:border-[var(--blue)]"
+        />
+      </label>
+      {note && <p className="mt-2 font-semibold text-[var(--red)]" role="alert">{note}</p>}
+    </div>
+  );
+}
+
+export function SpeakingStudio({
+  state, onScenario, onCoachDone, freeTalk,
+}: {
+  state: GameState;
+  onScenario: (scenario: SpeakingScenario) => void;
+  onCoachDone: () => void;
+  freeTalk: ReactNode;
+}) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<ModeId>("conversation");
+  const [level, setLevel] = useState<StudioLevel>(() => cefrEstimate(state));
+  const [openModule, setOpenModule] = useState<string>("");
+  const [transcript, setTranscript] = useState("");
+  const [result, setResult] = useState<CoachSession | null>(null);
+  const [interpIndex, setInterpIndex] = useState(0);
+  const [interpAnswer, setInterpAnswer] = useState("");
+  const [interpChecked, setInterpChecked] = useState<null | { ok: boolean; missing: string[] }>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const history = useQuery({
+    queryKey: ["speaking-history"],
+    queryFn: () => api.speakingHistory({}),
+  });
+
+  const evaluate = useMutation({
+    mutationFn: (args: { mode: string; topic: string; target: string }) =>
+      api.coachEvaluate({
+        mode: args.mode,
+        topic: args.topic,
+        level,
+        transcript: transcript.trim(),
+        target: args.target,
+        context: tutorContext(state),
+      }),
+    onSuccess: (data) => {
+      setResult(data.session);
+      void queryClient.invalidateQueries({ queryKey: ["speaking-history"] });
+      if (data.ok) onCoachDone();
+    },
+  });
+
+  const clearHistory = useMutation({
+    mutationFn: () => api.clearSpeaking({}),
+    onSuccess: () => {
+      setConfirmClear(false);
+      void queryClient.invalidateQueries({ queryKey: ["speaking-history"] });
+    },
+  });
+
+  const modules: SpeakingModule[] =
+    mode === "public" ? PUBLIC_SPEAKING_MODULES
+    : mode === "pronunciation" ? PRONUNCIATION_MODULES
+    : mode === "debate" ? DEBATE_MODULES
+    : [];
+  const visibleModules = modules.filter(
+    (m) => (LEVEL_RANK[m.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+  );
+  const scenarios = SPEAKING_SCENARIOS.filter(
+    (s) => (LEVEL_RANK[s.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+  );
+  const interpItems = INTERPRETER_ITEMS.filter(
+    (i) => (LEVEL_RANK[i.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+  );
+  const interp = interpItems[interpIndex % Math.max(1, interpItems.length)];
+
+  function pickMode(next: ModeId) {
+    stopSpeaking();
+    setMode(next);
+    // Antar pengguna ke langkah berikutnya, jangan biarkan dia mencari.
+    setTimeout(() => {
+      document.getElementById("speaking-step-next")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 80);
+    setOpenModule("");
+    setResult(null);
+    setTranscript("");
+    setInterpChecked(null);
+    setInterpAnswer("");
+  }
+
+  function moduleCard(m: SpeakingModule) {
+    const open = openModule === m.id;
+    return (
+      <section key={m.id} className="overflow-hidden eq-card">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${m.title}, level ${m.cefr}`}
+          onClick={() => {
+            setOpenModule(open ? "" : m.id);
+            setResult(null);
+            setTranscript("");
+          }}
+          className="flex w-full items-center gap-3 p-4 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-lg font-bold leading-tight">{m.title}</span>
+            <span className="block text-sm font-semibold text-[var(--dim)]">{m.goal}</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-xs font-black text-[var(--good-text)]">
+            {m.cefr}
+          </span>
+          <ChevronDown size={20} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open && (
+          <div className="border-t-2 border-[var(--border)] px-4 pb-4 pt-3">
+            <SpeechRow
+              guide={(mode === "pronunciation" ? "qori" : "teacher") as GuideId}
+              mood="encourage"
+              size={52}
+            >
+              <p className="font-semibold leading-relaxed">{m.explain}</p>
+            </SpeechRow>
+            <div className="mt-3 grid gap-2">
+              {m.examples.map((e) => (
+                <div key={e.en} className="flex items-start gap-2.5 rounded-2xl bg-[var(--surface2)] p-3">
+                  <NamedAvatar guide="friend" mood="happy" size={40} />
+                  <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-display font-bold leading-snug">{e.en}</p>
+                    <button
+                      type="button"
+                      aria-label={`Dengarkan contoh: ${e.en}`}
+                      onClick={() => speak(e.en, cefrRate(m.cefr))}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                    >
+                      <Volume2 size={17} />
+                    </button>
+                  </div>
+                  <p className="text-sm font-semibold text-[var(--dim)]">{e.id} · {e.note}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 rounded-2xl border-2 border-[var(--accent)] bg-[var(--good-bg)]/50 p-3.5">
+              <div className="flex items-start gap-2.5">
+                <NamedAvatar guide="you" mood="think" size={48} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-display font-bold">Tugas bicaramu</p>
+                  <p className="font-semibold">{m.prompt}</p>
+                </div>
+              </div>
+              <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+                Contoh jawaban: “{m.model}” ({m.modelId})
+              </p>
+              <button
+                type="button"
+                aria-label="Dengarkan contoh jawaban"
+                onClick={() => speak(m.model, cefrRate(m.cefr))}
+                className="mt-1 inline-flex items-center gap-1 font-display text-sm font-bold text-[var(--blue)]"
+              >
+                <Volume2 size={15} /> Dengarkan contoh pengucapan
+              </button>
+            </div>
+
+            <div className="mt-3">
+              <SpeakBox
+                value={transcript}
+                onChange={setTranscript}
+                lang="en-US"
+                target={mode === "pronunciation" ? m.model : undefined}
+                placeholder="Transkrip ucapanmu muncul di sini, atau ketik jawabanmu…"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={!transcript.trim() || evaluate.isPending}
+              onClick={() => evaluate.mutate({ mode, topic: m.title, target: m.model })}
+              className="btn3d mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white disabled:opacity-50"
+            >
+              {evaluate.isPending ? <Loader2 size={20} className="animate-spin" /> : <Sparkles size={20} />}
+              {evaluate.isPending ? "Qori mengevaluasi…" : "Minta evaluasi Qori"}
+            </button>
+            {!transcript.trim() && (
+              <p className="mt-1.5 text-center text-sm font-semibold text-[var(--dim)]">
+                Bicara lewat mikrofon atau ketik dulu, baru minta evaluasi.
+              </p>
+            )}
+            {result && (
+              <div className="mt-4">
+                <EvaluationCard session={result} />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <div className="py-5">
+      <div className="flex items-center gap-3">
+        <div className="shrink-0 text-center">
+          <Mascot size={60} className="anim-bob" />
+          <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
+        </div>
+        <div>
+          <h2 className="font-display text-2xl font-bold leading-tight">Latihan Bicara</h2>
+          <p className="font-semibold text-[var(--dim)]">
+            Berani bicara, Qori yang mengoreksi. Tiga langkah saja.
+          </p>
+        </div>
+      </div>
+
+      <p className="mt-5 font-display font-bold">1. Pilih jenis latihan</p>
+      <div className="mt-2 grid grid-cols-2 gap-2.5">
+        {MODES.map((m) => {
+          const ModeIcon = m.icon;
+          const activeMode = mode === m.id;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={activeMode}
+              aria-label={`Mode ${m.label}: ${m.desc}`}
+              onClick={() => pickMode(m.id)}
+              className={`relative flex flex-col items-start gap-2 rounded-2xl border-2 border-b-4 p-3.5 text-left ${
+                activeMode
+                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)]/60"
+                  : "border-[var(--border)] bg-[var(--surface)]"
+              }`}
+            >
+              <span
+                className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
+                style={{ background: m.color, "--node-shadow": m.dark } as React.CSSProperties}
+              >
+                <ModeIcon size={24} />
+              </span>
+              <span className="font-display font-bold leading-tight">{m.label}</span>
+              {activeMode && <Check size={20} strokeWidth={3} className="absolute right-3 top-3 text-[var(--accent-dark)]" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <p id="speaking-step-next" className="mt-2 scroll-mt-20 text-sm font-semibold text-[var(--dim)]">
+        {MODES.find((m) => m.id === mode)?.desc}
+      </p>
+
+      {mode !== "free" && (
+        <>
+          <p className="mt-5 font-display font-bold">2. Pilih tingkat kesulitan</p>
+          <div className="chip-row mt-2" role="group" aria-label="Tingkat kesulitan speaking">
+            {LEVELS.map((lv) => (
+              <button
+                key={lv}
+                type="button"
+                aria-pressed={level === lv}
+                aria-label={`Tingkat ${lv}`}
+                onClick={() => {
+                  setLevel(lv);
+                  setInterpIndex(0);
+                  setInterpChecked(null);
+                }}
+                className={`rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold ${
+                  level === lv
+                    ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                {lv}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">
+            Menampilkan materi sampai satu tingkat di atas pilihanmu, agar ada tantangan kecil.
+          </p>
+        </>
+      )}
+
+      <div className="mt-5">
+        {mode === "free" && freeTalk}
+
+        {mode === "conversation" && (
+          <>
+            <p className="font-display font-bold">3. Mulai berbicara — pilih situasi</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              {scenarios.map((scenario) => (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  aria-label={`Mulai percakapan ${scenario.title}, level ${scenario.cefr}`}
+                  onClick={() => onScenario(scenario)}
+                  className="eq-card p-4 text-left"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Avatar character={scenarioCharacter(scenario.id)} mood="encourage" size={44} className="shrink-0" />
+                    <span className="min-w-0 flex-1 font-display text-lg font-bold leading-tight">{scenario.title}</span>
+                    <span className="shrink-0 rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-xs font-black text-[var(--good-text)]">
+                      {scenario.cefr}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-sm font-semibold text-[var(--dim)]">{scenario.desc}</span>
+                  <span className="mt-2 flex items-center gap-1.5 text-sm font-bold text-[var(--accent-dark)]">
+                    <Mic size={15} /> Ngobrol bareng {CHARACTER_INFO[scenarioCharacter(scenario.id)].name} · {scenario.lines.length} kalimat
+                  </span>
+                  <span className="mt-2 flex items-end gap-1" aria-hidden="true">
+                    <Avatar character={scenarioCharacter(scenario.id)} mood="happy" size={36} />
+                    <Avatar character="you" mood="think" size={36} />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
+              Setiap kalimat ada contoh suaranya. Skor dari kata yang dikenali mikrofon,
+              bukan penilaian aksen. Tanpa mikrofon, bisa mengetik.
+            </p>
+          </>
+        )}
+
+        {(mode === "public" || mode === "pronunciation" || mode === "debate") && (
+          <>
+            <p className="font-display font-bold">3. Mulai berbicara — pilih materi</p>
+            <div className="mt-2 grid gap-3">
+              {visibleModules.length > 0
+                ? visibleModules.map(moduleCard)
+                : (
+                  <p className="eq-card p-4 font-semibold text-[var(--dim)]">
+                    Materi mode ini mulai dari tingkat yang lebih tinggi. Naikkan tingkat kesulitan di atas.
+                  </p>
+                )}
+            </div>
+          </>
+        )}
+
+        {mode === "interpreter" && interp && (
+          <>
+            <p className="font-display font-bold">3. Mulai berbicara — terjemahkan ucapan ini</p>
+            <section className="mt-2 eq-card p-4" aria-label="Latihan interpreter">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-black uppercase tracking-wide text-[var(--dim)]">
+                <ArrowLeftRight size={16} />
+                {interp.direction === "id-en" ? "Indonesia → Inggris" : "Inggris → Indonesia"}
+                <span className="rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-xs text-[var(--good-text)]">{interp.cefr}</span>
+                <span className="normal-case tracking-normal">
+                  Soal {(interpIndex % interpItems.length) + 1}/{interpItems.length}
+                </span>
+              </p>
+              <div className="mt-3">
+                <SpeechRow guide="tourist" mood="happy" size={52}>
+                  <p className="font-display text-xl font-bold leading-snug">“{interp.source}”</p>
+                </SpeechRow>
+              </div>
+              {interp.direction === "en-id" && (
+                <button
+                  type="button"
+                  aria-label="Dengarkan kalimat sumber"
+                  onClick={() => speak(interp.source, cefrRate(interp.cefr))}
+                  className="mt-1 inline-flex items-center gap-1 font-display text-sm font-bold text-[var(--blue)]"
+                >
+                  <Volume2 size={15} /> Dengarkan kalimatnya
+                </button>
+              )}
+              <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+                Dengarkan/baca sekali, ingat maknanya, lalu ucapkan terjemahannya.
+                Jangan menerjemahkan kata per kata — sampaikan maknanya.
+              </p>
+
+              <div className="mt-3">
+                <SpeakBox
+                  value={interpAnswer}
+                  onChange={(text) => {
+                    setInterpAnswer(text);
+                    setInterpChecked(null);
+                  }}
+                  lang={interp.direction === "id-en" ? "en-US" : "id-ID"}
+                  placeholder={
+                    interp.direction === "id-en"
+                      ? "Ucapkan/ketik terjemahan bahasa Inggrisnya…"
+                      : "Ucapkan/ketik terjemahan bahasa Indonesianya…"
+                  }
+                />
+              </div>
+
+              <div className="mt-2 grid gap-2">
+                <button
+                  type="button"
+                  disabled={!interpAnswer.trim()}
+                  onClick={() => {
+                    const normalized = interpAnswer.toLowerCase();
+                    const missing = interp.keywords.filter(
+                      (k) => !normalized.includes(k.toLowerCase()),
+                    );
+                    setInterpChecked({
+                      ok: missing.length === 0 || answerMatches(interpAnswer, interp.reference),
+                      missing,
+                    });
+                  }}
+                  className="btn3d w-full rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white disabled:opacity-50"
+                >
+                  Periksa terjemahanku
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInterpIndex((i) => i + 1);
+                    setInterpAnswer("");
+                    setInterpChecked(null);
+                    setResult(null);
+                    setTranscript("");
+                  }}
+                  className="flex w-full items-center justify-center gap-2 eq-card px-4 py-3 font-display font-bold"
+                >
+                  <Repeat size={17} /> Soal berikutnya
+                </button>
+              </div>
+
+              {interpChecked && (
+                <div
+                  className={`mt-3 flex items-start gap-2.5 rounded-2xl p-3.5 ${
+                    interpChecked.ok
+                      ? "bg-[var(--good-bg)] text-[var(--good-text)]"
+                      : "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                  }`}
+                  role="status"
+                >
+                  <NamedAvatar guide="qori" mood={interpChecked.ok ? "proud" : "encourage"} size={48} />
+                  <div className="min-w-0 flex-1">
+                  <p className="font-display font-bold">
+                    {interpChecked.ok
+                      ? "Maknanya utuh. Kerja bagus!"
+                      : "Maknanya belum utuh, coba periksa lagi."}
+                  </p>
+                  {!interpChecked.ok && interpChecked.missing.length > 0 && (
+                    <p className="mt-0.5 text-sm font-semibold">
+                      Bagian makna yang belum terdengar: {interpChecked.missing.join(", ")}.
+                    </p>
+                  )}
+                  <p className="mt-1.5 font-semibold">
+                    Terjemahan acuan: “{interp.reference}”
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold">{interp.note}</p>
+                  {interp.direction === "id-en" && (
+                    <button
+                      type="button"
+                      aria-label="Dengarkan terjemahan acuan"
+                      onClick={() => speak(interp.reference, cefrRate(interp.cefr))}
+                      className="mt-1 inline-flex items-center gap-1 text-sm font-bold"
+                    >
+                      <Volume2 size={15} /> Dengarkan acuannya
+                    </button>
+                  )}
+                  </div>
+                </div>
+              )}
+
+              {interpChecked && interp.direction === "id-en" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!interpAnswer.trim() || evaluate.isPending}
+                    onClick={() => {
+                      setTranscript(interpAnswer);
+                      evaluate.mutate({
+                        mode: "interpreter",
+                        topic: `Interpreter: "${interp.source}"`,
+                        target: interp.reference,
+                      });
+                    }}
+                    className="btn3d mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--blue)] px-4 py-3 font-display font-bold text-white disabled:opacity-50"
+                    style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+                  >
+                    {evaluate.isPending ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
+                    Minta evaluasi Qori
+                  </button>
+                  {result && (
+                    <div className="mt-4">
+                      <EvaluationCard session={result} />
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+
+      {/* Riwayat speaking */}
+      <details className="mt-7 eq-card overflow-hidden" aria-label="Riwayat latihan speaking">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-4 [&::-webkit-details-marker]:hidden">
+          <History size={20} className="shrink-0 text-[var(--blue)]" />
+          <span className="flex-1 font-display text-lg font-bold">Riwayat Speaking</span>
+          <ChevronDown size={20} className="shrink-0 text-[var(--dim)]" />
+        </summary>
+        <div className="px-4 pb-4">
+        <div className="flex items-center justify-end gap-2">
+          {(history.data?.sessions.length ?? 0) > 0 && !confirmClear && (
+            <button
+              type="button"
+              aria-label="Hapus riwayat speaking"
+              onClick={() => setConfirmClear(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--dim)]"
+            >
+              <Trash2 size={18} />
+            </button>
+          )}
+        </div>
+        {confirmClear && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--bad-bg)] p-3" role="alert">
+            <p className="flex-1 font-semibold text-[var(--bad-text)]">Hapus seluruh riwayat speaking?</p>
+            <button
+              type="button"
+              disabled={clearHistory.isPending}
+              onClick={() => clearHistory.mutate()}
+              className="rounded-2xl bg-[var(--red)] px-3 py-2 font-display font-bold text-white disabled:opacity-60"
+            >
+              Ya, hapus
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClear(false)}
+              className="eq-card px-3 py-2 font-display font-bold"
+            >
+              Batal
+            </button>
+          </div>
+        )}
+        {history.isPending ? (
+          <p className="mt-2 font-semibold text-[var(--dim)]">Memuat riwayat…</p>
+        ) : (history.data?.sessions.length ?? 0) === 0 ? (
+          <p className="mt-2 font-semibold text-[var(--dim)]">
+            Belum ada riwayat. Selesaikan satu latihan speaking dengan evaluasi Qori,
+            hasilnya tersimpan di sini agar kamu bisa melihat kemajuanmu.
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-2.5">
+            {history.data?.sessions.slice(0, 8).map((s) => (
+              <details key={s.id} className="rounded-2xl bg-[var(--surface2)] p-3">
+                <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 font-display font-bold leading-tight">{s.topic}</span>
+                    <span className="shrink-0 text-xs font-black uppercase text-[var(--dim)]">
+                      {s.level} · {new Date(s.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 block text-sm font-semibold text-[var(--dim)]">
+                    “{s.transcript}”
+                  </span>
+                  {s.evaluation && (
+                    <span className="mt-1 block text-sm font-semibold">
+                      Grammar {s.evaluation.grammar_label} · Kosakata {s.evaluation.vocab_label} ·
+                      Struktur {s.evaluation.structure_label} · Kejelasan {s.evaluation.clarity_label}
+                    </span>
+                  )}
+                </summary>
+                <div className="mt-3">
+                  <EvaluationCard session={s} />
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
+        </div>
+      </details>
+    </div>
+  );
+}

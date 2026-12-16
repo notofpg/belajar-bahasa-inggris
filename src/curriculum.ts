@@ -1,0 +1,1423 @@
+// Kurikulum Belajar Bahasa Inggris: CEFR A1 -> C1, bertahap, penjelasan bahasa Indonesia.
+// Setiap pelajaran: penjelasan, contoh + terjemahan + catatan penggunaan,
+// kosakata, kalimat latihan, poin grammar, dan (sebagian) bacaan/dialog.
+// Jenis latihan dibangkitkan dari data ini di exercises.ts.
+
+import {
+  BANK_LEVELS, BANK_THEMES, bankWords, type BankLevel, type BankWord,
+} from "./wordbank";
+
+export type Vocab = { en: string; id: string };
+export type Example = { en: string; id: string; note: string };
+export type GrammarQ = { q: string; options: string[]; answer: string; why: string };
+export type Reading = { text: string; q: string; options: string[]; answer: string };
+// Pembicara dialog: karakter tetap Belajar Bahasa Inggris yang mengucapkan kalimat
+// pertama, agar avatar + nama di soal percakapan selalu cocok dengan isinya.
+export type SpeakerId = "friend" | "seller" | "teacher" | "tourist" | "you";
+export type Dialogue = { line: string; speaker: SpeakerId; options: string[]; answer: string; why: string };
+
+export type Lesson = {
+  id: string;
+  title: string;
+  goal: string;
+  explain: string;
+  examples: Example[];
+  vocab: Vocab[];
+  sentences: Vocab[];
+  grammar: GrammarQ;
+  reading?: Reading;
+  dialogue?: Dialogue;
+};
+
+export type Unit = {
+  id: string;
+  cefr: string;
+  title: string;
+  desc: string;
+  color: string;
+  dark: string;
+  icon: string;
+  lessons: Lesson[];
+};
+
+const v = (pairs: [string, string][]): Vocab[] => pairs.map(([en, id]) => ({ en, id }));
+const ex = (rows: [string, string, string][]): Example[] =>
+  rows.map(([en, id, note]) => ({ en, id, note }));
+
+export const UNITS: Unit[] = [
+  {
+    id: "u1", cefr: "A1", title: "Salam & Perkenalan", desc: "Menyapa dan memperkenalkan diri",
+    color: "#58cc02", dark: "#46a302", icon: "hand",
+    lessons: [
+      {
+        id: "u1l1", title: "Halo, Dunia!", goal: "Menyapa orang dan bilang nama kamu",
+        explain: "Untuk menyapa, pakai \"Hello\" (halo) atau \"Hi\" (hai, lebih santai). Untuk bilang nama: \"My name is ...\" artinya \"Nama saya ...\". \"I am ...\" juga bisa, artinya \"Saya ...\". Alfabet Inggris sama 26 huruf, tapi bunyinya beda: A dibaca 'ei', E 'i', I 'ai', J 'jei', G 'ji', Y 'wai'. Ketuk tombol suara di kosakata untuk mendengar bunyi yang benar, lalu tirukan.",
+        examples: ex([
+          ["Hello! My name is Andi.", "Halo! Nama saya Andi.", "Dipakai saat pertama bertemu orang."],
+          ["Hi, I am Sari.", "Hai, saya Sari.", "\"Hi\" lebih santai, untuk teman."],
+          ["Nice to meet you.", "Senang bertemu kamu.", "Dijawab: \"Nice to meet you too.\""],
+        ]),
+        vocab: v([["hello", "halo"], ["name", "nama"], ["friend", "teman"], ["morning", "pagi hari"], ["thank you", "terima kasih"], ["goodbye", "selamat tinggal / sampai jumpa"]]),
+        sentences: v([
+          ["My name is Andi", "Nama saya Andi"],
+          ["I am a student", "Saya seorang pelajar"],
+          ["Nice to meet you", "Senang bertemu kamu"],
+          ["Thank you very much", "Terima kasih banyak"],
+        ]),
+        grammar: { q: "___ name is Budi.", options: ["My", "I", "Me", "Am"], answer: "My", why: "\"My\" artinya \"-ku / saya punya\". Jadi \"My name\" = nama saya." },
+        dialogue: { line: "Hello! My name is Emma. What is your name?", speaker: "tourist", options: ["My name is Andi.", "I am fine, thank you.", "Goodbye, Emma.", "Yes, please."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
+      },
+      {
+        id: "u1l2", title: "Apa Kabar?", goal: "Bertanya dan menjawab kabar",
+        explain: "\"How are you?\" artinya \"Apa kabar?\". Jawaban umum: \"I am fine\" (saya baik), \"I am happy\" (saya senang), \"I am tired\" (saya capek). Ingat pola: I am + kata sifat.",
+        examples: ex([
+          ["How are you today?", "Apa kabarmu hari ini?", "Pertanyaan sopan setiap bertemu."],
+          ["I am fine, thank you.", "Saya baik, terima kasih.", "Jawaban paling umum."],
+          ["I am tired today.", "Saya capek hari ini.", "Jujur juga boleh, tidak harus selalu \"fine\"."],
+        ]),
+        vocab: v([["happy", "senang"], ["tired", "capek"], ["hungry", "lapar"], ["thirsty", "haus"], ["sick", "sakit"], ["fine", "baik-baik saja"]]),
+        sentences: v([
+          ["How are you today", "Apa kabarmu hari ini"],
+          ["I am happy today", "Saya senang hari ini"],
+          ["I am hungry and thirsty", "Saya lapar dan haus"],
+          ["She is sick today", "Dia (perempuan) sakit hari ini"],
+        ]),
+        grammar: { q: "I ___ happy.", options: ["am", "is", "are", "be"], answer: "am", why: "Untuk \"I\" (saya) pasangannya selalu \"am\": I am." },
+        dialogue: { line: "Hi! How are you?", speaker: "friend", options: ["I am fine, thank you.", "My name is fine.", "Yes, I am a student.", "See you tomorrow."], answer: "I am fine, thank you.", why: "\"How are you?\" menanyakan kabar, jawab dengan kondisi kamu." },
+      },
+      {
+        id: "u1l3", title: "Dari Mana Kamu?", goal: "Bilang asal dan tempat tinggal",
+        explain: "\"Where are you from?\" = \"Kamu dari mana?\". Jawab: \"I am from Indonesia.\" Untuk tempat tinggal: \"I live in Jakarta.\" Kata \"in\" dipakai sebelum kota/negara.",
+        examples: ex([
+          ["I am from Indonesia.", "Saya dari Indonesia.", "Menjawab asal negara."],
+          ["I live in a small village.", "Saya tinggal di desa kecil.", "\"Live\" = tinggal."],
+          ["Where do you live?", "Kamu tinggal di mana?", "Pertanyaan untuk teman baru."],
+        ]),
+        vocab: v([["country", "negara"], ["city", "kota"], ["village", "desa"], ["house", "rumah"], ["live", "tinggal"], ["from", "dari"]]),
+        sentences: v([
+          ["I am from Indonesia", "Saya dari Indonesia"],
+          ["I live in a village", "Saya tinggal di sebuah desa"],
+          ["My house is small", "Rumah saya kecil"],
+          ["Jakarta is a big city", "Jakarta adalah kota besar"],
+        ]),
+        grammar: { q: "I live ___ Surabaya.", options: ["in", "on", "at", "from"], answer: "in", why: "Sebelum nama kota pakai \"in\": in Surabaya, in Jakarta." },
+        reading: { text: "Hello! My name is Dewi. I am from Indonesia. I live in a small village near the river. My house is small but I am happy.", q: "Where does Dewi live?", options: ["In a small village", "In a big city", "In a school", "Near the sea"], answer: "In a small village" },
+      },
+    ],
+  },
+  {
+    id: "u2", cefr: "A1", title: "Keluarga & Rumah", desc: "Orang-orang dan benda di sekitarmu",
+    color: "#1cb0f6", dark: "#1899d6", icon: "home",
+    lessons: [
+      {
+        id: "u2l1", title: "Keluargaku", goal: "Menyebut anggota keluarga",
+        explain: "\"This is my mother\" artinya \"Ini ibu saya\". Pakai \"this is\" untuk memperkenalkan satu orang. \"My\" = milik saya: my father (ayah saya), my sister (saudara perempuan saya).",
+        examples: ex([
+          ["This is my mother.", "Ini ibu saya.", "Saat memperkenalkan ibu ke teman."],
+          ["My father is a farmer.", "Ayah saya seorang petani.", "\"A\" sebelum pekerjaan."],
+          ["I have one brother.", "Saya punya satu saudara laki-laki.", "\"Have\" = punya."],
+        ]),
+        vocab: v([["mother", "ibu"], ["father", "ayah"], ["brother", "saudara laki-laki"], ["sister", "saudara perempuan"], ["family", "keluarga"], ["child", "anak"]]),
+        sentences: v([
+          ["This is my mother", "Ini ibu saya"],
+          ["My family is small", "Keluarga saya kecil"],
+          ["I love my family", "Saya sayang keluarga saya"],
+          ["My sister is a teacher", "Saudara perempuan saya seorang guru"],
+        ]),
+        grammar: { q: "This ___ my father.", options: ["is", "am", "are", "be"], answer: "is", why: "\"This\" satu orang/benda, pasangannya \"is\"." },
+      },
+      {
+        id: "u2l2", title: "Di Dalam Rumah", goal: "Nama ruangan dan benda rumah",
+        explain: "Untuk bilang benda ada di suatu tempat: \"The book is on the table\" (buku ada di atas meja). \"On\" = di atas, \"in\" = di dalam, \"under\" = di bawah.",
+        examples: ex([
+          ["The cat is under the chair.", "Kucing ada di bawah kursi.", "\"Under\" = di bawah."],
+          ["My phone is on the table.", "HP saya di atas meja.", "\"On\" = di atas permukaan."],
+          ["The rice is in the kitchen.", "Nasinya ada di dapur.", "\"Kitchen\" = dapur."],
+        ]),
+        vocab: v([["kitchen", "dapur"], ["bedroom", "kamar tidur"], ["table", "meja"], ["chair", "kursi"], ["door", "pintu"], ["window", "jendela"]]),
+        sentences: v([
+          ["The door is open", "Pintunya terbuka"],
+          ["My bedroom is clean", "Kamar tidur saya bersih"],
+          ["The book is on the table", "Buku ada di atas meja"],
+          ["Please close the window", "Tolong tutup jendelanya"],
+        ]),
+        grammar: { q: "The cat is ___ the table. (di bawah)", options: ["under", "on", "in", "from"], answer: "under", why: "\"Under\" artinya di bawah." },
+      },
+      {
+        id: "u2l3", title: "Angka & Warna", goal: "Menghitung 1-10 dan warna dasar",
+        explain: "Angka 1-10: one (1), two (2), three (3), four (4), five (5), six (6), seven (7), eight (8), nine (9), ten (10). Warna diletakkan sebelum benda: \"a red book\" = buku merah. Urutannya kebalik dari bahasa Indonesia!",
+        examples: ex([
+          ["I have three books.", "Saya punya tiga buku.", "Angka sebelum benda."],
+          ["The sky is blue.", "Langitnya biru.", "Warna setelah \"is\" juga bisa."],
+          ["She has a green bag.", "Dia punya tas hijau.", "Warna sebelum benda: green bag."],
+        ]),
+        vocab: v([["one", "satu"], ["two", "dua"], ["three", "tiga"], ["four", "empat"], ["five", "lima"], ["six", "enam"], ["seven", "tujuh"], ["eight", "delapan"], ["nine", "sembilan"], ["ten", "sepuluh"], ["red", "merah"], ["blue", "biru"], ["green", "hijau"], ["yellow", "kuning"], ["black", "hitam"], ["white", "putih"]]),
+        sentences: v([
+          ["I have two brothers", "Saya punya dua saudara laki-laki"],
+          ["The bag is red", "Tasnya berwarna merah"],
+          ["She has five books", "Dia punya lima buku"],
+          ["The leaves are green", "Daun-daunnya hijau"],
+        ]),
+        grammar: { q: "A ___ book. (buku merah)", options: ["red", "blue", "green", "yellow"], answer: "red", why: "Warna sebelum benda: a red book (buku merah)." },
+        reading: { text: "Rina has a small room. The walls are blue. She has two chairs, one table, and three green books on the table.", q: "How many books does Rina have?", options: ["Three", "Two", "One", "Five"], answer: "Three" },
+      },
+    ],
+  },
+  {
+    id: "u3", cefr: "A1", title: "Makanan & Minuman", desc: "Pesan makan dan bilang suka",
+    color: "#ff9600", dark: "#e08600", icon: "food",
+    lessons: [
+      {
+        id: "u3l1", title: "Makan & Minum", goal: "Kata kerja makan dan minum",
+        explain: "\"Eat\" = makan, \"drink\" = minum. Pola kalimat: I eat rice (saya makan nasi). Untuk dia (he/she) tambah -s: He eats, She drinks.",
+        examples: ex([
+          ["I eat rice every day.", "Saya makan nasi setiap hari.", "\"Every day\" = setiap hari."],
+          ["She drinks water.", "Dia minum air.", "She + drinks (tambah s)."],
+          ["We eat together.", "Kami makan bersama.", "\"Together\" = bersama."],
+        ]),
+        vocab: v([["eat", "makan"], ["drink", "minum"], ["rice", "nasi"], ["water", "air"], ["fish", "ikan"], ["egg", "telur"]]),
+        sentences: v([
+          ["I eat rice and fish", "Saya makan nasi dan ikan"],
+          ["I drink water", "Saya minum air"],
+          ["She eats an egg", "Dia makan sebutir telur"],
+          ["We eat together today", "Kami makan bersama hari ini"],
+        ]),
+        grammar: { q: "He ___ rice every day.", options: ["eats", "eat", "eating", "ate"], answer: "eats", why: "Untuk he/she, kata kerja tambah -s: he eats." },
+      },
+      {
+        id: "u3l2", title: "Aku Suka Ini", goal: "Bilang suka dan tidak suka",
+        explain: "\"I like ...\" = saya suka ... . \"I don't like ...\" = saya tidak suka ... . Setelah like bisa benda atau kata kerja -ing: I like swimming (saya suka berenang).",
+        examples: ex([
+          ["I like coffee.", "Saya suka kopi.", "Suka + benda."],
+          ["I don't like spicy food.", "Saya tidak suka makanan pedas.", "\"Don't\" = tidak (untuk I/you/we/they)."],
+          ["Do you like tea?", "Apakah kamu suka teh?", "Pertanyaan ya/tidak pakai \"Do\"."],
+        ]),
+        vocab: v([["like", "suka"], ["coffee", "kopi"], ["tea", "teh"], ["milk", "susu"], ["bread", "roti"], ["sweet", "manis"]]),
+        sentences: v([
+          ["I like hot coffee", "Saya suka kopi panas"],
+          ["She likes sweet tea", "Dia suka teh manis"],
+          ["I drink milk every morning", "Saya minum susu setiap pagi"],
+          ["Do you like bread", "Apakah kamu suka roti"],
+        ]),
+        grammar: { q: "I ___ like spicy food. (tidak suka)", options: ["don't", "doesn't", "isn't", "am not"], answer: "don't", why: "Untuk \"I\", bentuk tidaknya \"don't\"." },
+        dialogue: { line: "Do you like coffee or tea?", speaker: "seller", options: ["I like coffee, please.", "Yes, I am coffee.", "Coffee is a drink.", "I am from coffee."], answer: "I like coffee, please.", why: "Pertanyaan pilihan: jawab salah satu yang kamu suka." },
+      },
+      {
+        id: "u3l3", title: "Di Warung", goal: "Memesan makanan dengan sopan",
+        explain: "Untuk memesan dengan sopan: \"Can I have ...?\" (boleh saya minta ...?) atau \"I would like ...\" (saya mau ...). Selalu tambah \"please\" biar sopan.",
+        examples: ex([
+          ["Can I have fried rice, please?", "Boleh saya minta nasi goreng?", "\"Fried rice\" = nasi goreng."],
+          ["I would like a glass of water.", "Saya mau segelas air.", "\"A glass of\" = segelas."],
+          ["How much is it?", "Berapa harganya?", "Untuk bertanya harga."],
+        ]),
+        vocab: v([["please", "tolong / silakan"], ["buy", "membeli"], ["money", "uang"], ["cheap", "murah"], ["delicious", "enak / lezat"], ["hungry", "lapar"]]),
+        sentences: v([
+          ["Can I have fried rice please", "Boleh saya minta nasi goreng"],
+          ["How much is it", "Berapa harganya"],
+          ["This food is delicious", "Makanan ini enak"],
+          ["I want to buy bread", "Saya mau membeli roti"],
+        ]),
+        grammar: { q: "Can I ___ a glass of water?", options: ["have", "has", "having", "had"], answer: "have", why: "Setelah \"can\", kata kerja bentuk dasar: can have." },
+        dialogue: { line: "Hello! What would you like?", speaker: "seller", options: ["I would like fried rice, please.", "I am fine, thank you.", "My name is rice.", "Yes, I like it yesterday."], answer: "I would like fried rice, please.", why: "Pelayan bertanya pesananmu, jawab dengan \"I would like ...\"" },
+      },
+    ],
+  },
+  {
+    id: "u4", cefr: "A1", title: "Rutinitas & Waktu", desc: "Kegiatan sehari-hari dan jam",
+    color: "#ce82ff", dark: "#a560d8", icon: "clock",
+    lessons: [
+      {
+        id: "u4l1", title: "Hariku", goal: "Kata kerja rutinitas harian",
+        explain: "Rutinitas memakai present simple: I wake up (saya bangun), I go to work (saya pergi kerja). Tambah keterangan waktu: in the morning (di pagi hari), at night (di malam hari).",
+        examples: ex([
+          ["I wake up at five.", "Saya bangun jam lima.", "\"At\" sebelum jam."],
+          ["I go to work in the morning.", "Saya pergi kerja di pagi hari.", "\"Go to work\" = pergi bekerja."],
+          ["I sleep at ten at night.", "Saya tidur jam sepuluh malam.", "\"At night\" = pada malam hari."],
+        ]),
+        vocab: v([["wake up", "bangun tidur"], ["sleep", "tidur"], ["work", "bekerja"], ["study", "belajar"], ["go", "pergi"], ["come", "datang"]]),
+        sentences: v([
+          ["I wake up early", "Saya bangun pagi-pagi"],
+          ["I study English every day", "Saya belajar bahasa Inggris setiap hari"],
+          ["She goes to school", "Dia pergi ke sekolah"],
+          ["We sleep at night", "Kami tidur di malam hari"],
+        ]),
+        grammar: { q: "She ___ to school every day.", options: ["goes", "go", "going", "gone"], answer: "goes", why: "She + goes (go tambah -es)." },
+      },
+      {
+        id: "u4l2", title: "Hari & Jam", goal: "Nama hari dan membaca jam",
+        explain: "Hari: Monday (Senin), Tuesday (Selasa), Wednesday (Rabu), Thursday (Kamis), Friday (Jumat), Saturday (Sabtu), Sunday (Minggu). \"On Monday\" = pada hari Senin. \"What time is it?\" = jam berapa sekarang? Tanggal: \"What is the date today?\" (tanggal berapa hari ini?), jawabnya misalnya \"It is 5 May\" (tanggal 5 Mei). Bulan: January, February, March, April, May, June, July, August, September, October, November, December.",
+        examples: ex([
+          ["Today is Monday.", "Hari ini hari Senin.", "\"Today\" = hari ini."],
+          ["I work on Saturday.", "Saya bekerja pada hari Sabtu.", "\"On\" sebelum nama hari."],
+          ["It is seven o'clock.", "Sekarang jam tujuh.", "\"O'clock\" untuk jam tepat."],
+        ]),
+        vocab: v([["today", "hari ini"], ["tomorrow", "besok"], ["Monday", "Senin"], ["Tuesday", "Selasa"], ["Wednesday", "Rabu"], ["Thursday", "Kamis"], ["Friday", "Jumat"], ["Saturday", "Sabtu"], ["Sunday", "Minggu"], ["time", "waktu / jam"]]),
+        sentences: v([
+          ["Today is a good day", "Hari ini adalah hari yang baik"],
+          ["Tomorrow is Sunday", "Besok adalah hari Minggu"],
+          ["I rest on Sunday", "Saya istirahat pada hari Minggu"],
+          ["What time is it now", "Jam berapa sekarang"],
+        ]),
+        grammar: { q: "I study English ___ Monday.", options: ["on", "in", "at", "to"], answer: "on", why: "Sebelum nama hari pakai \"on\": on Monday." },
+      },
+      {
+        id: "u4l3", title: "Sedang Apa?", goal: "Present continuous: sedang melakukan",
+        explain: "Untuk yang sedang terjadi sekarang: am/is/are + kata kerja-ing. I am studying (saya sedang belajar). She is cooking (dia sedang memasak).",
+        examples: ex([
+          ["I am learning English now.", "Saya sedang belajar bahasa Inggris sekarang.", "\"Now\" = sekarang."],
+          ["He is working in the field.", "Dia sedang bekerja di sawah/ladang.", "\"Field\" = ladang/sawah."],
+          ["They are playing football.", "Mereka sedang bermain sepak bola.", "They + are + -ing."],
+        ]),
+        vocab: v([["now", "sekarang"], ["playing", "sedang bermain"], ["cooking", "sedang memasak"], ["reading", "sedang membaca"], ["writing", "sedang menulis"], ["waiting", "sedang menunggu"]]),
+        sentences: v([
+          ["I am studying now", "Saya sedang belajar sekarang"],
+          ["She is cooking rice", "Dia sedang memasak nasi"],
+          ["They are playing together", "Mereka sedang bermain bersama"],
+          ["He is reading a book", "Dia sedang membaca buku"],
+        ]),
+        grammar: { q: "I ___ learning English now.", options: ["am", "is", "are", "do"], answer: "am", why: "I am + kata kerja-ing untuk \"sedang\"." },
+        reading: { text: "It is Sunday morning. Budi is in the kitchen. He is cooking fried rice. His sister is reading a book in the bedroom. Their mother is drinking tea.", q: "What is Budi doing?", options: ["Cooking fried rice", "Reading a book", "Drinking tea", "Sleeping"], answer: "Cooking fried rice" },
+      },
+    ],
+  },
+];
+
+// A2 -----------------------------------------------------------------------
+UNITS.push(
+  {
+    id: "u5", cefr: "A2", title: "Kemarin & Masa Lalu", desc: "Verb 2 dan cerita kemarin",
+    color: "#ff4b4b", dark: "#d33131", icon: "history",
+    lessons: [
+      {
+        id: "u5l1", title: "Verb 2: Bentuk Lampau", goal: "Go-went, eat-ate, dan kata kerja lampau",
+        explain: "Kata kerja punya 3 bentuk. Verb 1 untuk sekarang/kebiasaan, verb 2 untuk kemarin, verb 3 untuk \"sudah pernah\" (have + verb 3, diajarkan di B1). Contoh: go-went-gone (pergi), eat-ate-eaten (makan), buy-bought-bought (membeli), see-saw-seen (melihat). Pelajaran ini fokus verb 2. Kata penanda: yesterday (kemarin), last night (tadi malam).",
+        examples: ex([
+          ["Yesterday I went to the market.", "Kemarin saya pergi ke pasar.", "\"Went\" adalah verb 2 dari go."],
+          ["She ate fried rice last night.", "Dia makan nasi goreng tadi malam.", "\"Ate\" verb 2 dari eat."],
+          ["We bought a new phone.", "Kami membeli HP baru.", "\"Bought\" verb 2 dari buy."],
+        ]),
+        vocab: v([["yesterday", "kemarin"], ["went", "pergi (lampau)"], ["ate", "makan (lampau)"], ["bought", "membeli (lampau)"], ["saw", "melihat (lampau)"], ["market", "pasar"]]),
+        sentences: v([
+          ["Yesterday I went to school", "Kemarin saya pergi ke sekolah"],
+          ["She bought a new bag", "Dia membeli tas baru"],
+          ["We ate together last night", "Kami makan bersama tadi malam"],
+          ["I saw a good film", "Saya menonton film yang bagus"],
+        ]),
+        grammar: { q: "Yesterday, I ___ to the market.", options: ["went", "go", "goes", "going"], answer: "went", why: "Ada \"yesterday\", jadi pakai verb 2: went." },
+      },
+      {
+        id: "u5l2", title: "Dulu & Sekarang", goal: "Was/were dan verb beraturan -ed",
+        explain: "\"Was/were\" adalah bentuk lampau dari am/is/are: I was tired (saya tadi capek). Banyak kata kerja lampau cukup tambah -ed: work -> worked, watch -> watched, play -> played.",
+        examples: ex([
+          ["I was sick yesterday.", "Saya sakit kemarin.", "I was = saya dulu/tadi."],
+          ["They were happy at the party.", "Mereka senang di pesta itu.", "They were untuk jamak."],
+          ["He worked in the field all day.", "Dia bekerja di ladang seharian.", "Work + ed = worked."],
+        ]),
+        vocab: v([["was", "adalah (lampau, tunggal)"], ["were", "adalah (lampau, jamak)"], ["worked", "bekerja (lampau)"], ["watched", "menonton (lampau)"], ["played", "bermain (lampau)"], ["last week", "minggu lalu"]]),
+        sentences: v([
+          ["I was very tired yesterday", "Saya sangat capek kemarin"],
+          ["We played football last week", "Kami bermain sepak bola minggu lalu"],
+          ["She watched a film last night", "Dia menonton film tadi malam"],
+          ["They were at home", "Mereka ada di rumah"],
+        ]),
+        grammar: { q: "They ___ happy yesterday.", options: ["were", "was", "are", "is"], answer: "were", why: "They (jamak) + were untuk masa lalu." },
+        reading: { text: "Last Sunday, Andi went to his grandmother's house. They cooked together and ate delicious food. In the afternoon, he played with his cousins. He was very happy.", q: "What did Andi do in the afternoon?", options: ["Played with his cousins", "Cooked alone", "Went to school", "Watched a film"], answer: "Played with his cousins" },
+      },
+      {
+        id: "u5l3", title: "Bertanya tentang Kemarin", goal: "Did you ...? untuk pertanyaan lampau",
+        explain: "Pertanyaan masa lalu pakai \"Did\": Did you eat? (apakah kamu sudah makan?). Setelah did, kata kerja kembali bentuk dasar: Did you go? bukan \"did you went\". Jawab: Yes, I did / No, I didn't.",
+        examples: ex([
+          ["Did you sleep well?", "Apakah kamu tidur nyenyak?", "Did + you + verb 1."],
+          ["No, I didn't work yesterday.", "Tidak, saya tidak bekerja kemarin.", "\"Didn't\" = tidak (lampau)."],
+          ["Where did she go?", "Dia pergi ke mana?", "Kata tanya + did + subjek + verb 1."],
+        ]),
+        vocab: v([["did", "apakah (lampau)"], ["didn't", "tidak (lampau)"], ["well", "dengan baik"], ["early", "pagi-pagi / awal"], ["late", "terlambat / larut"], ["again", "lagi"]]),
+        sentences: v([
+          ["Did you eat this morning", "Apakah kamu makan pagi ini"],
+          ["I did not sleep well", "Saya tidak tidur nyenyak"],
+          ["Where did you go yesterday", "Kamu pergi ke mana kemarin"],
+          ["She came home late", "Dia pulang larut"],
+        ]),
+        grammar: { q: "Did you ___ to school yesterday?", options: ["go", "went", "goes", "gone"], answer: "go", why: "Setelah \"did\", pakai verb 1: did you go." },
+        dialogue: { line: "Did you watch the film last night?", speaker: "friend", options: ["Yes, I did. It was great!", "Yes, I watch it tomorrow.", "I am watching yesterday.", "No, I am not film."], answer: "Yes, I did. It was great!", why: "Pertanyaan \"Did you...?\" dijawab \"Yes, I did.\"" },
+      },
+    ],
+  },
+  {
+    id: "u6", cefr: "A2", title: "Rencana & Masa Depan", desc: "Will, going to, dan janji",
+    color: "#00c2a8", dark: "#009e88", icon: "rocket",
+    lessons: [
+      {
+        id: "u6l1", title: "Besok Saya Akan...", goal: "Will untuk rencana dan janji",
+        explain: "\"Will\" + verb 1 untuk masa depan: I will study tomorrow (saya akan belajar besok). Singkatannya: I'll. Untuk janji: I will help you (saya akan membantumu).",
+        examples: ex([
+          ["I will call you tonight.", "Saya akan meneleponmu malam ini.", "\"Tonight\" = malam ini."],
+          ["It will rain tomorrow.", "Besok akan hujan.", "Untuk ramalan cuaca juga pakai will."],
+          ["We will meet at seven.", "Kita akan bertemu jam tujuh.", "Membuat janji bertemu."],
+        ]),
+        vocab: v([["will", "akan"], ["tonight", "malam ini"], ["call", "menelepon"], ["meet", "bertemu"], ["help", "membantu"], ["soon", "segera"]]),
+        sentences: v([
+          ["I will study tonight", "Saya akan belajar malam ini"],
+          ["She will help me tomorrow", "Dia akan membantu saya besok"],
+          ["We will meet soon", "Kita akan segera bertemu"],
+          ["I will call you later", "Saya akan meneleponmu nanti"],
+        ]),
+        grammar: { q: "I ___ help you tomorrow.", options: ["will", "am", "did", "was"], answer: "will", why: "\"Tomorrow\" (besok) -> will + verb 1." },
+      },
+      {
+        id: "u6l2", title: "Sudah Ada Rencana", goal: "Going to untuk rencana pasti",
+        explain: "\"Am/is/are going to\" + verb 1 untuk rencana yang sudah diputuskan: I am going to buy a motorbike (saya akan membeli motor - sudah direncanakan). Beda tipis dengan will yang lebih spontan.",
+        examples: ex([
+          ["I am going to visit my mother.", "Saya akan mengunjungi ibu saya.", "Rencana yang sudah pasti."],
+          ["They are going to travel next month.", "Mereka akan bepergian bulan depan.", "\"Next month\" = bulan depan."],
+          ["Look at the clouds! It is going to rain.", "Lihat awannya! Akan hujan.", "Tanda-tandanya sudah terlihat."],
+        ]),
+        vocab: v([["visit", "mengunjungi"], ["travel", "bepergian"], ["next week", "minggu depan"], ["plan", "rencana"], ["holiday", "liburan"], ["ticket", "tiket"]]),
+        sentences: v([
+          ["I am going to travel next week", "Saya akan bepergian minggu depan"],
+          ["She is going to visit us", "Dia akan mengunjungi kami"],
+          ["We are going to buy tickets", "Kami akan membeli tiket"],
+          ["He is going to study hard", "Dia akan belajar dengan giat"],
+        ]),
+        grammar: { q: "She ___ going to visit us tomorrow.", options: ["is", "are", "am", "will"], answer: "is", why: "She is going to + verb 1." },
+      },
+      {
+        id: "u6l3", title: "Bisa & Harus", goal: "Can, must, dan should",
+        explain: "\"Can\" = bisa: I can swim. \"Must\" = harus (wajib): You must wear a helmet. \"Should\" = sebaiknya (saran): You should rest. Setelah ketiganya, verb 1 tanpa to.",
+        examples: ex([
+          ["I can speak a little English.", "Saya bisa bicara sedikit bahasa Inggris.", "\"A little\" = sedikit."],
+          ["You must stop here.", "Kamu harus berhenti di sini.", "Must untuk aturan wajib."],
+          ["You should drink more water.", "Kamu sebaiknya minum lebih banyak air.", "Should untuk saran."],
+        ]),
+        vocab: v([["can", "bisa"], ["must", "harus"], ["should", "sebaiknya"], ["speak", "berbicara"], ["swim", "berenang"], ["drive", "mengemudi"]]),
+        sentences: v([
+          ["I can speak English a little", "Saya bisa bicara bahasa Inggris sedikit"],
+          ["You should rest today", "Kamu sebaiknya istirahat hari ini"],
+          ["We must go now", "Kita harus pergi sekarang"],
+          ["Can you help me please", "Bisakah kamu membantu saya"],
+        ]),
+        grammar: { q: "You ___ wear a helmet. It is the rule.", options: ["must", "can", "may", "will"], answer: "must", why: "Aturan wajib memakai \"must\"." },
+        dialogue: { line: "I feel sick today.", speaker: "friend", options: ["You should rest and drink water.", "You must sick yesterday.", "I can sick too.", "Yes, you are welcome."], answer: "You should rest and drink water.", why: "Memberi saran memakai \"should\"." },
+      },
+    ],
+  },
+  {
+    id: "u7", cefr: "A2", title: "Kota & Arah", desc: "Bertanya jalan dan belanja",
+    color: "#ff86d0", dark: "#d95fb0", icon: "map",
+    lessons: [
+      {
+        id: "u7l1", title: "Di Mana ...?", goal: "Bertanya lokasi dengan sopan",
+        explain: "\"Excuse me, where is the station?\" = \"Permisi, di mana stasiun?\". Jawaban arah: turn left (belok kiri), turn right (belok kanan), go straight (lurus terus), near (dekat), far (jauh).",
+        examples: ex([
+          ["Excuse me, where is the bank?", "Permisi, di mana bank?", "\"Excuse me\" untuk membuka pertanyaan ke orang asing."],
+          ["Go straight, then turn left.", "Lurus terus, lalu belok kiri.", "\"Then\" = lalu/kemudian."],
+          ["The mosque is near the market.", "Masjidnya dekat pasar.", "\"Near\" = dekat."],
+        ]),
+        vocab: v([["station", "stasiun"], ["bank", "bank"], ["left", "kiri"], ["right", "kanan"], ["straight", "lurus"], ["near", "dekat"]]),
+        sentences: v([
+          ["Where is the station please", "Di mana stasiunnya"],
+          ["Turn left at the bank", "Belok kiri di bank"],
+          ["The market is near here", "Pasarnya dekat sini"],
+          ["Go straight then turn right", "Lurus terus lalu belok kanan"],
+        ]),
+        grammar: { q: "Excuse me, where ___ the station?", options: ["is", "are", "am", "do"], answer: "is", why: "\"The station\" tunggal, pakai \"is\"." },
+        dialogue: { line: "Excuse me, where is the hospital?", speaker: "tourist", options: ["Go straight and turn right.", "I am fine, thank you.", "Yes, it is a hospital.", "I went there yesterday."], answer: "Go straight and turn right.", why: "Pertanyaan arah dijawab dengan petunjuk jalan." },
+      },
+      {
+        id: "u7l2", title: "Belanja", goal: "Harga, ukuran, dan memilih barang",
+        explain: "\"How much is this shirt?\" = berapa harga baju ini? Untuk banyak: \"How much are these shoes?\". \"Too expensive\" = terlalu mahal. \"Can I try it on?\" = boleh saya coba?",
+        examples: ex([
+          ["How much is this bag?", "Berapa harga tas ini?", "Untuk satu barang: is."],
+          ["It is too expensive for me.", "Itu terlalu mahal untuk saya.", "\"Too\" = terlalu."],
+          ["Do you have a smaller size?", "Apakah ada ukuran yang lebih kecil?", "\"Smaller\" = lebih kecil."],
+        ]),
+        vocab: v([["shirt", "kemeja / baju"], ["shoes", "sepatu"], ["expensive", "mahal"], ["size", "ukuran"], ["try", "mencoba"], ["shop", "toko"]]),
+        sentences: v([
+          ["How much is this shirt", "Berapa harga baju ini"],
+          ["These shoes are too expensive", "Sepatu ini terlalu mahal"],
+          ["I want a smaller size", "Saya mau ukuran yang lebih kecil"],
+          ["Can I try it on", "Boleh saya mencobanya"],
+        ]),
+        grammar: { q: "How much ___ these shoes?", options: ["are", "is", "am", "do"], answer: "are", why: "\"These shoes\" jamak, pakai \"are\"." },
+      },
+      {
+        id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",
+        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Kata panjang pakai more/most: more expensive, the most expensive.",
+        examples: ex([
+          ["Jakarta is bigger than my village.", "Jakarta lebih besar dari desa saya.", "Bigger + than."],
+          ["This is the cheapest phone.", "Ini HP paling murah.", "The + cheapest."],
+          ["English is easier than I thought.", "Bahasa Inggris lebih mudah dari yang saya kira.", "Easy -> easier."],
+        ]),
+        vocab: v([["bigger", "lebih besar"], ["smaller", "lebih kecil"], ["faster", "lebih cepat"], ["better", "lebih baik"], ["best", "paling baik / terbaik"], ["than", "daripada"]]),
+        sentences: v([
+          ["My house is bigger than yours", "Rumah saya lebih besar dari rumahmu"],
+          ["This road is faster", "Jalan ini lebih cepat"],
+          ["She is the best student", "Dia murid terbaik"],
+          ["Today is better than yesterday", "Hari ini lebih baik dari kemarin"],
+        ]),
+        grammar: { q: "A car is ___ than a bicycle.", options: ["faster", "fastest", "more fast", "fast"], answer: "faster", why: "Membandingkan dua benda: faster than." },
+        reading: { text: "Sinta wants to buy a bag. The blue bag is nice but expensive. The red bag is cheaper and bigger. She buys the red bag because she needs a big bag for school.", q: "Why does Sinta buy the red bag?", options: ["It is cheaper and bigger", "It is more expensive", "It is blue", "It is smaller"], answer: "It is cheaper and bigger" },
+      },
+    ],
+  },
+);
+
+// B1 -----------------------------------------------------------------------
+UNITS.push(
+  {
+    id: "u8", cefr: "B1", title: "Pengalaman Hidup", desc: "Present perfect: have you ever...?",
+    color: "#7c5cff", dark: "#5f3fe0", icon: "star",
+    lessons: [
+      {
+        id: "u8l1", title: "Pernahkah Kamu...?", goal: "Have/has + verb 3 untuk pengalaman",
+        explain: "Present perfect: have/has + verb 3. Dipakai untuk pengalaman tanpa waktu pasti: I have visited Bali (saya pernah ke Bali). Verb 3: go-gone, eat-eaten, see-seen, visit-visited.",
+        examples: ex([
+          ["I have never eaten sushi.", "Saya belum pernah makan sushi.", "\"Never\" = tidak pernah."],
+          ["Have you ever flown in a plane?", "Pernahkah kamu naik pesawat?", "\"Ever\" = pernah (dalam pertanyaan)."],
+          ["She has visited three countries.", "Dia sudah mengunjungi tiga negara.", "She has + verb 3."],
+        ]),
+        vocab: v([["ever", "pernah"], ["never", "tidak pernah"], ["visited", "mengunjungi (verb 3)"], ["eaten", "makan (verb 3)"], ["seen", "melihat (verb 3)"], ["experience", "pengalaman"]]),
+        sentences: v([
+          ["I have visited Bali twice", "Saya sudah mengunjungi Bali dua kali"],
+          ["Have you ever eaten sushi", "Pernahkah kamu makan sushi"],
+          ["She has never flown before", "Dia belum pernah naik pesawat sebelumnya"],
+          ["We have seen that film", "Kami sudah menonton film itu"],
+        ]),
+        grammar: { q: "I have ___ sushi before.", options: ["eaten", "ate", "eat", "eating"], answer: "eaten", why: "Setelah have, pakai verb 3: eaten." },
+      },
+      {
+        id: "u8l2", title: "Baru Saja & Sudah", goal: "Just, already, yet, since, for",
+        explain: "\"Just\" = baru saja: I have just finished. \"Already\" = sudah. \"Yet\" = belum (di akhir kalimat negatif/tanya). \"Since\" + titik waktu (since 2020), \"for\" + lama waktu (for three years).",
+        examples: ex([
+          ["I have just finished my homework.", "Saya baru saja selesai PR.", "Just di tengah: have just finished."],
+          ["Have you eaten yet?", "Apakah kamu sudah makan?", "Yet di akhir pertanyaan."],
+          ["I have lived here for ten years.", "Saya sudah tinggal di sini selama sepuluh tahun.", "For + lama waktu."],
+        ]),
+        vocab: v([["just", "baru saja"], ["already", "sudah"], ["yet", "belum / sudah (tanya)"], ["since", "sejak"], ["for", "selama"], ["finished", "selesai"]]),
+        sentences: v([
+          ["I have just finished work", "Saya baru saja selesai bekerja"],
+          ["Have you finished yet", "Apakah kamu sudah selesai"],
+          ["She has lived here since 2020", "Dia tinggal di sini sejak 2020"],
+          ["We have known each other for years", "Kami sudah saling kenal bertahun-tahun"],
+        ]),
+        grammar: { q: "I have lived here ___ 2019.", options: ["since", "for", "from", "at"], answer: "since", why: "Titik waktu (2019) memakai since." },
+      },
+      {
+        id: "u8l3", title: "Cerita Pengalaman", goal: "Menggabungkan past dan present perfect",
+        explain: "Aturan praktis: ada waktu jelas (yesterday, in 2020) -> past simple. Tidak ada waktu / hasilnya masih terasa sekarang -> present perfect. \"I lost my key\" vs \"I have lost my key\" (sekarang saya tidak bisa masuk!).",
+        examples: ex([
+          ["I have lost my phone. I can't call anyone.", "HP saya hilang. Saya tidak bisa menelepon siapa pun.", "Hasilnya terasa sekarang."],
+          ["I lost my phone last year, but I bought a new one.", "HP saya hilang tahun lalu, tapi saya beli baru.", "Ada waktu jelas: last year."],
+          ["Have you heard the news?", "Sudah dengar beritanya?", "Berita baru, relevan sekarang."],
+        ]),
+        vocab: v([["lost", "hilang / kehilangan"], ["found", "menemukan"], ["heard", "mendengar"], ["news", "berita"], ["important", "penting"], ["recently", "baru-baru ini"]]),
+        sentences: v([
+          ["I have lost my keys", "Kunci saya hilang"],
+          ["Have you heard the news", "Sudahkah kamu mendengar beritanya"],
+          ["She found a new job recently", "Dia menemukan pekerjaan baru baru-baru ini"],
+          ["We have finished the project", "Kami sudah menyelesaikan proyeknya"],
+        ]),
+        grammar: { q: "I ___ my key yesterday, but I found it.", options: ["lost", "have lost", "lose", "losing"], answer: "lost", why: "Ada \"yesterday\" -> past simple: lost." },
+        reading: { text: "Rudi has worked as a driver for five years. He has visited many cities in Java. Last month, he drove to Surabaya for the first time. He says it was an unforgettable trip.", q: "How long has Rudi worked as a driver?", options: ["For five years", "For one month", "Since last month", "For ten years"], answer: "For five years" },
+      },
+    ],
+  },
+  {
+    id: "u9", cefr: "B1", title: "Opini & Alasan", desc: "Because, but, so, dan pendapat",
+    color: "#f59e0b", dark: "#c47f06", icon: "chat",
+    lessons: [
+      {
+        id: "u9l1", title: "Menurut Saya...", goal: "Memberi pendapat dengan alasan",
+        explain: "\"I think ...\" = menurut saya ... . Beri alasan dengan \"because\" (karena). Contoh: I think English is important because it helps my work.",
+        examples: ex([
+          ["I think learning English is fun.", "Menurut saya belajar bahasa Inggris itu menyenangkan.", "I think + pendapat."],
+          ["I like this city because it is clean.", "Saya suka kota ini karena bersih.", "Because + alasan."],
+          ["In my opinion, practice is the key.", "Menurut pendapat saya, latihan adalah kuncinya.", "\"In my opinion\" lebih formal."],
+        ]),
+        vocab: v([["think", "berpikir / menurut"], ["because", "karena"], ["opinion", "pendapat"], ["important", "penting"], ["useful", "berguna"], ["agree", "setuju"]]),
+        sentences: v([
+          ["I think English is useful", "Menurut saya bahasa Inggris berguna"],
+          ["I agree with you", "Saya setuju denganmu"],
+          ["Practice is important because it helps", "Latihan penting karena membantu"],
+          ["In my opinion this is good", "Menurut pendapat saya ini bagus"],
+        ]),
+        grammar: { q: "I study English ___ I want a better job.", options: ["because", "but", "so", "or"], answer: "because", why: "\"Because\" memberi alasan." },
+        dialogue: { line: "What do you think about online learning?", speaker: "teacher", options: ["I think it is useful because it is flexible.", "Yes, I think yesterday.", "Online is a computer.", "I am learning because opinion."], answer: "I think it is useful because it is flexible.", why: "Pendapat + because + alasan." },
+      },
+      {
+        id: "u9l2", title: "Tetapi & Jadi", goal: "But, so, although",
+        explain: "\"But\" = tetapi (kontras): It is cheap but good. \"So\" = jadi/sehingga: I was tired, so I slept early. \"Although\" = meskipun: Although it rained, we played.",
+        examples: ex([
+          ["The food is cheap but delicious.", "Makanannya murah tetapi enak.", "But untuk kontras."],
+          ["It rained, so we stayed home.", "Hujan, jadi kami di rumah saja.", "So untuk hasil."],
+          ["Although he is busy, he helps me.", "Meskipun sibuk, dia membantu saya.", "Although di awal kalimat."],
+        ]),
+        vocab: v([["but", "tetapi"], ["so", "jadi / sehingga"], ["although", "meskipun"], ["however", "namun"], ["busy", "sibuk"], ["stay", "tetap / tinggal"]]),
+        sentences: v([
+          ["It is small but comfortable", "Tempatnya kecil tetapi nyaman"],
+          ["I was hungry so I ate", "Saya lapar jadi saya makan"],
+          ["Although it is difficult I try", "Meskipun sulit saya mencoba"],
+          ["He is busy however he helps", "Dia sibuk namun dia membantu"],
+        ]),
+        grammar: { q: "I was tired, ___ I went to bed early.", options: ["so", "but", "because", "although"], answer: "so", why: "\"So\" menunjukkan hasil: capek, jadi tidur awal." },
+      },
+      {
+        id: "u9l3", title: "Rencana & Harapan", goal: "Want to, hope, decide",
+        explain: "\"Want to\" + verb: I want to travel. \"Hope\" untuk harapan: I hope you are well. \"Decide to\" = memutuskan untuk. \"Try to\" = berusaha untuk.",
+        examples: ex([
+          ["I want to speak English fluently.", "Saya ingin bicara bahasa Inggris dengan lancar.", "\"Fluently\" = dengan lancar."],
+          ["I hope we meet again soon.", "Saya harap kita bertemu lagi segera.", "Hope + kalimat."],
+          ["She decided to study abroad.", "Dia memutuskan belajar di luar negeri.", "\"Abroad\" = di luar negeri."],
+        ]),
+        vocab: v([["want", "ingin / mau"], ["hope", "berharap"], ["decide", "memutuskan"], ["try", "berusaha / mencoba"], ["fluently", "dengan lancar"], ["future", "masa depan"]]),
+        sentences: v([
+          ["I want to speak fluently", "Saya ingin bicara dengan lancar"],
+          ["I hope you are well", "Saya harap kamu sehat"],
+          ["We decided to move here", "Kami memutuskan pindah ke sini"],
+          ["Try to practice every day", "Berusahalah berlatih setiap hari"],
+        ]),
+        grammar: { q: "I want ___ English fluently.", options: ["to speak", "speak", "speaking to", "speaks"], answer: "to speak", why: "Want to + verb 1." },
+      },
+    ],
+  },
+  {
+    id: "u10", cefr: "B1", title: "Kesehatan & Saran", desc: "Badan, dokter, dan kebiasaan sehat",
+    color: "#22c55e", dark: "#178a44", icon: "heart",
+    lessons: [
+      {
+        id: "u10l1", title: "Badanku Sakit", goal: "Menyebut keluhan ke dokter",
+        explain: "Pola \"I have a ...\": I have a headache (saya sakit kepala), a cough (batuk), a fever (demam). \"My back hurts\" = punggung saya sakit. \"Sore throat\" = sakit tenggorokan.",
+        examples: ex([
+          ["I have a headache and a fever.", "Saya sakit kepala dan demam.", "I have a + keluhan."],
+          ["My throat hurts when I swallow.", "Tenggorokan saya sakit saat menelan.", "\"Hurts\" = terasa sakit."],
+          ["You should see a doctor.", "Kamu sebaiknya ke dokter.", "Saran dengan should."],
+        ]),
+        vocab: v([["headache", "sakit kepala"], ["cough", "batuk"], ["fever", "demam"], ["medicine", "obat"], ["doctor", "dokter"], ["rest", "istirahat"]]),
+        sentences: v([
+          ["I have a bad cough", "Saya batuk parah"],
+          ["She has a fever today", "Dia demam hari ini"],
+          ["You should take this medicine", "Kamu sebaiknya minum obat ini"],
+          ["My head hurts a lot", "Kepala saya sangat sakit"],
+        ]),
+        grammar: { q: "I have ___ headache.", options: ["a", "an", "the", "some"], answer: "a", why: "\"A headache\" - pola tetap untuk keluhan." },
+        dialogue: { line: "What's wrong? You look tired.", speaker: "friend", options: ["I have a headache. I need rest.", "Yes, I am a doctor.", "My name is headache.", "I look tired yesterday tomorrow."], answer: "I have a headache. I need rest.", why: "Jelaskan keluhanmu: I have a ..." },
+      },
+      {
+        id: "u10l2", title: "Kebiasaan Sehat", goal: "Seberapa sering: always, usually, never",
+        explain: "Kata frekuensi diletakkan sebelum kata kerja: I always wake up early. Urutan: always (selalu) > usually (biasanya) > often (sering) > sometimes (kadang) > never (tidak pernah).",
+        examples: ex([
+          ["I usually exercise in the morning.", "Saya biasanya berolahraga di pagi hari.", "Usually sebelum exercise."],
+          ["She never drinks coffee at night.", "Dia tidak pernah minum kopi di malam hari.", "Never = 0%."],
+          ["How often do you study?", "Seberapa sering kamu belajar?", "\"How often\" menanyakan frekuensi."],
+        ]),
+        vocab: v([["always", "selalu"], ["usually", "biasanya"], ["often", "sering"], ["sometimes", "kadang-kadang"], ["exercise", "berolahraga"], ["healthy", "sehat"]]),
+        sentences: v([
+          ["I always wake up early", "Saya selalu bangun pagi"],
+          ["She usually drinks tea", "Dia biasanya minum teh"],
+          ["We sometimes eat outside", "Kami kadang makan di luar"],
+          ["Exercise keeps you healthy", "Olahraga membuatmu sehat"],
+        ]),
+        grammar: { q: "He ___ drinks coffee in the morning. (biasanya)", options: ["usually", "always", "never", "sometimes"], answer: "usually", why: "\"Usually\" = biasanya, sebelum kata kerja." },
+      },
+      {
+        id: "u10l3", title: "Kalau Sakit, ...", goal: "First conditional dasar",
+        explain: "Kalimat \"kalau\" untuk masa depan nyata: If + present, will + verb. If you rest, you will feel better. (Kalau kamu istirahat, kamu akan merasa lebih baik.)",
+        examples: ex([
+          ["If it rains, we will stay home.", "Kalau hujan, kami akan di rumah saja.", "If + rains, will stay."],
+          ["If you practice daily, you will improve.", "Kalau kamu berlatih setiap hari, kamu akan berkembang.", "\"Improve\" = berkembang/meningkat."],
+          ["I will call you if I arrive early.", "Saya akan meneleponmu kalau saya tiba awal.", "Urutan bisa dibalik tanpa koma."],
+        ]),
+        vocab: v([["if", "kalau / jika"], ["feel", "merasa"], ["better", "lebih baik"], ["improve", "berkembang"], ["arrive", "tiba"], ["daily", "setiap hari"]]),
+        sentences: v([
+          ["If you rest you will feel better", "Kalau kamu istirahat kamu akan merasa lebih baik"],
+          ["If it rains we will stay home", "Kalau hujan kami akan di rumah"],
+          ["You will improve if you practice", "Kamu akan berkembang kalau berlatih"],
+          ["I will help if you need me", "Saya akan membantu kalau kamu butuh saya"],
+        ]),
+        grammar: { q: "If you study hard, you ___ pass.", options: ["will", "would", "did", "are"], answer: "will", why: "First conditional: If + present, will + verb." },
+        reading: { text: "Dr. Sari gives simple advice: sleep seven hours, drink enough water, and walk thirty minutes a day. 'Small habits,' she says, 'make a big difference.'", q: "What is Dr. Sari's advice?", options: ["Sleep well, drink water, and walk daily", "Take medicine every day", "Work harder every day", "Drink coffee in the morning"], answer: "Sleep well, drink water, and walk daily" },
+      },
+    ],
+  },
+);
+
+// B2 -----------------------------------------------------------------------
+UNITS.push(
+  {
+    id: "u11", cefr: "B2", title: "Pengandaian & Penyesalan", desc: "Second conditional dan wish",
+    color: "#0ea5e9", dark: "#0284c7", icon: "cloud",
+    lessons: [
+      {
+        id: "u11l1", title: "Seandainya Saya Kaya", goal: "Second conditional: if I were...",
+        explain: "Untuk situasi khayalan/tidak nyata sekarang: If + past, would + verb. If I were rich, I would travel the world. Perhatikan: untuk semua subjek pakai \"were\" dalam pengandaian.",
+        examples: ex([
+          ["If I had more time, I would learn piano.", "Seandainya saya punya lebih banyak waktu, saya akan belajar piano.", "If + had, would learn."],
+          ["If I were you, I would rest.", "Kalau saya jadi kamu, saya akan istirahat.", "Ungkapan memberi saran: If I were you..."],
+          ["She would help if she could.", "Dia akan membantu kalau dia bisa.", "Would + verb, if + could."],
+        ]),
+        vocab: v([["would", "akan (pengandaian)"], ["rich", "kaya"], ["imagine", "membayangkan"], ["possible", "mungkin"], ["instead", "sebagai gantinya"], ["choice", "pilihan"]]),
+        sentences: v([
+          ["If I were rich I would travel", "Seandainya saya kaya saya akan bepergian"],
+          ["I would help if I could", "Saya akan membantu kalau bisa"],
+          ["If we had a car we would go", "Seandainya kami punya mobil kami akan pergi"],
+          ["What would you do", "Apa yang akan kamu lakukan"],
+        ]),
+        grammar: { q: "If I ___ you, I would apologize.", options: ["were", "am", "is", "are"], answer: "were", why: "Pengandaian memakai \"were\" untuk semua subjek." },
+      },
+      {
+        id: "u11l2", title: "Seharusnya Dulu...", goal: "Should have + verb 3",
+        explain: "\"Should have\" + verb 3 untuk penyesalan: I should have studied harder (seharusnya saya belajar lebih giat). \"Could have\" = sebenarnya bisa saja. \"Must have\" = pasti sudah (dugaan kuat).",
+        examples: ex([
+          ["You should have told me earlier.", "Seharusnya kamu memberitahu saya lebih awal.", "Penyesalan/kritik halus."],
+          ["We could have won the game.", "Kita sebenarnya bisa memenangkan pertandingan.", "Kesempatan yang terlewat."],
+          ["He must have left already.", "Dia pasti sudah pergi.", "Dugaan yang sangat yakin."],
+        ]),
+        vocab: v([["regret", "menyesal"], ["earlier", "lebih awal"], ["mistake", "kesalahan"], ["chance", "kesempatan"], ["forgot", "lupa (lampau)"], ["promise", "janji"]]),
+        sentences: v([
+          ["I should have studied harder", "Seharusnya saya belajar lebih giat"],
+          ["You should have told me", "Seharusnya kamu memberitahu saya"],
+          ["We could have won", "Kita sebenarnya bisa menang"],
+          ["She must have forgotten", "Dia pasti lupa"],
+        ]),
+        grammar: { q: "I should ___ called you yesterday.", options: ["have", "has", "had", "having"], answer: "have", why: "Should have + verb 3 untuk penyesalan." },
+      },
+      {
+        id: "u11l3", title: "Kata Orang...", goal: "Reported speech dasar",
+        explain: "Melaporkan ucapan orang: He said that he was tired (dia bilang dia capek). Tense mundur satu langkah: am->was, will->would, can->could. \"Tell\" butuh orang: tell me, sedangkan \"say\" tidak.",
+        examples: ex([
+          ["She said she would come tomorrow.", "Dia bilang dia akan datang besok.", "Will mundur jadi would."],
+          ["He told me he was busy.", "Dia memberitahu saya dia sibuk.", "Tell + orang (me)."],
+          ["They asked if I was ready.", "Mereka bertanya apakah saya siap.", "Pertanyaan ya/tidak dilaporkan dengan if."],
+        ]),
+        vocab: v([["said", "berkata (lampau)"], ["told", "memberitahu (lampau)"], ["asked", "bertanya (lampau)"], ["according to", "menurut"], ["report", "laporan"], ["announce", "mengumumkan"]]),
+        sentences: v([
+          ["She said she was tired", "Dia bilang dia capek"],
+          ["He told me the news", "Dia memberitahu saya beritanya"],
+          ["They asked if I was ready", "Mereka bertanya apakah saya siap"],
+          ["According to the report it will rain", "Menurut laporan akan hujan"],
+        ]),
+        grammar: { q: "He ___ me that he was busy.", options: ["told", "said", "spoke", "talked"], answer: "told", why: "\"Tell\" diikuti orang: told me." },
+        reading: { text: "The manager announced that the office would move next year. She said the new building was bigger and closer to the station. Employees asked if their salaries would change, but she only smiled.", q: "What did the manager announce?", options: ["The office would move next year", "Salaries would double", "The office would close", "Everyone would work from home"], answer: "The office would move next year" },
+      },
+    ],
+  },
+  {
+    id: "u12", cefr: "B2", title: "Kerja & Teknologi", desc: "Wawancara, email, dan dunia digital",
+    color: "#64748b", dark: "#475569", icon: "briefcase",
+    lessons: [
+      {
+        id: "u12l1", title: "Di Tempat Kerja", goal: "Kosakata pekerjaan dan tanggung jawab",
+        explain: "\"Responsible for\" = bertanggung jawab atas. \"In charge of\" = memimpin/mengurus. \"Deadline\" = batas waktu. \"Meeting\" = rapat. \"Schedule\" = jadwal.",
+        examples: ex([
+          ["I am responsible for the morning shift.", "Saya bertanggung jawab atas shift pagi.", "Responsible for + tugas."],
+          ["We have a meeting at nine.", "Kami ada rapat jam sembilan.", "\"Have a meeting\" = mengadakan rapat."],
+          ["The deadline is Friday.", "Batas waktunya hari Jumat.", "Deadline untuk tugas/proyek."],
+        ]),
+        vocab: v([["meeting", "rapat"], ["deadline", "batas waktu"], ["schedule", "jadwal"], ["manager", "manajer"], ["customer", "pelanggan"], ["salary", "gaji"]]),
+        sentences: v([
+          ["We have a meeting today", "Kami ada rapat hari ini"],
+          ["The deadline is tomorrow", "Batas waktunya besok"],
+          ["She is my manager", "Dia manajer saya"],
+          ["Customers are always important", "Pelanggan selalu penting"],
+        ]),
+        grammar: { q: "I am responsible ___ the morning shift.", options: ["for", "of", "with", "by"], answer: "for", why: "Pasangan tetap: responsible for." },
+      },
+      {
+        id: "u12l2", title: "Email Sopan", goal: "Frasa formal untuk email kerja",
+        explain: "Pembuka: \"Dear Mr. Smith,\" Penutup: \"Best regards,\" (salam hormat). Frasa berguna: \"I am writing to...\" (saya menulis untuk...), \"Please let me know\" (mohon beri tahu saya), \"Thank you for your time\".",
+        examples: ex([
+          ["I am writing to ask about the job.", "Saya menulis untuk bertanya tentang pekerjaan itu.", "Pembuka email formal."],
+          ["Please let me know if you need anything.", "Mohon beri tahu saya jika Anda membutuhkan sesuatu.", "Frasa sopan penutup isi."],
+          ["I look forward to your reply.", "Saya menantikan balasan Anda.", "\"Look forward to\" + kata benda/-ing."],
+        ]),
+        vocab: v([["dear", "yang terhormat (sapaan surat)"], ["reply", "balasan"], ["attach", "melampirkan"], ["regards", "salam hormat"], ["available", "tersedia / bisa"], ["confirm", "mengonfirmasi"]]),
+        sentences: v([
+          ["Thank you for your time", "Terima kasih atas waktu Anda"],
+          ["Please let me know soon", "Mohon beri tahu saya segera"],
+          ["I look forward to your reply", "Saya menantikan balasan Anda"],
+          ["I am available tomorrow morning", "Saya bisa besok pagi"],
+        ]),
+        grammar: { q: "I look forward to ___ from you.", options: ["hearing", "hear", "heard", "hears"], answer: "hearing", why: "Look forward to + verb-ing." },
+        dialogue: { line: "Could you send me the report today?", speaker: "teacher", options: ["Certainly. I will send it this afternoon.", "Yes, I am report.", "No, yesterday I send it tomorrow.", "The report is a paper."], answer: "Certainly. I will send it this afternoon.", why: "Jawaban sopan profesional: Certainly + janji jelas." },
+      },
+      {
+        id: "u12l3", title: "Dunia Digital", goal: "Teknologi dan kalimat pasif",
+        explain: "Kalimat pasif (passive): be + verb 3, fokus pada benda/hasil: The app was updated yesterday (aplikasinya diperbarui kemarin). Dipakai saat pelaku tidak penting/tidak diketahui.",
+        examples: ex([
+          ["The message was sent last night.", "Pesannya terkirim tadi malam.", "Was sent = dikirim."],
+          ["English is spoken in many countries.", "Bahasa Inggris dituturkan di banyak negara.", "Is spoken = dituturkan."],
+          ["The data is stored safely.", "Datanya disimpan dengan aman.", "\"Stored\" = disimpan."],
+        ]),
+        vocab: v([["app", "aplikasi"], ["password", "kata sandi"], ["download", "mengunduh"], ["update", "memperbarui"], ["screen", "layar"], ["battery", "baterai"]]),
+        sentences: v([
+          ["The app was updated yesterday", "Aplikasinya diperbarui kemarin"],
+          ["My password is secret", "Kata sandi saya rahasia"],
+          ["Please download the file", "Tolong unduh berkasnya"],
+          ["The battery is almost empty", "Baterainya hampir habis"],
+        ]),
+        grammar: { q: "The message ___ sent last night.", options: ["was", "were", "is", "are"], answer: "was", why: "Pasif lampau: was + verb 3 (sent)." },
+      },
+    ],
+  },
+);
+
+// C1 -----------------------------------------------------------------------
+UNITS.push(
+  {
+    id: "u13", cefr: "C1", title: "Nuansa & Idiom", desc: "Terdengar natural seperti penutur asli",
+    color: "#db2777", dark: "#b01e63", icon: "sparkles",
+    lessons: [
+      {
+        id: "u13l1", title: "Phrasal Verbs", goal: "Look up, give up, put off",
+        explain: "Phrasal verb = kata kerja + partikel, artinya sering berubah total: look up (mencari arti), give up (menyerah), put off (menunda), run into (tidak sengaja bertemu), figure out (memahami/memecahkan).",
+        examples: ex([
+          ["I looked up the word in a dictionary.", "Saya mencari arti kata itu di kamus.", "Look up = mencari informasi."],
+          ["Don't give up, you are almost there.", "Jangan menyerah, kamu hampir sampai.", "Give up = menyerah."],
+          ["We put off the meeting until Monday.", "Kami menunda rapat sampai Senin.", "Put off = menunda."],
+        ]),
+        vocab: v([["look up", "mencari (arti/info)"], ["give up", "menyerah"], ["put off", "menunda"], ["figure out", "memahami / memecahkan"], ["run into", "tidak sengaja bertemu"], ["come up with", "menemukan (ide)"]]),
+        sentences: v([
+          ["Never give up on your dreams", "Jangan pernah menyerah pada mimpimu"],
+          ["I need to figure this out", "Saya perlu memahami ini"],
+          ["She came up with a great idea", "Dia menemukan ide yang bagus"],
+          ["We put off the trip", "Kami menunda perjalanannya"],
+        ]),
+        grammar: { q: "I don't know this word. I'll ___ it up.", options: ["look", "give", "put", "run"], answer: "look", why: "\"Look up\" = mencari arti kata." },
+      },
+      {
+        id: "u13l2", title: "Idiom Sehari-hari", goal: "Piece of cake, break the ice",
+        explain: "Idiom tidak bisa diterjemahkan kata per kata: \"a piece of cake\" = sangat mudah. \"Break the ice\" = mencairkan suasana. \"Under the weather\" = kurang enak badan. \"Hit the books\" = mulai belajar serius.",
+        examples: ex([
+          ["The test was a piece of cake.", "Ujiannya sangat mudah.", "Bukan tentang kue sungguhan."],
+          ["He told a joke to break the ice.", "Dia bercanda untuk mencairkan suasana.", "Di awal pertemuan yang kaku."],
+          ["I feel a bit under the weather today.", "Saya agak kurang enak badan hari ini.", "Cara halus bilang sedang tidak fit."],
+        ]),
+        vocab: v([["a piece of cake", "sangat mudah"], ["break the ice", "mencairkan suasana"], ["under the weather", "kurang enak badan"], ["hit the books", "mulai belajar serius"], ["once in a blue moon", "sangat jarang"], ["the ball is in your court", "giliranmu memutuskan"]]),
+        sentences: v([
+          ["The exam was a piece of cake", "Ujiannya sangat mudah"],
+          ["I feel under the weather", "Saya kurang enak badan"],
+          ["Time to hit the books", "Waktunya mulai belajar serius"],
+          ["We meet once in a blue moon", "Kami sangat jarang bertemu"],
+        ]),
+        grammar: { q: "\"The homework was a piece of cake\" means it was ___.", options: ["very easy", "very delicious", "very long", "impossible"], answer: "very easy", why: "Idiom \"a piece of cake\" = sangat mudah." },
+        dialogue: { line: "How was your driving test?", speaker: "friend", options: ["A piece of cake! I passed easily.", "It tasted sweet and soft.", "I ate it with coffee.", "The cake was on the road."], answer: "A piece of cake! I passed easily.", why: "Idiom untuk sesuatu yang sangat mudah." },
+      },
+      {
+        id: "u13l3", title: "Bahasa Halus & Diplomatis", goal: "Melembutkan permintaan dan kritik",
+        explain: "Penutur mahir melembutkan: \"Would you mind...?\" (apakah keberatan...?), \"I was wondering if...\" (saya bertanya-tanya apakah...), \"I'm afraid...\" untuk kabar buruk dengan sopan, \"To be honest...\" untuk kejujuran.",
+        examples: ex([
+          ["Would you mind closing the window?", "Apakah Anda keberatan menutup jendela?", "Sangat sopan; jawab: Not at all."],
+          ["I'm afraid the shop is closed.", "Sayangnya tokonya sudah tutup.", "\"I'm afraid\" melembutkan kabar buruk."],
+          ["I was wondering if you could help me.", "Saya bertanya-tanya apakah Anda bisa membantu saya.", "Permintaan paling halus."],
+        ]),
+        vocab: v([["would you mind", "apakah keberatan"], ["I'm afraid", "sayangnya (halus)"], ["to be honest", "sejujurnya"], ["by the way", "ngomong-ngomong"], ["actually", "sebenarnya"], ["in fact", "faktanya"]]),
+        sentences: v([
+          ["Would you mind helping me", "Apakah kamu keberatan membantuku"],
+          ["To be honest I am tired", "Sejujurnya saya capek"],
+          ["By the way nice to see you", "Ngomong-ngomong senang bertemu kamu"],
+          ["Actually I agree with you", "Sebenarnya saya setuju denganmu"],
+        ]),
+        grammar: { q: "Would you mind ___ the door?", options: ["closing", "close", "closes", "closed"], answer: "closing", why: "Would you mind + verb-ing." },
+      },
+    ],
+  },
+  {
+    id: "u14", cefr: "C1", title: "Argumen & Akademik", desc: "Esai, debat, dan berpikir kritis",
+    color: "#4338ca", dark: "#342ca3", icon: "book",
+    lessons: [
+      {
+        id: "u14l1", title: "Membangun Argumen", goal: "Firstly, furthermore, in conclusion",
+        explain: "Penanda wacana formal: Firstly (pertama), Furthermore/Moreover (selain itu), On the other hand (di sisi lain), Therefore (oleh karena itu), In conclusion (kesimpulannya).",
+        examples: ex([
+          ["Firstly, exercise improves health. Furthermore, it reduces stress.", "Pertama, olahraga meningkatkan kesehatan. Selain itu, mengurangi stres.", "Dua poin pendukung berurutan."],
+          ["On the other hand, it can be expensive.", "Di sisi lain, itu bisa mahal.", "Mengakui sisi berlawanan."],
+          ["In conclusion, the benefits outweigh the costs.", "Kesimpulannya, manfaatnya melebihi biayanya.", "\"Outweigh\" = lebih besar dari."],
+        ]),
+        vocab: v([["furthermore", "selain itu"], ["therefore", "oleh karena itu"], ["however", "namun"], ["conclusion", "kesimpulan"], ["evidence", "bukti"], ["argue", "berargumen"]]),
+        sentences: v([
+          ["Therefore we must act now", "Oleh karena itu kita harus bertindak sekarang"],
+          ["The evidence is clear", "Buktinya jelas"],
+          ["In conclusion practice makes progress", "Kesimpulannya latihan membuat kemajuan"],
+          ["Furthermore it saves money", "Selain itu itu menghemat uang"],
+        ]),
+        grammar: { q: "It is raining. ___, the match will continue.", options: ["However", "Therefore", "Firstly", "Because"], answer: "However", why: "\"However\" untuk kontras: hujan, namun pertandingan lanjut." },
+      },
+      {
+        id: "u14l2", title: "Kalimat Kompleks", goal: "Relative clause: who, which, that",
+        explain: "Klausa relatif memberi info tambahan: The man who called you is my uncle. Which untuk benda: The book which I bought is great. That bisa menggantikan keduanya dalam percakapan.",
+        examples: ex([
+          ["The teacher who helped me was very kind.", "Guru yang membantu saya sangat baik.", "Who untuk orang."],
+          ["This is the house where I grew up.", "Ini rumah tempat saya dibesarkan.", "Where untuk tempat."],
+          ["The reason why he left is unclear.", "Alasan dia pergi tidak jelas.", "Why untuk alasan."],
+        ]),
+        vocab: v([["who", "yang (orang)"], ["which", "yang (benda)"], ["where", "tempat / di mana"], ["whose", "yang ...nya (milik)"], ["whom", "yang (objek, formal)"], ["that", "yang"]]),
+        sentences: v([
+          ["The man who called is here", "Pria yang menelepon ada di sini"],
+          ["This is the book that I love", "Ini buku yang saya sukai"],
+          ["The city where I live is small", "Kota tempat saya tinggal kecil"],
+          ["She is the friend whose help saved me", "Dia teman yang bantuannya menyelamatkan saya"],
+        ]),
+        grammar: { q: "The woman ___ lives next door is a doctor.", options: ["who", "which", "where", "whose"], answer: "who", why: "Untuk orang sebagai subjek: who." },
+      },
+      {
+        id: "u14l3", title: "Ujian Akhir: Mahir!", goal: "Menggabungkan semua kemampuanmu",
+        explain: "Di level C1 kamu bisa: berargumen dengan bukti, memahami nuansa dan idiom, menulis formal, dan berbicara spontan. Kuncinya tetap sama seperti hari pertama: sedikit demi sedikit, setiap hari. Kamu sudah jauh dari titik awal!",
+        examples: ex([
+          ["Despite the challenges, she succeeded.", "Meskipun ada tantangan, dia berhasil.", "\"Despite\" + kata benda."],
+          ["The more you practice, the better you become.", "Semakin banyak berlatih, semakin baik kamu.", "Pola the more... the better..."],
+          ["Fluency is not perfection; it is confidence.", "Kelancaran bukan kesempurnaan; melainkan kepercayaan diri.", "Pesan terpenting di akhir perjalanan."],
+        ]),
+        vocab: v([["despite", "meskipun"], ["challenge", "tantangan"], ["succeed", "berhasil"], ["confidence", "kepercayaan diri"], ["fluent", "lancar / fasih"], ["achieve", "mencapai"]]),
+        sentences: v([
+          ["Despite the challenges she succeeded", "Meskipun ada tantangan dia berhasil"],
+          ["The more you practice the better you become", "Semakin berlatih semakin baik kamu"],
+          ["Confidence is the key to fluency", "Kepercayaan diri adalah kunci kelancaran"],
+          ["You can achieve your goals", "Kamu bisa mencapai tujuanmu"],
+        ]),
+        grammar: { q: "___ the rain, we finished the race.", options: ["Despite", "Although", "Because", "However"], answer: "Despite", why: "Despite + kata benda (the rain)." },
+        reading: { text: "Learning a language is less like climbing a mountain and more like growing a garden. Progress is rarely dramatic; it accumulates quietly through daily attention. Those who succeed are not always the most talented, but almost always the most consistent.", q: "According to the text, who usually succeeds?", options: ["The most consistent learners", "The most talented learners", "The fastest learners", "The youngest learners"], answer: "The most consistent learners" },
+      },
+    ],
+  },
+);
+
+
+// ============================ PAKET TAMBAHAN ============================
+// Kurikulum modular: unit baru cukup ditambahkan sebagai paket di sini (atau
+// file paket baru) tanpa mengubah kode lain. Urutan jalur dijaga oleh
+// pengurutan CEFR stabil di bawah, jadi paket boleh ditambah di mana saja.
+// Target perencanaan konten jangka panjang (bukan klaim sudah tercapai):
+// Target ~110 unit tercapai lewat Bank Kata (wordbank.ts): 12 tema x
+// 4 level (A1-B2) x 2 unit = 96 unit baru + 19 unit lama = 115 unit,
+// 345 pelajaran. C1 tetap 3 unit lama; bank kata berhenti di B2.
+export const CURRICULUM_PLAN: Record<string, number> = {
+  A1: 29, A2: 28, B1: 28, B2: 27, C1: 3,
+};
+
+UNITS.push(
+  {
+    id: "u15", cefr: "A1", title: "Suara & Alfabet", desc: "Bunyi huruf dan kata pertama dengan jelas",
+    color: "#00c2a8", dark: "#009e88", icon: "chat",
+    lessons: [
+      {
+        id: "u15l1", title: "Alfabet & Bunyinya", goal: "Menyebut 26 huruf dan mengeja namamu",
+        explain: "Huruf Inggris sama 26, bunyinya beda: A 'ei', E 'i', I 'ai', G 'ji', J 'jei', Y 'wai'. Mengeja nama: \"My name is Andi: A-N-D-I.\" Ini penting saat mengisi formulir atau bicara di telepon.",
+        examples: ex([
+          ["My name is Sari: S-A-R-I.", "Nama saya Sari: S-A-R-I.", "Cara mengeja nama dengan sopan."],
+          ["How do you spell your name?", "Bagaimana ejaan namamu?", "Pertanyaan yang sering muncul di loket."],
+          ["It starts with the letter B.", "Diawali huruf B.", "Starts with = diawali dengan."],
+        ]),
+        vocab: v([["letter", "huruf"], ["spell", "mengeja"], ["word", "kata"], ["sound", "bunyi / suara"], ["alphabet", "alfabet"], ["name", "nama"]]),
+        sentences: v([
+          ["How do you spell your name", "Bagaimana ejaan namamu"],
+          ["My name starts with A", "Nama saya diawali huruf A"],
+          ["Please spell it slowly", "Tolong eja pelan-pelan"],
+          ["This word has five letters", "Kata ini punya lima huruf"],
+        ]),
+        grammar: { q: "How ___ you spell your name?", options: ["do", "does", "is", "are"], answer: "do", why: "Pertanyaan untuk you memakai do: How do you...?" },
+        dialogue: { line: "How do you spell your name?", speaker: "teacher", options: ["A-N-D-I, Andi.", "I am fine, thank you.", "I live in a village.", "Yes, please."], answer: "A-N-D-I, Andi.", why: "Ditanya ejaan, jawab dengan huruf-huruf namamu." },
+      },
+      {
+        id: "u15l2", title: "Bunyi yang Sering Tertukar", goal: "Membedakan bunyi th, v, dan akhir kata",
+        explain: "Tiga bunyi yang sering tertukar untuk orang Indonesia: th (think, thank — lidah di antara gigi), v (very, village — gigi atas menyentuh bibir bawah), dan akhir kata (work vs worked). Dengarkan, tirukan pelan, baru cepat.",
+        examples: ex([
+          ["Thank you very much.", "Terima kasih banyak.", "Th dan v dalam satu kalimat."],
+          ["I think this is good.", "Saya rasa ini bagus.", "Think, bukan tink."],
+          ["We live in a village.", "Kami tinggal di desa.", "Live dan village memakai bunyi v."],
+        ]),
+        vocab: v([["think", "berpikir / rasa"], ["very", "sangat"], ["village", "desa"], ["three", "tiga"], ["together", "bersama"], ["voice", "suara (orang)"]]),
+        sentences: v([
+          ["Thank you very much", "Terima kasih banyak"],
+          ["I think it is good", "Saya rasa itu bagus"],
+          ["We live in a village", "Kami tinggal di desa"],
+          ["Let us learn together", "Mari belajar bersama"],
+        ]),
+        grammar: { q: "We ___ in a small village.", options: ["live", "lives", "living", "lived yesterday"], answer: "live", why: "Untuk we (kami) verb 1 tanpa -s: We live." },
+      },
+      {
+        id: "u15l3", title: "Angka, Tanggal & Bulan", goal: "Menyebut tanggal dan bulan dengan benar",
+        explain: "Tanggal memakai angka urutan: first (1st), second (2nd), third (3rd), fourth (4th). Contoh: \"My birthday is on May fifth\" (5 Mei). Bulan: January sampai December. Ini bekal mengisi formulir dan janji temu.",
+        examples: ex([
+          ["Today is Monday, June tenth.", "Hari ini Senin, 10 Juni.", "Hari + tanggal urutan."],
+          ["My birthday is in August.", "Ulang tahun saya di bulan Agustus.", "In + bulan."],
+          ["The meeting is on Friday.", "Rapatnya hari Jumat.", "On + hari."],
+        ]),
+        vocab: v([["January", "Januari"], ["birthday", "ulang tahun"], ["month", "bulan"], ["date", "tanggal"], ["first", "pertama / tanggal satu"], ["today", "hari ini"]]),
+        sentences: v([
+          ["My birthday is in August", "Ulang tahun saya di bulan Agustus"],
+          ["Today is a good day", "Hari ini hari yang baik"],
+          ["The meeting is on Friday", "Rapatnya hari Jumat"],
+          ["See you next month", "Sampai jumpa bulan depan"],
+        ]),
+        grammar: { q: "My birthday is ___ May.", options: ["in", "on", "at", "to"], answer: "in", why: "Sebelum bulan pakai in; sebelum hari pakai on." },
+        reading: { text: "Sari's birthday is on August seventeenth. Her family cooks special food and her friends come to her house. She is very happy that day.", q: "When is Sari's birthday?", options: ["August 17", "August 7", "October 17", "May 17"], answer: "August 17" },
+      },
+    ],
+  },
+  {
+    id: "u16", cefr: "A2", title: "Perjalanan & Transportasi", desc: "Naik kendaraan, bertanya jadwal, dan sampai tujuan",
+    color: "#ff86d0", dark: "#d95fb2", icon: "rocket",
+    lessons: [
+      {
+        id: "u16l1", title: "Naik Kendaraan", goal: "Membeli tiket dan bertanya jadwal keberangkatan",
+        explain: "Frasa perjalanan: \"A ticket to Jakarta, please\" (tiket ke Jakarta), \"What time does the bus leave?\" (jam berapa bus berangkat?). Kata leave = berangkat, arrive = tiba.",
+        examples: ex([
+          ["A ticket to Surabaya, please.", "Tiket ke Surabaya, tolong.", "Pola membeli tiket."],
+          ["What time does the train leave?", "Jam berapa kereta berangkat?", "Does + verb 1 untuk jadwal."],
+          ["The bus arrives at six.", "Bus tiba jam enam.", "Arrive at + jam."],
+        ]),
+        vocab: v([["ticket", "tiket / karcis"], ["bus", "bus"], ["train", "kereta"], ["leave", "berangkat"], ["arrive", "tiba"], ["station", "stasiun"]]),
+        sentences: v([
+          ["A ticket to Jakarta please", "Tiket ke Jakarta tolong"],
+          ["What time does the bus leave", "Jam berapa bus berangkat"],
+          ["The train arrives at six", "Kereta tiba jam enam"],
+          ["I wait at the station", "Saya menunggu di stasiun"],
+        ]),
+        grammar: { q: "What time ___ the bus leave?", options: ["does", "do", "is", "are"], answer: "does", why: "The bus = it, jadi does + verb 1 (leave)." },
+        dialogue: { line: "A ticket to Bandung, please. What time does the train leave?", speaker: "tourist", options: ["It leaves at seven.", "It is a big train.", "Yes, I like trains.", "The ticket is blue."], answer: "It leaves at seven.", why: "Ditanya jam berangkat, jawab jamnya." },
+      },
+      {
+        id: "u16l2", title: "Di Perjalanan", goal: "Meminta tolong dan memahami pengumuman sederhana",
+        explain: "Di kendaraan kamu mungkin perlu: \"Excuse me, is this seat free?\" (permisi, kursi ini kosong?), \"Please stop here\" (tolong berhenti di sini). Kata seat = kursi/tempat duduk, stop = berhenti.",
+        examples: ex([
+          ["Excuse me, is this seat free?", "Permisi, kursi ini kosong?", "Bertanya sebelum duduk."],
+          ["Please stop here.", "Tolong berhenti di sini.", "Untuk sopir/ojek."],
+          ["How long does it take?", "Berapa lama perjalanannya?", "Menanyakan durasi."],
+        ]),
+        vocab: v([["seat", "kursi / tempat duduk"], ["stop", "berhenti"], ["free", "kosong / gratis"], ["journey", "perjalanan"], ["near", "dekat"], ["far", "jauh"]]),
+        sentences: v([
+          ["Is this seat free", "Apakah kursi ini kosong"],
+          ["Please stop here", "Tolong berhenti di sini"],
+          ["How long does it take", "Berapa lama perjalanannya"],
+          ["My house is near the station", "Rumah saya dekat stasiun"],
+        ]),
+        grammar: { q: "How long ___ it take?", options: ["does", "do", "is", "has"], answer: "does", why: "It take -> does it take untuk pertanyaan durasi." },
+      },
+      {
+        id: "u16l3", title: "Menginap & Bertanya Tempat", goal: "Check-in penginapan dan bertanya fasilitas",
+        explain: "Di penginapan: \"I have a reservation\" (saya sudah pesan), \"Do you have a room for tonight?\" (ada kamar untuk malam ini?). Kata reservation = pemesanan, tonight = malam ini.",
+        examples: ex([
+          ["I have a reservation for tonight.", "Saya sudah pesan untuk malam ini.", "Kalimat check-in."],
+          ["Do you have a room with a bathroom?", "Ada kamar dengan kamar mandi?", "Bertanya fasilitas."],
+          ["Breakfast is at seven in the morning.", "Sarapan jam tujuh pagi.", "Info yang sering diberikan resepsionis."],
+        ]),
+        vocab: v([["room", "kamar"], ["reservation", "pemesanan"], ["tonight", "malam ini"], ["key", "kunci"], ["breakfast", "sarapan"], ["stay", "menginap / tinggal"]]),
+        sentences: v([
+          ["I have a reservation", "Saya sudah pesan"],
+          ["Do you have a room tonight", "Ada kamar untuk malam ini"],
+          ["Breakfast is at seven", "Sarapan jam tujuh"],
+          ["I stay here for two nights", "Saya menginap di sini dua malam"],
+        ]),
+        grammar: { q: "I stay here ___ two nights.", options: ["for", "since", "at", "on"], answer: "for", why: "For + lama waktu: for two nights, for a week." },
+      },
+    ],
+  },
+  {
+    id: "u17", cefr: "B1", title: "Cerita & Kenangan", desc: "Bercerita runtut tentang pengalamanmu",
+    color: "#ff9600", dark: "#e08600", icon: "book",
+    lessons: [
+      {
+        id: "u17l1", title: "Awal, Tengah, Akhir", goal: "Menyusun cerita dengan kata penghubung waktu",
+        explain: "Cerita runtut memakai penanda urutan: first (pertama), then (lalu), after that (setelah itu), suddenly (tiba-tiba), finally (akhirnya). Semua kejadian lampau memakai verb 2.",
+        examples: ex([
+          ["First, we packed our bags.", "Pertama, kami mengepak tas.", "Pembuka urutan cerita."],
+          ["Suddenly, the rain started.", "Tiba-tiba, hujan mulai turun.", "Kejutan di tengah."],
+          ["Finally, we arrived home safely.", "Akhirnya, kami sampai rumah dengan selamat.", "Penutup cerita."],
+        ]),
+        vocab: v([["suddenly", "tiba-tiba"], ["finally", "akhirnya"], ["then", "lalu / kemudian"], ["after", "setelah"], ["before", "sebelum"], ["safely", "dengan selamat"]]),
+        sentences: v([
+          ["First we packed our bags", "Pertama kami mengepak tas"],
+          ["Suddenly the rain started", "Tiba-tiba hujan mulai turun"],
+          ["Finally we arrived home", "Akhirnya kami sampai rumah"],
+          ["After that we ate dinner", "Setelah itu kami makan malam"],
+        ]),
+        grammar: { q: "___ we arrived home, we cooked dinner.", options: ["After", "Suddenly", "Finally", "Before that"], answer: "After", why: "After + kalimat = setelah kejadian itu." },
+        reading: { text: "Last holiday, Budi visited his grandmother in the village. First, he helped her in the garden. Then they cooked rice and vegetables together. Suddenly, heavy rain fell, so they stayed inside and told stories. Finally, Budi went home with a big smile.", q: "Why did they stay inside?", options: ["Because of heavy rain", "Because they were tired", "Because it was night", "Because the garden was finished"], answer: "Because of heavy rain" },
+      },
+      {
+        id: "u17l2", title: "Dulu vs Sekarang", goal: "Membandingkan kebiasaan dulu dan sekarang dengan used to",
+        explain: "\"Used to\" untuk kebiasaan masa lalu yang sudah berubah: \"I used to walk to school\" (dulu saya jalan kaki ke sekolah, sekarang tidak). Negatifnya didn't use to, pertanyaannya Did you use to...?",
+        examples: ex([
+          ["I used to live in a village.", "Dulu saya tinggal di desa.", "Sekarang sudah pindah."],
+          ["She didn't use to like coffee.", "Dulu dia tidak suka kopi.", "Bentuk negatif."],
+          ["Did you use to play football?", "Dulu kamu main sepak bola?", "Bentuk pertanyaan."],
+        ]),
+        vocab: v([["used to", "dulu biasa"], ["habit", "kebiasaan"], ["change", "berubah / perubahan"], ["now", "sekarang"], ["childhood", "masa kecil"], ["remember", "mengingat"]]),
+        sentences: v([
+          ["I used to live in a village", "Dulu saya tinggal di desa"],
+          ["We used to play every afternoon", "Dulu kami bermain setiap sore"],
+          ["Life has changed a lot", "Hidup sudah banyak berubah"],
+          ["I remember my childhood well", "Saya ingat masa kecil saya dengan baik"],
+        ]),
+        grammar: { q: "I ___ walk to school when I was a child.", options: ["used to", "use to", "am used", "using to"], answer: "used to", why: "Kebiasaan lampau yang berubah: used to + verb 1." },
+      },
+      {
+        id: "u17l3", title: "Sedang Terjadi Saat Itu", goal: "Past continuous untuk latar cerita",
+        explain: "Past continuous (was/were + verb-ing) untuk kejadian yang sedang berlangsung di masa lalu, sering jadi latar: \"While I was cooking, the phone rang\" (saat saya sedang masak, telepon berdering). Kejadian pendek penyela memakai verb 2.",
+        examples: ex([
+          ["While I was cooking, the phone rang.", "Saat saya sedang memasak, telepon berdering.", "Latar panjang + penyela pendek."],
+          ["They were playing when it started to rain.", "Mereka sedang bermain ketika hujan mulai turun.", "Were untuk they."],
+          ["What were you doing at eight?", "Kamu sedang apa jam delapan?", "Pertanyaan past continuous."],
+        ]),
+        vocab: v([["while", "sementara / saat"], ["when", "ketika"], ["ring", "berdering"], ["happen", "terjadi"], ["during", "selama"], ["moment", "momen / saat"]]),
+        sentences: v([
+          ["While I was cooking the phone rang", "Saat saya memasak telepon berdering"],
+          ["They were playing in the yard", "Mereka sedang bermain di halaman"],
+          ["What were you doing yesterday", "Kamu sedang apa kemarin"],
+          ["It was raining during the trip", "Hujan turun selama perjalanan"],
+        ]),
+        grammar: { q: "While she ___ sleeping, the baby cried.", options: ["was", "were", "is", "are"], answer: "was", why: "She + was + verb-ing untuk latar lampau." },
+      },
+    ],
+  },
+  {
+    id: "u18", cefr: "B2", title: "Presentasi & Rapat", desc: "Berbicara profesional di depan orang",
+    color: "#1cb0f6", dark: "#1899d6", icon: "briefcase",
+    lessons: [
+      {
+        id: "u18l1", title: "Membuka Presentasi", goal: "Memulai presentasi dengan tujuan yang jelas",
+        explain: "Pembuka profesional: sapa, perkenalkan diri, sebut tujuan dan garis besar. Frasa: \"Good morning everyone\" , \"My goal today is to...\" , \"I will cover three points\" (saya akan membahas tiga poin).",
+        examples: ex([
+          ["Good morning, thank you for coming.", "Selamat pagi, terima kasih sudah datang.", "Sapaan pembuka rapat."],
+          ["My goal today is to present our results.", "Tujuan saya hari ini mempresentasikan hasil kami.", "Sebut tujuan langsung."],
+          ["I will cover three main points.", "Saya akan membahas tiga poin utama.", "Garis besar membuat pendengar siap."],
+        ]),
+        vocab: v([["goal", "tujuan"], ["present", "mempresentasikan"], ["point", "poin"], ["audience", "pendengar"], ["cover", "membahas / mencakup"], ["result", "hasil"]]),
+        sentences: v([
+          ["Thank you for coming today", "Terima kasih sudah datang hari ini"],
+          ["My goal is to present our plan", "Tujuan saya mempresentasikan rencana kami"],
+          ["I will cover three points", "Saya akan membahas tiga poin"],
+          ["Please ask questions at the end", "Silakan bertanya di akhir"],
+        ]),
+        grammar: { q: "My goal today is ___ present our results.", options: ["to", "for", "that", "presenting"], answer: "to", why: "Goal is to + verb 1." },
+        dialogue: { line: "Good morning. My goal today is to present our sales results.", speaker: "teacher", options: ["Great, please go ahead.", "I am fine, thank you.", "The results are blue.", "See you tomorrow."], answer: "Great, please go ahead.", why: "Go ahead = silakan lanjutkan, respons rapat yang tepat." },
+      },
+      {
+        id: "u18l2", title: "Menjelaskan Data & Grafik", goal: "Menyebut naik-turun angka dengan bahasa yang tepat",
+        explain: "Bahasa data: increase (naik), decrease (turun), remain stable (tetap stabil), compared to (dibandingkan dengan). Contoh: \"Sales increased by ten percent compared to last year.\"",
+        examples: ex([
+          ["Sales increased by ten percent.", "Penjualan naik sepuluh persen.", "Increased by + jumlah kenaikan."],
+          ["Costs decreased compared to last year.", "Biaya turun dibandingkan tahun lalu.", "Compared to untuk pembanding."],
+          ["The number remained stable.", "Angkanya tetap stabil.", "Remained stable = tidak berubah."],
+        ]),
+        vocab: v([["increase", "naik / kenaikan"], ["decrease", "turun / penurunan"], ["percent", "persen"], ["compare", "membandingkan"], ["stable", "stabil"], ["data", "data"]]),
+        sentences: v([
+          ["Sales increased by ten percent", "Penjualan naik sepuluh persen"],
+          ["Costs decreased this year", "Biaya turun tahun ini"],
+          ["The number remained stable", "Angkanya tetap stabil"],
+          ["Compared to last year we grew", "Dibandingkan tahun lalu kami tumbuh"],
+        ]),
+        grammar: { q: "Sales increased ___ ten percent.", options: ["by", "to", "with", "from"], answer: "by", why: "Naik sebesar: increase by + jumlah." },
+      },
+      {
+        id: "u18l3", title: "Menutup & Menjawab Pertanyaan", goal: "Kesimpulan, ajakan bertindak, dan Q&A yang tenang",
+        explain: "Penutup kuat: ringkas (to sum up), ajakan (I recommend that we...), terima kasih, undangan bertanya (I am happy to take questions). Bila tidak tahu jawaban: \"That is a good question; let me check and get back to you.\"",
+        examples: ex([
+          ["To sum up, our plan is ready.", "Kesimpulannya, rencana kami siap.", "To sum up = merangkum."],
+          ["I recommend that we start next week.", "Saya rekomendasikan kita mulai minggu depan.", "Recommend that we + verb 1."],
+          ["Let me check and get back to you.", "Izinkan saya periksa dan kabari lagi.", "Jawaban jujur saat belum tahu."],
+        ]),
+        vocab: v([["recommend", "merekomendasikan"], ["conclusion", "kesimpulan"], ["question", "pertanyaan"], ["check", "memeriksa"], ["decision", "keputusan"], ["agree", "setuju"]]),
+        sentences: v([
+          ["To sum up our plan is ready", "Kesimpulannya rencana kami siap"],
+          ["I recommend that we start soon", "Saya rekomendasikan kita mulai segera"],
+          ["Thank you for your attention", "Terima kasih atas perhatian Anda"],
+          ["I am happy to take questions", "Saya senang menjawab pertanyaan"],
+        ]),
+        grammar: { q: "I recommend that we ___ next week.", options: ["start", "starts", "started", "starting"], answer: "start", why: "Recommend that we + verb 1 dasar." },
+      },
+    ],
+  },
+  {
+    id: "u19", cefr: "C1", title: "Menulis Profesional & Akademik", desc: "Tulisan formal yang jelas dan meyakinkan",
+    color: "#ce82ff", dark: "#a560d8", icon: "sparkles",
+    lessons: [
+      {
+        id: "u19l1", title: "Paragraf yang Rapi", goal: "Kalimat topik, pendukung, dan penutup paragraf",
+        explain: "Paragraf akademik: kalimat topik (ide utama), kalimat pendukung (bukti/contoh dengan for instance, furthermore), kalimat penutup (therefore). Satu paragraf satu ide utama.",
+        examples: ex([
+          ["Regular practice is essential for fluency.", "Latihan teratur penting untuk kelancaran.", "Kalimat topik: ide utama di depan."],
+          ["For instance, daily speaking builds confidence.", "Misalnya, bicara setiap hari membangun kepercayaan diri.", "Contoh pendukung."],
+          ["Therefore, learners should practice consistently.", "Oleh karena itu, pelajar harus latihan konsisten.", "Penutup dengan kesimpulan."],
+        ]),
+        vocab: v([["essential", "penting / esensial"], ["instance", "contoh (for instance)"], ["furthermore", "selain itu"], ["therefore", "oleh karena itu"], ["consistent", "konsisten"], ["evidence", "bukti"]]),
+        sentences: v([
+          ["Regular practice is essential", "Latihan teratur itu penting"],
+          ["For instance daily speaking helps", "Misalnya bicara setiap hari membantu"],
+          ["Therefore we should practice daily", "Oleh karena itu kita harus latihan harian"],
+          ["Evidence supports this idea", "Bukti mendukung ide ini"],
+        ]),
+        grammar: { q: "___ , daily practice builds confidence.", options: ["Furthermore", "Despite", "Unless", "Whereas"], answer: "Furthermore", why: "Furthermore menambah poin pendukung searah." },
+        reading: { text: "Consistency matters more than intensity in language learning. Short daily sessions strengthen memory because the brain revisits material before it fades. Therefore, learners who practice briefly every day often outperform those who study for hours once a week.", q: "What is the main idea?", options: ["Daily consistency beats rare intensity", "Long sessions are always better", "Memory does not matter", "Grammar is the hardest part"], answer: "Daily consistency beats rare intensity" },
+      },
+      {
+        id: "u19l2", title: "Email & Laporan Formal", goal: "Nada formal yang sopan dan efisien",
+        explain: "Tulisan formal menghindari kontraksi dan slang, memakai frasa baku: I am writing to... (saya menulis untuk...), Please find attached, I would appreciate it if... (saya berterima kasih bila...), Kind regards (hormat saya).",
+        examples: ex([
+          ["I am writing to request information.", "Saya menulis untuk meminta informasi.", "Pembuka email formal."],
+          ["I would appreciate your feedback.", "Saya akan berterima kasih atas masukan Anda.", "Meminta dengan sangat sopan."],
+          ["Please do not hesitate to contact me.", "Jangan ragu menghubungi saya.", "Penutup yang membuka pintu komunikasi."],
+        ]),
+        vocab: v([["request", "meminta (formal)"], ["appreciate", "menghargai / berterima kasih"], ["attached", "terlampir"], ["regards", "hormat (penutup surat)"], ["inquiry", "pertanyaan / permintaan info"], ["sincerely", "dengan hormat"]]),
+        sentences: v([
+          ["I am writing to request information", "Saya menulis untuk meminta informasi"],
+          ["Please find the report attached", "Terlampir laporan yang dimaksud"],
+          ["I would appreciate your feedback", "Saya berterima kasih atas masukan Anda"],
+          ["Kind regards and thank you", "Hormat saya dan terima kasih"],
+        ]),
+        grammar: { q: "I would appreciate it if you ___ reply soon.", options: ["could", "can to", "will to", "are"], answer: "could", why: "Permintaan sangat sopan: I would appreciate it if you could..." },
+      },
+      {
+        id: "u19l3", title: "Nuansa: Hampir Sama, Beda Rasa", goal: "Memilih kata dengan nuansa yang tepat",
+        explain: "Di level mahir, pilihan kata menunjukkan sikap: cheap (murah, agak negatif) vs affordable (terjangkau, positif); stubborn (keras kepala, negatif) vs determined (bertekad, positif). Penerjemah dan penulis mahir sadar nuansa ini.",
+        examples: ex([
+          ["The price is affordable for families.", "Harganya terjangkau untuk keluarga.", "Affordable lebih positif dari cheap."],
+          ["She is determined to succeed.", "Dia bertekad untuk berhasil.", "Determined positif; stubborn negatif."],
+          ["The results were disappointing.", "Hasilnya mengecewakan.", "Disappointing untuk benda/hasil; disappointed untuk perasaan orang."],
+        ]),
+        vocab: v([["affordable", "terjangkau"], ["determined", "bertekad"], ["stubborn", "keras kepala"], ["disappointing", "mengecewakan"], ["remarkable", "luar biasa"], ["significant", "signifikan / berarti"]]),
+        sentences: v([
+          ["The price is affordable", "Harganya terjangkau"],
+          ["She is determined to succeed", "Dia bertekad untuk berhasil"],
+          ["The results were disappointing", "Hasilnya mengecewakan"],
+          ["This is a significant improvement", "Ini peningkatan yang signifikan"],
+        ]),
+        grammar: { q: "The movie was ___ ; we left early.", options: ["disappointing", "disappointed", "disappoint", "disappoints"], answer: "disappointing", why: "Benda/hasil memakai -ing; perasaan orang memakai -ed." },
+      },
+    ],
+  },
+);
+
+
+// ===================== UNIT DARI BANK KATA =====================
+// 12 tema x 4 level (A1-B2) x 2 unit = 96 unit, masing-masing 3 pelajaran.
+// Unit 1 mengenalkan 6 kata pertama tema+level itu, unit 2 enam kata
+// berikutnya. Setiap pelajaran mengulang kata dari level sebelumnya
+// (pengulangan berjarak / spaced repetition): kata yang sama dilatih lagi
+// dalam kalimat dan bentuk soal yang berbeda, bukan sekali lalu hilang.
+// Pola grammar berganti tiap pelajaran dan berputar antar tema, jadi pola
+// yang sama ditemui lagi dalam konteks baru sampai benar-benar nempel.
+
+type GrammarPattern = {
+  title: string;
+  explain: string;
+  q: string;
+  options: string[];
+  answer: string;
+  why: string;
+};
+
+const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
+  A1: [
+    { title: "am / is / are", explain: "Pola dasar: I am, he/she/it is, you/we/they are. Contoh: \"She is happy.\"", q: "She ___ my friend.", options: ["is", "am", "are", "be"], answer: "is", why: "Untuk she/he/it pasangannya is." },
+    { title: "have / has", explain: "\"Have\" artinya punya. I/you/we/they have, he/she has. Contoh: \"I have a book.\"", q: "He ___ a bicycle.", options: ["has", "have", "is", "are"], answer: "has", why: "Untuk he/she, have berubah jadi has." },
+    { title: "can (bisa)", explain: "\"Can\" artinya bisa, diikuti verb 1 tanpa to: \"I can swim.\"", q: "I can ___ English a little.", options: ["speak", "speaks", "spoke", "speaking"], answer: "speak", why: "Setelah can selalu verb 1: can speak." },
+    { title: "Verb + s untuk he/she", explain: "Kebiasaan: I play, tapi he/she plays. Tambah -s untuk he/she/it.", q: "She ___ football every Sunday.", options: ["plays", "play", "playing", "played yesterday"], answer: "plays", why: "Untuk she, verb ditambah -s: plays." },
+    { title: "Jamak dengan -s", explain: "Lebih dari satu biasanya tambah -s: one book, two books. Pengecualian: child -> children.", q: "I have two ___.", options: ["books", "book", "bookes", "a book"], answer: "books", why: "Two berarti jamak, jadi books." },
+    { title: "this / these", explain: "\"This\" untuk satu benda dekat, \"these\" untuk banyak benda dekat.", q: "___ are my friends.", options: ["These", "This", "That is", "It"], answer: "These", why: "Friends jamak dan dekat, jadi these." },
+    { title: "in / on / at", explain: "In untuk kota/bulan/ruangan, on untuk hari/meja, at untuk jam/tempat titik.", q: "The book is ___ the table.", options: ["on", "in", "at", "to"], answer: "on", why: "Di atas meja memakai on." },
+    { title: "Pertanyaan dengan do", explain: "Tanya kebiasaan: \"Do you like tea?\" Jawab singkat: \"Yes, I do.\"", q: "___ you like coffee?", options: ["Do", "Does you", "Is", "Are you like"], answer: "Do", why: "Untuk you, pertanyaan memakai Do." },
+  ],
+  A2: [
+    { title: "Verb 2 (kemarin)", explain: "Kejadian kemarin memakai verb 2: go -> went, eat -> ate, play -> played.", q: "Yesterday we ___ to the market.", options: ["went", "go", "goes", "gone"], answer: "went", why: "Yesterday = kemarin, jadi verb 2: went." },
+    { title: "going to (rencana)", explain: "Rencana yang sudah diputuskan: be going to + verb 1. \"I am going to study tonight.\"", q: "She is going to ___ her grandmother tomorrow.", options: ["visit", "visits", "visited", "visiting yesterday"], answer: "visit", why: "Setelah going to selalu verb 1." },
+    { title: "Lebih ... (comparative)", explain: "Membandingkan: bigger than, more expensive than. \"This bag is bigger than that one.\"", q: "Jakarta is ___ than my village.", options: ["bigger", "big", "biggest of all", "more big"], answer: "bigger", why: "Ada than, jadi bentuk comparative: bigger." },
+    { title: "must / should", explain: "Must = harus (kuat), should = sebaiknya (saran). Keduanya diikuti verb 1.", q: "You ___ rest when you are sick.", options: ["should", "shoulds", "should to", "should resting"], answer: "should", why: "Should + verb 1 untuk saran." },
+    { title: "Seberapa sering", explain: "Always (selalu), usually (biasanya), sometimes (kadang), never (tidak pernah) ditaruh sebelum verb utama.", q: "I ___ drink coffee at night.", options: ["never", "never to", "am never drink", "never drinks"], answer: "never", why: "Never sebelum verb: I never drink." },
+    { title: "some / any", explain: "Some untuk kalimat positif, any untuk pertanyaan dan negatif: \"I have some rice. Do you have any?\"", q: "Do you have ___ questions?", options: ["any", "some", "a", "much of"], answer: "any", why: "Dalam pertanyaan biasanya any." },
+    { title: "because (karena)", explain: "\"Because\" memberi alasan: \"I stayed home because I was sick.\"", q: "I was late ___ the bus was slow.", options: ["because", "but", "so", "and then"], answer: "because", why: "Bagian kedua adalah alasan, jadi because." },
+    { title: "Sedang (present continuous)", explain: "Sedang terjadi sekarang: am/is/are + verb-ing. \"She is cooking now.\"", q: "Look! The baby ___ .", options: ["is sleeping", "sleep", "sleeps yesterday", "sleeping is"], answer: "is sleeping", why: "Sedang tidur sekarang: is sleeping." },
+  ],
+  B1: [
+    { title: "Present perfect (have + verb 3)", explain: "Pengalaman/sudah: have/has + verb 3. \"I have visited Bali.\" Waktu pastinya tidak disebut.", q: "Have you ever ___ fried rice?", options: ["eaten", "eat", "ate yesterday", "eating"], answer: "eaten", why: "Setelah have memakai verb 3: eaten." },
+    { title: "If ... will ...", explain: "Syarat nyata: If + present, will + verb 1. \"If it rains, we will stay home.\"", q: "If you study daily, you ___ improve.", options: ["will", "would yesterday", "improves", "improved"], answer: "will", why: "Hasil syarat nyata memakai will." },
+    { title: "used to (dulu biasa)", explain: "Kebiasaan dulu yang sekarang tidak: used to + verb 1. \"I used to walk to school.\"", q: "We ___ live in the city, but now we live in a village.", options: ["used to", "use to yesterday", "using to", "used"], answer: "used to", why: "Dulu biasa, sekarang tidak: used to." },
+    { title: "Kalimat pasif dasar", explain: "Pasif: be + verb 3, fokus pada benda. \"Rice is grown in this village.\"", q: "English ___ in many countries.", options: ["is spoken", "speaks", "spoke yesterday", "speaking"], answer: "is spoken", why: "Pasif: is + verb 3 (spoken)." },
+    { title: "who / which", explain: "Who untuk orang, which untuk benda: \"the teacher who helps us\", \"the book which I read\".", q: "The woman ___ sells vegetables is my aunt.", options: ["who", "which", "where", "when"], answer: "who", why: "Untuk orang memakai who." },
+    { title: "although (walaupun)", explain: "\"Although\" menunjukkan pertentangan: \"Although it rained, we went out.\"", q: "___ he was tired, he finished the work.", options: ["Although", "Because", "So", "And"], answer: "Although", why: "Capek tapi tetap selesai: pertentangan, although." },
+    { title: "might (mungkin)", explain: "\"Might\" artinya mungkin (belum pasti), diikuti verb 1: \"It might rain later.\"", q: "Take an umbrella. It ___ rain.", options: ["might", "might to", "mights", "might raining"], answer: "might", why: "Might + verb 1 untuk kemungkinan." },
+    { title: "Reported speech dasar", explain: "Melaporkan ucapan: \"I am tired\" -> He said he was tired. Verb mundur satu langkah.", q: "She said she ___ busy.", options: ["was", "is yesterday", "be", "am"], answer: "was", why: "Ucapan dilaporkan: is menjadi was." },
+  ],
+  B2: [
+    { title: "If I were ... (pengandaian)", explain: "Pengandaian tidak nyata: If + verb 2, would + verb 1. \"If I were rich, I would travel.\"", q: "If I ___ you, I would practise daily.", options: ["were", "am", "will be", "be yesterday"], answer: "were", why: "Pengandaian memakai were untuk semua subjek." },
+    { title: "should have + verb 3", explain: "Penyesalan: should have + verb 3 = seharusnya dulu. \"I should have studied more.\"", q: "We should have ___ earlier.", options: ["left", "leave", "leaves", "leaving"], answer: "left", why: "Setelah should have memakai verb 3: left." },
+    { title: "Pasif present perfect", explain: "Has/have been + verb 3: \"The bridge has been repaired.\"", q: "The report has been ___ .", options: ["finished", "finish", "finishing", "finishes"], answer: "finished", why: "Has been + verb 3: finished." },
+    { title: "despite (meskipun)", explain: "\"Despite\" diikuti kata benda/-ing: \"Despite the rain, we continued.\"", q: "___ the difficulty, she kept learning.", options: ["Despite", "Although of", "Because", "So"], answer: "Despite", why: "Despite + kata benda (the difficulty)." },
+    { title: "unless (kecuali jika)", explain: "\"Unless\" = if not: \"Unless you practise, you won't improve.\"", q: "You won't remember words ___ you review them.", options: ["unless", "because", "although", "so"], answer: "unless", why: "Kecuali jika diulang, tidak akan ingat: unless." },
+    { title: "wish (seandainya)", explain: "\"I wish\" + verb 2 untuk keinginan berlawanan kenyataan: \"I wish I spoke English fluently.\"", q: "I wish I ___ more time to study.", options: ["had", "have yesterday", "will have", "having"], answer: "had", why: "Setelah wish memakai verb 2: had." },
+    { title: "Pertanyaan dilaporkan", explain: "\"Where do you live?\" -> She asked where I lived. Urutan kata seperti kalimat biasa.", q: "He asked where I ___ .", options: ["lived", "do live", "live yesterday", "living"], answer: "lived", why: "Pertanyaan dilaporkan memakai urutan biasa + verb lampau." },
+    { title: "get used to", explain: "\"Get used to\" + -ing = terbiasa: \"I am getting used to speaking English.\"", q: "She is getting used to ___ up early.", options: ["waking", "wake", "woke", "wakes"], answer: "waking", why: "Get used to diikuti verb-ing." },
+  ],
+};
+
+const LEVEL_FOCUS: Record<BankLevel, [string, string]> = {
+  A1: ["Kata Pertama", "Kalimat Sederhana"],
+  A2: ["Cerita & Rencana", "Tanya & Jawab"],
+  B1: ["Pengalaman & Opini", "Cerita Lebih Panjang"],
+  B2: ["Diskusi & Alasan", "Bahasa Natural"],
+};
+
+const stripEnd = (s: string) => s.replace(/[.!?]+$/, "");
+
+/** Kosakata pelajaran: unik arti & kata, minimal 6, urutan dipertahankan. */
+function vocabList(words: BankWord[], pad: BankWord[]): Vocab[] {
+  const out: Vocab[] = [];
+  const seenEn = new Set<string>();
+  const seenId = new Set<string>();
+  for (const w of [...words, ...pad]) {
+    const en = w.en.toLowerCase();
+    const id = w.id.toLowerCase();
+    if (seenEn.has(en) || seenId.has(id)) continue;
+    seenEn.add(en);
+    seenId.add(id);
+    out.push({ en: w.en, id: w.id });
+    if (out.length >= 7) break;
+  }
+  return out;
+}
+
+function bankUnit(
+  themeIdx: number,
+  level: BankLevel,
+  part: 0 | 1,
+): Unit {
+  const theme = BANK_THEMES[themeIdx] as (typeof BANK_THEMES)[number];
+  const words = bankWords(level, theme.id);
+  const partWords = words.slice(part * 6, part * 6 + 6);
+  const levelIdx = BANK_LEVELS.indexOf(level);
+  // Pengulangan berjarak: kata level sebelumnya tema yang sama kembali lagi.
+  const reviewWords = levelIdx > 0
+    ? bankWords(BANK_LEVELS[levelIdx - 1] as BankLevel, theme.id).slice(part * 3, part * 3 + 3)
+    : part === 1
+      ? words.slice(0, 3)
+      : bankWords("A1", "keluarga").slice(0, 3);
+  const patterns = GRAMMAR_PATTERNS[level];
+  const dialogue = theme.dialogues[level === "B2" ? 2 : level === "B1" ? 1 : 0] as
+    (typeof theme.dialogues)[number];
+  const otherThemeWords = BANK_THEMES
+    .filter((t) => t.id !== theme.id)
+    .flatMap((t) => bankWords(level, t.id).slice(0, 2));
+
+  const makeLesson = (n: 0 | 1 | 2): Lesson => {
+    const pattern = patterns[(themeIdx * 2 + part + n) % patterns.length] as GrammarPattern;
+    const focusWords = n === 0
+      ? partWords
+      : n === 1
+        ? [...partWords.slice(2), ...reviewWords]
+        : [...partWords.slice(4), ...reviewWords, ...partWords.slice(0, 2)];
+    const exampleWords = n === 0
+      ? partWords.slice(0, 3)
+      : n === 1
+        ? partWords.slice(3, 6)
+        : [partWords[5], partWords[0], reviewWords[0] ?? partWords[1]].filter(
+            (w): w is BankWord => Boolean(w),
+          );
+    // Kalimat latihan sengaja beda dari contoh di atasnya, agar target
+    // soal dalam satu sesi tidak berulang (kolam kalimat cukup besar).
+    const sentenceWords = (n === 0
+      ? [partWords[3], partWords[4], partWords[5], reviewWords[0] ?? partWords[0]]
+      : n === 1
+        ? [partWords[0], partWords[1], partWords[2], reviewWords[1] ?? partWords[3]]
+        : [partWords[1], partWords[2], partWords[3], partWords[4]]
+    ).filter((w): w is BankWord => Boolean(w));
+    const titles = ["Kenali Kata", "Pakai dalam Kalimat", "Ngobrol & Ingat Lagi"];
+    const goals = [
+      `Mengenal kata ${theme.title.toLowerCase()} level ${level} dan artinya`,
+      `Memakai kata ${theme.title.toLowerCase()} dalam kalimat nyata`,
+      `Mengulang kata lama dan baru sampai nempel, tema ${theme.title.toLowerCase()}`,
+    ];
+    const lesson: Lesson = {
+      id: `b-${theme.id}-${level.toLowerCase()}-${part + 1}l${n + 1}`,
+      title: `${theme.title} ${part + 1} · ${titles[n]}`,
+      goal: goals[n] as string,
+      explain:
+        `${pattern.explain} Di pelajaran ini kamu belajar kata tema ${theme.title} ` +
+        `(${partWords.map((w) => w.en).join(", ")}). ` +
+        (n === 0
+          ? "Dengarkan bunyinya, baca contohnya, lalu tirukan keras-keras."
+          : "Kata dari pelajaran dan level sebelumnya diulang lagi di sini dengan kalimat berbeda, supaya ingatanmu kuat. Tidak apa-apa kalau belum hafal; pengulangan memang caranya."),
+      examples: exampleWords.map((w) => ({
+        en: w.example,
+        id: w.exampleId,
+        note: w.v2
+          ? `"${w.en}" = ${w.id}. Verb 1 ${w.en} (sekarang), verb 2 ${w.v2} (kemarin), verb 3 ${w.v3} (sudah, setelah have/has).`
+          : `"${w.en}" artinya ${w.id}.`,
+      })),
+      vocab: vocabList(focusWords, [...partWords, ...reviewWords, ...words]),
+      sentences: sentenceWords.map((w) => ({
+        en: stripEnd(w.example),
+        id: stripEnd(w.exampleId),
+      })),
+      grammar: {
+        q: pattern.q,
+        options: pattern.options,
+        answer: pattern.answer,
+        why: pattern.why,
+      },
+    };
+    if (n === 1) {
+      lesson.dialogue = {
+        line: dialogue.line,
+        speaker: theme.speaker,
+        options: [dialogue.answer, ...dialogue.wrong],
+        answer: dialogue.answer,
+        why: dialogue.why,
+      };
+    }
+    if (n === 2) {
+      const textWords = [partWords[0], partWords[2], partWords[4]].filter(
+        (w): w is BankWord => Boolean(w),
+      );
+      const text = textWords.map((w) => w.example).join(" ");
+      const inText = (partWords[2] as BankWord).en;
+      const distractors = otherThemeWords
+        .map((w) => w.en)
+        .filter((en) => !text.toLowerCase().includes(en.toLowerCase()))
+        .slice(0, 3);
+      lesson.reading = {
+        text,
+        q: "Which word is in the text?",
+        options: [inText, ...distractors],
+        answer: inText,
+      };
+    }
+    return lesson;
+  };
+
+  return {
+    id: `b-${theme.id}-${level.toLowerCase()}-${part + 1}`,
+    cefr: level,
+    title: `${theme.title} — ${LEVEL_FOCUS[level][part]}`,
+    desc: `Kata ${theme.title.toLowerCase()} ${level}: ${partWords.slice(0, 3).map((w) => w.en).join(", ")} dan kawan-kawan, plus pengulangan kata lama.`,
+    color: theme.color,
+    dark: theme.dark,
+    icon: theme.icon,
+    lessons: [makeLesson(0), makeLesson(1), makeLesson(2)],
+  };
+}
+
+for (const level of BANK_LEVELS) {
+  BANK_THEMES.forEach((_theme, themeIdx) => {
+    UNITS.push(bankUnit(themeIdx, level, 0), bankUnit(themeIdx, level, 1));
+  });
+}
+
+// Jaga urutan jalur A1 -> C1 walau paket ditambah di posisi mana pun.
+// Pengurutan stabil: urutan unit lama di dalam level yang sama tidak berubah,
+// jadi progres dan pembukaan level pengguna lama tetap utuh.
+const CEFR_RANK: Record<string, number> = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
+UNITS.sort((a, b) => (CEFR_RANK[a.cefr] ?? 9) - (CEFR_RANK[b.cefr] ?? 9));
+
+export type FlatLesson = Lesson & { unit: Unit; index: number };
+
+export const ALL_LESSONS: FlatLesson[] = UNITS.flatMap((unit) =>
+  unit.lessons.map((lesson) => ({ ...lesson, unit, index: 0 })),
+);
+ALL_LESSONS.forEach((l, i) => { l.index = i; });
+
+export const lessonById = (id: string): FlatLesson | undefined =>
+  ALL_LESSONS.find((l) => l.id === id);
+
+export const TOTAL_VOCAB = new Set(
+  ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
+).size;

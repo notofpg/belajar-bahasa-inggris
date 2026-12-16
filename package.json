@@ -1,14 +1,19 @@
 {
   "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "lucide-react": "^1.93.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
   "description": "Belajar Bahasa Inggris — belajar bahasa Inggris sambil main game, dari nol sampai mahir. PWA mandiri, progres tersimpan lokal, Qori memakai API key Gemini milik pengguna.",
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.7.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.6.3",
     "vite": "^6.4.6"
   },
@@ -24,7 +29,7 @@
     "prebuild": "node scripts/generate-icons.mjs",
     "predev": "node scripts/generate-icons.mjs",
     "preview": "vite preview --port 4173",
-    "test": "node --test tests/core.test.mjs",
+    "test": "tsx --test tests/core.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "type": "module",

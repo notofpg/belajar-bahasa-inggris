@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
 
 // Versi cache service worker mengikuti isi build, supaya cache lama
@@ -24,7 +25,7 @@ function swCacheVersion(): Plugin {
 // Belajar Bahasa Inggris standalone: SPA tanpa server sendiri (PWA).
 // Untuk GitHub Pages di subpath repo, build dengan --base=/belajar-bahasa-inggris/
 export default defineConfig({
-  plugins: [react(), swCacheVersion()],
+  plugins: [react(), tailwindcss(), swCacheVersion()],
   build: { outDir: "dist", sourcemap: false },
   preview: { port: 4173 },
 });

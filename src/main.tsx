@@ -1,20 +1,26 @@
+// Adaptasi runtime website: di Muse main.tsx memakai QueryClient SDK Space
+// dan root khusus Space; di website QueryClient biasa + PWA service worker.
+// Komponen App dan seluruh UI adalah file asli Space, tidak diubah tampilannya.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import "./styles.css";
+import { App } from "./App";
+import "./theme.css";
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
   </StrictMode>,
 );
 
 // PWA: service worker untuk offline + tangkap prompt install Chrome.
 if ("serviceWorker" in navigator) {
-  // HP user pernah tertahan versi lama (label "Speaking", HUD lama) karena
-  // service worker tidak pernah diminta memeriksa pembaruan. Sekarang: cek
-  // update tiap aplikasi dibuka/kembali terlihat, dan muat ulang sekali
-  // saat versi baru mengambil alih supaya refresh benar-benar versi baru.
   const hadController = Boolean(navigator.serviceWorker.controller);
   let reloading = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {

@@ -5,31 +5,37 @@ terinspirasi Duolingo: peta petualangan dari bawah ke atas, XP, streak,
 hearts, koin **unlimited (∞)** supaya belajar tidak pernah berhenti
 gara-gara koin habis, dan guru AI **Qori**.
 
-Ini versi **standalone** (website/PWA mandiri) dari Belajar Bahasa Inggris.
-Berbeda dari versi di dalam Muse:
+## Satu sumber file
 
-- Progres tersimpan **lokal di browser perangkat** (localStorage), bukan server.
+Website ini memakai **file aplikasi asli yang sama** dengan yang tampil di
+Muse (Space `english-quest`): UI, avatar, layout, teks, kurikulum, dan
+soal disalin persis, bukan digambar ulang. Muse adalah preview-nya;
+perubahan dilakukan sekali pada source itu lalu disalin ke sini dan
+di-push, sehingga Muse dan website selalu sama.
+
+Yang diadaptasi HANYA lapisan penyimpanan/runtime (`src/api.ts`,
+`src/main.tsx`, dan penyesuaian kecil impor SDK Muse di `App.tsx`,
+`GeminiSettings.tsx`, `theme.css`):
+
+- Progres tersimpan **lokal di browser perangkat** (localStorage), bukan
+  server Muse — tiap HP/browser punya progres sendiri, tidak dicampur.
 - AI bawaan Muse tidak ikut terbawa. Qori memakai **API key Gemini milik
-  pengguna sendiri** yang ditempel di Profil > Koneksi Gemini AI.
-  Tanpa key, Qori tetap jalan dalam mode offline (koreksi pola dasar),
-  dan semua pelajaran/latihan tetap bisa dimainkan, termasuk offline
-  setelah aplikasi dibuka sekali secara online.
+  pengguna sendiri** yang ditempel di Profil > Pengaturan > Gemini AI
+  Connection. Tanpa key, tutor/coach menjawab jujur belum terhubung;
+  semua pelajaran/latihan tetap bisa dimainkan, termasuk offline setelah
+  aplikasi dibuka sekali secara online.
 
 ## Fitur
 
 - **Beranda simpel**: satu tombol besar Lanjut Main, target harian, streak/XP/koin ∞/hearts.
 - **Adventure Map bawah-ke-atas**: jalur berkelok, node per pelajaran,
   checkpoint 👑 tiap akhir unit, level terkunci/sedang dikerjakan/selesai jelas.
-- **Kurikulum 119 unit / 357 pelajaran** A1–C1 (penjelasan bahasa Indonesia,
+- **Kurikulum 115 unit / 345 pelajaran** (sama persis dengan Muse) A1–C1 (penjelasan bahasa Indonesia,
   contoh + terjemahan, kosakata, latihan, tantangan unit), termasuk
-  **bank kata 1.000 kata** dalam 100 tema (keluarga, makanan, rumah, sekolah,
+  **bank kata 576 kata** (keluarga, makanan, rumah, sekolah,
   kerja, perjalanan, kesehatan, teknologi, bisnis, budaya, akademik, dll)
-  yang dipakai pelajaran dan soal latihan. C1 diperdalam di Fase 5
-  (16 unit, 140 kata bank). Cek level singkat untuk pengguna
-  baru menentukan titik mulai; kesulitan adaptif mengikuti jawaban. Target
-  perencanaan ~110 unit **terlampaui** (119 unit); struktur kurikulum modular
-  (`src/data.ts` + `src/wordbank.ts`) supaya mudah diperluas tanpa materi
-  duplikat/kosong.
+  yang dipakai pelajaran dan soal latihan. Cek level singkat untuk pengguna
+  baru menentukan titik mulai; kesulitan adaptif mengikuti jawaban.
 - **Belajar Verb** sebagai jalur sendiri: Level 1 verb dasar, Level 2
   verb 1/2/3 dan kapan dipakai (go → went → gone), Level 3 benar-vs-salah,
   daftar 28 verb dengan suara.
@@ -101,9 +107,9 @@ Butuh Node.js >= 20. Tidak ada file `.env` yang diperlukan
 
 ```
 src/App.tsx      UI: Beranda, Adventure Map, Latihan, Speaking Studio, Profil
-src/data.ts      Kurikulum 119 unit/357 pelajaran, 28 verb, mode speaking
-src/wordbank.ts  Bank kata 1.000 kata / 100 tema A1–C1 (materi original)
-src/lib.ts       Progres lokal, pembuatan soal, penilaian, Qori offline
+src/curriculum.ts Kurikulum 115 unit/345 pelajaran (file asli Space Muse)
+src/wordbank.ts  Bank kata 576 kata (file asli Space Muse)
+src/api.ts       Adaptasi penyimpanan website: localStorage per browser
 src/gemini.ts    Deteksi format key, model discovery, tes koneksi, diagnostik error
 public/          manifest PWA + service worker (ikon dibuat scripts/)
 scripts/         Pembuat ikon PWA dari kode
@@ -116,7 +122,7 @@ vercel.json      Konfigurasi deploy Vercel
 
 - Mikrofon/TTS bergantung browser & perangkat; sebagian speech recognition
   butuh internet. Belum teruji di semua HP.
-- 357 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
+- 345 pelajaran adalah jalur bertahap A1–C1, bukan jaminan penguasaan CEFR
   penuh atau sertifikasi C1.
 - Progres lokal hilang bila data browser dibersihkan/ganti perangkat
   (tidak ada akun/sinkronisasi di versi standalone ini).

@@ -1,0 +1,581 @@
+import { ALL_LESSONS, type FlatLesson } from "./curriculum";
+
+export type Mistake = {
+  key: string;
+  en: string;
+  id: string;
+  type: string;
+  count: number;
+  lessonId: string;
+  /** Kotak spaced repetition 0-3. Naik tiap ingat benar saat sudah jatuh tempo. */
+  box?: number;
+  /** Timestamp kapan materi ini perlu di-review lagi. */
+  due?: number;
+};
+
+export type HistoryItem = {
+  date: string;
+  title: string;
+  xp: number;
+  accuracy: number;
+  kind: string;
+};
+
+export type GameState = {
+  name: string;
+  xp: number;
+  coins: number;
+  hearts: number;
+  heartsAt: number;
+  streak: number;
+  lastStudy: string;
+  freeze: number;
+  boost: boolean;
+  dailyGoal: number;
+  sound: boolean;
+  theme: "system" | "light" | "dark";
+  completed: Record<string, { stars: number; best: number; times: number }>;
+  vocabLearned: string[];
+  mistakes: Mistake[];
+  weakness: Record<string, { right: number; wrong: number }>;
+  today: { date: string; xp: number; lessons: number; correct: number; claimed: string[]; tutorXp: number; speaking: number };
+  week: { key: string; xp: number };
+  history: HistoryItem[];
+  achievements: string[];
+  totalCorrect: number;
+  totalAnswered: number;
+  perfectLessons: number;
+  tutorChats: number;
+  shopBuys: number;
+  /** Hasil placement test terakhir (null = belum pernah tes). */
+  placement: { level: CefrLevel; score: number; date: string } | null;
+  /**
+   * Sudah melewati cek level awal (ikut tes, atau memilih mulai dari nol).
+   * Pengguna lama yang sudah punya progres dianggap sudah melewatinya,
+   * jadi mereka tidak pernah dipaksa mengulang dari nol.
+   */
+  levelChecked: boolean;
+  /**
+   * Tingkat kesulitan soal latihan: 0 = A1 … 4 = C1, boleh pecahan.
+   * Diatur dari hasil cek level, lalu bergerak pelan-pelan (langkah kecil)
+   * mengikuti jawaban benar/salah di Latihan Cepat & Tantangan Campuran.
+   */
+  difficulty: number;
+  /**
+   * Kunci soal Latihan Cepat/Tantangan Campuran yang baru saja muncul
+   * (urutan lama -> baru). Sesi berikutnya menghindari soal-soal ini
+   * agar soal berganti antar sesi, tidak itu-itu saja.
+   */
+  recentQuestions: string[];
+  /** Rencana belajar hari ini; tersimpan agar bisa dilanjutkan. */
+  plan: { date: string; minutes: number; done: string[] } | null;
+  /** Mode AI Tutor Qori yang terakhir dipilih. */
+  tutorMode: string;
+};
+
+export const MAX_HEARTS = 5;
+export const HEART_REGEN_MS = 30 * 60 * 1000;
+
+export function todayKey(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function weekKey(d = new Date()): string {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - dayNum + 3);
+  const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+  const fDay = (firstThursday.getUTCDay() + 6) % 7;
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - fDay + 3);
+  const week = 1 + Math.round((date.getTime() - firstThursday.getTime()) / (7 * 24 * 3600 * 1000));
+  return `${date.getUTCFullYear()}-W${week}`;
+}
+
+export function defaultState(): GameState {
+  return {
+    name: "",
+    xp: 0,
+    coins: 40,
+    hearts: MAX_HEARTS,
+    heartsAt: Date.now(),
+    streak: 0,
+    lastStudy: "",
+    freeze: 0,
+    boost: false,
+    dailyGoal: 30,
+    sound: true,
+    theme: "system",
+    completed: {},
+    vocabLearned: [],
+    mistakes: [],
+    weakness: {},
+    today: { date: todayKey(), xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0 },
+    placement: null,
+    levelChecked: false,
+    difficulty: 0,
+    recentQuestions: [],
+    plan: null,
+    tutorMode: "beginner",
+    week: { key: weekKey(), xp: 0 },
+    history: [],
+    achievements: [],
+    totalCorrect: 0,
+    totalAnswered: 0,
+    perfectLessons: 0,
+    tutorChats: 0,
+    shopBuys: 0,
+  };
+}
+
+const clampInt = (value: unknown, min: number, max: number, fallback: number): number => {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(n)));
+};
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+const asString = (value: unknown, max = 200): string =>
+  typeof value === "string" ? value.slice(0, max) : "";
+
+/**
+ * Validasi state tersimpan. Data lama/rusak/terutak-atik tidak boleh membuat
+ * aplikasi crash atau memberi nilai mustahil (hearts 999, XP negatif, dsb).
+ * Field yang tidak dikenal dibuang, progres sah dipertahankan.
+ */
+export function normalizeState(raw: unknown): GameState {
+  const base = defaultState();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const r = raw as Record<string, unknown>;
+  const knownLessons = new Set(ALL_LESSONS.map((l) => l.id));
+  const knownAchievements = new Set(ACHIEVEMENTS.map((a) => a.id));
+
+  const completed: GameState["completed"] = {};
+  for (const [id, value] of Object.entries(asRecord(r.completed))) {
+    if (!knownLessons.has(id)) continue;
+    const v = asRecord(value);
+    completed[id] = {
+      stars: clampInt(v.stars, 0, 3, 1),
+      best: clampInt(v.best, 0, 100, 0),
+      times: clampInt(v.times, 1, 100000, 1),
+    };
+  }
+
+  const weakness: GameState["weakness"] = {};
+  for (const [type, value] of Object.entries(asRecord(r.weakness))) {
+    const v = asRecord(value);
+    weakness[type.slice(0, 30)] = {
+      right: clampInt(v.right, 0, 1000000, 0),
+      wrong: clampInt(v.wrong, 0, 1000000, 0),
+    };
+  }
+
+  const mistakes: Mistake[] = (Array.isArray(r.mistakes) ? r.mistakes : [])
+    .map((value): Mistake | null => {
+      const v = asRecord(value);
+      const en = asString(v.en, 600);
+      const id = asString(v.id, 600);
+      if (!en || !id) return null;
+      return {
+        key: asString(v.key, 600) || en.toLowerCase(),
+        en,
+        id,
+        type: asString(v.type, 30) || "vocab",
+        count: clampInt(v.count, 1, 1000, 1),
+        lessonId: knownLessons.has(asString(v.lessonId, 30)) ? asString(v.lessonId, 30) : "",
+        box: clampInt(v.box, 0, 3, 0),
+        due: clampInt(v.due, 0, Date.now() + 365 * 86400000, 0),
+      };
+    })
+    .filter((m): m is Mistake => m !== null)
+    .slice(-60);
+
+  const todayRaw = asRecord(r.today);
+  const weekRaw = asRecord(r.week);
+  const dailyGoalRaw = clampInt(r.dailyGoal, 5, 500, base.dailyGoal);
+
+  // Field cek level/kesulitan/riwayat soal (baru). State lama tidak punya
+  // field ini: turunkan dari progres yang ada agar pengguna lama tidak
+  // dipaksa cek level dari nol dan kesulitannya tetap masuk akal.
+  const placementRaw = asRecord(r.placement);
+  const placementLevel = asString(placementRaw.level, 2);
+  const hasPlacement = ["A1", "A2", "B1", "B2", "C1"].includes(placementLevel);
+  const xpValue = clampInt(r.xp, 0, 10000000, 0);
+  const completedCount = Object.keys(completed).length;
+  const hasProgress = hasPlacement || xpValue > 0 || completedCount > 0
+    || clampInt(r.totalAnswered, 0, 1000000, 0) > 0;
+  const cefrIndex = (cefr: string) => Math.max(0, ["A1", "A2", "B1", "B2", "C1"].indexOf(cefr));
+  const derivedDifficulty = hasPlacement
+    ? cefrIndex(placementLevel)
+    : ALL_LESSONS.filter((l) => completed[l.id])
+        .reduce((max, l) => Math.max(max, cefrIndex(l.unit.cefr)), 0);
+  const difficultyRaw = typeof r.difficulty === "number" && Number.isFinite(r.difficulty)
+    ? Math.min(4, Math.max(0, r.difficulty))
+    : derivedDifficulty;
+
+  return {
+    name: asString(r.name, 30),
+    xp: clampInt(r.xp, 0, 10000000, 0),
+    coins: clampInt(r.coins, 0, 1000000, base.coins),
+    hearts: clampInt(r.hearts, 0, MAX_HEARTS, MAX_HEARTS),
+    heartsAt: clampInt(r.heartsAt, 0, Date.now(), Date.now()),
+    streak: clampInt(r.streak, 0, 10000, 0),
+    lastStudy: /^\d{4}-\d{2}-\d{2}$/.test(asString(r.lastStudy, 10)) ? asString(r.lastStudy, 10) : "",
+    freeze: clampInt(r.freeze, 0, 99, 0),
+    boost: r.boost === true,
+    dailyGoal: [15, 30, 50].includes(dailyGoalRaw) ? dailyGoalRaw : base.dailyGoal,
+    sound: r.sound !== false,
+    theme: r.theme === "light" || r.theme === "dark" || r.theme === "system" ? r.theme : "system",
+    completed,
+    vocabLearned: [...new Set((Array.isArray(r.vocabLearned) ? r.vocabLearned : [])
+      .filter((v): v is string => typeof v === "string")
+      .map((v) => v.toLowerCase().slice(0, 80)))].slice(0, 5000),
+    mistakes,
+    weakness,
+    today: {
+      date: /^\d{4}-\d{2}-\d{2}$/.test(asString(todayRaw.date, 10)) ? asString(todayRaw.date, 10) : todayKey(),
+      xp: clampInt(todayRaw.xp, 0, 100000, 0),
+      lessons: clampInt(todayRaw.lessons, 0, 1000, 0),
+      correct: clampInt(todayRaw.correct, 0, 100000, 0),
+      claimed: [...new Set((Array.isArray(todayRaw.claimed) ? todayRaw.claimed : [])
+        .filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 30)))],
+      tutorXp: clampInt(todayRaw.tutorXp, 0, 1000, 0),
+      speaking: clampInt(todayRaw.speaking, 0, 100000, 0),
+    },
+    week: {
+      key: asString(weekRaw.key, 20) || weekKey(),
+      xp: clampInt(weekRaw.xp, 0, 100000, 0),
+    },
+    history: (Array.isArray(r.history) ? r.history : [])
+      .map((value): HistoryItem | null => {
+        const v = asRecord(value);
+        const title = asString(v.title, 120);
+        if (!title) return null;
+        return {
+          date: asString(v.date, 10),
+          title,
+          xp: clampInt(v.xp, 0, 10000, 0),
+          accuracy: clampInt(v.accuracy, 0, 100, 0),
+          kind: asString(v.kind, 20) || "practice",
+        };
+      })
+      .filter((h): h is HistoryItem => h !== null)
+      .slice(0, 50),
+    achievements: [...new Set((Array.isArray(r.achievements) ? r.achievements : [])
+      .filter((v): v is string => typeof v === "string" && knownAchievements.has(v)))],
+    totalCorrect: clampInt(r.totalCorrect, 0, 1000000, 0),
+    totalAnswered: clampInt(r.totalAnswered, 0, 1000000, 0),
+    perfectLessons: clampInt(r.perfectLessons, 0, 100000, 0),
+    tutorChats: clampInt(r.tutorChats, 0, 1000000, 0),
+    shopBuys: clampInt(r.shopBuys, 0, 100000, 0),
+    placement: hasPlacement
+      ? {
+          level: placementLevel as CefrLevel,
+          score: clampInt(placementRaw.score, 0, 100, 0),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(asString(placementRaw.date, 10))
+            ? asString(placementRaw.date, 10)
+            : "",
+        }
+      : null,
+    // Pengguna lama berprogres tidak pernah dipaksa cek level ulang.
+    levelChecked: r.levelChecked === true || hasProgress,
+    difficulty: difficultyRaw,
+    recentQuestions: (Array.isArray(r.recentQuestions) ? r.recentQuestions : [])
+      .filter((v): v is string => typeof v === "string" && v.length > 0)
+      .map((v) => v.slice(0, 200))
+      .slice(-160),
+    plan: (() => {
+      const p = asRecord(r.plan);
+      const date = asString(p.date, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+      const minutes = clampInt(p.minutes, 5, 120, 30);
+      return {
+        date,
+        minutes: [10, 30, 45].includes(minutes) ? minutes : 30,
+        done: [...new Set((Array.isArray(p.done) ? p.done : [])
+          .filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 20)))],
+      };
+    })(),
+    tutorMode: ["beginner", "conversation", "grammar", "vocab", "speaking", "free", "public", "debate", "story"].includes(asString(r.tutorMode, 20))
+      ? asString(r.tutorMode, 20)
+      : "beginner",
+  };
+}
+
+/** Terapkan regenerasi hearts, reset harian/mingguan, dan streak freeze. */
+export function refreshDaily(s: GameState): GameState {
+  const next = { ...s };
+  const today = todayKey();
+  if (next.today.date !== today) {
+    next.today = { date: today, xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0 };
+  }
+  const wk = weekKey();
+  if (next.week.key !== wk) next.week = { key: wk, xp: 0 };
+
+  // Streak: setiap hari yang terlewat memakai 1 freeze bila tersedia.
+  // (Dulu hanya tepat 1 hari terlewat yang dilindungi; 2 hari terlewat
+  // langsung memutus streak walau freeze masih banyak.)
+  if (next.lastStudy && next.streak > 0) {
+    const last = new Date(`${next.lastStudy}T00:00:00`);
+    const now = new Date(`${today}T00:00:00`);
+    const diffDays = Math.round((now.getTime() - last.getTime()) / 86400000);
+    const missed = diffDays - 1;
+    if (missed > 0 && next.freeze >= missed) {
+      next.freeze -= missed;
+      const yesterday = new Date(now);
+      yesterday.setDate(yesterday.getDate() - 1);
+      next.lastStudy = todayKey(yesterday);
+    } else if (missed > 0) {
+      next.streak = 0;
+    }
+  }
+
+  // Hearts pulih 1 per 30 menit.
+  if (next.hearts < MAX_HEARTS) {
+    const elapsed = Date.now() - next.heartsAt;
+    const gained = Math.floor(elapsed / HEART_REGEN_MS);
+    if (gained > 0) {
+      next.hearts = Math.min(MAX_HEARTS, next.hearts + gained);
+      next.heartsAt = next.hearts >= MAX_HEARTS ? Date.now() : next.heartsAt + gained * HEART_REGEN_MS;
+    }
+  } else {
+    next.heartsAt = Date.now();
+  }
+  return next;
+}
+
+/** Catat aktivitas belajar hari ini untuk streak. */
+export function markStudied(s: GameState): GameState {
+  const today = todayKey();
+  if (s.lastStudy === today) return s;
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterday = todayKey(y);
+  const streak = s.lastStudy === yesterday ? s.streak + 1 : 1;
+  return { ...s, lastStudy: today, streak };
+}
+
+export function levelOf(xpRaw: number): { level: number; into: number; need: number; pct: number } {
+  const xp = Number.isFinite(xpRaw) ? Math.max(0, xpRaw) : 0;
+  const level = Math.floor(Math.sqrt(xp / 100)) + 1;
+  const start = 100 * (level - 1) * (level - 1);
+  const end = 100 * level * level;
+  const into = xp - start;
+  const need = end - start;
+  return { level, into, need, pct: Math.min(100, Math.round((into / need) * 100)) };
+}
+
+/** Level CEFR yang sedang dipelajari (pelajaran berikutnya), untuk tutor & profil. */
+export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1";
+
+export const CEFR_LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
+
+/** Indeks CEFR 0-4 (A1=0 … C1=4), sejalan dengan skala `difficulty`. */
+export function cefrIndexOf(level: string): number {
+  return Math.max(0, CEFR_LEVELS.indexOf(level as CefrLevel));
+}
+
+/** Label CEFR terdekat dari tingkat kesulitan pecahan. */
+export function difficultyLabel(difficulty: number): CefrLevel {
+  const idx = Math.min(4, Math.max(0, Math.round(difficulty)));
+  return CEFR_LEVELS[idx] as CefrLevel;
+}
+
+/**
+ * Sesuaikan kesulitan setelah satu sesi latihan, langkah kecil saja
+ * (maksimal 0,25 tingkat per sesi) agar tidak melonjak: sering benar
+ * naik pelan-pelan, sering salah turun pelan-pelan.
+ */
+export function adjustDifficulty(current: number, accuracy: number, answered: number): number {
+  const base = Math.min(4, Math.max(0, Number.isFinite(current) ? current : 0));
+  if (answered < 4) return base;
+  let delta = 0;
+  if (accuracy >= 85) delta = 0.25;
+  else if (accuracy >= 70) delta = 0.1;
+  else if (accuracy < 35) delta = -0.25;
+  else if (accuracy < 50) delta = -0.1;
+  return Math.min(4, Math.max(0, Math.round((base + delta) * 100) / 100));
+}
+export function cefrOf(s: GameState): CefrLevel {
+  return nextLesson(s).unit.cefr as CefrLevel;
+}
+
+export function nextLesson(s: GameState): FlatLesson {
+  return ALL_LESSONS.find((l) => !s.completed[l.id]) ?? (ALL_LESSONS[ALL_LESSONS.length - 1] as FlatLesson);
+}
+
+export function isUnlocked(s: GameState, index: number): boolean {
+  if (index === 0) return true;
+  const prev = ALL_LESSONS[index - 1];
+  return prev ? Boolean(s.completed[prev.id]) : false;
+}
+
+export type Quest = {
+  id: string;
+  title: string;
+  desc: string;
+  target: number;
+  progress: number;
+  reward: number;
+  icon: string;
+};
+
+export function dailyQuests(s: GameState): Quest[] {
+  // Quest ketiga berganti tiap hari agar tidak monoton:
+  // ketepatan jawaban, speaking, atau dua pelajaran.
+  const daySeed = [...s.today.date].reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
+  const third: Quest =
+    daySeed === 1
+      ? {
+          id: "q-speaking", title: "Berani Bicara", desc: "Jawab 3 soal speaking dengan benar hari ini",
+          target: 3, progress: Math.min(s.today.speaking, 3), reward: 30, icon: "chat",
+        }
+      : daySeed === 2
+        ? {
+            id: "q-lessons2", title: "Dua Langkah", desc: "Selesaikan 2 pelajaran hari ini",
+            target: 2, progress: Math.min(s.today.lessons, 2), reward: 35, icon: "book",
+          }
+        : {
+            id: "q-correct", title: "Tajam & Tepat", desc: "Jawab 10 soal dengan benar hari ini",
+            target: 10, progress: Math.min(s.today.correct, 10), reward: 30, icon: "target",
+          };
+  return [
+    {
+      id: "q-xp", title: "Pemburu XP", desc: `Kumpulkan ${s.dailyGoal} XP hari ini`,
+      target: s.dailyGoal, progress: Math.min(s.today.xp, s.dailyGoal), reward: 25, icon: "zap",
+    },
+    {
+      id: "q-lesson", title: "Satu Langkah Lagi", desc: "Selesaikan 1 pelajaran hari ini",
+      target: 1, progress: Math.min(s.today.lessons, 1), reward: 20, icon: "book",
+    },
+    third,
+  ];
+}
+
+export type Achievement = {
+  id: string;
+  title: string;
+  desc: string;
+  icon: string;
+  test: (s: GameState) => boolean;
+};
+
+export const ACHIEVEMENTS: Achievement[] = [
+  { id: "first-lesson", title: "Langkah Pertama", desc: "Selesaikan pelajaran pertamamu", icon: "footprints", test: (s) => Object.keys(s.completed).length >= 1 },
+  { id: "lessons-10", title: "Penjelajah", desc: "Selesaikan 10 pelajaran", icon: "compass", test: (s) => Object.keys(s.completed).length >= 10 },
+  { id: "lessons-25", title: "Petualang Hebat", desc: "Selesaikan 25 pelajaran", icon: "mountain", test: (s) => Object.keys(s.completed).length >= 25 },
+  { id: "all-lessons", title: "Master Bahasa Inggris", desc: "Selesaikan semua pelajaran A1-C1", icon: "crown", test: (s) => Object.keys(s.completed).length >= ALL_LESSONS.length },
+  { id: "xp-500", title: "Bintang XP", desc: "Kumpulkan 500 XP", icon: "star", test: (s) => s.xp >= 500 },
+  { id: "xp-2000", title: "Legenda XP", desc: "Kumpulkan 2.000 XP", icon: "gem", test: (s) => s.xp >= 2000 },
+  { id: "streak-3", title: "Hangat Terus", desc: "Streak belajar 3 hari", icon: "flame", test: (s) => s.streak >= 3 },
+  { id: "streak-7", title: "Seminggu Penuh", desc: "Streak belajar 7 hari", icon: "calendar", test: (s) => s.streak >= 7 },
+  { id: "streak-30", title: "Tak Terbendung", desc: "Streak belajar 30 hari", icon: "rocket", test: (s) => s.streak >= 30 },
+  { id: "perfect-1", title: "Sempurna!", desc: "Selesaikan pelajaran tanpa salah", icon: "sparkles", test: (s) => s.perfectLessons >= 1 },
+  { id: "perfect-5", title: "Tanpa Cela", desc: "5 pelajaran sempurna", icon: "award", test: (s) => s.perfectLessons >= 5 },
+  { id: "vocab-50", title: "Kolektor Kata", desc: "Pelajari 50 kosakata", icon: "book", test: (s) => s.vocabLearned.length >= 50 },
+  { id: "vocab-150", title: "Kamus Berjalan", desc: "Pelajari 150 kosakata", icon: "library", test: (s) => s.vocabLearned.length >= 150 },
+  { id: "correct-100", title: "Penjawab Ulung", desc: "100 jawaban benar", icon: "target", test: (s) => s.totalCorrect >= 100 },
+  { id: "tutor-1", title: "Teman Ngobrol", desc: "Ngobrol pertama dengan AI Tutor", icon: "chat", test: (s) => s.tutorChats >= 1 },
+  { id: "tutor-10", title: "Sahabat Qori", desc: "10 kali ngobrol dengan AI Tutor", icon: "heart", test: (s) => s.tutorChats >= 10 },
+  { id: "shop-1", title: "Pembeli Pertama", desc: "Beli item pertama di toko", icon: "shop", test: (s) => s.shopBuys >= 1 },
+  { id: "placement-1", title: "Tahu Titik Awal", desc: "Selesaikan tes penempatan level", icon: "compass", test: (s) => s.placement !== null },
+  { id: "speaking-20", title: "Berani Bicara", desc: "20 jawaban speaking benar", icon: "chat", test: (s) => (s.weakness.speaking?.right ?? 0) >= 20 },
+  { id: "mastered-10", title: "Benar-Benar Paham", desc: "10 pelajaran dikuasai (skor terbaik 80%+)", icon: "award", test: (s) => Object.values(s.completed).filter((c) => c.best >= 80).length >= 10 },
+];
+
+/** Kembalikan achievement yang baru terbuka. */
+export function checkAchievements(s: GameState): Achievement[] {
+  return ACHIEVEMENTS.filter((a) => !s.achievements.includes(a.id) && a.test(s));
+}
+
+/** Item toko. Koin unlimited (∞): item diambil tanpa mengurangi koin,
+ * supaya belajar sambil main tidak pernah terhalang koin habis. */
+export const SHOP = [
+  { id: "hearts", title: "Isi Ulang Hearts", desc: "Pulihkan semua nyawa (5 hearts) sekarang juga.", icon: "heart" },
+  { id: "freeze", title: "Streak Freeze", desc: "Lindungi streak-mu 1 hari bila kamu lupa belajar.", icon: "snow" },
+  { id: "boost", title: "Boost XP 2x", desc: "XP pelajaran berikutnya menjadi dua kali lipat.", icon: "zap" },
+] as const;
+
+/** Rival latihan (bot) untuk liga mingguan - diberi label jelas di UI. */
+export const RIVALS = [
+  { name: "Rani si Rajin", xp: 320, color: "#ff86d0" },
+  { name: "Bimo Berani", xp: 260, color: "#1cb0f6" },
+  { name: "Sinta Cerdas", xp: 210, color: "#ce82ff" },
+  { name: "Dimas Disiplin", xp: 160, color: "#ff9600" },
+  { name: "Putri Pantang Menyerah", xp: 110, color: "#00c2a8" },
+  { name: "Eko Eksplor", xp: 70, color: "#f59e0b" },
+  { name: "Lala Lincah", xp: 35, color: "#22c55e" },
+];
+
+export const TYPE_LABELS: Record<string, string> = {
+  vocab: "Kosakata",
+  translate: "Menerjemahkan",
+  listening: "Mendengarkan",
+  speaking: "Berbicara",
+  grammar: "Grammar",
+  builder: "Menyusun Kalimat",
+  fill: "Mengisi Kosong",
+  conversation: "Percakapan",
+  reading: "Membaca",
+  match: "Mencocokkan Kata",
+  typing: "Menulis Terjemahan",
+};
+
+export function weakestType(s: GameState): { type: string; label: string; wrong: number } | null {
+  let worst: { type: string; wrong: number; rate: number } | null = null;
+  for (const [type, w] of Object.entries(s.weakness)) {
+    const total = w.right + w.wrong;
+    if (total < 3 || w.wrong === 0) continue;
+    const rate = w.wrong / total;
+    if (!worst || rate > worst.rate) worst = { type, wrong: w.wrong, rate };
+  }
+  if (!worst) return null;
+  return { type: worst.type, label: TYPE_LABELS[worst.type] ?? worst.type, wrong: worst.wrong };
+}
+
+/** Interval spaced repetition per kotak (hari). */
+export const SRS_INTERVAL_DAYS = [1, 3, 7, 16];
+
+/** Kesalahan yang sudah jatuh tempo untuk di-review sekarang. */
+export function dueMistakes(s: GameState, now = Date.now()): Mistake[] {
+  return s.mistakes
+    .filter((m) => (m.due ?? 0) <= now)
+    .sort((a, b) => b.count - a.count || (a.due ?? 0) - (b.due ?? 0));
+}
+
+/** Kapan review berikutnya jatuh tempo (null bila bank kosong). */
+export function nextReviewDue(s: GameState, now = Date.now()): number | null {
+  const future = s.mistakes.map((m) => m.due ?? 0).filter((d) => d > now);
+  return future.length > 0 ? Math.min(...future) : null;
+}
+
+/**
+ * Kata Hari Ini: deterministik per tanggal, diambil hanya dari kosakata
+ * pelajaran yang sudah selesai atau pelajaran berikutnya (tidak melompat level).
+ */
+export function wordOfDay(s: GameState): { en: string; id: string; lessonTitle: string } {
+  const upcoming = nextLesson(s);
+  const pool = ALL_LESSONS.filter((l) => s.completed[l.id] || l.id === upcoming.id)
+    .flatMap((l) => l.vocab.map((w) => ({ ...w, lessonTitle: l.title })));
+  const key = todayKey();
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const idx = pool.length > 0 ? Math.abs(h) % pool.length : 0;
+  return pool[idx] ?? { en: "hello", id: "halo", lessonTitle: upcoming.title };
+}
+
+/** XP rival bot bervariasi tiap minggu (deterministik dari kunci minggu). */
+export function rivalXp(baseXp: number, name: string, week: string): number {
+  let h = 0;
+  const seed = `${week}:${name}`;
+  for (let i = 0; i < seed.length; i++) h = (Math.imul(h, 31) + seed.charCodeAt(i)) | 0;
+  const delta = (Math.abs(h) % 61) - 30; // -30..+30
+  return Math.max(10, baseXp + delta);
+}
