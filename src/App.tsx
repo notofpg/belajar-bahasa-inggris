@@ -1440,6 +1440,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
   const [confirmReset, setConfirmReset] = useState(false);
   const [installMsg, setInstallMsg] = useState("");
   const [sound, setSound] = useState(() => soundOn());
+  const [view, setView] = useState<"ringkasan" | "pengaturan">("ringkasan");
 
   const persistKeys = (next: StoredKey[], active: string | null) => {
     setKeys(next); saveKeys(next); setActiveId(active); saveActiveKeyId(active);
@@ -1518,6 +1519,14 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
   return (
     <main className="page profile-page">
       <h1>Profil</h1>
+      <div className="segmented profile-tabs" role="tablist" aria-label="Bagian Profil">
+        <button role="tab" aria-selected={view === "ringkasan"} className={view === "ringkasan" ? "active" : ""}
+          onClick={() => setView("ringkasan")}>👤 Ringkasan</button>
+        <button role="tab" aria-selected={view === "pengaturan"} className={view === "pengaturan" ? "active" : ""}
+          onClick={() => setView("pengaturan")}>⚙️ Pengaturan</button>
+      </div>
+
+      {view === "ringkasan" && (<>
 
       <h2 className="section-title">👤 Profilku</h2>
       <section className="card stats">
@@ -1537,6 +1546,29 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
         </button>
       </section>
 
+      <details className="card fold-card">
+        <summary>👥 Karakter</summary>
+        <div className="cast-grid">
+          {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
+            <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
+          ))}
+        </div>
+      </details>
+      <details className="card fold-card">
+        <summary>🏆 Pencapaian · {achievementsGot.length} dari {achievements.length}</summary>
+        <ul className="history">
+          {achievementsGot.map((a) => <li key={a.label}>✅ {a.label}</li>)}
+          {achievementsNext.map((a) => (
+            <li key={a.label} className="dim">🎯 Berikutnya: {a.label}<br /><small>{a.hint}</small></li>
+          ))}
+          {achievementsNext.length === 0 && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
+        </ul>
+        <p className="note">Pencapaian hanya untuk penyemangat dirimu sendiri — tidak ada liga, tidak ada lomba dengan pengguna lain.</p>
+      </details>
+
+      </>)}
+
+      {view === "pengaturan" && (<>
       <h2 className="section-title">⚙️ Pengaturan</h2>
       <section className="card settings-card">
         <label className="field">Namamu
@@ -1643,26 +1675,6 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
         )}
       </section>
 
-      <details className="card fold-card">
-        <summary>👥 Karakter</summary>
-        <div className="cast-grid">
-          {(Object.keys(CHARACTERS) as CharacterId[]).map((id) => (
-            <div key={id} className="cast-item"><Avatar who={id} size={58} /><strong>{CHARACTERS[id].name}</strong><small>{CHARACTERS[id].role}</small></div>
-          ))}
-        </div>
-      </details>
-      <details className="card fold-card">
-        <summary>🏆 Pencapaian · {achievementsGot.length} dari {achievements.length}</summary>
-        <ul className="history">
-          {achievementsGot.map((a) => <li key={a.label}>✅ {a.label}</li>)}
-          {achievementsNext.map((a) => (
-            <li key={a.label} className="dim">🎯 Berikutnya: {a.label}<br /><small>{a.hint}</small></li>
-          ))}
-          {achievementsNext.length === 0 && <li>🎉 Semua pencapaian sudah dapat. Hebat!</li>}
-        </ul>
-        <p className="note">Pencapaian hanya untuk penyemangat dirimu sendiri — tidak ada liga, tidak ada lomba dengan pengguna lain.</p>
-      </details>
-
       <h2 className="section-title">⚠️ Zona hati-hati</h2>
       <section className="card danger">
         <p className="sub">Reset menghapus XP, streak, dan level selesai dari HP ini. API key Gemini tidak ikut terhapus.</p>
@@ -1676,6 +1688,7 @@ function Profile({ progress, streak, setProgress, onCheckLevel }: {
           </>
         )}
       </section>
+      </>)}
       <p className="note center">Belajar Bahasa Inggris · Progresmu tersimpan di browser HP ini saja.</p>
     </main>
   );

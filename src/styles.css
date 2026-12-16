@@ -116,6 +116,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .mode-card small { display: block; color: var(--muted); margin-top: 3px; line-height: 1.35; }
 .mode-card.picked { border-color: var(--green); background: #f0fbe2; }
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.segmented.profile-tabs { grid-template-columns: repeat(2, 1fr); margin: 4px 0 14px; }
 .segmented button { padding: 12px; border-radius: 13px; border: 2px solid var(--line); background: #fff; font-weight: 800; color: var(--muted); }
 .segmented button.active { border-color: var(--green); color: var(--green-dark); background: #f0fbe2; }
 .mic-btn { display: block; width: 100%; margin: 12px 0; padding: 16px; border: 0; border-radius: 16px; background: var(--blue); color: #fff; font-weight: 900; font-size: 17px; box-shadow: 0 5px 0 #084f74; }
