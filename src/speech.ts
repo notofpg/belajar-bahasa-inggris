@@ -5,9 +5,16 @@
 import { speechScore } from "./exercises";
 import { notifyMicActive, notifySpeechEnded, notifySpeechStarted } from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, type SoundKind } from "./sound";
+
+// Token ucapan terakhir: membatalkan ucapan lama memicu onend/onerror
+// ucapan lama secara asinkron. Tanpa token, event lama itu melepas
+// ducking musik di tengah ucapan baru (musik tiba-tiba keras menutupi
+// pengucapan) dan membatalkan timer pengaman ucapan baru.
+let speechToken = 0;
 
 export function speak(text: string, rate = 0.88, onEnd?: () => void): boolean {
+  const token = ++speechToken;
   try {
     const synth = window.speechSynthesis;
     if (!synth) return false;
@@ -20,24 +27,27 @@ export function speak(text: string, rate = 0.88, onEnd?: () => void): boolean {
       ?? voices.find((v) => v.lang.startsWith("en"));
     if (en) utter.voice = en;
     const finish = () => {
+      if (token !== speechToken) return; // ucapan lama yang dibatalkan
       notifySpeechEnded();
       onEnd?.();
     };
     utter.onend = finish;
     utter.onerror = finish;
     // Pengucapan selalu menang atas bunyi tombol: tandai TTS aktif dan
-    // potong ekor bunyi tombol yang masih berbunyi.
+    // potong ekor bunyi tombol yang masih berbunyi. Musik latar pelan
+    // (ducking) selama bicara, kembali sendiri setelah selesai.
     notifySpeechStarted(text, rate);
     synth.speak(utter);
     return true;
   } catch {
-    notifySpeechEnded();
+    if (token === speechToken) notifySpeechEnded();
     return false;
   }
 }
 
 /** Hentikan suara yang sedang diputar. */
 export function stopSpeaking(): void {
+  speechToken += 1; // event selesai ucapan lama tidak berlaku lagi
   try {
     window.speechSynthesis?.cancel();
   } catch {
@@ -126,19 +136,30 @@ export function listenOnce(
     }
     if (best) onResult(best);
   };
+  // Ducking musik dilepas tepat sekali per sesi, apa pun jalan
+  // keluarnya (selesai, error, atau tombol berhenti): musik tidak
+  // pernah tertinggal pelan selamanya karena event onend hilang.
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    notifyMicActive(false);
+  };
   rec.onerror = (e) => {
+    release();
     onError(MIC_ERRORS[e.error] ?? "Mikrofon tidak menangkap suara. Coba lagi atau ketik jawabanmu.");
   };
-  rec.onend = () => { notifyMicActive(false); onEnd(); };
+  rec.onend = () => { release(); onEnd(); };
   try {
     notifyMicActive(true);
     rec.start();
   } catch {
-    notifyMicActive(false);
+    release();
     onError("Mikrofon tidak bisa dimulai di perangkat ini. Ketik jawabanmu sebagai gantinya.");
     return null;
   }
   return () => {
+    release();
     try { rec.stop(); } catch { /* abaikan */ }
   };
 }
@@ -182,21 +203,29 @@ export function listenStream(
     onInterim([finalText, interim].filter(Boolean).join(" "));
     if (finalText) onFinal(finalText);
   };
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    notifyMicActive(false);
+  };
   rec.onerror = (e) => {
+    release();
     // "aborted" saat pengguna menekan berhenti bukan kesalahan yang perlu ditampilkan.
     if (e.error === "aborted") return;
     onError(MIC_ERRORS[e.error] ?? "Mikrofon tidak menangkap suara. Coba lagi atau ketik jawabanmu.");
   };
-  rec.onend = () => { notifyMicActive(false); onEnd(); };
+  rec.onend = () => { release(); onEnd(); };
   try {
     notifyMicActive(true);
     rec.start();
   } catch {
-    notifyMicActive(false);
+    release();
     onError("Mikrofon tidak bisa dimulai di perangkat ini. Ketik jawabanmu sebagai gantinya.");
     return null;
   }
   return () => {
+    release();
     try { rec.stop(); } catch { /* abaikan */ }
   };
 }

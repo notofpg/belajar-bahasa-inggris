@@ -214,11 +214,43 @@ test("tes koneksi nyata per provider: daftar model lalu panggilan kecil", async 
 });
 
 test("musik latar + kostum + hearts unlimited di state bersama", async () => {
-  const { musicGainFor, MUSIC_CHORDS } = await import("../src/sound.ts");
-  assert.equal(MUSIC_CHORDS.length, 8);
+  const { musicGainFor, MUSIC_BARS, MUSIC_BPM } = await import("../src/sound.ts");
+  // Loop lagu orisinal 16 bar (~50 detik), bukan petikan robot lama.
+  assert.equal(MUSIC_BARS.length, 16);
+  assert.ok(MUSIC_BPM >= 70 && MUSIC_BPM <= 85);
+  assert.ok(musicGainFor(35, false) > 0.06 && musicGainFor(35, false) < 0.16);
   assert.ok(musicGainFor(35, true) < musicGainFor(35, false) * 0.2);
   const s = normalizeState({ hearts: 0, costume: "astronot", music: false });
   assert.equal(s.hearts, 5);
   assert.equal(s.costume, "astronot");
   assert.equal(s.music, false);
+});
+
+test("r5: loop musik mulus + ujian pengulangan per unit", async () => {
+  const { foldLoopTail, nextBarSchedule, shouldResumeMusic } = await import("../src/sound.ts");
+  assert.deepEqual([...foldLoopTail(new Float32Array([1, 2, 3, 4, 0.5, 0.25]), 4)], [1.5, 2.25, 3, 4]);
+  assert.ok(nextBarSchedule(2, 10, 3.16).scheduleAt > 10);
+  assert.equal(shouldResumeMusic("interrupted", true, false), true);
+  assert.equal(shouldResumeMusic("suspended", true, true), false);
+
+  const { unitExamSet } = await import("../src/exercises.ts");
+  const { nextExam, recordExamResult, unitExamStatuses } = await import("../src/game.ts");
+  const unit = UNITS[0];
+  const exercises = unitExamSet(unit.id);
+  assert.equal(exercises.length, 12);
+  assert.ok(exercises.every((e) => e.tag === "exam"));
+  assert.ok(exercises.every((e) => !e.options || e.options.includes(e.answer)));
+
+  const fresh = defaultState();
+  assert.equal(nextExam(fresh).ready, null);
+  const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === unit.id);
+  const done = {
+    ...fresh,
+    completed: Object.fromEntries(unitLessons.map((l) => [l.id, { stars: 2, best: 80, times: 1 }])),
+  };
+  assert.equal(unitExamStatuses(done)[0].ready, true);
+  assert.equal(nextExam(done).ready.unitId, unit.id);
+  const passed = recordExamResult(done, unit.id, 85, "2026-12-17");
+  assert.equal(passed.exams[unit.id].passed, true);
+  assert.equal(normalizeState({ xp: 10 }).exams && Object.keys(normalizeState({ xp: 10 }).exams).length, 0);
 });

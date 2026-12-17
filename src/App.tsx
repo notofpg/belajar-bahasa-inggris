@@ -7,24 +7,24 @@ Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
 History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
 Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
-Briefcase, Music, Smartphone, Smile, type LucideIcon,
+Briefcase, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
 import { ALL_LESSONS, UNITS, type FlatLesson } from "./curriculum";
 import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
-speakingSet, translationSet, unitBossSet, unitTestSet, verbExercises, vocabularySet,
+speakingSet, translationSet, unitExamSet, verbExercises, vocabularySet,
 writingSet, type Exercise, type SkillId,
 } from "./exercises";
 import { GeminiSettings } from "./GeminiSettings";
 import { SpeakingStudio } from "./SpeakingStudio";
 import {
-ACHIEVEMENTS, APP_VERSION, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
+ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 difficultyLabel, dueSrs, isUnlocked, levelOf, makeProgressExport,
-markStudied, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-recordSrsAnswer, refreshDaily,
+markStudied, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
+recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState,
 } from "./game";
 import { LessonRunner, type AnswerRecord } from "./LessonRunner";
@@ -54,6 +54,8 @@ type Session = {
   lesson?: FlatLesson;
   practiceId?: string;
   loseHearts: boolean;
+  /** Sesi Ujian Pengulangan unit ini (hasil + pembahasan di akhir). */
+  examUnitId?: string;
 };
 
 type FinishInfo = {
@@ -70,6 +72,23 @@ type FinishInfo = {
   reduced?: boolean;
   newVocab: number;
   boosted: boolean;
+  /** Unit baru saja tuntas: Ujian Pengulangan terbuka. */
+  unitExam?: { unitId: string; title: string };
+};
+
+type ExamResultInfo = {
+  unitId: string;
+  unitTitle: string;
+  cefr: string;
+  score: number;
+  correct: number;
+  total: number;
+  passed: boolean;
+  best: number;
+  attempts: number;
+  xp: number;
+  coins: number;
+  records: AnswerRecord[];
 };
 
 const UNIT_ICONS: Record<string, LucideIcon> = {
@@ -148,6 +167,8 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [finish, setFinish] = useState<FinishInfo | null>(null);
   const [placementResult, setPlacementResult] = useState<PlacementResult | null>(null);
+  const [examIntro, setExamIntro] = useState<string | null>(null);
+  const [examResult, setExamResult] = useState<ExamResultInfo | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [verbOpen, setVerbOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
@@ -249,7 +270,11 @@ export function App() {
   const musicStarted = useRef(false);
   useEffect(() => {
     if (!ready) return undefined;
-    const startOnGesture = () => {
+    const startOnGesture = (e: Event) => {
+      // Ketukan pertama persis pada tombol Musik untuk MEMATIKAN:
+      // jangan menyalakan lagu sesaat sebelum dimatikan lagi.
+      const target = e.target as HTMLElement | null;
+      if (stateRef.current.music && target?.closest?.("[data-music-toggle]")) return;
       musicStarted.current = true;
       setMusicEnabled(stateRef.current.music, stateRef.current.musicVolume);
     };
@@ -365,6 +390,41 @@ export function App() {
       // Soal bervariasi tiap percobaan agar jawaban tidak sekadar dihafal.
       exercises: lessonExercises(lesson, `-${Date.now()}`),
       lesson,
+      loseHearts: false,
+    });
+  }
+
+  /**
+   * Ujian Pengulangan satu unit: terbuka setelah semua pelajaran unit
+   * selesai, soal campuran materi unit itu, hasil + pembahasan di
+   * akhir. Tidak mengunci belajar berikutnya, boleh diulang kapan saja.
+   */
+  function startExam(unitId: string, skipIntro = false) {
+    const status = unitExamStatuses(stateRef.current).find((u) => u.unitId === unitId);
+    if (!status) return;
+    if (!status.ready) {
+      pushToast(
+        "Ujian belum terbuka",
+        `Selesaikan ${status.lessonsTotal - status.lessonsDone} pelajaran lagi di unit "${status.unitTitle}" (${status.lessonsDone}/${status.lessonsTotal}), lalu ujian pengulangannya terbuka.`,
+        "lock",
+      );
+      return;
+    }
+    if (!skipIntro) {
+      setExamResult(null);
+      setFinish(null);
+      setExamIntro(unitId);
+      return;
+    }
+    setExamIntro(null);
+    setExamResult(null);
+    setFinish(null);
+    setSession({
+      kind: "practice",
+      title: `Ujian Pengulangan: ${status.unitTitle}`,
+      exercises: unitExamSet(unitId),
+      practiceId: `exam-unit-${unitId}`,
+      examUnitId: unitId,
       loseHearts: false,
     });
   }
@@ -489,26 +549,29 @@ export function App() {
       exercises = translationSet(pool, 8);
       title = "Translation Practice";
     } else if (id.startsWith("boss-")) {
-      const unitId = id.slice(5);
-      const unit = UNITS.find((u) => u.id === unitId);
-      exercises = unitBossSet(unitId, 10);
-      title = `Mini Boss: ${unit?.title ?? "Unit"}`;
+      // Node puncak unit di peta sekarang Ujian Pengulangan unit itu.
+      startExam(id.slice(5));
+      return;
     } else if (id.startsWith("exam-unit-")) {
-      const unitId = id.slice(10);
-      const unit = UNITS.find((u) => u.id === unitId);
-      exercises = unitTestSet(unitId);
-      title = `Tes Unit: ${unit?.title ?? ""}`;
+      startExam(id.slice(10));
+      return;
     } else if (id.startsWith("exam-cefr-")) {
       const cefr = id.slice(10).toUpperCase();
       exercises = cefrTestSet(cefr, unlockedLessons);
       title = `Tes Level ${cefr}`;
     } else if (id === "exam-sim") {
+      // Simulasi hanya dari materi yang sudah dipelajari, bukan materi
+      // yang belum pernah dibuka.
+      if (done.length === 0) {
+        pushToast("Belum ada materi", "Selesaikan satu pelajaran dulu, lalu simulasi ujian memakai materi yang sudah kamu pelajari.", "lock");
+        return;
+      }
       exercises = [
-        ...vocabularySet(pool, 5),
-        ...grammarSet(pool, 5),
-        ...listeningSet(pool, 4),
-        ...readingSet(pool).slice(0, 3),
-        ...translationSet(pool, 3),
+        ...vocabularySet(done, 5),
+        ...grammarSet(done, 5),
+        ...listeningSet(done, 4),
+        ...readingSet(done).slice(0, 3),
+        ...translationSet(done, 3),
       ];
       title = "Simulasi Ujian";
     }
@@ -756,6 +819,9 @@ export function App() {
         ].slice(0, 50),
         perfectLessons: s.perfectLessons + (isLesson && accuracy === 100 && scored.length >= 5 ? 1 : 0),
       };
+      if (sess.examUnitId) {
+        next = recordExamResult(next, sess.examUnitId, accuracy);
+      }
       if (lesson) {
         const prev = s.completed[lesson.id];
         next.completed = {
@@ -775,6 +841,33 @@ export function App() {
     });
 
     playSound("finish", current.sound);
+    if (sess.examUnitId) {
+      const status = unitExamStatuses(stateRef.current)
+        .find((u) => u.unitId === sess.examUnitId);
+      // Skor terbaik & jumlah percobaan dihitung deterministik dari
+      // catatan sebelum ujian ini, bukan membaca state sesudah update.
+      const prevRecord = current.exams[sess.examUnitId];
+      const record = {
+        best: Math.max(prevRecord?.best ?? 0, accuracy),
+        attempts: (prevRecord?.attempts ?? 0) + 1,
+      };
+      setSession(null);
+      setExamResult({
+        unitId: sess.examUnitId,
+        unitTitle: status?.unitTitle ?? sess.title,
+        cefr: status?.cefr ?? "A1",
+        score: accuracy,
+        correct,
+        total: scored.length,
+        passed: accuracy >= EXAM_PASS_SCORE,
+        best: record.best,
+        attempts: record.attempts,
+        xp,
+        coins,
+        records: records.filter((r) => !r.retry),
+      });
+      return;
+    }
     if (isAdaptive && difficultyLabel(newDifficulty) !== difficultyLabel(current.difficulty)) {
       const naik = newDifficulty > current.difficulty;
       setTimeout(() => pushToast(
@@ -785,6 +878,12 @@ export function App() {
     }
     setSession(null);
     const nextL = lesson ? ALL_LESSONS[lesson.index + 1] : undefined;
+    // Unit baru saja tuntas oleh pelajaran ini: ujian pengulangannya
+    // terbuka. Ditawarkan di layar selesai, tidak pernah diwajibkan.
+    const unitJustDone = lesson && firstTime
+      ? ALL_LESSONS.filter((l) => l.unit.id === lesson.unit.id)
+          .every((l) => l.id === lesson.id || current.completed[l.id])
+      : false;
     setFinish({
       title: sess.title,
       xp,
@@ -799,6 +898,9 @@ export function App() {
       newVocab,
       boosted,
       reduced,
+      unitExam: unitJustDone && lesson
+        ? { unitId: lesson.unit.id, title: lesson.unit.title }
+        : undefined,
     });
   }
 
@@ -928,6 +1030,7 @@ export function App() {
             <button
               type="button"
               data-sound="none"
+              data-music-toggle="true"
               aria-pressed={state.music}
               aria-label={state.music
                 ? "Musik latar menyala. Ketuk untuk mematikan musik."
@@ -966,6 +1069,7 @@ export function App() {
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
             onReview={() => startPractice("review")}
+            onExam={(unitId) => startExam(unitId)}
           />
         )}
         {tab === "learn" && (
@@ -974,7 +1078,7 @@ export function App() {
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
             onOpenLesson={(l) => setIntro(l)}
-            onBoss={(unitId) => startPractice(`boss-${unitId}`)}
+            onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
           />
         )}
@@ -1131,7 +1235,8 @@ export function App() {
           title={session.title}
           exercises={session.exercises}
           sound={state.sound}
-          noRetry={session.kind === "placement"}
+          exam={Boolean(session.examUnitId)}
+          noRetry={session.kind === "placement" || Boolean(session.examUnitId)}
           onAnswer={handleAnswer}
           onFinish={handleFinish}
           onQuit={() => setSession(null)}
@@ -1153,6 +1258,41 @@ export function App() {
           onPractice={() => {
             setFinish(null);
             setTab("practice");
+          }}
+          onExam={(unitId) => {
+            setFinish(null);
+            startExam(unitId);
+          }}
+        />
+      )}
+
+      {/* Pengantar Ujian Pengulangan */}
+      {examIntro && !session && (
+        <ExamIntro
+          status={unitExamStatuses(state).find((u) => u.unitId === examIntro)}
+          onClose={() => setExamIntro(null)}
+          onStart={() => startExam(examIntro, true)}
+        />
+      )}
+
+      {/* Hasil + pembahasan Ujian Pengulangan */}
+      {examResult && !session && (
+        <ExamResultScreen
+          info={examResult}
+          onClose={() => setExamResult(null)}
+          onNext={() => {
+            setExamResult(null);
+            setIntro(nextLesson(stateRef.current));
+          }}
+          onRetry={() => startExam(examResult.unitId, true)}
+          onRepeatLesson={() => {
+            const first = ALL_LESSONS.find((l) => l.unit.id === examResult.unitId);
+            setExamResult(null);
+            if (first) setIntro(first);
+          }}
+          onReview={() => {
+            setExamResult(null);
+            startPractice("review");
           }}
         />
       )}
@@ -1328,13 +1468,54 @@ function WelcomeScreen({
   );
 }
 
+// Bibo: maskot Belajar Public Speaking (burung indigo, jambul koral,
+// syal kuning). Digambar orisinal di sini untuk kartu pintu masuk di
+// Beranda: satu pintu masuk, dua aplikasi terpisah.
+function BiboAvatar({ size = 64 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label="Bibo, maskot Belajar Public Speaking"
+      className="shrink-0"
+    >
+      {/* jambul koral */}
+      <path d="M42 22 Q40 6 52 4 Q50 14 54 20 Q60 8 68 12 Q62 20 62 26 Z" fill="#ff6b5e" />
+      {/* badan indigo */}
+      <ellipse cx="50" cy="56" rx="34" ry="36" fill="#4f46e5" />
+      {/* perut terang */}
+      <ellipse cx="50" cy="68" rx="20" ry="20" fill="#c7d2fe" />
+      {/* sayap */}
+      <path d="M18 52 Q6 62 14 76 Q24 72 26 58 Z" fill="#4338ca" />
+      <path d="M82 52 Q94 62 86 76 Q76 72 74 58 Z" fill="#4338ca" />
+      {/* mata */}
+      <circle cx="38" cy="46" r="8" fill="#ffffff" />
+      <circle cx="62" cy="46" r="8" fill="#ffffff" />
+      <circle cx="39" cy="47" r="4" fill="#1e1b4b" />
+      <circle cx="63" cy="47" r="4" fill="#1e1b4b" />
+      <circle cx="40.5" cy="45.5" r="1.4" fill="#ffffff" />
+      <circle cx="64.5" cy="45.5" r="1.4" fill="#ffffff" />
+      {/* paruh */}
+      <path d="M42 56 L58 56 L50 66 Z" fill="#ffb020" />
+      {/* pipi */}
+      <circle cx="28" cy="58" r="5" fill="#ff9d94" opacity="0.8" />
+      <circle cx="72" cy="58" r="5" fill="#ff9d94" opacity="0.8" />
+      {/* syal kuning */}
+      <path d="M28 78 Q50 90 72 78 L70 88 Q50 98 30 88 Z" fill="#ffc800" />
+      <path d="M62 86 L70 86 L68 98 L60 96 Z" fill="#f5b800" />
+    </svg>
+  );
+}
+
 // ============================ BERANDA ============================
 // Satu layar, satu tujuan: sapaan Qori satu baris, pelajaran berikutnya,
 // satu tombol LANJUT MAIN pas jempol, target satu baris. Sisanya
 // (quest, rencana, toko) ada di Profil.
 
 function HomeScreen({
-  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onReview,
+  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onReview, onExam,
 }: {
   state: GameState;
   upcoming: FlatLesson;
@@ -1343,6 +1524,7 @@ function HomeScreen({
   onOpenVerb: () => void;
   onOpenBank: () => void;
   onReview: () => void;
+  onExam: (unitId: string) => void;
 }) {
   const goalPct = Math.min(100, Math.round((state.today.xp / state.dailyGoal) * 100));
   const goalReached = state.today.xp >= state.dailyGoal;
@@ -1354,6 +1536,8 @@ function HomeScreen({
   const previewWords = upcoming.vocab.slice(0, 3);
   const nextSteps = ALL_LESSONS.slice(upcoming.index, upcoming.index + 3);
   const dueCount = dueSrs(state).length;
+  const exam = nextExam(state);
+  const readyExam = exam.ready;
 
   return (
     <div className="pb-2 pt-3">
@@ -1412,6 +1596,12 @@ function HomeScreen({
             <Zap size={13} /> Boost XP 2x aktif
           </p>
         )}
+        {!allDone && exam.next && (
+          <p className="mt-2 flex items-center gap-1.5 text-sm font-bold opacity-95">
+            <GraduationCap size={17} />
+            Ujian Pengulangan terbuka setelah unit ini selesai ({exam.next.lessonsDone}/{exam.next.lessonsTotal} pelajaran)
+          </p>
+        )}
         <button
           type="button"
           data-sound="primary"
@@ -1441,6 +1631,32 @@ function HomeScreen({
           {doneCount} dari {ALL_LESSONS.length} level selesai · koin ∞ tidak akan habis
         </p>
       </section>
+
+      {readyExam && (
+        <button
+          type="button"
+          onClick={() => onExam(readyExam.unitId)}
+          aria-label={`Ujian Pengulangan unit ${readyExam.unitTitle} siap, 12 soal campuran. Ketuk untuk mulai.`}
+          className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#e8f7d9] p-3.5 text-left"
+          style={{ borderBottomColor: "var(--accent-dark)" }}
+        >
+          <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-white" style={{ "--node-shadow": "var(--accent-dark)" } as React.CSSProperties}>
+            <GraduationCap size={24} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-lg font-bold leading-tight text-[var(--good-text)]">
+              Ujian Pengulangan siap!
+            </span>
+            <span className="block text-sm font-semibold text-[var(--good-text)]">
+              Unit {readyExam.unitTitle} · 12 soal campuran
+              {readyExam.record
+                ? ` · skor terakhir ${readyExam.record.last}, lulus ${EXAM_PASS_SCORE}+`
+                : " · buktikan ingatanmu, tidak mengunci belajar"}
+            </span>
+          </span>
+          <Play size={20} className="shrink-0 text-[var(--accent-dark)]" fill="currentColor" />
+        </button>
+      )}
 
       {dueCount > 0 && (
         <button
@@ -1489,6 +1705,35 @@ function HomeScreen({
           <span className="block text-sm font-semibold text-[var(--info-text)]">{BANK_TOTAL} kata + bunyinya</span>
         </button>
       </div>
+
+      {/* Satu pintu masuk, dua aplikasi terpisah: kartu besar ke
+          Belajar Public Speaking, di bawah tombol utama agar tidak
+          menghalangi LANJUT MAIN dan tidak mengubah progres di sini. */}
+      <a
+        href="https://belajar-public-speaking-id.vercel.app"
+        target="_blank"
+        rel="noreferrer"
+        aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
+        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#eef2ff] p-4 text-left"
+        style={{ borderBottomColor: "#4338ca" }}
+      >
+        <span className="flex shrink-0 flex-col items-center">
+          <BiboAvatar size={64} />
+          <span className="text-xs font-black leading-tight text-[#4338ca]">Bibo</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[22px] font-bold leading-tight text-[#312e81]">
+            Belajar Public Speaking
+          </span>
+          <span className="mt-0.5 block font-semibold leading-snug text-[#4338ca]">
+            Latihan berani bicara di depan umum bareng Bibo, dari nol sampai percaya diri.
+          </span>
+          <span className="mt-1.5 inline-block rounded-full bg-[#4f46e5] px-3 py-1 font-display text-sm font-bold text-white">
+            Buka aplikasinya
+          </span>
+        </span>
+        <Play size={24} className="shrink-0 text-[#4338ca]" fill="currentColor" />
+      </a>
 
       {nextSteps.length > 1 && (
         <section className="mt-4" aria-label="Jalur belajar berikutnya">
@@ -1705,13 +1950,13 @@ function TodayPanel({
 // checkpoint unit hanya label teks kecil, satu chip "Posisi saya".
 
 function LearnScreen({
-  state, onOpenVerb, onOpenBank, onOpenLesson, onBoss, onLocked,
+  state, onOpenVerb, onOpenBank, onOpenLesson, onExam, onLocked,
 }: {
   state: GameState;
   onOpenVerb: () => void;
   onOpenBank: () => void;
   onOpenLesson: (l: FlatLesson) => void;
-  onBoss: (unitId: string) => void;
+  onExam: (unitId: string) => void;
   onLocked: (message?: string) => void;
 }) {
   const current = nextLesson(state);
@@ -1805,7 +2050,7 @@ function LearnScreen({
         const lessonsTopDown = [...unitLessons].reverse();
         return (
           <div key={unit.id}>
-            {/* Mini boss di puncak unit */}
+            {/* Ujian Pengulangan di puncak unit */}
             <div className="relative grid justify-items-center py-2">
               <span
                 aria-hidden="true"
@@ -1816,14 +2061,16 @@ function LearnScreen({
                   type="button"
                   aria-label={
                     unitComplete
-                      ? `Mini Boss ${unit.title}: tantangan akhir unit, 10 soal campuran. Ketuk untuk melawan.`
-                      : `Mini Boss ${unit.title} terkunci. Selesaikan ${unitLessons.length - unitDone} pelajaran lagi di unit ini.`
+                      ? state.exams[unit.id]?.passed
+                        ? `Ujian Pengulangan ${unit.title}, sudah lulus skor terbaik ${state.exams[unit.id]?.best}. Ketuk untuk mengulang ujian.`
+                        : `Ujian Pengulangan ${unit.title} siap: 12 soal campuran materi unit ini. Ketuk untuk mulai.`
+                      : `Ujian Pengulangan ${unit.title} belum terbuka. Selesaikan ${unitLessons.length - unitDone} pelajaran lagi di unit ini.`
                   }
                   onClick={() =>
                     unitComplete
-                      ? onBoss(unit.id)
+                      ? onExam(unit.id)
                       : onLocked(
-                          `Mini boss terbuka setelah semua pelajaran unit "${unit.title}" selesai (${unitDone}/${unitLessons.length}).`,
+                          `Ujian Pengulangan terbuka setelah semua pelajaran unit "${unit.title}" selesai (${unitDone}/${unitLessons.length}). Belajar berikutnya tidak terkunci oleh ujian.`,
                         )
                   }
                   className="node3d relative flex h-[58px] w-[58px] items-center justify-center rounded-full"
@@ -1833,10 +2080,16 @@ function LearnScreen({
                     "--node-shadow": unitComplete ? "var(--gold-dark)" : "var(--locked-shadow)",
                   } as React.CSSProperties}
                 >
-                  {unitComplete ? <Crown size={27} /> : <Lock size={23} />}
+                  {unitComplete ? <GraduationCap size={28} /> : <Lock size={23} />}
                 </button>
-                <span className="mt-1 text-center text-[13px] font-bold text-[var(--dim)]">
-                  Mini Boss{unitComplete ? " · 10 soal" : ` · ${unitDone}/${unitLessons.length}`}
+                <span className="mt-1 max-w-[170px] text-center text-[13px] font-bold leading-tight text-[var(--dim)]">
+                  {unitComplete
+                    ? state.exams[unit.id]?.passed
+                      ? `Ujian lulus · ${state.exams[unit.id]?.best} · ulangi?`
+                      : state.exams[unit.id]
+                        ? `Ujian Pengulangan · terakhir ${state.exams[unit.id]?.last}`
+                        : "Ujian Pengulangan · siap!"
+                    : `Ujian · ${unitDone}/${unitLessons.length} pelajaran`}
                 </span>
               </div>
             </div>
@@ -1965,7 +2218,12 @@ function PracticeScreen({
   const level = cefrEstimate(state);
   const [freeSkill, setFreeSkill] = useState<SkillId>("vocabulary");
   const [freeLevel, setFreeLevel] = useState<string>(level);
-  const [examUnit, setExamUnit] = useState<string>(nextLesson(state).unit.id);
+  const examStatuses = unitExamStatuses(state);
+  const readyExams = examStatuses.filter((u) => u.ready);
+  const nextExamInfo = nextExam(state);
+  const [examUnit, setExamUnit] = useState<string>(
+    () => nextExam(state).ready?.unitId ?? readyExams[readyExams.length - 1]?.unitId ?? "",
+  );
 
   const SKILLS: { id: SkillId; label: string }[] = [
     { id: "vocabulary", label: "Kosakata" },
@@ -2120,31 +2378,53 @@ function PracticeScreen({
         </>
       ))}
 
-      {fold("Ujian & Tes Level", "Tes per unit, tes CEFR, simulasi ujian, cek level.", (
+      {fold("Ujian Pengulangan & Tes", "Ujian setelah belajar satu unit, tes CEFR, simulasi, cek level.", (
         <>
           <div className="py-3">
-            <p className="font-display text-lg font-bold leading-tight">Tes per Unit</p>
-            <p className="text-sm font-semibold text-[var(--dim)]">Grammar, kosakata, listening, susun kalimat satu unit · 14 soal · ±10 menit</p>
-            <label className="mt-2 block">
-              <span className="sr-only">Pilih unit untuk tes</span>
-              <select
-                value={examUnit}
-                onChange={(e) => setExamUnit(e.target.value)}
-                aria-label="Pilih unit untuk tes"
-                className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 font-display font-bold"
-              >
-                {UNITS.map((u) => (
-                  <option key={u.id} value={u.id}>{u.cefr} · {u.title}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={() => onStart(`exam-unit-${examUnit}`)}
-              className="btn3d mt-2 w-full rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
-            >
-              Mulai Tes Unit
-            </button>
+            <p className="font-display text-lg font-bold leading-tight">Ujian Pengulangan Unit</p>
+            <p className="text-sm font-semibold text-[var(--dim)]">
+              Setelah satu unit selesai, uji ingatanmu: 12 soal campuran materi unit itu,
+              hasil + pembahasan di akhir, yang salah masuk Review Ingatan.
+              Lulus {EXAM_PASS_SCORE}+. Tidak mengunci belajar, boleh diulang kapan saja.
+            </p>
+            {readyExams.length > 0 ? (
+              <>
+                <label className="mt-2 block">
+                  <span className="sr-only">Pilih unit yang sudah selesai untuk ujian pengulangan</span>
+                  <select
+                    value={examUnit}
+                    onChange={(e) => setExamUnit(e.target.value)}
+                    aria-label="Pilih unit yang sudah selesai untuk ujian pengulangan"
+                    className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 font-display font-bold"
+                  >
+                    {readyExams.map((u) => (
+                      <option key={u.unitId} value={u.unitId}>
+                        {u.cefr} · {u.unitTitle}
+                        {u.record?.passed
+                          ? ` · lulus ${u.record.best}`
+                          : u.record
+                            ? ` · terakhir ${u.record.last}`
+                            : " · belum ujian"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => examUnit && onStart(`exam-unit-${examUnit}`)}
+                  aria-label="Mulai Ujian Pengulangan unit terpilih, 12 soal"
+                  className="btn3d mt-2 w-full rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
+                >
+                  Mulai Ujian Pengulangan
+                </button>
+              </>
+            ) : (
+              <p className="mt-2 rounded-2xl bg-[var(--surface2)] px-3.5 py-3 font-semibold text-[var(--dim)]">
+                {nextExamInfo.next
+                  ? `Ujian pertamamu terbuka setelah unit "${nextExamInfo.next.unitTitle}" selesai (${nextExamInfo.next.lessonsDone}/${nextExamInfo.next.lessonsTotal} pelajaran). Selesaikan pelajarannya di menu Belajar ya.`
+                  : "Selesaikan satu unit dulu, lalu ujian pengulangannya terbuka di sini dan di peta."}
+              </p>
+            )}
           </div>
           <div className="py-3">
             <p className="font-display text-lg font-bold leading-tight">Tes per Level CEFR</p>
@@ -2163,7 +2443,7 @@ function PracticeScreen({
               ))}
             </div>
           </div>
-          {row({ id: "exam-sim", title: "Simulasi Ujian", desc: "Kosakata, grammar, listening, reading, terjemahan", meta: "20 soal · ±20 menit", color: "#0b4a6b", dark: "#07344d", icon: GraduationCap })}
+          {row({ id: "exam-sim", title: "Simulasi Ujian", desc: "Campuran materi yang sudah kamu pelajari", meta: "20 soal · ±20 menit", color: "#0b4a6b", dark: "#07344d", icon: GraduationCap })}
           <button
             type="button"
             onClick={onPlacement}
@@ -3029,6 +3309,7 @@ function ProfileScreen({
         <button
           type="button"
           data-sound="none"
+          data-music-toggle="true"
           aria-pressed={state.music}
           aria-label={`Musik latar ${state.music ? "nyala" : "mati"}. Ketuk untuk ${state.music ? "mematikan" : "menyalakan"}.`}
           onClick={() => {
@@ -3339,13 +3620,15 @@ function LessonIntro({
 // Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.
 
 function FinishScreen({
-  info, onClose, onNext, onPractice,
+  info, onClose, onNext, onPractice, onExam,
 }: {
   info: FinishInfo;
   onClose: () => void;
   onNext: () => void;
   onPractice: () => void;
+  onExam: (unitId: string) => void;
 }) {
+  const unitExam = info.unitExam;
   const praise =
     info.accuracy === 100
       ? "Sempurna! Tanpa satu pun kesalahan."
@@ -3393,11 +3676,32 @@ function FinishScreen({
                 : "Saran Qori: naik ke level selanjutnya, atau pakai materinya di menu Bicara."}
           </p>
 
+          {unitExam && (
+            <div className="mt-5 w-full rounded-3xl border-2 border-[var(--accent)] bg-[var(--good-bg)] p-4">
+              <p className="flex items-center justify-center gap-2 font-display text-lg font-bold text-[var(--good-text)]">
+                <GraduationCap size={24} /> Unit selesai! Ujian Pengulangan terbuka
+              </p>
+              <p className="mt-1 text-sm font-semibold text-[var(--good-text)]">
+                12 soal campuran unit {unitExam.title}, hasil + pembahasan di akhir.
+                Tidak wajib dan tidak mengunci belajar — tapi bikin ingatanmu nempel lama.
+              </p>
+              <button
+                type="button"
+                data-sound="primary"
+                onClick={() => onExam(unitExam.unitId)}
+                aria-label={`Ikut Ujian Pengulangan unit ${unitExam.title} sekarang`}
+                className="btn3d mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display font-bold uppercase tracking-wide text-white"
+              >
+                Ikut Ujian Sekarang
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             data-sound="primary"
             onClick={info.isLesson && info.nextTitle ? onNext : onClose}
-            className="btn3d mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+            className={`btn3d ${unitExam ? "mt-3" : "mt-8"} flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white`}
           >
             {info.isLesson && info.nextTitle ? `Lanjut: ${info.nextTitle}` : "Lanjut"}
           </button>
@@ -3409,6 +3713,276 @@ function FinishScreen({
               Beranda
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================ UJIAN PENGULANGAN ============================
+// Pengantar singkat sebelum ujian + hasil dan pembahasan lengkap
+// sesudahnya, seperti les: tahu aturan mainnya, tahu salahnya di mana,
+// tahu harus mengulang apa. Avatar selalu menemani.
+
+function ExamIntro({
+  status, onClose, onStart,
+}: {
+  status: ReturnType<typeof unitExamStatuses>[number] | undefined;
+  onClose: () => void;
+  onStart: () => void;
+}) {
+  if (!status) return null;
+  return (
+    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+      <div className="pt-safe">
+        <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-16 pt-6">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Kembali, belum ikut ujian"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
+          >
+            <ChevronDown size={26} className="rotate-90" />
+          </button>
+
+          <div className="mt-2 flex flex-col items-center text-center">
+            <span className="node3d flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--gold)] text-[#5c4300]" style={{ "--node-shadow": "var(--gold-dark)" } as React.CSSProperties}>
+              <GraduationCap size={40} />
+            </span>
+            <p className="mt-3 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
+              {status.cefr} · Unit selesai
+            </p>
+            <h2 className="font-display text-[28px] font-bold leading-tight">
+              Ujian Pengulangan
+            </h2>
+            <p className="font-display text-lg font-bold text-[var(--dim)]">{status.unitTitle}</p>
+          </div>
+
+          <div className="mt-5">
+            <SpeechRow guide="teacher" mood="encourage" size={56}>
+              <p className="font-semibold leading-snug">
+                Ini ujian kecil seperti di les, untuk membuktikan materi unit ini
+                sudah nempel. Jawab dari ingatanmu ya — hasil dan pembahasannya
+                muncul setelah semua soal selesai.
+              </p>
+            </SpeechRow>
+          </div>
+
+          <ul className="mt-5 grid gap-2.5 font-semibold">
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              12 soal campuran dari materi unit ini saja: kosakata, listening,
+              grammar, susun kalimat, ketik, dan bicara.
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              Tanpa panduan bunyi dan tanpa bocoran jawaban di tengah ujian.
+              Soal bicara boleh dilewati.
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              Lulus skor {EXAM_PASS_SCORE}+. Materi yang salah otomatis masuk
+              Review Ingatan, dan ujian boleh diulang kapan saja.
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              Tidak mengunci belajar berikutnya — lanjut belajar selalu terbuka.
+            </li>
+          </ul>
+
+          {status.record && (
+            <p className="mt-4 text-center font-display font-bold text-[var(--dim)]">
+              {status.record.passed
+                ? `Sudah pernah lulus · skor terbaik ${status.record.best} · percobaan ke-${status.record.attempts + 1}`
+                : `Skor terakhir ${status.record.last} · percobaan ke-${status.record.attempts + 1}, kamu pasti bisa`}
+            </p>
+          )}
+
+          <button
+            type="button"
+            data-sound="primary"
+            onClick={onStart}
+            aria-label={`Mulai Ujian Pengulangan unit ${status.unitTitle}, 12 soal`}
+            className="btn3d mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+          >
+            <Play size={22} fill="currentColor" /> Mulai Ujian
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-2 py-2 font-display font-bold text-[var(--dim)] underline"
+          >
+            Nanti saja, lanjut belajar dulu
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExamResultScreen({
+  info, onClose, onNext, onRetry, onRepeatLesson, onReview,
+}: {
+  info: ExamResultInfo;
+  onClose: () => void;
+  onNext: () => void;
+  onRetry: () => void;
+  onRepeatLesson: () => void;
+  onReview: () => void;
+}) {
+  const wrong = info.records.filter((r) => !r.correct && !r.skipped);
+  const skipped = info.records.filter((r) => r.skipped);
+  const stars = info.score >= 90 ? 3 : info.score >= EXAM_PASS_SCORE ? 2 : 1;
+  return (
+    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+      {info.passed && <Confetti />}
+      <div className="pt-safe">
+        <div className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-16 pt-8 text-center">
+          <Mascot size={100} mood={info.passed ? "celebrate" : "encourage"} className="anim-bob" />
+          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <h2 className="mt-2 font-display text-3xl font-bold leading-tight">
+            {info.passed ? "Lulus Ujian!" : "Ujian Selesai"}
+          </h2>
+          <p className="mt-1 font-semibold text-[var(--dim)]">
+            Ujian Pengulangan · {info.cefr} · {info.unitTitle}
+          </p>
+
+          <div className="mt-4 flex gap-2" aria-label={`${stars} dari 3 bintang`}>
+            {[1, 2, 3].map((n) => (
+              <Star
+                key={n}
+                size={46}
+                className={n <= stars ? "anim-pop text-[var(--gold)]" : "text-[var(--border)]"}
+                fill="currentColor"
+                style={{ animationDelay: `${n * 0.15}s` }}
+              />
+            ))}
+          </div>
+
+          <p className="mt-3 font-display text-5xl font-bold leading-none">
+            {info.score}
+            <span className="text-2xl text-[var(--dim)]">/100</span>
+          </p>
+          <p className="mt-2 font-display font-bold text-[var(--dim)]">
+            {info.correct}/{info.total} benar · +{info.xp} XP · +{info.coins} koin
+            {" "}· skor terbaik {info.best} · percobaan ke-{info.attempts}
+          </p>
+          <p className="mt-3 max-w-md font-semibold text-[var(--dim)]">
+            {info.passed
+              ? info.score >= 90
+                ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
+                : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
+              : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length} materi yang salah sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
+          </p>
+
+          <div className="mt-6 grid w-full gap-2">
+            <button
+              type="button"
+              data-sound="primary"
+              onClick={onNext}
+              className="btn3d flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+            >
+              Lanjut Belajar
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onRetry}
+                aria-label="Ulangi Ujian Pengulangan unit ini"
+                className="eq-card flex items-center justify-center gap-2 px-3 py-3 font-display font-bold"
+              >
+                <RotateCcw size={19} /> Ulangi Ujian
+              </button>
+              <button
+                type="button"
+                onClick={onRepeatLesson}
+                aria-label="Ulangi pembelajaran unit ini dari pelajaran pertama"
+                className="eq-card flex items-center justify-center gap-2 px-3 py-3 font-display font-bold"
+              >
+                <BookOpen size={19} /> Ulangi Materi
+              </button>
+            </div>
+            <div className="flex items-center justify-center gap-6">
+              {wrong.length > 0 && (
+                <button type="button" onClick={onReview} className="py-2 font-display font-bold text-[var(--blue-dark)] underline">
+                  Review Ingatan ({wrong.length} materi)
+                </button>
+              )}
+              <button type="button" onClick={onClose} className="py-2 font-display font-bold text-[var(--dim)] underline">
+                Beranda
+              </button>
+            </div>
+          </div>
+
+          {/* Pembahasan per soal */}
+          <section className="mt-8 w-full text-left" aria-label="Pembahasan ujian">
+            <SpeechRow guide="teacher" mood="happy" size={52}>
+              <h3 className="font-display text-xl font-bold leading-snug">
+                Pembahasan — lihat salahmu di mana, biar tidak terulang.
+              </h3>
+            </SpeechRow>
+            <ol className="mt-4 grid gap-3">
+              {info.records.map((rec, i) => {
+                const ex = rec.exercise;
+                const question = ex.type === "listening"
+                  ? `Yang kamu dengar: “${ex.speakText ?? ""}”`
+                  : ex.type === "builder"
+                    ? `Susun kalimat: ${ex.prompt}`
+                    : ex.prompt || ex.instruction;
+                return (
+                  <li key={`${ex.id}-${i}`} className="eq-card p-4">
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display font-black text-white ${
+                          rec.correct ? "bg-[var(--accent)]" : rec.skipped ? "bg-[var(--locked-icon)]" : "bg-[var(--gold)]"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {rec.correct ? <Check size={19} strokeWidth={3.5} /> : rec.skipped ? "–" : <X size={19} strokeWidth={3.5} />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">
+                          Soal {i + 1} · {TYPE_LABELS[ex.type] ?? ex.type}
+                          {rec.correct ? " · Benar" : rec.skipped ? " · Dilewati" : " · Belum tepat"}
+                        </p>
+                        <p className="mt-1 font-display text-lg font-bold leading-snug">{question}</p>
+                        {ex.sub && ex.type !== "listening" && (
+                          <p className="mt-0.5 font-semibold text-[var(--dim)]">{ex.sub}</p>
+                        )}
+                        <p className="mt-2 font-semibold">
+                          Jawabanmu:{" "}
+                          <span className={rec.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}>
+                            {rec.skipped ? "(dilewati)" : rec.given?.trim() ? `“${rec.given.trim()}”` : "(kosong)"}
+                          </span>
+                        </p>
+                        {!rec.correct && (
+                          <p className="font-semibold">
+                            Jawaban benar: <span className="text-[var(--good-text)]">“{ex.answer}”</span>
+                          </p>
+                        )}
+                        <p className="mt-1 font-semibold text-[var(--dim)]">{ex.explain}</p>
+                        {ex.speakText && (
+                          <button
+                            type="button"
+                            aria-label={`Dengarkan jawaban soal ${i + 1}: ${ex.speakText}`}
+                            onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--info-bg)] px-3.5 py-1.5 font-display text-sm font-bold text-[var(--info-text)]"
+                          >
+                            <Volume2 size={16} /> Dengarkan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            {skipped.length > 0 && (
+              <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">
+                {skipped.length} soal dilewati tidak dihitung salah — berani mencoba lagi di ujian berikutnya ya.
+              </p>
+            )}
+          </section>
         </div>
       </div>
     </div>

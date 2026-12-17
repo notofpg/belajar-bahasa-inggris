@@ -7,7 +7,14 @@ import { listenOnce, playSound, recognitionSupported, speak, stopSpeaking, ttsSu
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
 
-export type AnswerRecord = { exercise: Exercise; correct: boolean; skipped?: boolean; retry?: boolean };
+export type AnswerRecord = {
+  exercise: Exercise;
+  correct: boolean;
+  skipped?: boolean;
+  retry?: boolean;
+  /** Jawaban yang diberikan pengguna (untuk pembahasan ujian). */
+  given?: string;
+};
 
 type Props = {
   title: string;
@@ -18,10 +25,17 @@ type Props = {
   onQuit: () => void;
   /** Tes penempatan: soal salah tidak diulang di akhir sesi. */
   noRetry?: boolean;
+  /**
+   * Mode Ujian Pengulangan: jawaban langsung tercatat tanpa dibocorkan
+   * benar/salah, tanpa ulangan soal di akhir, bantuan (panduan bunyi,
+   * tombol dengar jawaban) disembunyikan. Hasil + pembahasan lengkap
+   * muncul setelah semua soal selesai.
+   */
+  exam?: boolean;
 };
 
 export function LessonRunner({
-  title, exercises, sound, onAnswer, onFinish, onQuit, noRetry,
+  title, exercises, sound, onAnswer, onFinish, onQuit, noRetry, exam,
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
   const [queue, setQueue] = useState<Exercise[]>(exercises);
@@ -104,15 +118,20 @@ export function LessonRunner({
     : ex.type === "match" ? false
     : selected.length > 0;
 
-  function record(correct: boolean, skipped = false) {
+  function record(correct: boolean, skipped = false, given?: string) {
     if (!ex) return;
     // Penjaga klik ganda: satu soal hanya tercatat sekali.
     if (recordedRef.current.has(index)) return;
     recordedRef.current.add(index);
-    const rec: AnswerRecord = { exercise: ex, correct, skipped, retry: isRetry };
+    const rec: AnswerRecord = { exercise: ex, correct, skipped, retry: isRetry, given };
     setRecords((r) => [...r, rec]);
     onAnswer(rec);
     setFeedback({ correct, skipped });
+    if (exam) {
+      // Ujian: bunyi netral saja, benar/salah tidak dibocorkan.
+      if (!skipped) playSound("select", sound);
+      return;
+    }
     if (!skipped) playSound(correct ? "correct" : "wrong", sound);
     if (!correct && !skipped) {
       setShake(true);
@@ -126,14 +145,14 @@ export function LessonRunner({
 
   function check() {
     if (!ex || feedback) return;
-    if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer));
-    else if (ex.type === "typing") record(answerMatches(typed, ex.answer));
+    if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer), false, builtSentence);
+    else if (ex.type === "typing") record(answerMatches(typed, ex.answer), false, typed.trim());
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
       const breakdown = speechBreakdown(spoken, ex.answer);
       setLastScore(breakdown);
-      record(breakdown.recognized >= 60);
-    } else record(selected === ex.answer);
+      record(breakdown.recognized >= 60, false, spoken);
+    } else record(selected === ex.answer, false, selected);
   }
 
   function next() {
@@ -168,7 +187,10 @@ export function LessonRunner({
       setMatchLeft("");
       playSound("select", sound);
       if (nextMatched.length === ex.pairs.length) {
-        setTimeout(() => record(matchErrors <= 1), 350);
+        setTimeout(() => record(
+          matchErrors <= 1, false,
+          ex.pairs?.map((p) => `${p.en} = ${p.id}`).join(" · "),
+        ), 350);
       }
     } else {
       setMatchErrors((e) => e + 1);
@@ -241,6 +263,7 @@ export function LessonRunner({
           {ex.type === "reading" && ex.sub && (
             <div className="mt-4 eq-card p-4">
               <p className="text-base leading-relaxed">{ex.sub}</p>
+              {!exam && (
               <button
                 type="button"
                 onClick={() => ex.speakText && speak(ex.speakText, ex.speakRate ?? 0.88)}
@@ -249,6 +272,7 @@ export function LessonRunner({
               >
                 <Volume2 size={18} /> Dengarkan teks
               </button>
+              )}
             </div>
           )}
 
@@ -258,6 +282,7 @@ export function LessonRunner({
                   dua avatar bergantian, jelas siapa bicara apa. */}
               <SpeechRow guide={speaker} mood="happy" size={56}>
                 <p className="text-lg font-bold">{ex.prompt}</p>
+                {!exam && (
                 <button
                   type="button"
                   aria-label={`Dengarkan kalimat ${GUIDE_INFO[speaker].name}`}
@@ -266,6 +291,7 @@ export function LessonRunner({
                 >
                   <Volume2 size={16} /> Dengarkan
                 </button>
+                )}
               </SpeechRow>
               <SpeechRow guide="you" mood="think" size={56} side="right">
                 <p className="font-display font-bold text-[var(--good-text)]">
@@ -334,7 +360,7 @@ export function LessonRunner({
                 <p className="min-w-0 break-words font-display text-[26px] font-bold leading-tight">{ex.prompt}</p>
                 {/* Tombol suara hanya untuk soal kosakata (prompt bahasa Inggris).
                     Di soal translate, suara akan membocorkan jawaban. */}
-                {ex.speakText && ex.type === "vocab" && (
+                {!exam && ex.speakText && ex.type === "vocab" && (
                   <button
                     type="button"
                     aria-label={`Dengarkan pengucapan ${ex.speakText}`}
@@ -345,12 +371,12 @@ export function LessonRunner({
                   </button>
                 )}
               </div>
-              {ex.type === "vocab" && (
+              {!exam && ex.type === "vocab" && (
                 <p className="mt-1 font-display font-bold text-[var(--blue-dark)]">
                   dibaca: {pronounceGuide(ex.prompt)}
                 </p>
               )}
-              {(ex.type === "grammar" || ex.type === "fill") && (
+              {!exam && (ex.type === "grammar" || ex.type === "fill") && (
                 <button
                   type="button"
                   aria-label="Dengarkan soal, bagian kosong dibaca blank"
@@ -370,7 +396,8 @@ export function LessonRunner({
             <div className="mt-5 grid gap-2.5">
               {ex.options.map((opt, optIndex) => {
                 const isSel = selected === opt;
-                const showState = feedback !== null;
+                // Ujian: pilihan tidak diwarnai benar/salah sebelum selesai.
+                const showState = feedback !== null && !exam;
                 const isAnswer = opt === ex.answer;
                 let cls = "border-[var(--border)] bg-[var(--surface)]";
                 if (showState && isAnswer) cls = "border-[var(--accent)] bg-[var(--good-bg)] text-[var(--good-text)]";
@@ -427,7 +454,9 @@ export function LessonRunner({
                 ))}
               </div>
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Ketuk kata untuk menyusun. Ketuk tombol suara kecil untuk mendengar bunyi kata itu.
+                {exam
+                  ? "Ketuk kata untuk menyusun kalimatnya."
+                  : "Ketuk kata untuk menyusun. Ketuk tombol suara kecil untuk mendengar bunyi kata itu."}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {ex.words.map((w, wi) => {
@@ -438,9 +467,9 @@ export function LessonRunner({
                         type="button"
                         data-sound="select"
                         disabled={used || feedback !== null}
-                        aria-label={`Pilih kata ${w}, dibaca ${pronounceGuide(w)}`}
+                        aria-label={exam ? `Pilih kata ${w}` : `Pilih kata ${w}, dibaca ${pronounceGuide(w)}`}
                         onClick={() => setBuilt([...built, wi])}
-                        className={`rounded-l-xl border-2 border-b-4 px-3 py-2 font-display font-bold ${
+                        className={`${exam ? "rounded-xl" : "rounded-l-xl"} border-2 border-b-4 px-3 py-2 font-display font-bold ${
                           used
                             ? "border-transparent bg-[var(--border)] text-transparent"
                             : "border-[var(--border)] bg-[var(--surface)]"
@@ -448,6 +477,7 @@ export function LessonRunner({
                       >
                         {w}
                       </button>
+                      {!exam && (
                       <button
                         type="button"
                         aria-label={`Dengarkan kata ${w}`}
@@ -456,6 +486,7 @@ export function LessonRunner({
                       >
                         <Volume2 size={15} />
                       </button>
+                      )}
                     </span>
                   );
                 })}
@@ -500,7 +531,7 @@ export function LessonRunner({
               <SpeechRow guide="you" mood="think" size={56} side="right">
                 <p className="font-display text-2xl font-bold leading-snug text-[var(--good-text)]">{ex.prompt}</p>
                 {ex.sub && <p className="mt-1 font-semibold text-[var(--good-text)]">{ex.sub}</p>}
-                {!ex.recall && (
+                {!exam && !ex.recall && (
                   <button
                     type="button"
                     onClick={() => ex.speakText && speak(ex.speakText, ex.speakRate ?? 0.88)}
@@ -581,7 +612,7 @@ export function LessonRunner({
                         data-sound="select"
                         disabled={done || feedback !== null}
                         aria-pressed={matchLeft === p.en}
-                        aria-label={`Kata ${p.en}, dibaca ${pronounceGuide(p.en)}`}
+                        aria-label={exam ? `Kata ${p.en}` : `Kata ${p.en}, dibaca ${pronounceGuide(p.en)}`}
                         onClick={() => setMatchLeft(p.en)}
                         className={`min-w-0 flex-1 rounded-l-2xl border-2 border-b-4 px-3 py-3.5 font-display font-bold ${
                           done
@@ -641,7 +672,7 @@ export function LessonRunner({
             {ex.type === "speaking" && (
               <button
                 type="button"
-                onClick={() => record(false, true)}
+                onClick={() => record(false, true, "")}
                 className="eq-card px-4 py-3 font-display font-bold text-[var(--dim)]"
               >
                 Lewati
@@ -655,7 +686,7 @@ export function LessonRunner({
                 onClick={check}
                 className="btn3d flex-1 rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white"
               >
-                Periksa
+                {exam ? "Catat Jawaban" : "Periksa"}
               </button>
             )}
             {ex.type === "match" && (
@@ -666,28 +697,38 @@ export function LessonRunner({
           </div>
         ) : (
           <div
-            className={`anim-slide-up ${feedback.correct ? "bg-[var(--good-bg)]" : "bg-[var(--warn-bg)]"}`}
+            className={`anim-slide-up ${exam ? "bg-[var(--info-bg)]" : feedback.correct ? "bg-[var(--good-bg)]" : "bg-[var(--warn-bg)]"}`}
             role="status"
           >
             <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-4">
               <div className="relative shrink-0 text-center">
-                <Mascot size={54} mood={feedback.correct ? "proud" : "encourage"} />
+                <Mascot size={54} mood={exam ? "think" : feedback.correct ? "proud" : "encourage"} />
                 <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
                 <span
                   className={`absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
-                    feedback.correct ? "text-[var(--accent-dark)]" : "text-[var(--warn-text)]"
+                    exam ? "text-[var(--blue-dark)]" : feedback.correct ? "text-[var(--accent-dark)]" : "text-[var(--warn-text)]"
                   }`}
                   aria-hidden="true"
                 >
-                  {feedback.correct ? <Check size={16} strokeWidth={3.5} /> : <X size={16} strokeWidth={3.5} />}
+                  {exam || feedback.correct ? <Check size={16} strokeWidth={3.5} /> : <X size={16} strokeWidth={3.5} />}
                 </span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className={`font-display text-xl font-bold ${feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
-                  {feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
+                <p className={`font-display text-xl font-bold ${exam ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
+                  {exam
+                    ? feedback.skipped ? "Dilewati, tidak apa-apa." : "Jawaban tercatat."
+                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
                 </p>
-                <p className={`font-semibold ${feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>{ex.explain}</p>
-                {ex.type === "speaking" && lastScore !== null && (
+                {exam ? (
+                  <p className="font-semibold text-[var(--info-text)]">
+                    {index >= total - 1
+                      ? "Soal terakhir. Ketuk Selesai untuk melihat hasil dan pembahasannya."
+                      : "Hasil dan pembahasan muncul setelah semua soal selesai. Semangat!"}
+                  </p>
+                ) : (
+                  <p className={`font-semibold ${feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>{ex.explain}</p>
+                )}
+                {!exam && ex.type === "speaking" && lastScore !== null && (
                   <div className={`font-semibold ${feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                     <p>Kata dikenali: {lastScore.recognized}% · Kelengkapan: {lastScore.completeness}% ({lastScore.matched}/{lastScore.total} kata)</p>
                     <p>Kelancaran: {lastScore.fluencyLabel}. Kejelasan: {lastScore.clarityLabel}.</p>
@@ -695,10 +736,10 @@ export function LessonRunner({
                     <p className="text-sm">Ini dari kata yang dikenali mikrofon, bukan nilai pengucapan per bunyi.</p>
                   </div>
                 )}
-                {!feedback.correct && !feedback.skipped && !noRetry && !isRetry && ex.type !== "match" && (
+                {!exam && !feedback.correct && !feedback.skipped && !noRetry && !isRetry && ex.type !== "match" && (
                   <p className="font-semibold text-[var(--warn-text)]">Soal ini akan muncul sekali lagi di akhir sesi.</p>
                 )}
-                {ex.speakText && (
+                {!exam && ex.speakText && (
                   <button
                     type="button"
                     onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
@@ -732,15 +773,19 @@ export function LessonRunner({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Konfirmasi keluar">
           <div className="anim-pop w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 text-center">
             <Mascot size={80} mood="sad" className="mx-auto" />
-            <h3 className="mt-2 font-display text-xl font-bold">Keluar dari pelajaran?</h3>
-            <p className="mt-1 font-semibold text-[var(--dim)]">Kemajuan sesi ini tidak akan disimpan dan XP sesi ini tidak diberikan. Catatan kesalahan tetap tersimpan untuk review.</p>
+            <h3 className="mt-2 font-display text-xl font-bold">{exam ? "Keluar dari ujian?" : "Keluar dari pelajaran?"}</h3>
+            <p className="mt-1 font-semibold text-[var(--dim)]">
+              {exam
+                ? "Ujian ini tidak akan dinilai dan tidak ada XP. Kamu bisa mengulang ujian kapan saja, belajar berikutnya tetap terbuka."
+                : "Kemajuan sesi ini tidak akan disimpan dan XP sesi ini tidak diberikan. Catatan kesalahan tetap tersimpan untuk review."}
+            </p>
             <div className="mt-4 grid gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmQuit(false)}
                 className="btn3d rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold text-white"
               >
-                Lanjut belajar
+                {exam ? "Lanjut ujian" : "Lanjut belajar"}
               </button>
               <button
                 type="button"

@@ -134,12 +134,17 @@ export function notifySpeechEnded(): void {
 }
 
 let speechDuckTimer: ReturnType<typeof setTimeout> | null = null;
+// Mikrofon dihitung per sesi (bukan boolean): dua sesi yang tumpang
+// tindih tidak saling melepas ducking, dan sesi yang selesai duluan
+// tidak membuat musik keras lagi saat sesi lain masih merekam.
+let micSessions = 0;
 let micActive = false;
 
 /** Mikrofon aktif: musik latar pelan agar suara pengguna jelas terekam. */
 export function notifyMicActive(active: boolean): void {
-  micActive = active;
-  duckMusic(active || isSpeechActive());
+  micSessions = Math.max(0, micSessions + (active ? 1 : -1));
+  micActive = micSessions > 0;
+  duckMusic(micActive || isSpeechActive());
 }
 
 export function isSpeechActive(nowMs: number = Date.now()): boolean {
@@ -199,19 +204,51 @@ function ensureContext(): AudioContext | null {
     }
 
     // Aplikasi disembunyikan: tidurkan konteks agar tidak ada bunyi
-    // nyangkut dan hemat baterai. Ketukan berikutnya membangunkannya.
+    // nyangkut dan hemat baterai. Kembali terlihat: bangunkan dan
+    // pastikan lagu jalan lagi (sumber loop tidak pernah dobel).
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && audioCtx && audioCtx.state === "running") {
-        void audioCtx.suspend();
-      } else if (!document.hidden && musicWanted && audioCtx) {
-        // Kembali terlihat & musik memang menyala: lanjutkan lagunya.
-        void audioCtx.resume();
-        startMusicScheduler();
+        void audioCtx.suspend().catch(() => { /* abaikan */ });
+      } else if (!document.hidden && audioCtx) {
+        resumeContext(audioCtx);
+        if (musicWanted) startMusicEngine();
+      }
+    });
+
+    // Konteks bisa terinterupsi di tengah jalan (telepon masuk, aplikasi
+    // audio lain, ganti Bluetooth/headset): statusnya "suspended" atau
+    // "interrupted" (iOS). Dulu tidak ada yang membangunkannya, jadi
+    // musik putus diam-diam sampai pengguna mengetuk tombol berbunyi.
+    // Sekarang pulih otomatis selama aplikasi terlihat & musik menyala.
+    audioCtx.addEventListener?.("statechange", () => {
+      if (!audioCtx) return;
+      if (shouldResumeMusic(audioCtx.state, musicWanted, document.hidden)) {
+        resumeContext(audioCtx);
+      }
+      if (audioCtx.state === "running" && musicWanted && !document.hidden) {
+        startMusicEngine();
       }
     });
   }
-  if (audioCtx.state === "suspended") void audioCtx.resume();
+  if (audioCtx.state === "suspended" || (audioCtx.state as string) === "interrupted") {
+    resumeContext(audioCtx);
+  }
   return audioCtx;
+}
+
+function resumeContext(ctx: AudioContext): void {
+  try {
+    void ctx.resume().catch(() => { /* butuh ketukan pengguna; ketukan berikutnya mencoba lagi */ });
+  } catch {
+    /* abaikan */
+  }
+}
+
+/** Keputusan murni: bangunkan konteks audio yang tertidur/terinterupsi? */
+export function shouldResumeMusic(
+  state: string, wanted: boolean, hidden: boolean,
+): boolean {
+  return wanted && !hidden && (state === "suspended" || state === "interrupted");
 }
 
 /** Redam ekor bunyi tombol yang sedang berbunyi (mis. saat TTS mulai). */
@@ -397,8 +434,9 @@ const impulseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 function impulseBuffer(ctx: BaseAudioContext): AudioBuffer {
   let buf = impulseBuffers.get(ctx);
   if (!buf) {
-    // Ruang lembut ~2,6 detik: derau stereo yang memudar halus.
-    const seconds = 2.6;
+    // Ruang lembut ~1,9 detik: derau stereo yang memudar halus.
+    // (Lebih pendek dari versi lama agar render loop & HP ringan.)
+    const seconds = 1.9;
     const len = Math.floor(ctx.sampleRate * seconds);
     buf = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -774,22 +812,84 @@ export function scheduleMusicBar(
 }
 
 // ---------- Mesin pemutar musik ----------
+//
+// Perbaikan bug "musik kadang putus/error" (r5). Penyebab versi lama:
+// 1. Lagu disintesis nada demi nada selamanya (ratusan osilator +
+//    convolver reverb): di HP kelas bawah CPU audio bisa kehabisan
+//    napas sehingga bunyi putus-putus (underrun).
+// 2. Scheduler menjadwalkan bar pada waktu yang sudah lewat bila
+//    thread utama tersendat >2 detik: semua nada menumpuk berbunyi
+//    sekaligus (error/keras sesaat), lalu lagu terasa kacau.
+// 3. AudioContext yang terinterupsi (telepon, aplikasi lain,
+//    Bluetooth) tidak pernah dibangunkan: musik diam sampai ada
+//    ketukan tombol berbunyi.
+// 4. Ketuk cepat on/off membuat bus+gain baru tiap mulai, nada lama
+//    yang sudah terjadwal masih bisa bocor (dobel sesaat).
+//
+// Mesin baru: lagu dirender SEKALI di latar (OfflineAudioContext)
+// menjadi satu loop stereo yang sambungannya mulus persis (ekor
+// reverb/delay bar terakhir dilipat ke awal loop), lalu diputar oleh
+// SATU BufferSource loop. Beban CPU saat belajar nyaris nol, tidak
+// ada scheduler yang bisa telat, tidak ada nada dobel, ducking hanya
+// menggerakkan satu gain, dan sumber yang sama dipakai lagi saat
+// ketuk cepat on/off. Bila render offline tidak tersedia/gagal,
+// jatuh ke scheduler lama yang sudah diperbaiki (resync, bukan
+// menumpuk nada di masa lalu).
 
 let musicWanted = false;
 let musicVolume = 35;
 let musicDucked = false;
 let musicGainNode: GainNode | null = null;
-let musicBus: MusicBus | null = null;
-let musicTimer: ReturnType<typeof setInterval> | null = null;
-let nextBarAt = 0;
-let barCounter = 0;
+
+/** Panjang satu loop lagu (detik). */
+export function musicLoopSeconds(): number {
+  return MUSIC_LOOP_BARS * 4 * (60 / MUSIC_BPM);
+}
+
+/**
+ * Lipat ekor render (reverb/delay setelah loop berakhir) ke awal loop
+ * agar sambungan loop mulus persis tanpa klik/jeda. Murni, teruji:
+ * keluaran[i] = data[i] + (data[loopSamples + i] atau 0).
+ */
+export function foldLoopTail(data: Float32Array, loopSamples: number): Float32Array {
+  const out = new Float32Array(loopSamples);
+  for (let i = 0; i < loopSamples; i++) {
+    out[i] = (data[i] ?? 0) + (data[loopSamples + i] ?? 0);
+  }
+  return out;
+}
+
+/**
+ * Keputusan scheduler cadangan: bar berikutnya dijadwalkan kapan?
+ * Bila jadwal sudah tertinggal di masa lalu (thread tersendat,
+ * konteks baru bangun), lompat ke "sekarang + sedikit" dan lewati bar
+ * yang terlewat — JANGAN menjadwalkan nada di masa lalu karena
+ * semuanya akan berbunyi menumpuk sekaligus.
+ */
+export function nextBarSchedule(
+  nextBarAt: number, now: number, barDur: number,
+): { scheduleAt: number; skippedBars: number } {
+  if (nextBarAt >= now + 0.03) return { scheduleAt: nextBarAt, skippedBars: 0 };
+  const skippedBars = Math.max(1, Math.ceil((now + 0.07 - nextBarAt) / barDur));
+  return { scheduleAt: now + 0.07, skippedBars };
+}
+
+function ensureMusicGain(ctx: AudioContext): GainNode | null {
+  if (!compressorNode) return null;
+  if (!musicGainNode) {
+    musicGainNode = ctx.createGain();
+    musicGainNode.gain.value = 0.0001;
+    musicGainNode.connect(compressorNode);
+  }
+  return musicGainNode;
+}
 
 function applyMusicGain(fadeSeconds = 0.35): void {
   if (!audioCtx || !musicGainNode) return;
   const target = musicWanted ? musicGainFor(musicVolume, musicDucked) : 0.0001;
   const now = audioCtx.currentTime;
   musicGainNode.gain.cancelScheduledValues(now);
-  musicGainNode.gain.setTargetAtTime(Math.max(0.0001, target), now, fadeSeconds / 3);
+  musicGainNode.gain.setTargetAtTime(Math.max(0.0001, target), now, Math.max(0.02, fadeSeconds / 3));
 }
 
 /** Pelankan (atau kembalikan) musik latar, mis. saat TTS/mikrofon aktif. */
@@ -798,29 +898,122 @@ export function duckMusic(ducked: boolean): void {
   applyMusicGain(ducked ? 0.18 : 0.6);
 }
 
-function startMusicScheduler(): void {
-  if (!musicWanted || typeof document === "undefined" || document.hidden) return;
-  const ctx = ensureContext();
-  if (!ctx || !compressorNode) return;
+// ----- Loop hasil render (jalur utama) -----
+
+let renderedLoop: AudioBuffer | null = null;
+let renderPromise: Promise<AudioBuffer | null> | null = null;
+let loopSource: AudioBufferSourceNode | null = null;
+let loopStopTimer: ReturnType<typeof setTimeout> | null = null;
+let musicGeneration = 0;
+
+async function renderMusicLoop(ctx: AudioContext): Promise<AudioBuffer | null> {
+  const w = window as unknown as Record<string, unknown>;
+  const OfflineCtor = (w.OfflineAudioContext ?? w.webkitOfflineAudioContext) as
+    | (new (channels: number, length: number, sampleRate: number) => OfflineAudioContext)
+    | undefined;
+  if (!OfflineCtor) return null;
+  const sampleRate = ctx.sampleRate;
+  const barDur = (60 / MUSIC_BPM) * 4;
+  const loopSamples = Math.round(musicLoopSeconds() * sampleRate);
+  // Render loop + ekor 3,2 detik untuk reverb/delay/pad terakhir.
+  const tailSamples = Math.round(3.2 * sampleRate);
+  const offline = new OfflineCtor(2, loopSamples + tailSamples, sampleRate);
+  const bus = createMusicBus(offline, offline.destination);
+  for (let bar = 0; bar < MUSIC_LOOP_BARS; bar++) {
+    scheduleMusicBar(offline, bus, bar, bar * barDur);
+  }
+  const rendered = await offline.startRendering();
+  const loop = ctx.createBuffer(2, loopSamples, sampleRate);
+  let peak = 0;
+  const channels: Float32Array[] = [];
+  for (let ch = 0; ch < 2; ch++) {
+    const folded = foldLoopTail(rendered.getChannelData(ch), loopSamples);
+    channels.push(folded);
+    for (let i = 0; i < folded.length; i += 16) {
+      const v = Math.abs(folded[i] ?? 0);
+      if (v > peak) peak = v;
+    }
+  }
+  // Jaga puncak di bawah clipping (lipatan ekor bisa menambah level).
+  const scale = peak > 0.92 ? 0.92 / peak : 1;
+  for (let ch = 0; ch < 2; ch++) {
+    const target = loop.getChannelData(ch);
+    const source = channels[ch] as Float32Array;
+    for (let i = 0; i < loopSamples; i++) target[i] = (source[i] ?? 0) * scale;
+  }
+  return loop;
+}
+
+function startLoopSource(ctx: AudioContext, buffer: AudioBuffer): void {
+  const gain = ensureMusicGain(ctx);
+  if (!gain) return;
+  if (loopSource) {
+    // Ketuk cepat off->on: pakai sumber yang sama, batalkan penghentian.
+    // Tidak pernah ada dua sumber lagu berbunyi bersamaan.
+    if (loopStopTimer) clearTimeout(loopStopTimer);
+    loopStopTimer = null;
+    applyMusicGain(0.5);
+    return;
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.connect(gain);
+  source.onended = () => {
+    if (loopSource === source) loopSource = null;
+    try { source.disconnect(); } catch { /* sudah lepas */ }
+  };
+  loopSource = source;
+  source.start();
+  applyMusicGain(0.9);
+}
+
+function stopLoopSource(): void {
+  if (!loopSource) return;
+  const source = loopSource;
+  if (loopStopTimer) clearTimeout(loopStopTimer);
+  // Fade-out dulu lewat gain bersama, baru sumber dihentikan. Bila
+  // pengguna menyalakan lagi sebelum timer ini jalan, sumber yang
+  // sama dipakai lagi (lihat startLoopSource).
+  loopStopTimer = setTimeout(() => {
+    loopStopTimer = null;
+    if (loopSource === source && !musicWanted) {
+      loopSource = null;
+      try { source.stop(); } catch { /* sudah berhenti */ }
+      try { source.disconnect(); } catch { /* sudah lepas */ }
+    }
+  }, 700);
+}
+
+// ----- Scheduler cadangan (bila render offline tidak bisa) -----
+
+let musicBus: MusicBus | null = null;
+let musicTimer: ReturnType<typeof setInterval> | null = null;
+let nextBarAt = 0;
+let barCounter = 0;
+
+function startMusicScheduler(ctx: AudioContext): void {
+  const gain = ensureMusicGain(ctx);
+  if (!gain) return;
   if (musicBus && musicTimer) {
     applyMusicGain(0.4);
     return;
   }
   if (!musicBus) {
-    // Bus baru tiap mulai: nada lama yang sudah terjadwal dari sesi
-    // sebelumnya tidak bisa bocor masuk lagi saat musik dinyalakan ulang.
-    musicGainNode = ctx.createGain();
-    musicGainNode.gain.value = 0.0001;
-    musicGainNode.connect(compressorNode);
-    musicBus = createMusicBus(ctx, musicGainNode);
+    musicBus = createMusicBus(ctx, gain);
     nextBarAt = ctx.currentTime + 0.07;
   }
   const barDur = (60 / MUSIC_BPM) * 4;
   const tick = () => {
     if (!musicWanted || !audioCtx || !musicBus) return;
-    // Jadwalkan bar berikutnya di depan pada jam audio: sambungan antar-bar
-    // dan antar-loop mulus, tanpa jeda walau timer browser tersendat.
-    while (nextBarAt < audioCtx.currentTime + barDur * 0.75) {
+    if (audioCtx.state !== "running") return; // tunggu konteks bangun
+    // Resync bila tertinggal: lewati bar yang terlewat, jangan tumpuk.
+    const decision = nextBarSchedule(nextBarAt, audioCtx.currentTime, barDur);
+    if (decision.skippedBars > 0) {
+      barCounter += decision.skippedBars;
+      nextBarAt = decision.scheduleAt;
+    }
+    while (nextBarAt < audioCtx.currentTime + barDur * 0.6) {
       scheduleMusicBar(audioCtx, musicBus, barCounter, nextBarAt);
       barCounter += 1;
       nextBarAt += barDur;
@@ -835,35 +1028,71 @@ function stopMusicScheduler(): void {
   if (musicTimer) clearInterval(musicTimer);
   musicTimer = null;
   const bus = musicBus;
-  const gainNode = musicGainNode;
   musicBus = null;
-  musicGainNode = null;
-  if (audioCtx && gainNode) {
-    const now = audioCtx.currentTime;
-    gainNode.gain.cancelScheduledValues(now);
-    gainNode.gain.setTargetAtTime(0.0001, now, 0.1);
-    // Lepas bus setelah fade-out agar ekor reverb tidak terpotong kasar
-    // dan nada terjadwal tidak menggantung.
-    setTimeout(() => {
-      bus?.dispose();
-      try { gainNode.disconnect(); } catch { /* sudah lepas */ }
-    }, 600);
+  if (bus) {
+    // Lepas bus setelah fade-out agar ekor reverb tidak terpotong kasar.
+    setTimeout(() => bus.dispose(), 700);
   }
+}
+
+/**
+ * Pastikan lagu jalan (bila memang menyala & aplikasi terlihat).
+ * Idempoten: dipanggil berkali-kali (ganti layar, volume digeser,
+ * konteks bangun) tidak pernah membuat lagu dobel.
+ */
+function startMusicEngine(): void {
+  if (!musicWanted || typeof document === "undefined" || document.hidden) return;
+  const ctx = ensureContext();
+  if (!ctx || !compressorNode) return;
+  ensureMusicGain(ctx);
+  if (renderedLoop) {
+    stopMusicScheduler();
+    startLoopSource(ctx, renderedLoop);
+    return;
+  }
+  if (loopSource) {
+    applyMusicGain(0.5);
+    return;
+  }
+  // Render loop sekali di latar; selama menunggu, lagu belum berbunyi
+  // (biasanya <1 detik). Generasi menjaga ketuk cepat on/off: hasil
+  // render hanya diputar bila musik masih menyala saat selesai.
+  const generation = musicGeneration;
+  if (!renderPromise) {
+    renderPromise = renderMusicLoop(ctx).catch(() => null);
+  }
+  void renderPromise.then((buffer) => {
+    renderPromise = null;
+    if (buffer) renderedLoop = buffer;
+    if (!musicWanted || generation !== musicGeneration) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    const liveCtx = ensureContext();
+    if (!liveCtx) return;
+    if (buffer) startLoopSource(liveCtx, buffer);
+    else startMusicScheduler(liveCtx); // render tidak bisa: scheduler cadangan
+  });
 }
 
 /**
  * Nyalakan/matikan musik latar + atur volumenya (0-100).
  * Dipanggil dari ketukan pengguna; sebelum ada ketukan browser memang
  * melarang audio, jadi aplikasi memanggil ini pada interaksi pertama.
+ * Menggeser volume hanya menggerakkan gain — lagu tidak pernah
+ * dimulai ulang, jadi tidak ada putus/dobel saat slider digeser.
  */
 export function setMusicEnabled(enabled: boolean, volume: number): void {
+  const wasWanted = musicWanted;
   musicWanted = enabled;
   musicVolume = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 35));
   try {
     if (enabled) {
-      startMusicScheduler();
+      if (!wasWanted) musicGeneration += 1;
+      startMusicEngine();
       applyMusicGain(0.5);
     } else {
+      musicGeneration += 1;
+      applyMusicGain(0.25);
+      stopLoopSource();
       stopMusicScheduler();
     }
   } catch {

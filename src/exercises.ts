@@ -1437,6 +1437,72 @@ export function unitTestSet(unitId: string): Exercise[] {
   ];
 }
 
+/**
+ * Ujian Pengulangan satu unit: 12 soal campuran HANYA dari pelajaran
+ * unit itu (materi yang sudah dipelajari), tanpa soal cocokkan dan
+ * tanpa bantuan berlebihan. Bentuk soal beragam seperti les:
+ * kosakata, terjemahan, listening, grammar, isi kosong, susun kalimat,
+ * ketik (mengingat aktif), percakapan/bacaan, dan speaking penutup.
+ * Target tidak berulang dalam satu ujian; soal berganti tiap percobaan
+ * agar mengulang ujian benar-benar menguji ingatan, bukan hafalan soal.
+ */
+export function unitExamSet(unitId: string, seedSuffix = ""): Exercise[] {
+  const lessons = ALL_LESSONS.filter((l) => l.unit.id === unitId);
+  const pool = lessons.length > 0 ? lessons : ALL_LESSONS.slice(0, 3);
+  const rand = rng(freshSeed(`exam-${unitId}${seedSuffix}`));
+  const used = new Set<string>();
+  const shuffledLessons = shuffle(pool, rand);
+  const lessonAt = (i: number): FlatLesson =>
+    shuffledLessons[i % shuffledLessons.length] as FlatLesson;
+  const tag = (ex: Exercise, lesson: FlatLesson): Exercise => ({
+    ...ex, tag: "exam", lessonId: lesson.id,
+  });
+
+  const list: Exercise[] = [];
+  const push = (ex: Exercise | null, lesson: FlatLesson) => {
+    if (ex) list.push(tag(ex, lesson));
+  };
+
+  // Pembuka ringan, lalu makin menuntut ingatan aktif.
+  push(vocabExercise(lessonAt(0), rand, false, "ex1", used), lessonAt(0));
+  push(listeningExercise(lessonAt(1), rand, "ex2", used), lessonAt(1));
+  push(grammarExerciseFor(lessonAt(0), rand, "ex3"), lessonAt(0));
+  push(vocabExercise(lessonAt(2), rand, true, "ex4", used), lessonAt(2));
+  push(fillExercise(lessonAt(1), rand, "ex5", used), lessonAt(1));
+  push(builderExercise(lessonAt(2), rand, "ex6", used), lessonAt(2));
+  push(grammarExerciseFor(lessonAt(1), rand, "ex7"), lessonAt(1));
+  // Percakapan atau bacaan dari unit ini bila ada; bila tidak ada,
+  // ganti terjemahan kalimat agar jumlah soal tetap 12.
+  const dialogueLesson = shuffledLessons.find((l) => l.dialogue);
+  const readingLesson = shuffledLessons.find((l) => l.reading);
+  if (dialogueLesson) {
+    push(dialogueExerciseFor(dialogueLesson, rand, "ex9"), dialogueLesson);
+  } else if (readingLesson) {
+    push(readingExerciseFor(readingLesson, rand, "ex9"), readingLesson);
+  } else {
+    const lesson = lessonAt(0);
+    push(
+      sentenceTranslateExerciseFor(
+        lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "ex9"),
+      lesson,
+    );
+  }
+  if (readingLesson && readingLesson !== dialogueLesson) {
+    push(readingExerciseFor(readingLesson, rand, "ex10"), readingLesson);
+  } else {
+    push(fillExercise(lessonAt(2), rand, "ex10", used), lessonAt(2));
+  }
+  // Mengingat aktif tanpa pilihan: ketik kata + ketik kalimat.
+  push(
+    vocabTypingExerciseFor(lessonAt(1), pickUnused(lessonAt(1).vocab, rand, used), "ex11"),
+    lessonAt(1),
+  );
+  push(typingExercise(lessonAt(2), rand, "ex12", used), lessonAt(2));
+  // Penutup berani bicara (boleh dilewati, tidak menghukum).
+  push(speakingExercise(lessonAt(0), rand, "ex13", used), lessonAt(0));
+  return list;
+}
+
 /** Tes per level CEFR: campuran pelajaran level itu (yang sudah terbuka). */
 export function cefrTestSet(cefr: string, unlocked: FlatLesson[]): Exercise[] {
   const inLevel = unlocked.filter((l) => l.unit.cefr === cefr);

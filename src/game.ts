@@ -1,7 +1,7 @@
 import { ALL_LESSONS, type FlatLesson } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.16-r4";
+export const APP_VERSION = "2026.12.17-r5";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -109,7 +109,29 @@ export type GameState = {
    * mulai dari titik ini.
    */
   jumpIndex: number;
+  /**
+   * Hasil Ujian Pengulangan per unit (kunci = id unit). Ujian terbuka
+   * setelah semua pelajaran unit selesai, boleh diulang kapan saja,
+   * dan TIDAK pernah mengunci pelajaran berikutnya.
+   */
+  exams: Record<string, ExamRecord>;
 };
+
+export type ExamRecord = {
+  /** Skor terbaik 0-100. */
+  best: number;
+  /** Skor percobaan terakhir 0-100. */
+  last: number;
+  attempts: number;
+  /** Pernah lulus (skor >= EXAM_PASS_SCORE). */
+  passed: boolean;
+  /** Tanggal percobaan terakhir YYYY-MM-DD. */
+  lastAt: string;
+};
+
+/** Nilai lulus Ujian Pengulangan. Di bawah ini bukan gagal total:
+ *  materi yang salah masuk Review Ingatan dan ujian boleh diulang. */
+export const EXAM_PASS_SCORE = 70;
 
 export const MAX_HEARTS = 5;
 export const HEART_REGEN_MS = 30 * 60 * 1000;
@@ -162,6 +184,7 @@ export function defaultState(): GameState {
     plan: null,
     tutorMode: "beginner",
     jumpIndex: 0,
+    exams: {},
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -387,6 +410,25 @@ export function normalizeState(raw: unknown): GameState {
       ? asString(r.tutorMode, 20)
       : "beginner",
     jumpIndex: clampInt(r.jumpIndex, 0, Math.max(0, ALL_LESSONS.length - 1), 0),
+    exams: (() => {
+      // Progres lama belum punya field ujian: mulai kosong, tidak ada
+      // yang hilang. Unit tak dikenal / nilai mustahil dibuang.
+      const knownUnits = new Set(ALL_LESSONS.map((l) => l.unit.id));
+      const out: Record<string, ExamRecord> = {};
+      for (const [unitId, value] of Object.entries(asRecord(r.exams))) {
+        if (!knownUnits.has(unitId)) continue;
+        const v = asRecord(value);
+        const best = clampInt(v.best, 0, 100, 0);
+        out[unitId] = {
+          best,
+          last: clampInt(v.last, 0, 100, best),
+          attempts: clampInt(v.attempts, 0, 100000, 0),
+          passed: v.passed === true || best >= EXAM_PASS_SCORE,
+          lastAt: /^\d{4}-\d{2}-\d{2}$/.test(asString(v.lastAt, 10)) ? asString(v.lastAt, 10) : "",
+        };
+      }
+      return out;
+    })(),
   };
 }
 
@@ -502,6 +544,88 @@ export function isUnlocked(s: GameState, index: number): boolean {
   return ALL_LESSONS.some((l) => l.index >= index && s.completed[l.id]);
 }
 
+// ============================ UJIAN PENGULANGAN ============================
+// Setelah semua pelajaran satu unit selesai, Ujian Pengulangan unit itu
+// terbuka: soal campuran materi unit tersebut, hasil + pembahasan di
+// akhir, yang salah masuk Review Ingatan. Ujian tidak pernah mengunci
+// pelajaran berikutnya dan boleh diulang kapan saja.
+
+export type UnitExamStatus = {
+  unitId: string;
+  unitTitle: string;
+  cefr: string;
+  lessonsDone: number;
+  lessonsTotal: number;
+  /** Semua pelajaran unit selesai: ujian bisa dimulai dan diulang. */
+  ready: boolean;
+  record: ExamRecord | null;
+};
+
+/** Status ujian semua unit, urut jalur belajar. */
+export function unitExamStatuses(s: GameState): UnitExamStatus[] {
+  const order: string[] = [];
+  const byUnit = new Map<string, FlatLesson[]>();
+  for (const lesson of ALL_LESSONS) {
+    if (!byUnit.has(lesson.unit.id)) {
+      byUnit.set(lesson.unit.id, []);
+      order.push(lesson.unit.id);
+    }
+    byUnit.get(lesson.unit.id)?.push(lesson);
+  }
+  return order.map((unitId) => {
+    const lessons = byUnit.get(unitId) ?? [];
+    const first = lessons[0];
+    const done = lessons.filter((l) => s.completed[l.id]).length;
+    return {
+      unitId,
+      unitTitle: first?.unit.title ?? unitId,
+      cefr: first?.unit.cefr ?? "A1",
+      lessonsDone: done,
+      lessonsTotal: lessons.length,
+      ready: lessons.length > 0 && done === lessons.length,
+      record: s.exams?.[unitId] ?? null,
+    };
+  });
+}
+
+/**
+ * Ujian berikutnya yang perlu perhatian pengguna:
+ * - `ready`: unit selesai tapi ujiannya belum lulus (paling awal).
+ * - `next`: unit yang sedang dikerjakan, untuk keterangan kapan ujian
+ *   berikutnya terbuka. Null bila semua unit tuntas & lulus.
+ */
+export function nextExam(s: GameState): {
+  ready: UnitExamStatus | null;
+  next: UnitExamStatus | null;
+} {
+  const statuses = unitExamStatuses(s);
+  const ready = statuses.find((u) => u.ready && !u.record?.passed) ?? null;
+  const upcoming = nextLesson(s);
+  const next = statuses.find((u) => u.unitId === upcoming.unit.id && !u.ready) ?? null;
+  return { ready, next };
+}
+
+/** Catat hasil satu percobaan ujian ke state (murni). */
+export function recordExamResult(
+  s: GameState, unitId: string, score: number, date = todayKey(),
+): GameState {
+  const prev = s.exams?.[unitId];
+  const clamped = Math.min(100, Math.max(0, Math.round(score)));
+  return {
+    ...s,
+    exams: {
+      ...(s.exams ?? {}),
+      [unitId]: {
+        best: Math.max(prev?.best ?? 0, clamped),
+        last: clamped,
+        attempts: (prev?.attempts ?? 0) + 1,
+        passed: Boolean(prev?.passed) || clamped >= EXAM_PASS_SCORE,
+        lastAt: date,
+      },
+    },
+  };
+}
+
 export type Quest = {
   id: string;
   title: string;
@@ -573,6 +697,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "placement-1", title: "Tahu Titik Awal", desc: "Selesaikan tes penempatan level", icon: "compass", test: (s) => s.placement !== null },
   { id: "speaking-20", title: "Berani Bicara", desc: "20 jawaban speaking benar", icon: "chat", test: (s) => (s.weakness.speaking?.right ?? 0) >= 20 },
   { id: "mastered-10", title: "Benar-Benar Paham", desc: "10 pelajaran dikuasai (skor terbaik 80%+)", icon: "award", test: (s) => Object.values(s.completed).filter((c) => c.best >= 80).length >= 10 },
+  { id: "exam-pass-1", title: "Lulus Ujian Pertama", desc: "Lulus Ujian Pengulangan satu unit (skor 70+)", icon: "award", test: (s) => Object.values(s.exams ?? {}).some((e) => e.passed) },
+  { id: "exam-pass-5", title: "Rajin Mengulang", desc: "Lulus Ujian Pengulangan 5 unit", icon: "crown", test: (s) => Object.values(s.exams ?? {}).filter((e) => e.passed).length >= 5 },
 ];
 
 /** Kembalikan achievement yang baru terbuka. */
