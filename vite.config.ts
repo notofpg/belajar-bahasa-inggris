@@ -17,7 +17,11 @@ function swCacheVersion(): Plugin {
       for (const name of readdirSync(join(dist, "assets")).sort()) hash.update(name);
       const version = hash.digest("hex").slice(0, 10);
       const swPath = join(dist, "sw.js");
-      writeFileSync(swPath, readFileSync(swPath, "utf8").replace(/english-quest-v\d+/, `english-quest-${version}`));
+      // Nama cache di public/sw.js adalah "belajar-bahasa-inggris-<versi>".
+      // Regex lama (/english-quest-v\d+/) tidak pernah cocok, jadi nama
+      // cache tidak pernah berubah dan aset build lama menumpuk selamanya
+      // di HP pengguna (r6).
+      writeFileSync(swPath, readFileSync(swPath, "utf8").replace(/belajar-bahasa-inggris-[^"]+/, `belajar-bahasa-inggris-${version}`));
     },
   };
 }

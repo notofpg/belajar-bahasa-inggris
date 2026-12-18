@@ -61,6 +61,10 @@ export function LessonRunner({
   const finishedRef = useRef(false);
   const [lastScore, setLastScore] = useState<SpeechBreakdown | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  // Suara benar-benar sudah mulai berbunyi (onstart TTS). Di antara
+  // ketukan dan onstart tampil status "Menyiapkan suara…" seketika,
+  // agar pengguna tahu ketukannya diterima walau TTS perangkat telat.
+  const [speechStarted, setSpeechStarted] = useState(false);
 
   const ex = queue[index];
   const total = queue.length;
@@ -80,11 +84,18 @@ export function LessonRunner({
     setMicError("");
     setLastScore(null);
     setSpeaking(false);
+    setSpeechStarted(false);
     if (ex?.type === "listening" && ex.speakText) {
       const t = setTimeout(() => {
         setSpeaking(true);
-        speak(ex.speakText as string, ex.speakRate ?? 0.88, () => setSpeaking(false));
-      }, 350);
+        setSpeechStarted(false);
+        speak(
+          ex.speakText as string,
+          ex.speakRate ?? 0.88,
+          () => { setSpeaking(false); setSpeechStarted(false); },
+          () => setSpeechStarted(true),
+        );
+      }, 150);
       return () => clearTimeout(t);
     }
     return undefined;
@@ -312,7 +323,13 @@ export function LessonRunner({
                 onClick={() => {
                   if (!ex.speakText) return;
                   setSpeaking(true);
-                  speak(ex.speakText, ex.speakRate ?? 0.88, () => setSpeaking(false));
+                  setSpeechStarted(false);
+                  speak(
+                    ex.speakText,
+                    ex.speakRate ?? 0.88,
+                    () => { setSpeaking(false); setSpeechStarted(false); },
+                    () => setSpeechStarted(true),
+                  );
                 }}
                 className="btn3d flex h-24 w-24 items-center justify-center rounded-[28px] bg-[var(--blue)] text-white"
                 style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
@@ -320,8 +337,15 @@ export function LessonRunner({
                 <Volume2 size={44} />
                 </button>
               </div>
-              <p className="font-semibold text-[var(--dim)]">
-                {GUIDE_INFO.friend.name} yang bicara — dengarkan baik-baik ya.
+              <p className="flex items-center gap-2 font-semibold text-[var(--dim)]" role="status">
+                {speaking && (
+                  <span className="music-bars text-[var(--blue)]" aria-hidden="true"><span /><span /><span /></span>
+                )}
+                {speaking
+                  ? speechStarted
+                    ? "Sedang berbunyi — dengarkan baik-baik ya."
+                    : "Menyiapkan suara…"
+                  : `${GUIDE_INFO.friend.name} yang bicara — dengarkan baik-baik ya.`}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -329,7 +353,13 @@ export function LessonRunner({
                   onClick={() => {
                     if (!ex.speakText) return;
                     setSpeaking(true);
-                    speak(ex.speakText, Math.max(0.5, (ex.speakRate ?? 0.88) - 0.3), () => setSpeaking(false));
+                    setSpeechStarted(false);
+                    speak(
+                      ex.speakText,
+                      Math.max(0.5, (ex.speakRate ?? 0.88) - 0.3),
+                      () => { setSpeaking(false); setSpeechStarted(false); },
+                      () => setSpeechStarted(true),
+                    );
                   }}
                   className="inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
                 >
@@ -339,7 +369,7 @@ export function LessonRunner({
                   <button
                     type="button"
                     aria-label="Hentikan suara"
-                    onClick={() => { stopSpeaking(); setSpeaking(false); }}
+                    onClick={() => { stopSpeaking(); setSpeaking(false); setSpeechStarted(false); }}
                     className="inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--red)]"
                   >
                     <Square size={16} fill="currentColor" /> Berhenti

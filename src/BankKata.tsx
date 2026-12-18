@@ -32,14 +32,16 @@ export function WordBank({
   const [query, setQuery] = useState("");
   const [openWord, setOpenWord] = useState("");
   const theme = BANK_THEMES.find((t) => t.id === themeId) ?? BANK_THEMES[0];
-  const words = useMemo(() => {
+  const { words, totalMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const base = q
       ? bankWords(level).filter(
           (w) => w.en.toLowerCase().includes(q) || w.id.toLowerCase().includes(q),
         )
       : bankWords(level, themeId);
-    return base.slice(0, 60);
+    // Maksimal 60 baris dirender agar layar ringan; jumlah sebenarnya
+    // tetap ditampilkan jujur di judul hasil cari.
+    return { words: base.slice(0, 60), totalMatches: base.length };
   }, [level, themeId, query]);
 
   return (
@@ -121,7 +123,7 @@ export function WordBank({
 
           <h3 className="mt-5 font-display text-xl font-bold">
             {query.trim()
-              ? `Hasil cari di level ${level} (${words.length})`
+              ? `Hasil cari di level ${level} (${totalMatches}${totalMatches > words.length ? `, ${words.length} pertama ditampilkan` : ""})`
               : `${theme?.title} · ${level} · ${words.length} kata`}
           </h3>
 
@@ -135,7 +137,7 @@ export function WordBank({
                 const key = `${w.themeId}-${w.level}-${w.en}`;
                 const open = openWord === key;
                 return (
-                  <article key={key} className="py-2.5">
+                  <article key={key} className="eq-cv py-2.5">
                     <div className="flex items-center gap-3">
                       <button
                         type="button"

@@ -161,6 +161,7 @@ let master: GainNode | null = null;
  */
 let compressorNode: AudioNode | null = null;
 let activeVoices = 0;
+let suspendedPopAt = -1;
 const lastPlayedAt: Partial<Record<SoundKind, number>> = {};
 const MAX_VOICES = 4;
 
@@ -229,6 +230,18 @@ function ensureContext(): AudioContext | null {
         startMusicEngine();
       }
     });
+
+    // Pemulihan pada ketukan berikutnya (r6): konteks yang
+    // terinterupsi (telepon, aplikasi audio lain, Bluetooth) sering
+    // hanya boleh dibangunkan dari gestur pengguna; resume otomatis
+    // di atas bisa ditolak diam-diam sehingga lagu terasa berhenti
+    // sendiri. Ketukan apa pun berikutnya membangunkan konteks dan
+    // memastikan lagu jalan lagi — idempoten, tidak pernah dobel.
+    document.addEventListener("pointerdown", () => {
+      if (!audioCtx || document.hidden) return;
+      if (audioCtx.state !== "running") resumeContext(audioCtx);
+      if (musicWanted) startMusicEngine();
+    }, { passive: true });
   }
   if (audioCtx.state === "suspended" || (audioCtx.state as string) === "interrupted") {
     resumeContext(audioCtx);
@@ -315,6 +328,14 @@ export function playSound(kind: SoundKind, enabled: boolean): void {
   try {
     const ctx = ensureContext();
     if (!ctx) return;
+    // Konteks tertidur: jam audio membeku, nada yang dijadwalkan
+    // sekarang akan berbunyi menumpuk saat konteks bangun (pop telat
+    // beruntun terasa seperti bug). Cukup satu bunyi yang menunggu;
+    // ketukan berikutnya selama tertidur tidak menumpuk lagi.
+    if (ctx.state !== "running") {
+      if (suspendedPopAt === ctx.currentTime) return;
+      suspendedPopAt = ctx.currentTime;
+    }
     lastPlayedAt[kind] = nowMs;
     for (const note of SOUND_SPECS[kind].notes) playNote(ctx, note);
   } catch {
@@ -904,7 +925,17 @@ let renderedLoop: AudioBuffer | null = null;
 let renderPromise: Promise<AudioBuffer | null> | null = null;
 let loopSource: AudioBufferSourceNode | null = null;
 let loopStopTimer: ReturnType<typeof setTimeout> | null = null;
-let musicGeneration = 0;
+let loopRestarts: number[] = [];
+
+/**
+ * Sample rate render loop musik (r6, perbaikan berat). Nada tertinggi
+ * lagu ini bel ±880 Hz dan harmonik piano lembut jauh di bawah
+ * 11 kHz, jadi render 22.050 Hz tidak terdengar beda untuk musik
+ * latar pelan, tapi buffer loop menyusut dari ±19 MB (48 kHz stereo
+ * 50,5 detik) menjadi ±9 MB dan CPU render/convolver separuhnya.
+ * BufferSource menyesuaikan sample rate buffer ke konteks otomatis.
+ */
+export const MUSIC_RENDER_SAMPLE_RATE = 22050;
 
 async function renderMusicLoop(ctx: AudioContext): Promise<AudioBuffer | null> {
   const w = window as unknown as Record<string, unknown>;
@@ -912,7 +943,7 @@ async function renderMusicLoop(ctx: AudioContext): Promise<AudioBuffer | null> {
     | (new (channels: number, length: number, sampleRate: number) => OfflineAudioContext)
     | undefined;
   if (!OfflineCtor) return null;
-  const sampleRate = ctx.sampleRate;
+  const sampleRate = Math.min(ctx.sampleRate, MUSIC_RENDER_SAMPLE_RATE);
   const barDur = (60 / MUSIC_BPM) * 4;
   const loopSamples = Math.round(musicLoopSeconds() * sampleRate);
   // Render loop + ekor 3,2 detik untuk reverb/delay/pad terakhir.
@@ -924,22 +955,30 @@ async function renderMusicLoop(ctx: AudioContext): Promise<AudioBuffer | null> {
   }
   const rendered = await offline.startRendering();
   const loop = ctx.createBuffer(2, loopSamples, sampleRate);
+  // Lipat ekor DI TEMPAT pada data hasil render (hanya sepanjang ekor
+  // yang perlu ditambahkan), lalu salin dengan copyToChannel bawaan
+  // browser. Cara lama menyalin seluruh loop dua kali lewat loop JS
+  // jutaan iterasi di thread utama — terasa macet di HP kelas bawah.
   let peak = 0;
-  const channels: Float32Array[] = [];
   for (let ch = 0; ch < 2; ch++) {
-    const folded = foldLoopTail(rendered.getChannelData(ch), loopSamples);
-    channels.push(folded);
-    for (let i = 0; i < folded.length; i += 16) {
-      const v = Math.abs(folded[i] ?? 0);
+    const data = rendered.getChannelData(ch);
+    for (let i = 0; i < tailSamples; i++) {
+      data[i] = (data[i] ?? 0) + (data[loopSamples + i] ?? 0);
+    }
+    for (let i = 0; i < loopSamples; i += 16) {
+      const v = Math.abs(data[i] ?? 0);
       if (v > peak) peak = v;
     }
   }
-  // Jaga puncak di bawah clipping (lipatan ekor bisa menambah level).
+  // Jaga puncak di bawah clipping (lipatan ekor bisa menambah level);
+  // penskalaan hanya berjalan bila memang perlu.
   const scale = peak > 0.92 ? 0.92 / peak : 1;
   for (let ch = 0; ch < 2; ch++) {
-    const target = loop.getChannelData(ch);
-    const source = channels[ch] as Float32Array;
-    for (let i = 0; i < loopSamples; i++) target[i] = (source[i] ?? 0) * scale;
+    const data = rendered.getChannelData(ch).subarray(0, loopSamples);
+    if (scale < 1) {
+      for (let i = 0; i < loopSamples; i++) data[i] = (data[i] ?? 0) * scale;
+    }
+    loop.copyToChannel(data, ch);
   }
   return loop;
 }
@@ -960,8 +999,27 @@ function startLoopSource(ctx: AudioContext, buffer: AudioBuffer): void {
   source.loop = true;
   source.connect(gain);
   source.onended = () => {
-    if (loopSource === source) loopSource = null;
+    const wasCurrent = loopSource === source;
+    if (wasCurrent) loopSource = null;
     try { source.disconnect(); } catch { /* sudah lepas */ }
+    // Sumber loop seharusnya tidak pernah berakhir sendiri. Bila
+    // berakhir tak terduga (interupsi perangkat) padahal musik masih
+    // menyala dan aplikasi terlihat, nyalakan lagi — terbatas agar
+    // tidak berputar tanpa akhir, dan tidak dobel karena sumber lama
+    // sudah lepas.
+    if (wasCurrent && musicWanted && !document.hidden && renderedLoop) {
+      const now = Date.now();
+      loopRestarts = loopRestarts.filter((t) => now - t < 10000);
+      if (loopRestarts.length < 3) {
+        loopRestarts.push(now);
+        setTimeout(() => {
+          if (musicWanted && !document.hidden && renderedLoop && !loopSource) {
+            const liveCtx = ensureContext();
+            if (liveCtx) startLoopSource(liveCtx, renderedLoop);
+          }
+        }, 300);
+      }
+    }
   };
   loopSource = source;
   source.start();
@@ -1055,16 +1113,34 @@ function startMusicEngine(): void {
     return;
   }
   // Render loop sekali di latar; selama menunggu, lagu belum berbunyi
-  // (biasanya <1 detik). Generasi menjaga ketuk cepat on/off: hasil
-  // render hanya diputar bila musik masih menyala saat selesai.
-  const generation = musicGeneration;
+  // (biasanya <1 detik). Render dimulai saat browser idle (r6) agar
+  // penjadwalan ratusan nada tidak berebut thread utama dengan
+  // ketukan pertama pengguna (ganti layar/buka pelajaran). Generasi
+  // menjaga ketuk cepat on/off: hasil render hanya diputar bila
+  // musik masih menyala saat selesai.
   if (!renderPromise) {
-    renderPromise = renderMusicLoop(ctx).catch(() => null);
+    renderPromise = new Promise<AudioBuffer | null>((resolve) => {
+      const begin = () => {
+        if (!musicWanted) {
+          resolve(null);
+          return;
+        }
+        renderMusicLoop(ctx).then(resolve, () => resolve(null));
+      };
+      const idle = (window as unknown as Record<string, unknown>).requestIdleCallback as
+        | ((cb: () => void, opts?: { timeout: number }) => void)
+        | undefined;
+      if (idle) idle(begin, { timeout: 1500 });
+      else setTimeout(begin, 300);
+    });
   }
   void renderPromise.then((buffer) => {
     renderPromise = null;
     if (buffer) renderedLoop = buffer;
-    if (!musicWanted || generation !== musicGeneration) return;
+    // Cukup periksa musicWanted: ketuk off->on selama render berjalan
+    // tetap harus berbunyi begitu render selesai (dulu pemeriksaan
+    // generasi membuat musik diam sampai ketukan berikutnya).
+    if (!musicWanted) return;
     if (typeof document !== "undefined" && document.hidden) return;
     const liveCtx = ensureContext();
     if (!liveCtx) return;
@@ -1081,16 +1157,13 @@ function startMusicEngine(): void {
  * dimulai ulang, jadi tidak ada putus/dobel saat slider digeser.
  */
 export function setMusicEnabled(enabled: boolean, volume: number): void {
-  const wasWanted = musicWanted;
   musicWanted = enabled;
   musicVolume = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 35));
   try {
     if (enabled) {
-      if (!wasWanted) musicGeneration += 1;
       startMusicEngine();
       applyMusicGain(0.5);
     } else {
-      musicGeneration += 1;
       applyMusicGain(0.25);
       stopLoopSource();
       stopMusicScheduler();

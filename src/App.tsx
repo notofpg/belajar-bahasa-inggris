@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import {
@@ -22,7 +22,7 @@ import { SpeakingStudio } from "./SpeakingStudio";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-difficultyLabel, dueSrs, isUnlocked, levelOf, makeProgressExport,
+difficultyLabel, dueSrs, levelOf, makeProgressExport,
 markStudied, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState,
@@ -227,7 +227,7 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => enqueueSave(stateRef.current), 500);
+    saveTimer.current = setTimeout(() => enqueueSave(stateRef.current), 1500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, ready]);
 
@@ -367,10 +367,20 @@ export function App() {
     setState(next);
   }
 
-  const unlockedLessons = useMemo(
-    () => ALL_LESSONS.filter((l) => isUnlocked(state, l.index) || state.completed[l.id]),
-    [state],
-  );
+  const unlockedLessons = useMemo(() => {
+    // Setara isUnlocked per pelajaran, tapi indeks selesai tertinggi
+    // dihitung sekali (dulu tiap pelajaran memindai 357 pelajaran).
+    let highestDone = -1;
+    for (const l of ALL_LESSONS) {
+      if (state.completed[l.id] && l.index > highestDone) highestDone = l.index;
+    }
+    return ALL_LESSONS.filter((l) =>
+      l.index === 0
+      || Boolean(state.completed[l.id])
+      || l.index <= state.jumpIndex
+      || highestDone >= l.index
+      || Boolean(ALL_LESSONS[l.index - 1] && state.completed[ALL_LESSONS[l.index - 1]?.id ?? ""]));
+  }, [state.completed, state.jumpIndex]);
   const upcoming = nextLesson(state);
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const lvl = levelOf(state.xp);
@@ -1010,7 +1020,7 @@ export function App() {
 
       {/* Header status: pill berwarna ringkas + tombol Musik yang jelas.
           Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
-      <header className="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg)]">
         <div className="pt-safe">
           <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5">
             <div
@@ -1977,7 +1987,152 @@ function LearnScreen({
   }, []);
 
   const offsets = [0, 52, 74, 52, 0, -52, -74, -52];
-  const unitsTopDown = [...UNITS].reverse();
+  const unitsTopDown = useMemo(() => [...UNITS].reverse(), []);
+  // Pelajaran per unit + total per gerbang CEFR dihitung sekali,
+  // bukan filter 357 pelajaran untuk tiap unit di tiap render.
+  const lessonsByUnit = useMemo(() => {
+    const map = new Map<string, FlatLesson[]>();
+    for (const lesson of ALL_LESSONS) {
+      const list = map.get(lesson.unit.id);
+      if (list) list.push(lesson);
+      else map.set(lesson.unit.id, [lesson]);
+    }
+    return map;
+  }, []);
+  const gateTotals = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const lesson of ALL_LESSONS) {
+      map.set(lesson.unit.cefr, (map.get(lesson.unit.cefr) ?? 0) + 1);
+    }
+    return map;
+  }, []);
+  // Indeks pelajaran selesai tertinggi: kunci terbuka/tidak tanpa
+  // memindai 357 pelajaran untuk tiap node (setara isUnlocked).
+  const highestDone = useMemo(() => {
+    let highest = -1;
+    for (const lesson of ALL_LESSONS) {
+      if (state.completed[lesson.id] && lesson.index > highest) highest = lesson.index;
+    }
+    return highest;
+  }, [state.completed]);
+  const lessonUnlocked = (lesson: FlatLesson): boolean =>
+    lesson.index === 0
+    || Boolean(state.completed[lesson.id])
+    || lesson.index <= state.jumpIndex
+    || highestDone >= lesson.index
+    || Boolean(ALL_LESSONS[lesson.index - 1] && state.completed[ALL_LESSONS[lesson.index - 1]?.id ?? ""]);
+
+  // Jendela render peta (r6, perbaikan berat): dulu 119 unit / 357
+  // level / 476 tombol dirender sekaligus — mount, layout halaman
+  // ±36.000px, dan memori DOM berat di HP kelas bawah. Sekarang hanya
+  // unit di sekitar posisi pengguna yang dirender; unit lain berupa
+  // placeholder setinggi perkiraan dan mengembang otomatis saat
+  // pengguna menggeser mendekatinya (sentinel IntersectionObserver).
+  // Peta tetap bawah-ke-atas dan semua unit tetap bisa dicapai.
+  const currentUnitIdx = Math.max(
+    0,
+    unitsTopDown.findIndex((u) => u.id === current.unit.id),
+  );
+  const [range, setRange] = useState(() => ({
+    start: Math.max(0, currentUnitIdx - 5),
+    end: Math.min(unitsTopDown.length, currentUnitIdx + 6),
+  }));
+  const topSentinelRef = useRef<HTMLDivElement>(null);
+  const bottomSentinelRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  // Jangkar kompensasi geser saat jendela mengembang ke atas:
+  // placeholder diganti isi asli yang tingginya sedikit beda, posisi
+  // unit jangkar dijaga tetap agar layar tidak melompat.
+  const anchorRef = useRef<{ idx: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const expand = (dir: "up" | "down") => {
+      if (dir === "up") {
+        const first = mapRef.current?.querySelector<HTMLElement>("[data-unit-idx]");
+        if (first) {
+          anchorRef.current = {
+            idx: Number(first.dataset.unitIdx ?? range.start),
+            top: first.getBoundingClientRect().top,
+          };
+        }
+      }
+      setRange((r) =>
+        dir === "up"
+          ? { ...r, start: Math.max(0, r.start - 10) }
+          : { ...r, end: Math.min(unitsTopDown.length, r.end + 10) },
+      );
+    };
+    // Placeholder yang terlihat ikut diamati: geser cepat/fling jauh
+    // melompati sentinel, dan tanpa ini pengguna mendarat di daerah
+    // placeholder kosong. Placeholder yang masuk layar mengembang
+    // jendela di sekitarnya (jendela berpindah bila lompatannya jauh,
+    // bukan menumbuhkan seluruh peta).
+    const expandTo = (idx: number, el: HTMLElement) => {
+      if (idx >= range.start && idx < range.end) return;
+      anchorRef.current = { idx, top: el.getBoundingClientRect().top };
+      setRange((r) => {
+        if (idx < r.start - 10 || idx >= r.end + 10) {
+          return {
+            start: Math.max(0, idx - 5),
+            end: Math.min(unitsTopDown.length, idx + 6),
+          };
+        }
+        return {
+          start: Math.min(r.start, Math.max(0, idx - 3)),
+          end: Math.max(r.end, Math.min(unitsTopDown.length, idx + 4)),
+        };
+      });
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          if (entry.target === topSentinelRef.current) expand("up");
+          else if (entry.target === bottomSentinelRef.current) expand("down");
+          else {
+            const idx = Number(
+              (entry.target as HTMLElement).dataset.placeholderIdx ?? -1,
+            );
+            if (idx >= 0) expandTo(idx, entry.target as HTMLElement);
+          }
+        }
+      },
+      { rootMargin: "1400px 0px" },
+    );
+    if (topSentinelRef.current) observer.observe(topSentinelRef.current);
+    if (bottomSentinelRef.current) observer.observe(bottomSentinelRef.current);
+    mapRef.current
+      ?.querySelectorAll("[data-placeholder-idx]")
+      .forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [range.start, range.end, unitsTopDown.length]);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    anchorRef.current = null;
+    const el = mapRef.current?.querySelector<HTMLElement>(
+      `[data-unit-idx="${anchor.idx}"]`,
+    );
+    if (!el) return;
+    const delta = el.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(delta) < 1) return;
+    // Geser wadah yang benar-benar bergeser (window di website,
+    // leluhur di dalam iframe Muse) sebesar selisih tinggi tadi.
+    let node: HTMLElement | null = el.parentElement;
+    while (node) {
+      const style = getComputedStyle(node);
+      if (
+        (style.overflowY === "auto" || style.overflowY === "scroll")
+        && node.scrollHeight > node.clientHeight
+      ) {
+        node.scrollTop += delta;
+        return;
+      }
+      node = node.parentElement;
+    }
+    document.scrollingElement?.scrollBy(0, delta);
+  }, [range.start, range.end]);
 
   return (
     <div className="py-4">
@@ -1990,7 +2145,17 @@ function LearnScreen({
         </div>
         <button
           type="button"
-          onClick={() => currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
+          onClick={() => {
+            // Jendela render mungkin sudah berpindah jauh; kembalikan
+            // ke sekitar posisi pengguna, lalu geser ke titiknya.
+            setRange({
+              start: Math.max(0, currentUnitIdx - 5),
+              end: Math.min(unitsTopDown.length, currentUnitIdx + 6),
+            });
+            setTimeout(() => {
+              currentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+            }, 80);
+          }}
           className="shrink-0 rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-2 font-display font-bold text-[var(--info-text)]"
         >
           Posisi saya
@@ -2039,17 +2204,37 @@ function LearnScreen({
         </p>
       </div>
 
+      <div ref={mapRef}>
+      {range.start > 0 && <div ref={topSentinelRef} aria-hidden="true" className="h-1" />}
       {unitsTopDown.map((unit, unitIdx) => {
-        const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === unit.id);
-        const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
-        const unitComplete = unitDone === unitLessons.length;
+        const unitLessons = lessonsByUnit.get(unit.id) ?? [];
         const nextUnit = unitsTopDown[unitIdx + 1];
         const showGate = !nextUnit || nextUnit.cefr !== unit.cefr;
-        const gateLessons = ALL_LESSONS.filter((l) => l.unit.cefr === unit.cefr);
-        const gateDone = gateLessons.filter((l) => state.completed[l.id]).length;
+        if (unitIdx < range.start || unitIdx >= range.end) {
+          // Placeholder setinggi perkiraan isi unit (node ujian +
+          // pelajaran + banner + gerbang) agar posisi geser stabil.
+          const estimated = 108 + unitLessons.length * 100 + 52 + (showGate ? 68 : 0);
+          return (
+            <div
+              key={unit.id}
+              aria-hidden="true"
+              data-placeholder-idx={unitIdx}
+              className="relative"
+              style={{ height: estimated }}
+            >
+              <span className="absolute bottom-0 left-1/2 top-0 -translate-x-1/2 border-l-[3px] border-dashed border-[var(--border)]" />
+            </div>
+          );
+        }
+        const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
+        const unitComplete = unitDone === unitLessons.length;
+        const gateTotal = gateTotals.get(unit.cefr) ?? 0;
+        const gateDone = ALL_LESSONS.filter(
+          (l) => l.unit.cefr === unit.cefr && state.completed[l.id],
+        ).length;
         const lessonsTopDown = [...unitLessons].reverse();
         return (
-          <div key={unit.id}>
+          <div key={unit.id} data-unit-idx={unitIdx}>
             {/* Ujian Pengulangan di puncak unit */}
             <div className="relative grid justify-items-center py-2">
               <span
@@ -2102,7 +2287,7 @@ function LearnScreen({
                 />
                 {lessonsTopDown.map((lesson) => {
                   const done = state.completed[lesson.id];
-                  const unlocked = isUnlocked(state, lesson.index);
+                  const unlocked = lessonUnlocked(lesson);
                   const isCurrent = !allDone && current.id === lesson.id;
                   const offset = offsets[lesson.index % offsets.length] ?? 0;
                   const LessonIcon = done ? Check : unlocked ? Star : Lock;
@@ -2189,13 +2374,17 @@ function LearnScreen({
             {showGate && (
               <div id={`gate-${unit.cefr}`} className="py-4 text-center">
                 <p className="inline-block rounded-full border-2 border-dashed border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 font-display text-base font-bold text-[var(--dim)]">
-                  Gerbang {unit.cefr}{unit.cefr === "A1" ? " · titik awal petualangan" : ` · ${gateDone}/${gateLessons.length} selesai`}
+                  Gerbang {unit.cefr}{unit.cefr === "A1" ? " · titik awal petualangan" : ` · ${gateDone}/${gateTotal} selesai`}
                 </p>
               </div>
             )}
           </div>
         );
       })}
+      {range.end < unitsTopDown.length && (
+        <div ref={bottomSentinelRef} aria-hidden="true" className="h-1" />
+      )}
+      </div>
     </div>
   );
 }
@@ -2562,6 +2751,10 @@ function TutorScreen({
   const [input, setInput] = useState("");
   const [micOn, setMicOn] = useState(false);
   const [micNote, setMicNote] = useState("");
+  const micStopRef = useRef<(() => void) | null>(null);
+  // Keluar layar saat mikrofon tutor menyala: hentikan, jangan
+  // tertinggal merekam/membuat musik pelan terus.
+  useEffect(() => () => micStopRef.current?.(), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const [failedText, setFailedText] = useState("");
   const [via, setVia] = useState<"gemini" | "builtin" | null>(null);
@@ -2853,7 +3046,12 @@ function TutorScreen({
             type="button"
             aria-label={micOn ? "Berhenti mendengarkan" : "Bicara dengan mikrofon"}
             onClick={() => {
-              if (micOn) return;
+              if (micOn) {
+                micStopRef.current?.();
+                micStopRef.current = null;
+                setMicOn(false);
+                return;
+              }
               setMicNote("");
               setMicOn(true);
               const stop = listenOnce(
@@ -2861,6 +3059,7 @@ function TutorScreen({
                 (msg) => setMicNote(msg),
                 () => setMicOn(false),
               );
+              micStopRef.current = stop;
               if (!stop) setMicOn(false);
             }}
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
@@ -2910,6 +3109,10 @@ function ProfileScreen({
   const [nameSaved, setNameSaved] = useState(false);
   const [view, setView] = useState<"ringkasan" | "pengaturan">("ringkasan");
   const [confirmReset, setConfirmReset] = useState(false);
+  // Volume musik lokal selama slider digeser: gain berubah seketika,
+  // tapi state aplikasi (render ulang semua layar + simpan progres)
+  // hanya diperbarui saat geseran selesai.
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const [resetting, setResetting] = useState(false);
   const [pendingImport, setPendingImport] = useState<GameState | null>(null);
 
@@ -3332,20 +3535,41 @@ function ProfileScreen({
         <label className="mt-3 block">
           <span className="flex items-center justify-between font-display font-bold">
             Volume musik
-            <span className="text-sm text-[var(--dim)]">{state.musicVolume}%</span>
+            <span className="text-sm text-[var(--dim)]">{volumeDraft ?? state.musicVolume}%</span>
           </span>
           <input
             type="range"
             min={0}
             max={100}
             step={5}
-            value={state.musicVolume}
+            value={volumeDraft ?? state.musicVolume}
             disabled={!state.music}
             aria-label="Volume musik latar"
             onChange={(e) => {
               const volume = Number(e.target.value);
+              setVolumeDraft(volume);
               setMusicEnabled(state.music, volume);
-              onUpdate((st) => ({ ...st, musicVolume: volume }));
+            }}
+            onPointerUp={() => {
+              if (volumeDraft !== null) {
+                const volume = volumeDraft;
+                setVolumeDraft(null);
+                onUpdate((st) => ({ ...st, musicVolume: volume }));
+              }
+            }}
+            onKeyUp={() => {
+              if (volumeDraft !== null) {
+                const volume = volumeDraft;
+                setVolumeDraft(null);
+                onUpdate((st) => ({ ...st, musicVolume: volume }));
+              }
+            }}
+            onBlur={() => {
+              if (volumeDraft !== null) {
+                const volume = volumeDraft;
+                setVolumeDraft(null);
+                onUpdate((st) => ({ ...st, musicVolume: volume }));
+              }
             }}
             className="eq-volume mt-2 w-full disabled:opacity-40"
           />

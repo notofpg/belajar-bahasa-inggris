@@ -460,6 +460,9 @@ export function exerciseTargetKey(ex: Exercise): string {
 type Candidate = {
   key: string;
   target: string;
+  /** ID numerik kunci/target untuk flag pemilihan yang cepat. */
+  keyId: number;
+  targetId: number;
   type: ExerciseType;
   tag?: string;
   lessonId?: string;
@@ -472,25 +475,53 @@ type Candidate = {
 
 const CEFR_IDX: Record<string, number> = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
 
-/** Semua kandidat soal dari pelajaran yang dibuka + verb. */
-function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidate[] {
+// Kandidat soal dibangun sekali lalu dipakai ulang (r6, perbaikan
+// berat): dulu tiap ketuk Latihan Cepat/Tantangan membangun ulang
+// belasan ribu kandidat + closure dari semua pelajaran terbuka, verb,
+// dan Bank Kata — terukur 6 ms (pemula) sampai 80 ms (357 pelajaran)
+// di desktop, berkali lipat di HP kelas bawah, terasa macet sesaat.
+// Kandidat per pelajaran tidak tergantung kesulitan, jadi di-cache per
+// pelajaran (WeakMap; pelajaran adalah konstanta modul). Kandidat
+// verb+bank hanya tergantung ambang kesulitan, di-cache per ambang.
+const lessonCandidateCache = new WeakMap<FlatLesson, Candidate[]>();
+const staticCandidateCache = new Map<string, Candidate[]>();
+// ID numerik untuk kunci/target kandidat: pemilihan soal memakai
+// array flag, bukan Set string yang dipindai belasan ribu kali.
+const candidateIds = new Map<string, number>();
+function candidateId(kind: string, value: string): number {
+  const key = `${kind}:${value}`;
+  let id = candidateIds.get(key);
+  if (id === undefined) {
+    id = candidateIds.size;
+    candidateIds.set(key, id);
+  }
+  return id;
+}
+
+function lessonCandidates(lesson: FlatLesson): Candidate[] {
+  const cached = lessonCandidateCache.get(lesson);
+  if (cached) return cached;
   const out: Candidate[] = [];
   const push = (
-    lesson: FlatLesson, type: ExerciseType, target: string, hardness: number,
+    lessonArg: FlatLesson, type: ExerciseType, target: string, hardness: number,
     build: Candidate["build"], keyBody: string, answer: string,
   ) => {
+    const key = `:${type}:${keyBody.toLowerCase().trim()}:${answer.toLowerCase().trim()}`.slice(0, 200);
+    const targetNorm = target.toLowerCase().trim();
     out.push({
-      key: `:${type}:${keyBody.toLowerCase().trim()}:${answer.toLowerCase().trim()}`.slice(0, 200),
-      target: target.toLowerCase().trim(),
+      key,
+      target: targetNorm,
+      keyId: candidateId("k", key),
+      targetId: candidateId("t", targetNorm),
       type,
-      lessonId: lesson.id,
-      lessonIndex: lesson.index,
-      cefrIdx: CEFR_IDX[lesson.unit.cefr] ?? 0,
+      lessonId: lessonArg.id,
+      lessonIndex: lessonArg.index,
+      cefrIdx: CEFR_IDX[lessonArg.unit.cefr] ?? 0,
       hardness,
-      build: (rand, id) => ({ ...build(rand, id), lessonId: lesson.id }),
+      build: (rand, id) => ({ ...build(rand, id), lessonId: lessonArg.id }),
     });
   };
-  for (const lesson of lessons) {
+  {
     for (const word of lesson.vocab) {
       push(lesson, "vocab", word.en, 0.05,
         (rand, id) => vocabExerciseFor(lesson, word, rand, false, id), word.en, word.id);
@@ -537,6 +568,20 @@ function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidat
         reading.text, reading.answer);
     }
   }
+  lessonCandidateCache.set(lesson, out);
+  return out;
+}
+
+/** Kandidat verb + Bank Kata; hanya tergantung ambang kesulitan. */
+function staticCandidates(difficulty: number): Candidate[] {
+  // Ambang yang benar-benar mengubah isi: varian verb/bank berubah di
+  // 0,75 dan level bank yang ikut berubah tiap difficulty melewati
+  // cefrIdx - 0,6. Di luar ambang itu isinya identik.
+  const includedLevels = [0, 1, 2, 3, 4].filter((i) => i <= difficulty + 0.6).length;
+  const bucket = `${difficulty < 0.75 ? 0 : 1}:${includedLevels}`;
+  const cached = staticCandidateCache.get(bucket);
+  if (cached) return cached;
+  const out: Candidate[] = [];
   // Verb: pemula kenal arti dulu; verb 2/3 masuk saat kesulitan naik.
   const verbVariants: { variant: VerbVariant; hardness: number; type: ExerciseType }[] =
     difficulty < 0.75
@@ -558,9 +603,12 @@ function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidat
   for (const verb of VERBS) {
     for (const { variant, hardness, type } of verbVariants) {
       if (variant === "kalimat-benar" && verb.v1 === verb.v2) continue;
+      const key = `verb:${type}:${variant}:${verb.v1}`.slice(0, 200);
       out.push({
-        key: `verb:${type}:${variant}:${verb.v1}`.slice(0, 200),
+        key,
         target: verb.v1,
+        keyId: candidateId("k", key),
+        targetId: candidateId("t", verb.v1),
         type,
         tag: "verb",
         lessonIndex: -1,
@@ -595,9 +643,12 @@ function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidat
       if (variant === "isi"
         && !word.example.toLowerCase().includes(word.en.toLowerCase())) continue;
       if (variant === "susun" && word.example.split(" ").length > 9) continue;
+      const key = `bank:${type}:${variant}:${word.en.toLowerCase()}:${word.level}`;
       out.push({
-        key: `bank:${type}:${variant}:${word.en.toLowerCase()}:${word.level}`,
+        key,
         target: word.en.toLowerCase(),
+        keyId: candidateId("k", key),
+        targetId: candidateId("t", word.en.toLowerCase()),
         type,
         tag: "bank",
         lessonIndex: -1,
@@ -607,6 +658,15 @@ function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidat
       });
     }
   }
+  staticCandidateCache.set(bucket, out);
+  return out;
+}
+
+/** Semua kandidat soal dari pelajaran yang dibuka + verb + Bank Kata. */
+function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidate[] {
+  const out: Candidate[] = [];
+  for (const lesson of lessons) out.push(...lessonCandidates(lesson));
+  out.push(...staticCandidates(difficulty));
   return out;
 }
 
@@ -735,6 +795,24 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
 
   const maxIndex = Math.max(...lessons.map((l) => l.index), 0);
   const targetHardness = 0.12 + difficulty * 0.17;
+  const lessonCapFor = (c: Candidate): number => {
+    if (opts.mode === "quick") {
+      // Latihan Cepat memang fokus: materi terakhir boleh mendominasi,
+      // materi lain hanya selingan.
+      return c.lessonId && c.lessonId === opts.focusLessonId
+        ? Math.ceil(count * 0.85)
+        : Math.max(2, Math.ceil(count / 3));
+    }
+    // Tantangan menyebar: bila materi terbuka banyak, satu pelajaran
+    // maksimal 2 soal agar sesi menyentuh banyak pelajaran berbeda.
+    return lessons.length >= 6
+      ? 2
+      : lessons.length >= 4
+        ? Math.ceil(count / 2)
+        : lessons.length >= 2
+          ? Math.ceil(count * 0.75)
+          : count;
+  };
   const weighted = candidates.map((c) => {
     let weight = 1;
     // Kesesuaian level materi dengan kesulitan pengguna.
@@ -768,8 +846,36 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
     // Acak berbobot (Efraimidis-Spirakis): urutan berganti tiap sesi,
     // kandidat berbobot besar cenderung di depan.
     const score = Math.pow(Math.max(rand(), 1e-9), 1 / Math.max(weight, 1e-6));
-    return { c, score };
-  }).sort((a, b) => b.score - a.score);
+    return {
+      c,
+      score,
+      keyId: c.keyId,
+      targetId: c.targetId,
+      recentRank: recentRank.get(c.key) ?? -1,
+      cap: lessonCapFor(c),
+    };
+  });
+  // Saring kandidat teratas (r6): pemilihan memindai pool tiap soal,
+  // jadi pool dibatasi 1.200 skor tertinggi + 80 bank + 80 verb
+  // teratas (kuota bank/verb tetap terpenuhi) + semua soal yang baru
+  // muncul (untuk jalan terakhir anti-berulang). Kandidat di luar itu
+  // praktis tidak pernah terpilih (pengali keragaman maksimal 1,7x).
+  const pool = (() => {
+    // Penyaringan hanya menguntungkan sesi panjang (Intensive);
+    // sesi 6-12 soal lebih cepat memindai langsung.
+    if (weighted.length <= 1500 || count < 18) return weighted;
+    const sorted = [...weighted].sort((a, b) => b.score - a.score);
+    const keep = new Set(sorted.slice(0, 1200));
+    let bankKept = 0;
+    let verbKept = 0;
+    for (const w of sorted) {
+      if (bankKept < 80 && w.c.tag === "bank") { keep.add(w); bankKept += 1; }
+      if (verbKept < 80 && w.c.tag === "verb") { keep.add(w); verbKept += 1; }
+      if (bankKept >= 80 && verbKept >= 80) break;
+    }
+    for (const w of weighted) if (w.recentRank >= 0) keep.add(w);
+    return weighted.filter((w) => keep.has(w));
+  })();
 
   const typeCap = 2;
   const verbCap = opts.mode === "challenge" && difficulty >= 1 ? 2 : 1;
@@ -778,66 +884,57 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
   const bankCap = opts.mode === "challenge" ? Math.ceil(count * 0.4) : 2;
   const bankTarget = opts.mode === "challenge" ? 3 : 1;
   const verbTarget = opts.mode === "challenge" ? (difficulty >= 1 ? 2 : 1) : 0;
-  const lessonCapFor = (c: Candidate): number => {
-    if (opts.mode === "quick") {
-      // Latihan Cepat memang fokus: materi terakhir boleh mendominasi,
-      // materi lain hanya selingan.
-      return c.lessonId && c.lessonId === opts.focusLessonId
-        ? Math.ceil(count * 0.85)
-        : Math.max(2, Math.ceil(count / 3));
-    }
-    // Tantangan menyebar: bila materi terbuka banyak, satu pelajaran
-    // maksimal 2 soal agar sesi menyentuh banyak pelajaran berbeda.
-    return lessons.length >= 6
-      ? 2
-      : lessons.length >= 4
-        ? Math.ceil(count / 2)
-        : lessons.length >= 2
-          ? Math.ceil(count * 0.75)
-          : count;
-  };
-
   const chosen: Candidate[] = [];
-  const usedTargets = new Set<string>();
-  const usedKeys = new Set<string>();
-  const typeCounts = new Map<string, number>();
-  const lessonCounts = new Map<string, number>();
+  // Flag numerik, bukan Set string: pemindaian pemilihan berjalan
+  // belasan ribu kandidat x jumlah soal, dan pencarian string di
+  // tiap langkah adalah penyebab utama macet sesaat di HP (r6).
+  const usedKeyIds = new Uint8Array(candidateIds.size + candidates.length);
+  const usedTargetIds = new Uint8Array(candidateIds.size + candidates.length);
+  const typeCounts: Record<string, number> = {};
+  const lessonCounts = new Int16Array(ALL_LESSONS.length);
   let verbCount = 0;
   let bankCount = 0;
 
-  const eligible = (c: Candidate, relax: number): boolean => {
-    if (usedKeys.has(c.key)) return false;
+  type Weighted = (typeof weighted)[number];
+  const eligible = (w: Weighted, relax: number): boolean => {
+    const c = w.c;
+    if (usedKeyIds[w.keyId]) return false;
     // Target sama tidak boleh dua kali dalam satu sesi (dilonggarkan
     // hanya bila bank soal benar-benar kehabisan target).
-    if (relax < 3 && usedTargets.has(c.target)) return false;
-    if (relax < 2 && (typeCounts.get(c.type) ?? 0) >= typeCap) return false;
+    if (relax < 3 && usedTargetIds[w.targetId]) return false;
+    if (relax < 2 && (typeCounts[c.type] ?? 0) >= typeCap) return false;
     // Verb ikut serta, tapi tidak mendominasi sesi.
     if (relax < 3 && c.tag === "verb" && verbCount >= verbCap) return false;
     if (relax < 2 && c.tag === "bank" && bankCount >= bankCap) return false;
-    if (relax < 1 && c.lessonId && (lessonCounts.get(c.lessonId) ?? 0) >= lessonCapFor(c)) return false;
+    if (relax < 1 && c.lessonIndex >= 0 && (lessonCounts[c.lessonIndex] ?? 0) >= w.cap) return false;
     return true;
   };
-  const take = (c: Candidate) => {
+  const take = (w: Weighted) => {
+    const c = w.c;
     chosen.push(c);
-    usedKeys.add(c.key);
-    usedTargets.add(c.target);
-    typeCounts.set(c.type, (typeCounts.get(c.type) ?? 0) + 1);
+    usedKeyIds[w.keyId] = 1;
+    usedTargetIds[w.targetId] = 1;
+    typeCounts[c.type] = (typeCounts[c.type] ?? 0) + 1;
     if (c.tag === "verb") verbCount += 1;
     if (c.tag === "bank") bankCount += 1;
-    if (c.lessonId) lessonCounts.set(c.lessonId, (lessonCounts.get(c.lessonId) ?? 0) + 1);
+    if (c.lessonIndex >= 0) lessonCounts[c.lessonIndex] = (lessonCounts[c.lessonIndex] ?? 0) + 1;
   };
   // Pilih kandidat terbaik berikutnya; tipe yang belum muncul diberi
   // dorongan agar satu sesi benar-benar beragam bentuk soalnya.
-  const pickNext = (filter: (c: Candidate) => boolean, relax: number): boolean => {
-    let best: Candidate | null = null;
+  // tagFilter: hanya kandidat bertag itu (bank/verb) atau null = semua;
+  // kandidat yang baru muncul (recentRank >= 0) selalu dilewati di sini.
+  const pickNext = (tagFilter: string | null, relax: number): boolean => {
+    let best: Weighted | null = null;
     let bestScore = -1;
-    for (const { c, score } of weighted) {
-      if (!filter(c) || !eligible(c, relax)) continue;
-      const seen = typeCounts.get(c.type) ?? 0;
-      const eff = score * (seen === 0 ? 1.7 : seen === 1 ? 0.5 : 0.2);
+    for (const w of pool) {
+      if (w.recentRank >= 0) continue;
+      if (tagFilter !== null && w.c.tag !== tagFilter) continue;
+      if (!eligible(w, relax)) continue;
+      const seen = typeCounts[w.c.type] ?? 0;
+      const eff = w.score * (seen === 0 ? 1.7 : seen === 1 ? 0.5 : 0.2);
       if (eff > bestScore) {
         bestScore = eff;
-        best = c;
+        best = w;
       }
     }
     if (!best) return false;
@@ -848,32 +945,31 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
   // 0) Selalu ada soal Bank Kata sesuai level (pengulangan kata lama
   //    dalam bentuk baru), tanpa mendominasi sesi.
   while (bankCount < bankTarget && chosen.length < count) {
-    if (!pickNext((c) => c.tag === "bank" && !recentRank.has(c.key), 0)) break;
+    if (!pickNext("bank", 0)) break;
   }
   // 1) Tantangan Campuran selalu memuat soal verb.
   while (verbCount < verbTarget && chosen.length < count) {
-    if (!pickNext((c) => c.tag === "verb" && !recentRank.has(c.key), 0)) break;
+    if (!pickNext("verb", 0)) break;
   }
   // 2) Isi sesi menghindari soal yang baru saja muncul. Bank kecil
   //    (pemula 1 pelajaran) melonggarkan batas bertahap: batas pelajaran
   //    dulu, lalu soal lama (paling lama tidak muncul) demi keragaman
   //    tipe, baru batas tipe, dan terakhir target berulang.
-  const stale = weighted
-    .filter(({ c }) => recentRank.has(c.key))
-    .sort((a, b) => (recentRank.get(a.c.key) ?? 0) - (recentRank.get(b.c.key) ?? 0));
+  const stale = pool
+    .filter((w) => w.recentRank >= 0)
+    .sort((a, b) => a.recentRank - b.recentRank);
   const fillFresh = (relax: number) => {
-    while (chosen.length < count && pickNext((c) => !recentRank.has(c.key), relax)) {
+    while (chosen.length < count && pickNext(null, relax)) {
       // terus ambil sampai tidak ada kandidat yang memenuhi syarat
     }
   };
   const fillStale = (relax: number, protectLastSession = false) => {
-    for (const { c } of stale) {
+    for (const w of stale) {
       if (chosen.length >= count) break;
       // Soal sesi terakhir tidak dipakai lagi demi keragaman tipe;
       // hanya sebagai jalan terakhir bila bank benar-benar habis.
-      if (protectLastSession
-        && (recentRank.get(c.key) ?? 0) >= avoidWindow.length - count) continue;
-      if (eligible(c, relax)) take(c);
+      if (protectLastSession && w.recentRank >= avoidWindow.length - count) continue;
+      if (eligible(w, relax)) take(w);
     }
   };
   fillFresh(0);

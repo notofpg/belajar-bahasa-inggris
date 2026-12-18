@@ -129,7 +129,7 @@ export function VerbLab({
 
           <section className="divide-y-2 divide-[var(--border)]" aria-label="Daftar verb">
             {verbs.map((verb) => (
-              <div key={verb.v1} className="flex items-center gap-3 py-2.5">
+              <div key={verb.v1} className="eq-cv flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-lg font-bold leading-tight">
                     {verb.v1} <span className="text-[var(--dim)]">→</span> {verb.v2}{" "}

@@ -168,6 +168,14 @@ function SpeakBox({
 
   useEffect(() => () => { if (ownAudio) URL.revokeObjectURL(ownAudio); }, [ownAudio]);
 
+  // Keluar layar saat masih merekam (ganti menu/mode): hentikan
+  // pengenal suara + perekam suara sendiri. Dulu mikrofon bisa
+  // tertinggal menyala dan musik tertinggal pelan (ducking bocor).
+  useEffect(() => () => {
+    stopRef.current?.();
+    recorderRef.current?.stop();
+  }, []);
+
   // Rekam suara sendiri (hanya di HP ini, tidak diunggah) agar bisa
   // dibandingkan dengan contoh. Gagal merekam tidak menghalangi latihan.
   async function startOwnRecording() {

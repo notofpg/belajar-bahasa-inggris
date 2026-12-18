@@ -12,19 +12,41 @@ export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, type SoundK
 // ducking musik di tengah ucapan baru (musik tiba-tiba keras menutupi
 // pengucapan) dan membatalkan timer pengaman ucapan baru.
 let speechToken = 0;
+// Suara Inggris pilihan di-cache: getVoices() + pencarian tiap ketuk
+// menambah latensi, dan suara jaringan (localService=false) bisa
+// menunggu unduhan sehingga pengucapan telat terdengar. Suara lokal
+// selalu didahulukan (r6).
+let cachedVoice: SpeechSynthesisVoice | null = null;
+let voiceCacheReady = false;
 
-export function speak(text: string, rate = 0.88, onEnd?: () => void): boolean {
+function englishVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+  if (voiceCacheReady) return cachedVoice;
+  const voices = synth.getVoices();
+  if (voices.length === 0) return null; // belum dimuat; coba lagi nanti
+  cachedVoice =
+    voices.find((v) => v.lang.startsWith("en") && v.localService && v.default)
+    ?? voices.find((v) => v.lang.startsWith("en") && v.localService)
+    ?? voices.find((v) => v.lang.startsWith("en") && v.default)
+    ?? voices.find((v) => v.lang.startsWith("en"))
+    ?? null;
+  voiceCacheReady = true;
+  return cachedVoice;
+}
+
+export function speak(
+  text: string,
+  rate = 0.88,
+  onEnd?: () => void,
+  onStart?: () => void,
+): boolean {
   const token = ++speechToken;
   try {
     const synth = window.speechSynthesis;
     if (!synth) return false;
-    synth.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "en-US";
     utter.rate = rate;
-    const voices = synth.getVoices();
-    const en = voices.find((v) => v.lang.startsWith("en") && v.default)
-      ?? voices.find((v) => v.lang.startsWith("en"));
+    const en = englishVoice(synth);
     if (en) utter.voice = en;
     const finish = () => {
       if (token !== speechToken) return; // ucapan lama yang dibatalkan
@@ -33,11 +55,27 @@ export function speak(text: string, rate = 0.88, onEnd?: () => void): boolean {
     };
     utter.onend = finish;
     utter.onerror = finish;
+    utter.onstart = () => {
+      if (token === speechToken) onStart?.();
+    };
     // Pengucapan selalu menang atas bunyi tombol: tandai TTS aktif dan
     // potong ekor bunyi tombol yang masih berbunyi. Musik latar pelan
     // (ducking) selama bicara, kembali sendiri setelah selesai.
     notifySpeechStarted(text, rate);
-    synth.speak(utter);
+    if (synth.speaking || synth.pending) {
+      // Ada ucapan berjalan/antre: batalkan dulu. Di Chrome Android,
+      // speak() persis setelah cancel() kadang hilang/telat, jadi beri
+      // jeda sangat singkat; token memastikan hanya ucapan terakhir
+      // yang berbunyi bila pengguna mengetuk beruntun.
+      synth.cancel();
+      setTimeout(() => {
+        if (token === speechToken) synth.speak(utter);
+      }, 50);
+    } else {
+      // Tidak ada yang berbunyi: langsung bicara tanpa cancel,
+      // suara mulai secepat mungkin setelah ketukan.
+      synth.speak(utter);
+    }
     return true;
   } catch {
     if (token === speechToken) notifySpeechEnded();
@@ -64,9 +102,13 @@ export function ttsSupported(): boolean {
 // panggilan pertama sehingga suara Inggris tidak terpilih.
 if (typeof window !== "undefined" && "speechSynthesis" in window) {
   try {
-    window.speechSynthesis.getVoices();
+    // Panaskan daftar suara + pilihan suara lokal sejak awal agar
+    // ketukan dengar pertama tidak menunggu pemuatan suara.
+    englishVoice(window.speechSynthesis);
     window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-      window.speechSynthesis.getVoices();
+      voiceCacheReady = false;
+      cachedVoice = null;
+      englishVoice(window.speechSynthesis);
     });
   } catch {
     /* abaikan */
@@ -158,7 +200,21 @@ export function listenOnce(
     onError("Mikrofon tidak bisa dimulai di perangkat ini. Ketik jawabanmu sebagai gantinya.");
     return null;
   }
+  // Pengaman: bila event selesai tidak pernah datang (bug sebagian
+  // perangkat), sesi dilepas paksa agar musik tidak tertinggal pelan
+  // selamanya seolah-olah lagu berhenti.
+  const safety = setTimeout(() => {
+    release();
+    try { rec.stop(); } catch { /* abaikan */ }
+    onEnd();
+  }, 30000);
+  const originalOnEnd = rec.onend;
+  rec.onend = () => {
+    clearTimeout(safety);
+    originalOnEnd?.();
+  };
   return () => {
+    clearTimeout(safety);
     release();
     try { rec.stop(); } catch { /* abaikan */ }
   };
@@ -170,6 +226,35 @@ export function listenOnce(
  * lang: "en-US" untuk bahasa Inggris, "id-ID" untuk bahasa Indonesia
  * (latihan interpreter arah Indonesia -> Inggris).
  */
+export type StreamResultItem = { transcript: string; isFinal: boolean };
+
+/**
+ * Gabungkan hasil pengenal suara berkelanjutan (murni, teruji).
+ * Daftar hasil browser bersifat kumulatif: hasil final lama tetap ada
+ * di daftar pada event berikutnya, dan `resultIndex` menandai hasil
+ * pertama yang berubah. Dulu semua hasil final ditambahkan ulang tiap
+ * event sehingga transkrip berlipat ("hello hello hello") makin lama
+ * bicara. Sekarang hanya hasil dari resultIndex yang diproses.
+ */
+export function mergeStreamResults(
+  finalText: string,
+  results: StreamResultItem[],
+  resultIndex: number,
+): { finalText: string; display: string } {
+  let nextFinal = finalText;
+  let interim = "";
+  for (let i = Math.max(0, resultIndex); i < results.length; i++) {
+    const res = results[i];
+    if (!res) continue;
+    if (res.isFinal) nextFinal = `${nextFinal} ${res.transcript}`.trim();
+    else interim = `${interim} ${res.transcript}`.trim();
+  }
+  return {
+    finalText: nextFinal,
+    display: [nextFinal, interim].filter(Boolean).join(" "),
+  };
+}
+
 export function listenStream(
   onInterim: (transcript: string) => void,
   onFinal: (transcript: string) => void,
@@ -189,18 +274,18 @@ export function listenStream(
   rec.maxAlternatives = 1;
   let finalText = "";
   rec.onresult = (e) => {
-    let interim = "";
-    const results = e.results as unknown as ArrayLike<
+    const raw = e.results as unknown as ArrayLike<
       ArrayLike<{ transcript: string }> & { isFinal?: boolean }
     >;
-    for (let i = 0; i < results.length; i++) {
-      const res = results[i];
-      const alt = res?.[0];
-      if (!alt) continue;
-      if (res.isFinal) finalText = `${finalText} ${alt.transcript}`.trim();
-      else interim = `${interim} ${alt.transcript}`.trim();
+    const items: StreamResultItem[] = [];
+    for (let i = 0; i < raw.length; i++) {
+      const res = raw[i];
+      items.push({ transcript: res?.[0]?.transcript ?? "", isFinal: Boolean(res?.isFinal) });
     }
-    onInterim([finalText, interim].filter(Boolean).join(" "));
+    const resultIndex = (e as unknown as { resultIndex?: number }).resultIndex ?? 0;
+    const merged = mergeStreamResults(finalText, items, resultIndex);
+    finalText = merged.finalText;
+    onInterim(merged.display);
     if (finalText) onFinal(finalText);
   };
   let released = false;

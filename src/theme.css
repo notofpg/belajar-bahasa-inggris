@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap');
+/* Font dimuat dari index.html (preconnect + stylesheet paralel),
+   bukan @import di CSS yang memblokir render berurutan. Hanya bobot
+   yang benar-benar dipakai: Baloo 700/800, Nunito 400/600/700/900. */
 @import "tailwindcss";
 /* Adaptasi runtime website: tailwindcss-safe-area (plugin Muse) diganti
    definisi utilitas yang sama persis di bawah. */
@@ -182,12 +184,23 @@ body {
   100% { transform: translateY(105vh) rotate(720deg); opacity: 0.7; }
 }
 
+/* Ring berdenyut dengan transform+opacity (compositor), bukan
+   box-shadow yang memaksa paint ulang tiap frame di HP kelas bawah. */
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(88, 204, 2, 0.45); }
-  70% { box-shadow: 0 0 0 14px rgba(88, 204, 2, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(88, 204, 2, 0); }
+  0% { transform: scale(1); opacity: 0.55; }
+  70% { transform: scale(1.38); opacity: 0; }
+  100% { transform: scale(1.38); opacity: 0; }
 }
-.anim-pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+.anim-pulse-ring { position: relative; }
+.anim-pulse-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 3px solid rgba(88, 204, 2, 0.55);
+  pointer-events: none;
+  animation: pulse-ring 1.8s ease-out infinite;
+}
 
 @keyframes typing-dot {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
@@ -195,7 +208,15 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-bob, .anim-pop, .anim-shake, .anim-slide-up, .anim-pulse-ring { animation: none; }
+  .anim-bob, .anim-pop, .anim-shake, .anim-slide-up { animation: none; }
+  .anim-pulse-ring::after { animation: none; opacity: 0; }
+}
+
+/* Baris daftar panjang (Bank Kata/Verb): browser melewati render
+   baris di luar layar sampai digeser mendekat. */
+.eq-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 @layer base {
