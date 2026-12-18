@@ -35,6 +35,7 @@ scorePlacement, skillStats, tutorContext, type PlacementResult,
 type SpeakingScenario, type TutorModeId,
 } from "./learning";
 import { COSTUMES, CostumeContext, Mascot, NamedAvatar, SpeechRow, type CostumeId } from "./Mascot";
+import { biboImg } from "./characters-data";
 import { VerbLab } from "./VerbLab";
 import { WordBank } from "./BankKata";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
@@ -970,7 +971,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--bg)] px-6 text-center">
-        <Mascot size={110} className="anim-bob" />
+        <Mascot size={110} />
         <p className="font-display text-xl font-bold">Belajar Bahasa Inggris</p>
         <p className="font-semibold text-[var(--dim)]">
           {remote.isError ? "Gagal memuat progres. Periksa koneksimu lalu muat ulang." : "Menyiapkan petualanganmu…"}
@@ -1413,7 +1414,7 @@ function WelcomeScreen({
         <main className="mx-auto flex w-full max-w-md flex-col px-5 pb-8 pt-5">
           <div className="flex flex-col items-center text-center">
             <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-4 pt-5 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
-              <Mascot size={108} className="anim-bob" mood="encourage" />
+              <Mascot size={108} mood="encourage" />
               <span className="text-sm font-black leading-tight text-white">Qori</span>
               <p className="mt-2 flex items-center gap-1.5 rounded-full bg-white/25 px-3 py-1 text-xs font-bold">
                 <Music size={15} /> Musik latar pelan setelah ketukan pertama
@@ -1483,39 +1484,17 @@ function WelcomeScreen({
 // Beranda: satu pintu masuk, dua aplikasi terpisah.
 function BiboAvatar({ size = 64 }: { size?: number }) {
   return (
-    <svg
+    <img
+      src={biboImg}
       width={size}
       height={size}
-      viewBox="0 0 100 100"
-      role="img"
-      aria-label="Bibo, maskot Belajar Public Speaking"
-      className="shrink-0"
-    >
-      {/* jambul koral */}
-      <path d="M42 22 Q40 6 52 4 Q50 14 54 20 Q60 8 68 12 Q62 20 62 26 Z" fill="#ff6b5e" />
-      {/* badan indigo */}
-      <ellipse cx="50" cy="56" rx="34" ry="36" fill="#4f46e5" />
-      {/* perut terang */}
-      <ellipse cx="50" cy="68" rx="20" ry="20" fill="#c7d2fe" />
-      {/* sayap */}
-      <path d="M18 52 Q6 62 14 76 Q24 72 26 58 Z" fill="#4338ca" />
-      <path d="M82 52 Q94 62 86 76 Q76 72 74 58 Z" fill="#4338ca" />
-      {/* mata */}
-      <circle cx="38" cy="46" r="8" fill="#ffffff" />
-      <circle cx="62" cy="46" r="8" fill="#ffffff" />
-      <circle cx="39" cy="47" r="4" fill="#1e1b4b" />
-      <circle cx="63" cy="47" r="4" fill="#1e1b4b" />
-      <circle cx="40.5" cy="45.5" r="1.4" fill="#ffffff" />
-      <circle cx="64.5" cy="45.5" r="1.4" fill="#ffffff" />
-      {/* paruh */}
-      <path d="M42 56 L58 56 L50 66 Z" fill="#ffb020" />
-      {/* pipi */}
-      <circle cx="28" cy="58" r="5" fill="#ff9d94" opacity="0.8" />
-      <circle cx="72" cy="58" r="5" fill="#ff9d94" opacity="0.8" />
-      {/* syal kuning */}
-      <path d="M28 78 Q50 90 72 78 L70 88 Q50 98 30 88 Z" fill="#ffc800" />
-      <path d="M62 86 L70 86 L68 98 L60 96 Z" fill="#f5b800" />
-    </svg>
+      alt="Bibo, maskot Belajar Public Speaking"
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className="char-tap shrink-0 select-none object-contain"
+      style={{ width: size, height: size }}
+    />
   );
 }
 
@@ -2299,14 +2278,14 @@ function LearnScreen({
                       style={{ transform: `translateX(${offset}px)` }}
                     >
                       {isCurrent && (
-                        <span className="anim-bob relative z-10 mb-1 rounded-xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-display text-sm font-bold uppercase tracking-wide text-[var(--accent-dark)]">
+                        <span className="relative z-10 mb-1 rounded-xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-display text-sm font-bold uppercase tracking-wide text-[var(--accent-dark)]">
                           Kamu di sini · Mulai
                         </span>
                       )}
                       <div className="relative">
                         {isCurrent && (
                           <span
-                            className="anim-bob pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 flex-col items-center"
+                            className="pointer-events-none absolute top-1/2 z-10 flex -translate-y-1/2 flex-col items-center"
                             style={offset >= 0 ? { right: "calc(100% + 8px)" } : { left: "calc(100% + 8px)" }}
                           >
                             <Mascot size={52} />
@@ -3866,7 +3845,7 @@ function FinishScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={104} mood="celebrate" className="anim-bob" />
+          <Mascot size={104} mood="celebrate" />
           <span className="text-xs font-black text-[var(--dim)]">Qori</span>
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
@@ -4062,7 +4041,7 @@ function ExamResultScreen({
       {info.passed && <Confetti />}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-16 pt-8 text-center">
-          <Mascot size={100} mood={info.passed ? "celebrate" : "encourage"} className="anim-bob" />
+          <Mascot size={100} mood={info.passed ? "celebrate" : "encourage"} />
           <span className="text-xs font-black text-[var(--dim)]">Qori</span>
           <h2 className="mt-2 font-display text-3xl font-bold leading-tight">
             {info.passed ? "Lulus Ujian!" : "Ujian Selesai"}
@@ -4233,7 +4212,7 @@ function PlacementResultScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={100} mood="celebrate" className="anim-bob" />
+          <Mascot size={100} mood="celebrate" />
           <span className="text-xs font-black text-[var(--dim)]">Qori</span>
           <h2 className="mt-2 font-display text-3xl font-bold">Estimasi Levelmu: {result.level}</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">

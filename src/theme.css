@@ -333,3 +333,15 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   background-image: radial-gradient(var(--border) 1.4px, transparent 1.5px);
   background-size: 26px 26px;
 }
+
+/* Karakter gambar: diam saat idle (tidak goyang seperti tempelan),
+   bergerak halus hanya saat diketuk. */
+.char-tap {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease;
+}
+.char-tap:active { transform: scale(0.94) rotate(-2deg); }
+@media (prefers-reduced-motion: reduce) {
+  .char-tap { transition: none; }
+  .char-tap:active { transform: none; }
+}
