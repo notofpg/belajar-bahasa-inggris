@@ -62,6 +62,19 @@ Yang diadaptasi HANYA lapisan penyimpanan/runtime (`src/api.ts`,
   key, error 401/403/404/429/500/503 dijelaskan penyebab + perbaikannya.
 - **PWA**: bisa di-install di Chrome (manifest + ikon + service worker),
   materi dan progres tetap jalan offline setelah dibuka sekali online; AI butuh internet.
+- **Karakter Kamu cowok/cewek** (r10): dipilih di sambutan, bisa
+  diganti kapan saja di Profil/Pengaturan, tersimpan bersama progres
+  lokal, tampil di pelajaran, percakapan dua avatar, hasil, dan
+  Profil. Pengguna lama tetap cowok sampai menggantinya sendiri.
+- **Musik latar + Musik Sendiri**: backsound bawaan "Belajar Santai"
+  (file loop kecil, dimuat lazy) atau lagu pilihan pengguna dari HP
+  (MP3/Opus/AAC/M4A/OGG/WAV bila browser mendukung) di Profil >
+  Pengaturan. Musik Sendiri disimpan hanya lokal di browser perangkat
+  ini (IndexedDB) — tidak di-upload ke server/GitHub dan tidak ikut
+  export progres/API key. Nama + ukuran tampil, file di atas 5 MB
+  diperingatkan, bisa diganti/dihapus kembali ke lagu bawaan, file rusak
+  jatuh ke lagu bawaan. Tombol Musik + volume sama, otomatis pelan saat
+  suara belajar/mikrofon/AI bicara.
 
 ## Menjalankan lokal
 

@@ -214,22 +214,36 @@ test("tes koneksi nyata per provider: daftar model lalu panggilan kecil", async 
 });
 
 test("musik latar + kostum + hearts unlimited di state bersama", async () => {
-  const { musicGainFor, MUSIC_BARS, MUSIC_BPM } = await import("../src/sound.ts");
-  // Loop lagu orisinal 16 bar (~50 detik), bukan petikan robot lama.
-  assert.equal(MUSIC_BARS.length, 16);
-  assert.ok(MUSIC_BPM >= 70 && MUSIC_BPM <= 85);
+  const { musicGainFor, MUSIC_LOOP_SECONDS, pickMusicFormat } = await import("../src/sound.ts");
+  // Lagu orisinal "Belajar Santai" loop ~50 detik sebagai file kecil
+  // yang dimuat lazy (r8), bukan sintesis/render di HP pengguna.
+  assert.ok(MUSIC_LOOP_SECONDS >= 40 && MUSIC_LOOP_SECONDS <= 60);
+  assert.equal(pickMusicFormat("probably", "probably"), "opus");
+  assert.equal(pickMusicFormat("", "probably"), "aac");
   assert.ok(musicGainFor(35, false) > 0.06 && musicGainFor(35, false) < 0.16);
   assert.ok(musicGainFor(35, true) < musicGainFor(35, false) * 0.2);
   const s = normalizeState({ hearts: 0, costume: "astronot", music: false });
   assert.equal(s.hearts, 5);
   assert.equal(s.costume, "astronot");
   assert.equal(s.music, false);
+  // r10: karakter Kamu cowok/cewek; progres lama tetap cowok + utuh.
+  assert.equal(s.playerCharacter, "cowok");
+  assert.equal(normalizeState({ playerCharacter: "cewek" }).playerCharacter, "cewek");
+  assert.equal(normalizeState({ playerCharacter: "aneh", xp: 50 }).playerCharacter, "cowok");
+  assert.equal(normalizeState({ playerCharacter: "aneh", xp: 50 }).xp, 50);
 });
 
-test("r5: loop musik mulus + ujian pengulangan per unit", async () => {
-  const { foldLoopTail, nextBarSchedule, shouldResumeMusic } = await import("../src/sound.ts");
-  assert.deepEqual([...foldLoopTail(new Float32Array([1, 2, 3, 4, 0.5, 0.25]), 4)], [1.5, 2.25, 3, 4]);
-  assert.ok(nextBarSchedule(2, 10, 3.16).scheduleAt > 10);
+test("r8: musik file lazy tanpa sintesis di HP + ujian pengulangan per unit", async () => {
+  const { shouldResumeMusic } = await import("../src/sound.ts");
+  const { readFileSync, statSync } = await import("node:fs");
+  const sound = readFileSync(new URL("../src/sound.ts", import.meta.url), "utf8");
+  // Akar lag lama (render selalu gagal -> scheduler live + convolver)
+  // sudah dihapus total; musik kini satu file dimuat saat menyala.
+  assert.ok(!sound.includes("OfflineAudioContext("));
+  assert.ok(!sound.includes("createConvolver"));
+  assert.ok(sound.includes('import("./music-data-opus")'));
+  // Data lagu teks cukup kecil untuk chunk lazy sekali muat.
+  assert.ok(statSync(new URL("../public/music-opus.txt", import.meta.url)).size < 500 * 1024);
   assert.equal(shouldResumeMusic("interrupted", true, false), true);
   assert.equal(shouldResumeMusic("suspended", true, true), false);
 
@@ -253,4 +267,31 @@ test("r5: loop musik mulus + ujian pengulangan per unit", async () => {
   const passed = recordExamResult(done, unit.id, 85, "2026-12-17");
   assert.equal(passed.exams[unit.id].passed, true);
   assert.equal(normalizeState({ xp: 10 }).exams && Object.keys(normalizeState({ xp: 10 }).exams).length, 0);
+});
+
+test("r9: Musik Sendiri lokal — format, peringatan besar, tanpa export", async () => {
+  const {
+    CUSTOM_MUSIC_WARN_BYTES, customMusicFormat, formatCustomMusicSize,
+    isLargeCustomMusic, validateCustomMusicFile,
+  } = await import("../src/customMusic.ts");
+  const { readFileSync } = await import("node:fs");
+  assert.equal(customMusicFormat("lagu.mp3", ""), "mp3");
+  assert.equal(customMusicFormat("lagu.opus", "audio/ogg"), "opus");
+  assert.equal(customMusicFormat("lagu.m4a", ""), "m4a");
+  assert.equal(customMusicFormat("lagu.flac", "audio/flac"), null);
+  assert.equal(isLargeCustomMusic(CUSTOM_MUSIC_WARN_BYTES + 1), true);
+  assert.equal(formatCustomMusicSize(1536 * 1024), "1,5 MB");
+  const foreign = validateCustomMusicFile(
+    { name: "lagu.flac", size: 1000, type: "audio/flac" }, () => "probably",
+  );
+  assert.equal(foreign.ok, false);
+  assert.match(foreign.message, /belum didukung/);
+  const storage = readFileSync(new URL("../src/customMusic.ts", import.meta.url), "utf8");
+  assert.ok(storage.includes("indexedDB.open"));
+  assert.ok(!storage.includes("fetch("));
+  const sound = readFileSync(new URL("../src/sound.ts", import.meta.url), "utf8");
+  assert.ok(sound.includes("createMediaElementSource"));
+  assert.ok(sound.includes("File Musik Sendiri tidak bisa diputar"));
+  const { makeProgressExport } = await import("../src/game.ts");
+  assert.ok(!JSON.stringify(makeProgressExport(defaultState())).includes(".mp3"));
 });

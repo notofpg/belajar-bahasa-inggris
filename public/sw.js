@@ -2,20 +2,29 @@
 // install (ditemukan dari index.html), jadi offline tetap jalan setelah
 // kunjungan pertama. API Gemini tidak pernah di-cache (butuh internet, dan
 // key tidak boleh tersimpan di cache).
-const CACHE = "belajar-bahasa-inggris-2026.12.18-r7";
+const CACHE = "belajar-bahasa-inggris-2026.12.19-r10";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
+
+// Daftar aset JS/CSS hasil build (termasuk chunk layar lazy) disuntik
+// plugin Vite saat build menggantikan penanda di bawah, supaya semua
+// layar tetap jalan offline setelah kunjungan pertama. File lagu
+// TIDAK di-precache: ia dimuat lazy saat musik menyala, lalu masuk
+// runtime cache.
+const BUILD_ASSETS = /*__BUILD_ASSETS__*/ [];
 
 async function precache(cache) {
   await cache.addAll(SHELL);
-  // Aset JS/CSS hasil build namanya ber-hash dan hanya diketahui dari
-  // index.html — ambil dan cache semuanya sekarang, bukan menunggu
-  // kunjungan kedua.
   try {
-    const html = await (await fetch("./index.html")).text();
-    const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
-      .map((m) => m[1])
-      .filter((u) => /\.(js|css)$/.test(u));
-    if (assets.length) await cache.addAll(assets);
+    if (BUILD_ASSETS.length) {
+      await cache.addAll(BUILD_ASSETS);
+    } else {
+      // Cadangan bila penanda belum tersuntik: temukan dari index.html.
+      const html = await (await fetch("./index.html")).text();
+      const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+        .map((m) => m[1])
+        .filter((u) => /\.(js|css)$/.test(u));
+      if (assets.length) await cache.addAll(assets);
+    }
   } catch {
     // Gagal menemukan aset: shell tetap ter-cache, runtime cache menyusul.
   }

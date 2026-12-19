@@ -21,7 +21,9 @@ const SHARED = [
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
 ];
 // Runtime adapter standalone: jangan ditimpa sinkronisasi.
-const ADAPTERS = ["App.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts"];
+// music-data-*.ts: di Muse berisi URL file audio, di website berisi
+// data URI teks lagu yang sama (push GitHub hanya menerima file teks).
+const ADAPTERS = ["App.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts", "music-data-opus.ts", "music-data-aac.ts", "characters-data.ts"];
 
 // Patch teks khusus website pada file bersama (visual/parity tidak berubah):
 // website TIDAK punya AI bawaan dan key disimpan di localStorage Chrome,

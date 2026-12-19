@@ -10,6 +10,7 @@ import {
   buRatnaImg,
   emmaImg,
   kamuImg,
+  kamuCewekImg,
 } from "./characters-data";
 
 // Karakter Belajar Bahasa Inggris adalah gambar ilustrasi flat-cartoon
@@ -102,6 +103,51 @@ const CHARACTER_IMG: Record<CharacterId, string> = {
   you: kamuImg,
 };
 
+// Karakter Kamu pilihan pemain: cowok (hoodie hijau) atau cewek
+// (hoodie kuning + jepit bintang), satu gaya flat-cartoon yang sama.
+// Dipilih di sambutan, diganti di Profil/Pengaturan, tersimpan di
+// progres, dan tampil konsisten di semua layar lewat konteks ini —
+// persis seperti kostum Qori. Pengguna lama tetap cowok sampai
+// mereka sendiri menggantinya.
+export type PlayerCharacterId = "cowok" | "cewek";
+export const PLAYER_CHARACTERS: { id: PlayerCharacterId; label: string; desc: string }[] = [
+  { id: "cowok", label: "Cowok", desc: "Hoodie hijau" },
+  { id: "cewek", label: "Cewek", desc: "Hoodie kuning, jepit bintang" },
+];
+export const PlayerCharacterContext = createContext<PlayerCharacterId>("cowok");
+const PLAYER_IMG: Record<PlayerCharacterId, string> = {
+  cowok: kamuImg,
+  cewek: kamuCewekImg,
+};
+
+/** Avatar Kamu sesuai pilihan pemain (atau pilihan eksplisit untuk pratinjau). */
+export function PlayerAvatar({
+  character,
+  size = 72,
+  className = "",
+}: {
+  character?: PlayerCharacterId;
+  size?: number;
+  className?: string;
+}) {
+  const contextCharacter = useContext(PlayerCharacterContext);
+  const chosen = character ?? contextCharacter;
+  const label = PLAYER_CHARACTERS.find((c) => c.id === chosen)?.label ?? "Cowok";
+  return (
+    <img
+      src={PLAYER_IMG[chosen]}
+      width={size}
+      height={size}
+      alt={`Kamu, karakter ${label.toLowerCase()}`}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={`char-tap shrink-0 select-none object-contain ${className}`}
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 export function scenarioCharacter(scenarioId: string): CharacterId {
   if (scenarioId === "food" || scenarioId === "shopping") return "seller";
   if (scenarioId === "directions") return "tourist";
@@ -120,12 +166,16 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
+  const playerCharacter = useContext(PlayerCharacterContext);
+  const isYou = character === "you";
+  const playerLabel =
+    PLAYER_CHARACTERS.find((c) => c.id === playerCharacter)?.label ?? "Cowok";
   return (
     <img
-      src={CHARACTER_IMG[character]}
+      src={isYou ? PLAYER_IMG[playerCharacter] : CHARACTER_IMG[character]}
       width={size}
       height={size}
-      alt={`Avatar ${CHARACTER_LABEL[character]}`}
+      alt={isYou ? `Avatar Kamu, karakter ${playerLabel.toLowerCase()}` : `Avatar ${CHARACTER_LABEL[character]}`}
       loading="lazy"
       decoding="async"
       draggable={false}

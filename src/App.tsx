@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import {
@@ -17,8 +17,6 @@ reviewExercises, sentenceSet, skillSet,
 speakingSet, translationSet, unitExamSet, verbExercises, vocabularySet,
 writingSet, type Exercise, type SkillId,
 } from "./exercises";
-import { GeminiSettings } from "./GeminiSettings";
-import { SpeakingStudio } from "./SpeakingStudio";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
@@ -34,13 +32,38 @@ firstLessonIndexOfLevel, mastery, placementExercises, planSteps, scenarioExercis
 scorePlacement, skillStats, tutorContext, type PlacementResult,
 type SpeakingScenario, type TutorModeId,
 } from "./learning";
-import { COSTUMES, CostumeContext, Mascot, NamedAvatar, SpeechRow, type CostumeId } from "./Mascot";
+import {
+COSTUMES, CostumeContext, Mascot, NamedAvatar, PLAYER_CHARACTERS, PlayerAvatar,
+PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
+} from "./Mascot";
 import { biboImg } from "./characters-data";
-import { VerbLab } from "./VerbLab";
-import { WordBank } from "./BankKata";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
 import { listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
+
+// Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
+// Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
+// kelas bawah. Di website chunk-nya ikut di-precache service worker
+// sehingga offline tetap jalan; di Muse isinya sama, hanya dimuat
+// saat layarnya pertama dibuka.
+const SpeakingStudio = lazy(() =>
+  import("./SpeakingStudio").then((m) => ({ default: m.SpeakingStudio })));
+const GeminiSettings = lazy(() =>
+  import("./GeminiSettings").then((m) => ({ default: m.GeminiSettings })));
+const VerbLab = lazy(() =>
+  import("./VerbLab").then((m) => ({ default: m.VerbLab })));
+const WordBank = lazy(() =>
+  import("./BankKata").then((m) => ({ default: m.WordBank })));
+const CustomMusicSettings = lazy(() =>
+  import("./CustomMusicSettings").then((m) => ({ default: m.CustomMusicSettings })));
+
+function ScreenLoading() {
+  return (
+    <div className="eq-card p-6 text-center" role="status" aria-label="Memuat layar">
+      <p className="font-display text-lg font-bold">Sebentar ya, lagi dibuka…</p>
+    </div>
+  );
+}
 
 // Adaptasi runtime website: atribut input yang di Muse berasal dari skema
 // server ditulis langsung di sini, tampilan sama persis.
@@ -1004,6 +1027,8 @@ export function App() {
   if (isBrandNew && !session && !placementResult && !intro) {
     return (
       <WelcomeScreen
+        character={state.playerCharacter}
+        onChooseCharacter={(id) => update((s) => ({ ...s, playerCharacter: id }))}
         onStartFromZero={() => {
           update((s) => ({ ...s, levelChecked: true, difficulty: 0, jumpIndex: 0 }));
           setTab("home");
@@ -1070,6 +1095,7 @@ export function App() {
       </header>
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
+      <PlayerCharacterContext.Provider value={state.playerCharacter}>
       <main key={tab} className="mx-auto w-full max-w-xl px-4 pb-24">
         {tab === "home" && (
           <HomeScreen
@@ -1103,6 +1129,7 @@ export function App() {
           />
         )}
         {tab === "speaking" && (
+          <Suspense fallback={<ScreenLoading />}>
           <SpeakingStudio
             state={state}
             onScenario={startScenario}
@@ -1154,6 +1181,7 @@ export function App() {
           />
             )}
           />
+          </Suspense>
         )}
         {tab === "profile" && (
           <ProfileScreen
@@ -1341,6 +1369,7 @@ export function App() {
 
       {/* Belajar Verb */}
       {verbOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
         <VerbLab
           onClose={() => setVerbOpen(false)}
           onPlay={(mode) => {
@@ -1348,14 +1377,17 @@ export function App() {
             startPractice(mode === "campuran" ? "verb" : `verb-${mode}`);
           }}
         />
+        </Suspense>
       )}
 
       {/* Bank Kata */}
       {bankOpen && !session && (
-        <WordBank
-          initialLevel={difficultyLabel(state.difficulty) as BankLevel}
-          onClose={() => setBankOpen(false)}
-        />
+        <Suspense fallback={<ScreenLoading />}>
+          <WordBank
+            initialLevel={difficultyLabel(state.difficulty) as BankLevel}
+            onClose={() => setBankOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Toko */}
@@ -1385,22 +1417,80 @@ export function App() {
           </div>
         ))}
       </div>
+      </PlayerCharacterContext.Provider>
       </CostumeContext.Provider>
     </div>
   );
 }
 
+// ============================ PILIH KARAKTER KAMU ============================
+// Dua kartu besar cowok/cewek, satu gaya gambar. Dipakai di sambutan
+// pengguna baru dan di Profil/Pengaturan untuk mengganti kapan saja.
+// Pilihan tersimpan bersama progres dan tampil di semua layar belajar,
+// percakapan dua avatar, hasil, dan Profil.
+
+function PlayerCharacterPicker({
+  value, onChange, size = 84,
+}: {
+  value: PlayerCharacterId;
+  onChange: (id: PlayerCharacterId) => void;
+  size?: number;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Pilih karakter Kamu">
+      {PLAYER_CHARACTERS.map((c) => {
+        const active = value === c.id;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`Pilih karakter Kamu ${c.label}: ${c.desc}`}
+            onClick={() => onChange(c.id)}
+            className={`flex flex-col items-center rounded-3xl border-2 border-b-4 px-3 py-3 ${
+              active
+                ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
+                : "border-[var(--border)] bg-[var(--surface)]"
+            }`}
+          >
+            <PlayerAvatar character={c.id} size={size} />
+            <span className="mt-1 font-display text-lg font-bold leading-tight">
+              Kamu {c.label}
+            </span>
+            <span className="text-center text-xs font-semibold leading-tight text-[var(--dim)]">
+              {c.desc}
+            </span>
+            <span
+              className={`mt-2 flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-black ${
+                active ? "bg-[var(--accent)] text-white" : "bg-[var(--surface2)] text-[var(--dim)]"
+              }`}
+            >
+              {active ? <><Check size={13} strokeWidth={3.5} /> Dipilih</> : "Ketuk untuk pilih"}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ============================ SAMBUTAN PENGGUNA BARU ============================
-// Layar penuh tanpa header dan tanpa menu bawah: satu pertanyaan
-// (bahasa Inggrismu sudah sampai mana?) dan satu tombol utama.
+// Layar penuh tanpa header dan tanpa menu bawah: pilih karakter Kamu,
+// satu pertanyaan (bahasa Inggrismu sudah sampai mana?), satu tombol utama.
 
 function WelcomeScreen({
-  onStartFromZero, onCheckLevel,
+  character, onChooseCharacter, onStartFromZero, onCheckLevel,
 }: {
+  character: PlayerCharacterId;
+  onChooseCharacter: (id: PlayerCharacterId) => void;
   onStartFromZero: () => void;
   onCheckLevel: (variant: "sedikit" | "bisa") => void;
 }) {
   const [choice, setChoice] = useState<"nol" | "sedikit" | "bisa">("nol");
+  // Dua langkah pendek, masing-masing satu layar satu tombol utama:
+  // 1) pilih karakter Kamu, 2) bahasa Inggrismu sudah sampai mana.
+  const [step, setStep] = useState<1 | 2>(1);
   const options = [
     { id: "nol" as const, label: "Aku mulai dari nol", desc: "Belum bisa bahasa Inggris sama sekali" },
     { id: "sedikit" as const, label: "Aku tahu sedikit", desc: "Tahu beberapa kata, belum bisa kalimat" },
@@ -1413,8 +1503,8 @@ function WelcomeScreen({
       <div className="pt-safe">
         <main className="mx-auto flex w-full max-w-md flex-col px-5 pb-8 pt-5">
           <div className="flex flex-col items-center text-center">
-            <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-4 pt-5 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
-              <Mascot size={108} mood="encourage" />
+            <div className="eq-hero flex w-full flex-col items-center bg-[var(--accent)] px-5 pb-4 pt-4 text-white" style={{ boxShadow: "0 6px 0 var(--accent-dark)" }}>
+              <Mascot size={88} mood="encourage" />
               <span className="text-sm font-black leading-tight text-white">Qori</span>
               <p className="mt-2 flex items-center gap-1.5 rounded-full bg-white/25 px-3 py-1 text-xs font-bold">
                 <Music size={15} /> Musik latar pelan setelah ketukan pertama
@@ -1425,54 +1515,97 @@ function WelcomeScreen({
             </h1>
             <p className="mt-1 font-semibold text-[var(--dim)]">
               Kita belajar bahasa Inggris sambil main, langkah demi langkah
-              dari nol sampai bisa bicara. Bahasa Inggrismu sudah sampai mana?
+              dari nol sampai bisa bicara.
             </p>
           </div>
 
-          <div className="mt-5 grid gap-2.5" role="radiogroup" aria-label="Kemampuan bahasa Inggrismu sekarang">
-            {options.map((opt) => {
-              const active = choice === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setChoice(opt.id)}
-                  className={`rounded-2xl border-2 border-b-4 px-4 py-3 text-left ${
-                    active
-                      ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
-                      : "border-[var(--border)] bg-[var(--surface)]"
-                  }`}
-                >
-                  <span className="block font-display text-lg font-bold leading-tight">{opt.label}</span>
-                  <span className="block text-sm font-semibold text-[var(--dim)]">{opt.desc}</span>
-                </button>
-              );
-            })}
-          </div>
+          {step === 1 ? (
+            <>
+              <section className="mt-5" aria-label="Pilih karakter Kamu">
+                <h2 className="text-center font-display text-xl font-bold leading-tight">
+                  Ini karakter Kamu, pilih yang kamu suka
+                </h2>
+                <p className="mb-2.5 mt-0.5 text-center text-sm font-semibold text-[var(--dim)]">
+                  Dia menemanimu di pelajaran dan percakapan. Bisa diganti
+                  kapan saja di Profil.
+                </p>
+                <PlayerCharacterPicker value={character} onChange={onChooseCharacter} size={88} />
+              </section>
+              <button
+                type="button"
+                data-sound="primary"
+                onClick={() => setStep(2)}
+                aria-label={`Lanjut dengan karakter ${character === "cewek" ? "Cewek" : "Cowok"}`}
+                className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              >
+                <Play size={22} fill="currentColor" /> Lanjut
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="mt-4 flex items-end justify-center gap-3">
+                <NamedAvatar guide="qori" mood="encourage" size={56} />
+                <div className="flex shrink-0 flex-col items-center">
+                  <PlayerAvatar character={character} size={56} />
+                  <span className="mt-0.5 text-[11px] font-black leading-tight text-[var(--dim)]">Kamu</span>
+                </div>
+              </div>
+              <h2 className="mt-3 text-center font-display text-xl font-bold leading-tight">
+                Bahasa Inggrismu sudah sampai mana?
+              </h2>
+              <div className="mt-2.5 grid gap-2.5" role="radiogroup" aria-label="Kemampuan bahasa Inggrismu sekarang">
+                {options.map((opt) => {
+                  const active = choice === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setChoice(opt.id)}
+                      className={`rounded-2xl border-2 border-b-4 px-4 py-3 text-left ${
+                        active
+                          ? "border-[var(--accent-dark)] bg-[var(--good-bg)]"
+                          : "border-[var(--border)] bg-[var(--surface)]"
+                      }`}
+                    >
+                      <span className="block font-display text-lg font-bold leading-tight">{opt.label}</span>
+                      <span className="block text-sm font-semibold text-[var(--dim)]">{opt.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          <button
-            type="button"
-            data-sound="primary"
-            onClick={() => (choice === "nol" ? onStartFromZero() : onCheckLevel(choice))}
-            aria-label={choice === "nol"
-              ? "Mulai dari pelajaran pertama"
-              : choice === "sedikit"
-                ? "Cek level, 8 soal ringan"
-                : "Cek level, 11 soal"}
-            className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
-          >
-            <Play size={22} fill="currentColor" />
-            {choice === "nol" ? "Mulai Pelajaran 1" : "Cek Level"}
-          </button>
-          <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">
-            {choice === "nol"
-              ? "Langsung mulai dari yang paling dasar, bareng aku."
-              : choice === "sedikit"
-                ? "8 soal ringan, sekitar 2 menit. Salah atau belum bisa tidak apa-apa — soal boleh dilewati."
-                : "11 soal, sekitar 3 menit. Salah tidak apa-apa — soal boleh dilewati."}
-          </p>
+              <button
+                type="button"
+                data-sound="primary"
+                onClick={() => (choice === "nol" ? onStartFromZero() : onCheckLevel(choice))}
+                aria-label={choice === "nol"
+                  ? "Mulai dari pelajaran pertama"
+                  : choice === "sedikit"
+                    ? "Cek level, 8 soal ringan"
+                    : "Cek level, 11 soal"}
+                className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              >
+                <Play size={22} fill="currentColor" />
+                {choice === "nol" ? "Mulai Pelajaran 1" : "Cek Level"}
+              </button>
+              <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">
+                {choice === "nol"
+                  ? "Langsung mulai dari yang paling dasar, bareng aku."
+                  : choice === "sedikit"
+                    ? "8 soal ringan, sekitar 2 menit. Salah atau belum bisa tidak apa-apa — soal boleh dilewati."
+                    : "11 soal, sekitar 3 menit. Salah tidak apa-apa — soal boleh dilewati."}
+              </p>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="mx-auto mt-2 py-2 font-display font-bold text-[var(--blue-dark)] underline"
+              >
+                Ganti karakter Kamu
+              </button>
+            </>
+          )}
         </main>
       </div>
     </div>
@@ -3103,7 +3236,7 @@ function ProfileScreen({
     a.download = `progres-belajar-bahasa-inggris-${todayKey()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    onToast("Progres diexport", "Simpan file-nya baik-baik. File ini tidak berisi API key.");
+    onToast("Progres diexport", "Simpan file-nya baik-baik. File ini tidak berisi API key atau Musik Sendiri.");
   }
 
   async function readImportFile(file: File) {
@@ -3156,7 +3289,9 @@ function ProfileScreen({
       {view === "ringkasan" && (
         <>
       <section className="text-center" aria-label="Profil kamu">
-        <NamedAvatar guide="you" mood="happy" size={56} />
+        <div className="flex justify-center">
+          <NamedAvatar guide="you" mood="happy" size={76} />
+        </div>
         <h2 className="mt-1 font-display text-[22px] font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
         <p className="font-semibold text-[var(--dim)]">
           Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% peta selesai
@@ -3183,6 +3318,28 @@ function ProfileScreen({
             </div>
           );
         })}
+      </section>
+
+      {/* Karakter Kamu: cowok/cewek, ganti kapan saja, gratis */}
+      <section className="mt-5" aria-label="Karakter Kamu">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+          <Smile size={20} className="text-[var(--accent-dark)]" /> Karakter Kamu
+        </h3>
+        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+          Ini avatar Kamu di pelajaran, percakapan, hasil, dan Profil.
+          Ganti kapan saja, gratis, progresmu tidak berubah.
+        </p>
+        <div className="mt-3">
+          <PlayerCharacterPicker
+            value={state.playerCharacter}
+            size={76}
+            onChange={(id) => {
+              onUpdate((st) => ({ ...st, playerCharacter: id }));
+              const label = PLAYER_CHARACTERS.find((c) => c.id === id)?.label ?? id;
+              onToast(`Karakter ${label} dipakai`, "Kamu tampil seperti ini di semua layar belajar.");
+            }}
+          />
+        </div>
       </section>
 
       {/* Kostum Qori: gunanya koin ∞ yang jujur dan seru */}
@@ -3388,7 +3545,22 @@ function ProfileScreen({
       <section className="eq-card p-4" aria-label="Pengaturan">
         <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Umum</h3>
 
-        <label className="mt-3 block">
+        <p className="mt-3 font-display font-bold">Karakter Kamu</p>
+        <p className="mb-2 text-sm font-semibold text-[var(--dim)]">
+          Cowok atau cewek, tampil di semua layar belajar. Tersimpan
+          otomatis.
+        </p>
+        <PlayerCharacterPicker
+          value={state.playerCharacter}
+          size={64}
+          onChange={(id) => {
+            onUpdate((st) => ({ ...st, playerCharacter: id }));
+            const label = PLAYER_CHARACTERS.find((c) => c.id === id)?.label ?? id;
+            onToast(`Karakter ${label} dipakai`, "Kamu tampil seperti ini di semua layar belajar.");
+          }}
+        />
+
+        <label className="mt-5 block">
           <span className="font-display font-bold">Nama panggilan</span>
           <span className="mt-1 flex gap-2">
             <input
@@ -3554,9 +3726,24 @@ function ProfileScreen({
           />
         </label>
         <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          Lagu orisinal “Belajar Santai”, mulai setelah ketukan pertamamu dan
-          otomatis pelan saat listening, mikrofon, dan Qori bicara.
+          Musik mulai setelah ketukan pertamamu dan otomatis pelan saat
+          listening, mikrofon, dan Qori bicara. Bawaan aplikasinya lagu
+          orisinal “Belajar Santai”.
         </p>
+
+        <Suspense
+          fallback={
+            <p className="mt-4 border-t-2 border-[var(--border)] pt-4 font-display font-bold" role="status">
+              Membuka Musik Sendiri…
+            </p>
+          }
+        >
+          <CustomMusicSettings
+            musicEnabled={state.music}
+            musicVolume={volumeDraft ?? state.musicVolume}
+            onToast={onToast}
+          />
+        </Suspense>
 
       </section>
 
@@ -3636,7 +3823,7 @@ function ProfileScreen({
       </section>
 
       {/* AI Connection (semua provider) */}
-      <GeminiSettings onToast={onToast} />
+      <Suspense fallback={<ScreenLoading />}><GeminiSettings onToast={onToast} /></Suspense>
 
       {/* Zona bahaya: terpisah jelas dari pengaturan biasa */}
       <section className="mt-4 eq-card border-[#ffc9c9] p-4" aria-label="Zona bahaya">
@@ -3845,8 +4032,10 @@ function FinishScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={104} mood="celebrate" />
-          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <div className="flex items-end justify-center gap-3">
+            <NamedAvatar guide="qori" mood="celebrate" size={92} />
+            <NamedAvatar guide="you" mood="proud" size={92} />
+          </div>
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
 
@@ -4041,8 +4230,10 @@ function ExamResultScreen({
       {info.passed && <Confetti />}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-16 pt-8 text-center">
-          <Mascot size={100} mood={info.passed ? "celebrate" : "encourage"} />
-          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <div className="flex items-end justify-center gap-3">
+            <NamedAvatar guide="qori" mood={info.passed ? "celebrate" : "encourage"} size={88} />
+            <NamedAvatar guide="you" mood={info.passed ? "proud" : "encourage"} size={88} />
+          </div>
           <h2 className="mt-2 font-display text-3xl font-bold leading-tight">
             {info.passed ? "Lulus Ujian!" : "Ujian Selesai"}
           </h2>
@@ -4212,8 +4403,10 @@ function PlacementResultScreen({
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
-          <Mascot size={100} mood="celebrate" />
-          <span className="text-xs font-black text-[var(--dim)]">Qori</span>
+          <div className="flex items-end justify-center gap-3">
+            <NamedAvatar guide="qori" mood="celebrate" size={88} />
+            <NamedAvatar guide="you" mood="proud" size={88} />
+          </div>
           <h2 className="mt-2 font-display text-3xl font-bold">Estimasi Levelmu: {result.level}</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">
             Skor {result.score}%. Kamu hanya naik level bila menguasai level di

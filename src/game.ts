@@ -1,7 +1,7 @@
 import { ALL_LESSONS, type FlatLesson } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.18-r7";
+export const APP_VERSION = "2026.12.19-r10";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -62,6 +62,13 @@ export type GameState = {
   musicVolume: number;
   /** Kostum Qori yang dipakai (diganti dengan koin ∞, tersimpan). */
   costume: string;
+  /**
+   * Karakter Kamu pilihan pemain: "cowok" atau "cewek". Dipilih di
+   * sambutan, bisa diganti kapan saja di Profil/Pengaturan, tersimpan
+   * bersama progres. Pengguna lama yang belum punya field ini tetap
+   * memakai cowok (tampilan lama) dan progresnya tidak berubah.
+   */
+  playerCharacter: "cowok" | "cewek";
   theme: "system" | "light" | "dark";
   completed: Record<string, { stars: number; best: number; times: number }>;
   vocabLearned: string[];
@@ -170,6 +177,7 @@ export function defaultState(): GameState {
     music: true,
     musicVolume: 35,
     costume: "penjelajah",
+    playerCharacter: "cowok",
     theme: "system",
     completed: {},
     vocabLearned: [],
@@ -334,6 +342,9 @@ export function normalizeState(raw: unknown): GameState {
     costume: ["penjelajah", "pelajar", "mahkota", "koki", "astronot"].includes(asString(r.costume, 20))
       ? asString(r.costume, 20)
       : "penjelajah",
+    // Progres lama belum punya pilihan karakter: tetap cowok seperti
+    // tampilan sebelumnya, tidak dipaksa memilih ulang, progres utuh.
+    playerCharacter: r.playerCharacter === "cewek" ? "cewek" : "cowok",
     theme: r.theme === "light" || r.theme === "dark" || r.theme === "system" ? r.theme : "system",
     completed,
     vocabLearned: [...new Set((Array.isArray(r.vocabLearned) ? r.vocabLearned : [])

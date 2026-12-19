@@ -17,6 +17,11 @@
 //   ditidurkan saat aplikasi tidak terlihat. Bunyi hanya pernah dibuat
 //   dari ketukan pengguna, tidak pernah berbunyi sendiri saat dibuka.
 
+import {
+  CUSTOM_MUSIC_MIME, customMusicKey, getCustomMusicBlob, getCustomMusicMeta,
+  type CustomMusicMeta,
+} from "./customMusic";
+
 export type SoundKind = "tap" | "primary" | "select" | "correct" | "wrong" | "finish";
 
 type NoteSpec = {
@@ -204,16 +209,12 @@ function ensureContext(): AudioContext | null {
       /* browser lama: abaikan */
     }
 
-    // Aplikasi disembunyikan: tidurkan konteks agar tidak ada bunyi
-    // nyangkut dan hemat baterai. Kembali terlihat: bangunkan dan
-    // pastikan lagu jalan lagi (sumber loop tidak pernah dobel).
+    // Aplikasi disembunyikan: musik fade-out lalu konteks ditidurkan
+    // agar tidak ada bunyi nyangkut dan hemat baterai. Kembali
+    // terlihat: bangunkan dan lagu menyambung fade-in dari posisinya
+    // (sumber loop tidak pernah dobel).
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && audioCtx && audioCtx.state === "running") {
-        void audioCtx.suspend().catch(() => { /* abaikan */ });
-      } else if (!document.hidden && audioCtx) {
-        resumeContext(audioCtx);
-        if (musicWanted) startMusicEngine();
-      }
+      handleMusicVisibility(document.hidden);
     });
 
     // Konteks bisa terinterupsi di tengah jalan (telepon masuk, aplikasi
@@ -228,6 +229,7 @@ function ensureContext(): AudioContext | null {
       }
       if (audioCtx.state === "running" && musicWanted && !document.hidden) {
         startMusicEngine();
+        applyMusicGain(0.6);
       }
     });
 
@@ -344,66 +346,31 @@ export function playSound(kind: SoundKind, enabled: boolean): void {
 }
 
 // ============================ MUSIK LATAR (BACKSOUND) ============================
-// Lagu latar ORISINAL "Belajar Santai" yang disintesis langsung di aplikasi
-// (tanpa file lagu berhak cipta, tanpa unduhan): pad akor lembut yang saling
-// tumpang tindih antar-akor, melodi piano hangat, iringan piano jarang,
-// bass pelan, shaker/kick sangat lembut, bel sesekali, reverb + delay
-// secukupnya. Ini pengganti versi lama (petikan triangle berulang yang
-// terdengar seperti robot/beep dan teredam lowpass bunyi UI).
+// Lagu orisinal "Belajar Santai" (loop 16 bar, 76 BPM, ±50,5 detik) kini
+// berupa FILE audio kecil yang sudah dirender sekali di luar aplikasi:
+//   belajar-santai.opus (±329 KB, utama) / belajar-santai.m4a (±412 KB,
+//   cadangan Safari). File hanya diunduh saat musik pertama kali menyala,
+//   lalu tersimpan di cache browser/service worker.
 //
-// Sifatnya:
-// - Loop 16 bar (~50 detik) mengalir terus tanpa jeda/potongan: scheduler
-//   menjadwalkan bar berikutnya di depan pada jam audio, ekor pad/reverb
-//   bar terakhir menyambung alami ke bar pertama.
-// - Volume kecil, di bawah suara belajar; ducking otomatis saat listening/
-//   pengucapan/mikrofon/AI bicara; hanya mulai setelah ketukan pengguna.
-// - Timing & velocity dihumanisasi sedikit (acak terdeterministik per bar)
-//   supaya tidak kaku seperti mesin, dan tiap putaran loop sedikit berbeda.
+// Kenapa diganti (r8, keluhan "musik ngeleg parah, aplikasi berat"):
+// mesin lama merender loop di HP pengguna dengan OfflineAudioContext,
+// tetapi penjadwalan nada pertama bisa jatuh di waktu negatif sehingga
+// render SELALU gagal diam-diam dan aplikasi jatuh ke scheduler live:
+// ratusan osilator + convolver reverb berbunyi terus-menerus, berebut
+// CPU dengan UI di HP kelas bawah -> musik putus-putus, aplikasi berat.
+// Sekarang beban musik di HP nyaris nol: satu BufferSource loop hasil
+// decode file (decode berjalan asinkron di luar thread utama), ducking
+// hanya menggerakkan satu gain, tidak ada scheduler/osilator/reverb.
+// Sambungan loop mulus persis: ekor reverb sudah dilipat ke awal loop
+// saat render, dan decodeAudioData memotong delay encoder dengan tepat
+// (terukur offset 0 sample, durasi persis, di Chrome).
 
-/** Tempo santai tapi tetap ceria; tidak memacu, tidak mengantukkan. */
-export const MUSIC_BPM = 76;
+/** Panjang satu loop lagu (detik): 16 bar x 4 ketukan pada 76 BPM. */
+export const MUSIC_LOOP_SECONDS = (16 * 4 * 60) / 76;
 /** Gain musik maksimum (slider 100%) — tetap di bawah suara belajar. */
 export const MUSIC_MAX_GAIN = 0.55;
 /** Saat ducking musik tinggal sekian bagian dari volume normalnya. */
 export const MUSIC_DUCK_RATIO = 0.12;
-/** Panjang satu loop dalam bar. */
-export const MUSIC_LOOP_BARS = 16;
-
-export type MusicBar = {
-  /** Nama akor (untuk keterbacaan partitur). */
-  chord: string;
-  /** Nada bass akar (MIDI). */
-  bass: number;
-  /** Voicing pad 4 nada (MIDI), voice-leading halus antar-bar. */
-  pad: number[];
-  /** Melodi piano: [ketukan, MIDI, durasi ketukan, velocity 0-1]. */
-  melody: [number, number, number, number][];
-};
-
-/**
- * Partitur orisinal 16 bar di F mayor:
- * Fmaj7 Dm7 Bbmaj7 Cadd9 | Fmaj7 Am7 Bbmaj7 Gm7 |
- * Dm7 Bbmaj7 Fmaj7 Am7 | Gm7 Bbmaj7 Fmaj7 Cadd9 (turnaround ke awal).
- * Melodi motif yang diulang dengan variasi, seperti lagu sungguhan.
- */
-export const MUSIC_BARS: MusicBar[] = [
-  { chord: "Fmaj7", bass: 41, pad: [53, 57, 60, 64], melody: [[0, 69, 1, 0.85], [1, 72, 1, 0.8], [2, 77, 1.5, 1], [3.5, 76, 0.5, 0.7]] },
-  { chord: "Dm7", bass: 38, pad: [53, 57, 60, 62], melody: [[0, 74, 2, 0.95], [2, 69, 1, 0.75], [3, 65, 1, 0.7]] },
-  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 67, 1, 0.75], [1, 69, 1, 0.8], [2, 74, 2, 0.95]] },
-  { chord: "Cadd9", bass: 36, pad: [52, 55, 60, 62], melody: [[0, 76, 1.5, 0.95], [1.5, 74, 0.5, 0.7], [2, 72, 2, 0.85]] },
-  { chord: "Fmaj7", bass: 41, pad: [53, 57, 60, 64], melody: [[0, 69, 1, 0.85], [1, 72, 1, 0.8], [2, 77, 1, 1], [3, 79, 1, 0.9]] },
-  { chord: "Am7", bass: 45, pad: [52, 55, 60, 64], melody: [[0, 76, 2, 0.95], [2, 72, 1, 0.75], [3, 69, 1, 0.7]] },
-  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 74, 1.5, 0.95], [1.5, 72, 0.5, 0.7], [2, 69, 1, 0.75], [3, 67, 1, 0.7]] },
-  { chord: "Gm7", bass: 43, pad: [53, 58, 62, 65], melody: [[0, 69, 2, 0.9], [3, 65, 1, 0.7]] },
-  { chord: "Dm7", bass: 38, pad: [53, 57, 60, 62], melody: [[0, 77, 1, 0.95], [1, 76, 1, 0.85], [2, 74, 2, 0.9]] },
-  { chord: "Bbmaj7", bass: 46, pad: [53, 57, 62, 65], melody: [[0, 74, 1, 0.85], [1, 77, 1.5, 1], [2.5, 76, 0.5, 0.7], [3, 74, 1, 0.8]] },
-  { chord: "Fmaj7", bass: 41, pad: [57, 60, 64, 65], melody: [[0, 72, 2, 0.9], [2, 69, 1, 0.75], [3, 72, 1, 0.8]] },
-  { chord: "Am7", bass: 45, pad: [55, 60, 64, 67], melody: [[0, 76, 1.5, 0.95], [1.5, 74, 0.5, 0.7], [2, 72, 1, 0.8], [3, 71, 1, 0.7]] },
-  { chord: "Gm7", bass: 43, pad: [58, 62, 65, 67], melody: [[0, 70, 2, 0.9], [2, 69, 1, 0.75], [3, 67, 1, 0.7]] },
-  { chord: "Bbmaj7", bass: 46, pad: [57, 62, 65, 69], melody: [[0, 69, 1, 0.8], [1, 74, 1, 0.85], [2, 77, 2, 1]] },
-  { chord: "Fmaj7", bass: 41, pad: [57, 60, 64, 65], melody: [[0, 76, 1.5, 0.95], [1.5, 77, 0.5, 0.8], [2, 79, 1, 0.9], [3, 77, 1, 0.85]] },
-  { chord: "Cadd9", bass: 36, pad: [52, 55, 60, 62], melody: [[0, 76, 2, 0.95], [2, 74, 1, 0.8], [3, 72, 1, 0.75]] },
-];
 
 /** Gain musik dari pengaturan volume 0-100 + keadaan ducking. Murni, teruji. */
 export function musicGainFor(volume: number, ducked: boolean): number {
@@ -414,486 +381,87 @@ export function musicGainFor(volume: number, ducked: boolean): number {
   return ducked ? base * MUSIC_DUCK_RATIO : base;
 }
 
-function midiToFreq(midi: number): number {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
-/** Acak terdeterministik per bar: humanisasi konsisten, loop bervariasi. */
-function barRandom(seed: number): () => number {
-  let s = (seed * 2654435761) >>> 0 || 1;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
-
-// ---------- Bus musik: dry + reverb + delay ----------
-
-export type MusicBus = {
-  pad: GainNode;
-  piano: GainNode;
-  bass: GainNode;
-  perc: GainNode;
-  bell: GainNode;
-  /** Lepas semua simpul bus (setelah fade-out selesai). */
-  dispose: () => void;
-};
-
-const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
-function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  let buf = noiseBuffers.get(ctx);
-  if (!buf) {
-    buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    noiseBuffers.set(ctx, buf);
-  }
-  return buf;
-}
-
-const impulseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
-function impulseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  let buf = impulseBuffers.get(ctx);
-  if (!buf) {
-    // Ruang lembut ~1,9 detik: derau stereo yang memudar halus.
-    // (Lebih pendek dari versi lama agar render loop & HP ringan.)
-    const seconds = 1.9;
-    const len = Math.floor(ctx.sampleRate * seconds);
-    buf = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.4);
-      }
-    }
-    impulseBuffers.set(ctx, buf);
-  }
-  return buf;
-}
-
 /**
- * Buat bus musik yang bermuara ke `destination` (gain volume/ducking).
- * Dipakai scheduler aplikasi; juga bisa dipakai render offline untuk
- * mengukur gelombang/level/sambungan loop dari mesin yang sama persis.
+ * Pilih file musik: Opus lebih kecil untuk Chrome/Android; AAC untuk
+ * browser yang tidak bisa Opus (Safari). Murni, teruji.
  */
-export function createMusicBus(ctx: BaseAudioContext, destination: AudioNode): MusicBus {
-  const beat = 60 / MUSIC_BPM;
-  // Nada akhir musik: lowpass sangat tinggi hanya membuang desis kasar,
-  // bukan meredam musik seperti lowpass bunyi UI.
-  const tone = ctx.createBiquadFilter();
-  tone.type = "lowpass";
-  tone.frequency.value = 7800;
-  tone.Q.value = 0.3;
-  tone.connect(destination);
-
-  const dry = ctx.createGain();
-  dry.gain.value = 1;
-  dry.connect(tone);
-
-  const convolver = ctx.createConvolver();
-  convolver.buffer = impulseBuffer(ctx);
-  const reverbReturn = ctx.createGain();
-  reverbReturn.gain.value = 0.85;
-  convolver.connect(reverbReturn).connect(tone);
-  const reverbSend = ctx.createGain();
-  reverbSend.gain.value = 1;
-  reverbSend.connect(convolver);
-
-  // Delay dotted-eighth yang hangat: umpan balik lewat lowpass agar
-  // pantulannya makin lembut, bukan mengulang bunyi robotik.
-  const delay = ctx.createDelay(2);
-  delay.delayTime.value = beat * 0.75;
-  const delayFilter = ctx.createBiquadFilter();
-  delayFilter.type = "lowpass";
-  delayFilter.frequency.value = 2400;
-  const delayFeedback = ctx.createGain();
-  delayFeedback.gain.value = 0.34;
-  delay.connect(delayFilter).connect(delayFeedback).connect(delay);
-  const delayReturn = ctx.createGain();
-  delayReturn.gain.value = 0.8;
-  delay.connect(delayReturn).connect(tone);
-  const delayToReverb = ctx.createGain();
-  delayToReverb.gain.value = 0.25;
-  delay.connect(delayToReverb).connect(reverbSend);
-  const delaySend = ctx.createGain();
-  delaySend.gain.value = 1;
-  delaySend.connect(delay);
-
-  const makeSend = (dryLevel: number, reverbLevel: number, delayLevel: number): GainNode => {
-    const input = ctx.createGain();
-    const d = ctx.createGain(); d.gain.value = dryLevel; input.connect(d).connect(dry);
-    if (reverbLevel > 0) {
-      const r = ctx.createGain(); r.gain.value = reverbLevel; input.connect(r).connect(reverbSend);
-    }
-    if (delayLevel > 0) {
-      const e = ctx.createGain(); e.gain.value = delayLevel; input.connect(e).connect(delaySend);
-    }
-    return input;
-  };
-
-  return {
-    pad: makeSend(0.8, 0.55, 0),
-    piano: makeSend(1, 0.3, 0.16),
-    bass: makeSend(1, 0.06, 0),
-    perc: makeSend(0.75, 0.14, 0),
-    bell: makeSend(0.6, 0.55, 0.35),
-    dispose: () => {
-      try { tone.disconnect(); } catch { /* sudah lepas */ }
-    },
-  };
+export function pickMusicFormat(
+  canPlayOpus: string, canPlayAac: string,
+): "opus" | "aac" | null {
+  if (canPlayOpus) return "opus";
+  if (canPlayAac) return "aac";
+  return null;
 }
-
-function panNode(ctx: BaseAudioContext, pan: number): AudioNode | null {
-  if (typeof ctx.createStereoPanner !== "function") return null;
-  const node = ctx.createStereoPanner();
-  node.pan.value = Math.max(-1, Math.min(1, pan));
-  return node;
-}
-
-function connectPanned(ctx: BaseAudioContext, source: AudioNode, dest: AudioNode, pan: number): void {
-  const panner = panNode(ctx, pan);
-  if (panner) source.connect(panner).connect(dest);
-  else source.connect(dest);
-}
-
-// ---------- Instrumen ----------
-
-/** Pad akor: dua saw detune halus lewat lowpass, serangan & lepas lambat
- *  sehingga akor berikutnya masuk sebelum yang lama hilang (tanpa potongan). */
-function padNote(
-  ctx: BaseAudioContext, bus: MusicBus, midi: number,
-  start: number, barDur: number, pan: number,
-): void {
-  const freq = midiToFreq(midi);
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = Math.min(1750, Math.max(850, 1150 + (midi - 53) * 26));
-  filter.Q.value = 0.4;
-  // Gerakan filter sangat lambat: pad terasa hidup, bukan datar.
-  const lfo = ctx.createOscillator();
-  lfo.type = "sine";
-  lfo.frequency.value = 0.06;
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 160;
-  lfo.connect(lfoGain).connect(filter.frequency);
-
-  const gain = ctx.createGain();
-  const peak = 0.046;
-  const end = start + barDur + 1.5;
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.linearRampToValueAtTime(peak, start + 1.25);
-  gain.gain.setValueAtTime(peak, start + Math.max(1.3, barDur - 0.35));
-  gain.gain.linearRampToValueAtTime(0.0001, end);
-  gain.connect(filter);
-  connectPanned(ctx, filter, bus.pad, pan);
-
-  for (const detune of [-7, 7]) {
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.value = freq;
-    osc.detune.value = detune;
-    const oscGain = ctx.createGain();
-    oscGain.gain.value = 0.5;
-    osc.connect(oscGain).connect(gain);
-    osc.start(start);
-    osc.stop(end + 0.05);
-  }
-  // Badan triangle satu oktaf di bawah, sangat pelan, untuk kehangatan.
-  const body = ctx.createOscillator();
-  body.type = "triangle";
-  body.frequency.value = freq / 2;
-  const bodyGain = ctx.createGain();
-  bodyGain.gain.value = 0.22;
-  body.connect(bodyGain).connect(gain);
-  body.start(start);
-  body.stop(end + 0.05);
-  lfo.start(start);
-  lfo.stop(end + 0.05);
-}
-
-/** Piano hangat: tumpukan harmonik dengan inharmonisitas tipis + bunyi
- *  palu sangat pelan; ekor memudar alami seperti piano sungguhan. */
-function pianoNote(
-  ctx: BaseAudioContext, bus: MusicBus, midi: number,
-  start: number, durBeats: number, velocity: number, peak: number, pan: number,
-): void {
-  const beat = 60 / MUSIC_BPM;
-  const freq = midiToFreq(midi);
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 3000 + velocity * 3000;
-  filter.Q.value = 0.3;
-  connectPanned(ctx, filter, bus.piano, pan);
-
-  const sustain = Math.min(3.4, Math.max(1.1, durBeats * beat * 2.1));
-  const partials: [number, number, number][] = [
-    // [harmonik, level relatif, faktor panjang ekor]
-    [1, 1, 1], [2, 0.6, 0.68], [3, 0.34, 0.45], [4, 0.18, 0.3], [5, 0.09, 0.2],
-  ];
-  for (const [harmonic, level, tailFactor] of partials) {
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    // Inharmonisitas piano: harmonik tinggi sedikit lebih tajam.
-    osc.frequency.value = freq * harmonic * Math.sqrt(1 + 0.00022 * harmonic * harmonic);
-    const gain = ctx.createGain();
-    const notePeak = Math.max(0.0002, peak * velocity * level);
-    const decay = sustain * tailFactor;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(notePeak, start + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
-    osc.connect(gain).connect(filter);
-    osc.start(start);
-    osc.stop(start + decay + 0.05);
-  }
-  // Sentuhan palu: derau terfilter sangat pendek & pelan.
-  const hammer = ctx.createBufferSource();
-  hammer.buffer = noiseBuffer(ctx);
-  const hammerFilter = ctx.createBiquadFilter();
-  hammerFilter.type = "bandpass";
-  hammerFilter.frequency.value = Math.min(5200, freq * 5);
-  hammerFilter.Q.value = 0.9;
-  const hammerGain = ctx.createGain();
-  hammerGain.gain.setValueAtTime(0.014 * velocity, start);
-  hammerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.04);
-  hammer.connect(hammerFilter).connect(hammerGain).connect(filter);
-  hammer.start(start, Math.random() * 0.5);
-  hammer.stop(start + 0.06);
-}
-
-/** Bass lembut: sine berisi + harmonik oktaf tipis, serangan empuk. */
-function bassNote(
-  ctx: BaseAudioContext, bus: MusicBus, midi: number,
-  start: number, durSeconds: number, velocity: number,
-): void {
-  const freq = midiToFreq(midi);
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 340;
-  filter.Q.value = 0.4;
-  filter.connect(bus.bass);
-  const gain = ctx.createGain();
-  const peak = 0.17 * velocity;
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.linearRampToValueAtTime(peak, start + 0.018);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 0.45), start + Math.min(0.65, durSeconds * 0.6));
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + durSeconds);
-  gain.connect(filter);
-
-  const osc = ctx.createOscillator();
-  osc.type = "sine";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  osc.start(start);
-  osc.stop(start + durSeconds + 0.05);
-  const octave = ctx.createOscillator();
-  octave.type = "triangle";
-  octave.frequency.value = freq * 2;
-  const octaveGain = ctx.createGain();
-  octaveGain.gain.value = 0.16;
-  octave.connect(octaveGain).connect(gain);
-  octave.start(start);
-  octave.stop(start + durSeconds + 0.05);
-}
-
-/** Shaker sikat lembut: derau bandpass tinggi, volume sangat kecil. */
-function shaker(ctx: BaseAudioContext, bus: MusicBus, start: number, velocity: number, pan: number): void {
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx);
-  src.loop = true;
-  const filter = ctx.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = 6800;
-  filter.Q.value = 0.7;
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.linearRampToValueAtTime(0.03 * velocity, start + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
-  src.connect(filter).connect(gain);
-  connectPanned(ctx, gain, bus.perc, pan);
-  src.start(start, Math.random() * 0.5);
-  src.stop(start + 0.12);
-}
-
-/** Kick empuk sangat pelan: denyut, bukan dentuman. */
-function softKick(ctx: BaseAudioContext, bus: MusicBus, start: number, velocity: number): void {
-  const osc = ctx.createOscillator();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(98, start);
-  osc.frequency.exponentialRampToValueAtTime(50, start + 0.12);
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.linearRampToValueAtTime(0.1 * velocity, start + 0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.17);
-  osc.connect(gain).connect(bus.perc);
-  osc.start(start);
-  osc.stop(start + 0.2);
-}
-
-/** Bel sesekali: kilau tipis dengan ekor panjang masuk delay/reverb. */
-function bellNote(ctx: BaseAudioContext, bus: MusicBus, midi: number, start: number, velocity: number): void {
-  const freq = midiToFreq(midi);
-  for (const [ratio, level, decay] of [[1, 0.05, 2.4], [2.74, 0.015, 1.1]] as const) {
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.value = freq * ratio;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(level * velocity, start + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
-    osc.connect(gain);
-    connectPanned(ctx, gain, bus.bell, -0.15);
-    osc.start(start);
-    osc.stop(start + decay + 0.05);
-  }
-}
-
-// Pola iringan piano per bar (bergantian agar tidak monoton):
-// [ketukan, indeks nada akor, velocity]
-const COMP_PATTERNS: [number, number, number][][] = [
-  [[0, 0, 0.8], [1.5, 2, 0.6], [2.5, 1, 0.7], [3.5, 3, 0.55]],
-  [[0, 1, 0.75], [1, 3, 0.55], [2, 2, 0.65], [3, 0, 0.6]],
-  [[0, 0, 0.8], [2, 2, 0.7], [3.5, 1, 0.55]],
-  [[0.5, 2, 0.6], [1.5, 3, 0.55], [2.5, 1, 0.65], [3.5, 2, 0.5]],
-];
-const SHAKER_VELOCITY = [0.45, 0.85, 0.55, 0.9, 0.5, 0.85, 0.6, 0.95];
-const PAD_PANS = [-0.35, -0.12, 0.12, 0.35];
-
-/**
- * Jadwalkan satu bar penuh pada waktu audio `startAt`.
- * `barCounter` berjalan terus melewati loop (0,1,2,...) sehingga
- * humanisasi & pola iringan bervariasi antar-putaran.
- */
-export function scheduleMusicBar(
-  ctx: BaseAudioContext, bus: MusicBus, barCounter: number, startAt: number,
-): void {
-  const beat = 60 / MUSIC_BPM;
-  const barDur = beat * 4;
-  const barIndex = ((barCounter % MUSIC_LOOP_BARS) + MUSIC_LOOP_BARS) % MUSIC_LOOP_BARS;
-  const bar = MUSIC_BARS[barIndex];
-  if (!bar) return;
-  const rand = barRandom(barCounter + 1);
-  const human = (amount: number) => (rand() - 0.5) * amount;
-  const vel = (base: number) => Math.min(1, Math.max(0.3, base * (0.92 + rand() * 0.16)));
-
-  // Pad akor menyebar stereo, tumpang tindih ke bar berikutnya.
-  bar.pad.forEach((midi, i) => {
-    padNote(ctx, bus, midi, startAt, barDur, PAD_PANS[i] ?? 0);
-  });
-
-  // Bass: akar di ketukan 1, kuint di ketukan 3, oktaf hantu di 4.5.
-  bassNote(ctx, bus, bar.bass, startAt, beat * 1.9, 1);
-  bassNote(ctx, bus, bar.bass + 7, startAt + beat * 2 + human(0.008), beat * 1.05, 0.72);
-  const ghostMidi = barIndex === MUSIC_LOOP_BARS - 1 ? bar.bass + 16 : bar.bass + 12;
-  bassNote(ctx, bus, ghostMidi, startAt + beat * 3.5 + human(0.008), beat * 0.45, 0.42);
-
-  // Iringan piano jarang dari nada akor (dua nada bawah naik satu oktaf
-  // agar berada di bawah melodi), pan bergantian kiri-kanan.
-  const pattern = COMP_PATTERNS[barIndex % COMP_PATTERNS.length] ?? COMP_PATTERNS[0] ?? [];
-  pattern.forEach(([beatPos, toneIndex, velocity], i) => {
-    const tone = bar.pad[toneIndex];
-    if (tone === undefined) return;
-    const midi = tone + (toneIndex < 2 ? 12 : 0);
-    pianoNote(
-      ctx, bus, midi,
-      startAt + beatPos * beat + human(0.01),
-      1.4, vel(velocity), 0.11, i % 2 === 0 ? -0.2 : 0.2,
-    );
-  });
-
-  // Melodi utama piano hangat.
-  for (const [beatPos, midi, durBeats, velocity] of bar.melody) {
-    pianoNote(
-      ctx, bus, midi,
-      startAt + beatPos * beat + human(0.012),
-      durBeats, vel(velocity), 0.26, 0.08,
-    );
-  }
-
-  // Ritme sangat lembut: shaker 8th dengan swing tipis + kick empuk.
-  SHAKER_VELOCITY.forEach((velocity, i) => {
-    const swing = i % 2 === 1 ? 0.055 : 0;
-    shaker(
-      ctx, bus,
-      startAt + (i * 0.5 + swing) * beat + human(0.006),
-      vel(velocity), i % 2 === 0 ? -0.25 : 0.25,
-    );
-  });
-  softKick(ctx, bus, startAt, 0.9);
-  softKick(ctx, bus, startAt + beat * 2, 0.62);
-  if (barIndex % 4 === 3) softKick(ctx, bus, startAt + beat * 3.5, 0.34);
-
-  // Bel kilau sesekali saja, bukan tiap bar.
-  const topTone = bar.pad[3];
-  if (topTone !== undefined && barIndex % 4 === 1) {
-    bellNote(ctx, bus, topTone + 12, startAt + human(0.01), 0.8);
-  } else if (topTone !== undefined && barIndex % 4 === 3) {
-    bellNote(ctx, bus, topTone + 12, startAt + beat * 2 + human(0.01), 0.65);
-  }
-}
-
-// ---------- Mesin pemutar musik ----------
-//
-// Perbaikan bug "musik kadang putus/error" (r5). Penyebab versi lama:
-// 1. Lagu disintesis nada demi nada selamanya (ratusan osilator +
-//    convolver reverb): di HP kelas bawah CPU audio bisa kehabisan
-//    napas sehingga bunyi putus-putus (underrun).
-// 2. Scheduler menjadwalkan bar pada waktu yang sudah lewat bila
-//    thread utama tersendat >2 detik: semua nada menumpuk berbunyi
-//    sekaligus (error/keras sesaat), lalu lagu terasa kacau.
-// 3. AudioContext yang terinterupsi (telepon, aplikasi lain,
-//    Bluetooth) tidak pernah dibangunkan: musik diam sampai ada
-//    ketukan tombol berbunyi.
-// 4. Ketuk cepat on/off membuat bus+gain baru tiap mulai, nada lama
-//    yang sudah terjadwal masih bisa bocor (dobel sesaat).
-//
-// Mesin baru: lagu dirender SEKALI di latar (OfflineAudioContext)
-// menjadi satu loop stereo yang sambungannya mulus persis (ekor
-// reverb/delay bar terakhir dilipat ke awal loop), lalu diputar oleh
-// SATU BufferSource loop. Beban CPU saat belajar nyaris nol, tidak
-// ada scheduler yang bisa telat, tidak ada nada dobel, ducking hanya
-// menggerakkan satu gain, dan sumber yang sama dipakai lagi saat
-// ketuk cepat on/off. Bila render offline tidak tersedia/gagal,
-// jatuh ke scheduler lama yang sudah diperbaiki (resync, bukan
-// menumpuk nada di masa lalu).
 
 let musicWanted = false;
 let musicVolume = 35;
 let musicDucked = false;
+let musicBackgrounded = false;
+let backgroundFadeTimer: ReturnType<typeof setTimeout> | null = null;
 let musicGainNode: GainNode | null = null;
 
-/** Panjang satu loop lagu (detik). */
-export function musicLoopSeconds(): number {
-  return MUSIC_LOOP_BARS * 4 * (60 / MUSIC_BPM);
+// ----- Musik Sendiri (file lokal pengguna) -----
+// File diputar streaming lewat satu HTMLAudioElement yang masuk ke gain
+// musik yang sama dengan lagu bawaan: tombol on/off, slider volume, dan
+// ducking TTS/mikrofon/AI berlaku persis sama, tanpa men-decode seluruh
+// lagu ke memori (decode penuh lagu 3-4 menit bisa puluhan MB RAM).
+// Blob hanya dibaca dari IndexedDB saat musik dinyalakan; metadata saja
+// yang dibaca untuk tahu ada/tidaknya lagu pilihan pengguna.
+
+export type MusicPlaybackStatus = {
+  /** Sumber yang sedang dipilih/dipakai: lagu pengguna atau bawaan. */
+  source: "builtin" | "custom";
+  /** Metadata Musik Sendiri tersimpan (null = tidak ada / belum dicek). */
+  customMeta: CustomMusicMeta | null;
+  /** Metadata sudah dicek dari penyimpanan lokal. */
+  customKnown: boolean;
+  /** Pesan bahasa Indonesia bila file gagal diputar (fallback bawaan). */
+  customError: string | null;
+  /** Elemen audio Musik Sendiri sedang berbunyi. */
+  customPlaying: boolean;
+};
+
+let musicStatus: MusicPlaybackStatus = {
+  source: "builtin",
+  customMeta: null,
+  customKnown: false,
+  customError: null,
+  customPlaying: false,
+};
+const musicStatusListeners = new Set<() => void>();
+
+function publishMusicStatus(patch: Partial<MusicPlaybackStatus>): void {
+  musicStatus = { ...musicStatus, ...patch };
+  for (const listener of musicStatusListeners) listener();
 }
 
-/**
- * Lipat ekor render (reverb/delay setelah loop berakhir) ke awal loop
- * agar sambungan loop mulus persis tanpa klik/jeda. Murni, teruji:
- * keluaran[i] = data[i] + (data[loopSamples + i] atau 0).
- */
-export function foldLoopTail(data: Float32Array, loopSamples: number): Float32Array {
-  const out = new Float32Array(loopSamples);
-  for (let i = 0; i < loopSamples; i++) {
-    out[i] = (data[i] ?? 0) + (data[loopSamples + i] ?? 0);
-  }
-  return out;
+export function getMusicPlaybackStatus(): MusicPlaybackStatus {
+  return musicStatus;
 }
 
-/**
- * Keputusan scheduler cadangan: bar berikutnya dijadwalkan kapan?
- * Bila jadwal sudah tertinggal di masa lalu (thread tersendat,
- * konteks baru bangun), lompat ke "sekarang + sedikit" dan lewati bar
- * yang terlewat — JANGAN menjadwalkan nada di masa lalu karena
- * semuanya akan berbunyi menumpuk sekaligus.
- */
-export function nextBarSchedule(
-  nextBarAt: number, now: number, barDur: number,
-): { scheduleAt: number; skippedBars: number } {
-  if (nextBarAt >= now + 0.03) return { scheduleAt: nextBarAt, skippedBars: 0 };
-  const skippedBars = Math.max(1, Math.ceil((now + 0.07 - nextBarAt) / barDur));
-  return { scheduleAt: now + 0.07, skippedBars };
+export function subscribeMusicPlaybackStatus(
+  listener: () => void,
+): () => void {
+  musicStatusListeners.add(listener);
+  return () => {
+    musicStatusListeners.delete(listener);
+  };
 }
+
+/** undefined = belum dicek; null = tidak ada Musik Sendiri. */
+let customMeta: CustomMusicMeta | null | undefined;
+let customMetaPromise: Promise<void> | null = null;
+let customAudio: HTMLAudioElement | null = null;
+let customRouted = false;
+let customObjectUrl: string | null = null;
+let customLoadedKey: string | null = null;
+let customLoadPromise: Promise<boolean> | null = null;
+let customPlayPromise: Promise<void> | null = null;
+let customPauseTimer: ReturnType<typeof setTimeout> | null = null;
+let customIntentionalPause = false;
+let customFailedKey: string | null = null;
+let customGeneration = 0;
+let customRecoveries: number[] = [];
 
 function ensureMusicGain(ctx: AudioContext): GainNode | null {
   if (!compressorNode) return null;
@@ -906,8 +474,15 @@ function ensureMusicGain(ctx: AudioContext): GainNode | null {
 }
 
 function applyMusicGain(fadeSeconds = 0.35): void {
+  const target = musicWanted && !musicBackgrounded
+    ? musicGainFor(musicVolume, musicDucked)
+    : 0.0001;
+  // Cadangan browser yang menolak MediaElementAudioSourceNode: volume
+  // elemen diatur langsung agar slider + ducking tetap bekerja.
+  if (customAudio && !customRouted) {
+    customAudio.volume = Math.min(1, Math.max(0, target));
+  }
   if (!audioCtx || !musicGainNode) return;
-  const target = musicWanted ? musicGainFor(musicVolume, musicDucked) : 0.0001;
   const now = audioCtx.currentTime;
   musicGainNode.gain.cancelScheduledValues(now);
   musicGainNode.gain.setTargetAtTime(Math.max(0.0001, target), now, Math.max(0.02, fadeSeconds / 3));
@@ -919,68 +494,101 @@ export function duckMusic(ducked: boolean): void {
   applyMusicGain(ducked ? 0.18 : 0.6);
 }
 
-// ----- Loop hasil render (jalur utama) -----
+/**
+ * Aplikasi ke background: musik fade-out halus dulu, baru konteks
+ * ditidurkan / elemen Musik Sendiri dijeda, jadi tidak ada bunyi
+ * terpotong kasar dan posisi lagu tidak jalan terus. Kembali ke
+ * depan: konteks dibangunkan dan lagu yang sama menyambung dari
+ * posisinya dengan fade-in — sumber tidak pernah dibuat dobel.
+ * Hide/show sangat cepat membatalkan jeda ini sepenuhnya.
+ */
+function handleMusicVisibility(hidden: boolean): void {
+  if (hidden) {
+    musicBackgrounded = true;
+    applyMusicGain(0.22);
+    if (backgroundFadeTimer) clearTimeout(backgroundFadeTimer);
+    backgroundFadeTimer = setTimeout(() => {
+      backgroundFadeTimer = null;
+      if (!musicBackgrounded) return;
+      pauseCustomAudioNow();
+      if (audioCtx && audioCtx.state === "running") {
+        void audioCtx.suspend().catch(() => { /* abaikan */ });
+      }
+    }, 260);
+    return;
+  }
+  if (backgroundFadeTimer) clearTimeout(backgroundFadeTimer);
+  backgroundFadeTimer = null;
+  musicBackgrounded = false;
+  if (audioCtx) resumeContext(audioCtx);
+  if (musicWanted) startMusicEngine();
+  applyMusicGain(0.6);
+}
 
-let renderedLoop: AudioBuffer | null = null;
-let renderPromise: Promise<AudioBuffer | null> | null = null;
+// ----- Muat + decode file lagu (sekali, lazy, tidak memblokir UI) -----
+
+let musicBuffer: AudioBuffer | null = null;
+let musicLoadPromise: Promise<AudioBuffer | null> | null = null;
 let loopSource: AudioBufferSourceNode | null = null;
 let loopStopTimer: ReturnType<typeof setTimeout> | null = null;
 let loopRestarts: number[] = [];
 
 /**
- * Sample rate render loop musik (r6, perbaikan berat). Nada tertinggi
- * lagu ini bel ±880 Hz dan harmonik piano lembut jauh di bawah
- * 11 kHz, jadi render 22.050 Hz tidak terdengar beda untuk musik
- * latar pelan, tapi buffer loop menyusut dari ±19 MB (48 kHz stereo
- * 50,5 detik) menjadi ±9 MB dan CPU render/convolver separuhnya.
- * BufferSource menyesuaikan sample rate buffer ke konteks otomatis.
+ * Decode base64 bertahap dengan jeda antar-potongan, supaya file lagu
+ * teks di website (±440 KB) tidak memblokir UI sesaat pun di HP kelas
+ * bawah. Tiap potongan kelipatan 4 karakter agar atob selalu valid.
  */
-export const MUSIC_RENDER_SAMPLE_RATE = 22050;
+export async function decodeBase64Chunked(text: string): Promise<ArrayBuffer> {
+  const clean = text.replace(/\s+/g, "");
+  const CHUNK = 65536; // karakter per potongan (~48 KB hasil)
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (let i = 0; i < clean.length; i += CHUNK) {
+    const bin = atob(clean.slice(i, i + CHUNK));
+    const bytes = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    parts.push(bytes);
+    total += bytes.length;
+    if (i + CHUNK < clean.length) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out.buffer as ArrayBuffer;
+}
 
-async function renderMusicLoop(ctx: AudioContext): Promise<AudioBuffer | null> {
-  const w = window as unknown as Record<string, unknown>;
-  const OfflineCtor = (w.OfflineAudioContext ?? w.webkitOfflineAudioContext) as
-    | (new (channels: number, length: number, sampleRate: number) => OfflineAudioContext)
-    | undefined;
-  if (!OfflineCtor) return null;
-  const sampleRate = Math.min(ctx.sampleRate, MUSIC_RENDER_SAMPLE_RATE);
-  const barDur = (60 / MUSIC_BPM) * 4;
-  const loopSamples = Math.round(musicLoopSeconds() * sampleRate);
-  // Render loop + ekor 3,2 detik untuk reverb/delay/pad terakhir.
-  const tailSamples = Math.round(3.2 * sampleRate);
-  const offline = new OfflineCtor(2, loopSamples + tailSamples, sampleRate);
-  const bus = createMusicBus(offline, offline.destination);
-  for (let bar = 0; bar < MUSIC_LOOP_BARS; bar++) {
-    scheduleMusicBar(offline, bus, bar, bar * barDur);
-  }
-  const rendered = await offline.startRendering();
-  const loop = ctx.createBuffer(2, loopSamples, sampleRate);
-  // Lipat ekor DI TEMPAT pada data hasil render (hanya sepanjang ekor
-  // yang perlu ditambahkan), lalu salin dengan copyToChannel bawaan
-  // browser. Cara lama menyalin seluruh loop dua kali lewat loop JS
-  // jutaan iterasi di thread utama — terasa macet di HP kelas bawah.
-  let peak = 0;
-  for (let ch = 0; ch < 2; ch++) {
-    const data = rendered.getChannelData(ch);
-    for (let i = 0; i < tailSamples; i++) {
-      data[i] = (data[i] ?? 0) + (data[loopSamples + i] ?? 0);
-    }
-    for (let i = 0; i < loopSamples; i += 16) {
-      const v = Math.abs(data[i] ?? 0);
-      if (v > peak) peak = v;
+async function loadMusicBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  const probe = typeof document !== "undefined" ? document.createElement("audio") : null;
+  const format = pickMusicFormat(
+    probe?.canPlayType('audio/ogg; codecs="opus"') ?? "",
+    probe?.canPlayType('audio/mp4; codecs="mp4a.40.2"') ?? "",
+  );
+  // Urutan coba: format pilihan dulu, format lain sebagai cadangan bila
+  // unduh/decode gagal. Tidak ada sintesis cadangan — itu sumber lag lama.
+  // Modul data diimpor dinamis: file lagu (atau data URI-nya di website)
+  // baru dimuat saat musik pertama kali menyala, tidak membebani awal.
+  const loaders = format === "aac"
+    ? [() => import("./music-data-aac"), () => import("./music-data-opus")]
+    : [() => import("./music-data-opus"), () => import("./music-data-aac")];
+  for (const load of loaders) {
+    try {
+      const { default: data } = await load();
+      const response = await fetch(data.url);
+      if (!response.ok) continue;
+      const bytes = data.encoding === "base64"
+        ? await decodeBase64Chunked(await response.text())
+        : await response.arrayBuffer();
+      return await ctx.decodeAudioData(bytes);
+    } catch {
+      /* coba format berikutnya */
     }
   }
-  // Jaga puncak di bawah clipping (lipatan ekor bisa menambah level);
-  // penskalaan hanya berjalan bila memang perlu.
-  const scale = peak > 0.92 ? 0.92 / peak : 1;
-  for (let ch = 0; ch < 2; ch++) {
-    const data = rendered.getChannelData(ch).subarray(0, loopSamples);
-    if (scale < 1) {
-      for (let i = 0; i < loopSamples; i++) data[i] = (data[i] ?? 0) * scale;
-    }
-    loop.copyToChannel(data, ch);
-  }
-  return loop;
+  return null;
 }
 
 function startLoopSource(ctx: AudioContext, buffer: AudioBuffer): void {
@@ -1002,20 +610,22 @@ function startLoopSource(ctx: AudioContext, buffer: AudioBuffer): void {
     const wasCurrent = loopSource === source;
     if (wasCurrent) loopSource = null;
     try { source.disconnect(); } catch { /* sudah lepas */ }
-    // Sumber loop seharusnya tidak pernah berakhir sendiri. Bila
-    // berakhir tak terduga (interupsi perangkat) padahal musik masih
-    // menyala dan aplikasi terlihat, nyalakan lagi — terbatas agar
-    // tidak berputar tanpa akhir, dan tidak dobel karena sumber lama
-    // sudah lepas.
-    if (wasCurrent && musicWanted && !document.hidden && renderedLoop) {
+    // Sumber loop seharusnya tidak pernah berakhir sendiri. Bila berakhir
+    // tak terduga (interupsi perangkat) padahal musik masih menyala dan
+    // aplikasi terlihat, nyalakan lagi — terbatas agar tidak berputar
+    // tanpa akhir, dan tidak dobel karena sumber lama sudah lepas.
+    if (
+      wasCurrent && musicWanted && !document.hidden && musicBuffer &&
+      musicStatus.source !== "custom"
+    ) {
       const now = Date.now();
       loopRestarts = loopRestarts.filter((t) => now - t < 10000);
       if (loopRestarts.length < 3) {
         loopRestarts.push(now);
         setTimeout(() => {
-          if (musicWanted && !document.hidden && renderedLoop && !loopSource) {
+          if (musicWanted && !document.hidden && musicBuffer && !loopSource) {
             const liveCtx = ensureContext();
-            if (liveCtx) startLoopSource(liveCtx, renderedLoop);
+            if (liveCtx) startLoopSource(liveCtx, musicBuffer);
           }
         }, 300);
       }
@@ -1043,110 +653,398 @@ function stopLoopSource(): void {
   }, 700);
 }
 
-// ----- Scheduler cadangan (bila render offline tidak bisa) -----
-
-let musicBus: MusicBus | null = null;
-let musicTimer: ReturnType<typeof setInterval> | null = null;
-let nextBarAt = 0;
-let barCounter = 0;
-
-function startMusicScheduler(ctx: AudioContext): void {
-  const gain = ensureMusicGain(ctx);
-  if (!gain) return;
-  if (musicBus && musicTimer) {
-    applyMusicGain(0.4);
-    return;
-  }
-  if (!musicBus) {
-    musicBus = createMusicBus(ctx, gain);
-    nextBarAt = ctx.currentTime + 0.07;
-  }
-  const barDur = (60 / MUSIC_BPM) * 4;
-  const tick = () => {
-    if (!musicWanted || !audioCtx || !musicBus) return;
-    if (audioCtx.state !== "running") return; // tunggu konteks bangun
-    // Resync bila tertinggal: lewati bar yang terlewat, jangan tumpuk.
-    const decision = nextBarSchedule(nextBarAt, audioCtx.currentTime, barDur);
-    if (decision.skippedBars > 0) {
-      barCounter += decision.skippedBars;
-      nextBarAt = decision.scheduleAt;
-    }
-    while (nextBarAt < audioCtx.currentTime + barDur * 0.6) {
-      scheduleMusicBar(audioCtx, musicBus, barCounter, nextBarAt);
-      barCounter += 1;
-      nextBarAt += barDur;
-    }
-  };
-  tick();
-  if (!musicTimer) musicTimer = setInterval(tick, 150);
-  applyMusicGain(0.9);
-}
-
-function stopMusicScheduler(): void {
-  if (musicTimer) clearInterval(musicTimer);
-  musicTimer = null;
-  const bus = musicBus;
-  musicBus = null;
-  if (bus) {
-    // Lepas bus setelah fade-out agar ekor reverb tidak terpotong kasar.
-    setTimeout(() => bus.dispose(), 700);
-  }
+/** Hentikan lagu bawaan sekarang juga (beralih ke Musik Sendiri). */
+function stopBuiltinLoopNow(): void {
+  if (loopStopTimer) clearTimeout(loopStopTimer);
+  loopStopTimer = null;
+  if (!loopSource) return;
+  const source = loopSource;
+  loopSource = null;
+  try { source.stop(); } catch { /* sudah berhenti */ }
+  try { source.disconnect(); } catch { /* sudah lepas */ }
 }
 
 /**
  * Pastikan lagu jalan (bila memang menyala & aplikasi terlihat).
  * Idempoten: dipanggil berkali-kali (ganti layar, volume digeser,
- * konteks bangun) tidak pernah membuat lagu dobel.
+ * konteks bangun) tidak pernah membuat lagu dobel dan tidak pernah
+ * memblokir UI — unduh + decode berjalan asinkron, lagu mulai begitu
+ * siap. Gagal unduh (mis. offline sebelum pernah dimuat): diam saja,
+ * ketukan berikutnya mencoba lagi; belajar tidak pernah terganggu.
  */
+function startBuiltinEngine(): void {
+  if (!musicWanted || typeof document === "undefined" || document.hidden) return;
+  const ctx = ensureContext();
+  if (!ctx || !compressorNode) return;
+  ensureMusicGain(ctx);
+  publishMusicStatus({ source: "builtin", customPlaying: false });
+  if (musicBuffer) {
+    startLoopSource(ctx, musicBuffer);
+    return;
+  }
+  if (!musicLoadPromise) {
+    musicLoadPromise = loadMusicBuffer(ctx).catch(() => null);
+  }
+  void musicLoadPromise.then((buffer) => {
+    musicLoadPromise = null;
+    if (buffer) musicBuffer = buffer;
+    if (!musicWanted || !buffer) return;
+    // Selama lagu bawaan dimuat pengguna bisa saja memasang Musik
+    // Sendiri: jangan sampai lagu bawaan menyusul berbunyi dobel.
+    if (musicStatus.source === "custom") return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    const liveCtx = ensureContext();
+    if (liveCtx) startLoopSource(liveCtx, buffer);
+  });
+}
+
+// ----- Mesin Musik Sendiri -----
+
+const CUSTOM_PLAY_ERROR =
+  "File Musik Sendiri tidak bisa diputar — mungkin rusak atau formatnya tidak didukung browser ini. Musik bawaan “Belajar Santai” dipakai sementara. Ganti atau hapus Musik Sendiri di Pengaturan.";
+
+function pauseCustomAudioNow(): void {
+  if (customPauseTimer) clearTimeout(customPauseTimer);
+  customPauseTimer = null;
+  if (customAudio && !customAudio.paused) {
+    customIntentionalPause = true;
+    customAudio.pause();
+  }
+  if (musicStatus.customPlaying) publishMusicStatus({ customPlaying: false });
+}
+
+/** Matikan musik: fade lewat gain, lalu jeda elemen (ketuk cepat
+ *  on lagi membatalkan jeda ini — elemen yang sama, tidak dobel). */
+function scheduleCustomPause(): void {
+  if (!customAudio || customAudio.paused) return;
+  if (customPauseTimer) clearTimeout(customPauseTimer);
+  customPauseTimer = setTimeout(() => {
+    customPauseTimer = null;
+    if (!musicWanted) pauseCustomAudioNow();
+  }, 700);
+}
+
+function unloadCustomAudio(): void {
+  if (customPauseTimer) clearTimeout(customPauseTimer);
+  customPauseTimer = null;
+  // Kosongkan kunci dulu: event error dari pelepasan src di bawah
+  // tidak boleh dianggap file rusak.
+  customLoadedKey = null;
+  customPlayPromise = null;
+  if (customAudio) {
+    customIntentionalPause = true;
+    try { customAudio.pause(); } catch { /* abaikan */ }
+    customAudio.removeAttribute("src");
+    try { customAudio.load(); } catch { /* abaikan */ }
+  }
+  if (customObjectUrl) {
+    URL.revokeObjectURL(customObjectUrl);
+    customObjectUrl = null;
+  }
+  if (musicStatus.customPlaying) publishMusicStatus({ customPlaying: false });
+}
+
+function handleCustomFailure(key: string): void {
+  if (!customMeta || customMusicKey(customMeta) !== key) return;
+  if (customFailedKey === key) return;
+  customFailedKey = key;
+  unloadCustomAudio();
+  publishMusicStatus({
+    source: "builtin",
+    customError: CUSTOM_PLAY_ERROR,
+    customPlaying: false,
+  });
+  // Fallback jujur: lagu bawaan mengambil alih, belajar tidak senyap
+  // hanya karena file pilihan pengguna rusak.
+  if (musicWanted && typeof document !== "undefined" && !document.hidden) {
+    startBuiltinEngine();
+    applyMusicGain(0.5);
+  }
+}
+
+function ensureCustomAudio(ctx: AudioContext): HTMLAudioElement {
+  if (customAudio) return customAudio;
+  const el = document.createElement("audio");
+  el.loop = true;
+  el.preload = "auto";
+  el.setAttribute("playsinline", "");
+  el.volume = 1;
+  el.addEventListener("playing", () => {
+    if (!customMeta || customLoadedKey !== customMusicKey(customMeta)) return;
+    publishMusicStatus({
+      source: "custom",
+      customError: null,
+      customPlaying: true,
+    });
+  });
+  el.addEventListener("pause", () => {
+    if (musicStatus.customPlaying) publishMusicStatus({ customPlaying: false });
+    // Jeda tak terduga (interupsi audio lain/telepon) padahal musik
+    // menyala dan aplikasi terlihat: coba pulih terbatas. Jeda yang
+    // disengaja (off/disembunyikan/ganti/hapus) tidak dilawan.
+    if (
+      customIntentionalPause || !musicWanted || document.hidden ||
+      !customMeta || customLoadedKey !== customMusicKey(customMeta) ||
+      customFailedKey === customLoadedKey
+    ) {
+      return;
+    }
+    const now = Date.now();
+    customRecoveries = customRecoveries.filter((t) => now - t < 10000);
+    if (customRecoveries.length >= 3) return;
+    customRecoveries.push(now);
+    setTimeout(() => {
+      if (musicWanted && !document.hidden && customAudio?.paused) {
+        void ensureCustomPlaying();
+      }
+    }, 600);
+  });
+  el.addEventListener("ended", () => {
+    // loop=true seharusnya mencegah ini; bila tetap berakhir, putar lagi.
+    if (
+      musicWanted && !document.hidden && customMeta &&
+      customLoadedKey === customMusicKey(customMeta)
+    ) {
+      try { el.currentTime = 0; } catch { /* abaikan */ }
+      void ensureCustomPlaying();
+    }
+  });
+  el.addEventListener("error", () => {
+    if (!customMeta || !customLoadedKey) return;
+    if (customLoadedKey !== customMusicKey(customMeta)) return;
+    handleCustomFailure(customLoadedKey);
+  });
+  customAudio = el;
+  // Masuk ke gain musik bersama: volume + ducking satu jalur dengan
+  // lagu bawaan. Bila browser menolak, volume elemen diatur langsung
+  // di applyMusicGain.
+  const gain = ensureMusicGain(ctx);
+  if (gain) {
+    try {
+      const node = ctx.createMediaElementSource(el);
+      node.connect(gain);
+      customRouted = true;
+    } catch {
+      customRouted = false;
+    }
+  }
+  return el;
+}
+
+async function playCustomElement(
+  el: HTMLAudioElement,
+  generation: number,
+  key: string,
+): Promise<boolean> {
+  if (!el.paused && el.readyState >= 2) {
+    publishMusicStatus({ source: "custom", customError: null, customPlaying: true });
+    applyMusicGain(0.5);
+    return true;
+  }
+  if (!customPlayPromise) {
+    customIntentionalPause = false;
+    const attempt = el.play() as Promise<void> | undefined;
+    customPlayPromise = Promise.resolve(attempt).finally(() => {
+      customPlayPromise = null;
+    });
+  }
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      customPlayPromise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Musik Sendiri terlalu lama mulai.")),
+          10000,
+        );
+      }),
+    ]);
+  } catch (error) {
+    if (generation !== customGeneration) return false;
+    if (!musicWanted || document.hidden) return false;
+    const name =
+      error && typeof error === "object" && "name" in error
+        ? String((error as { name: unknown }).name)
+        : "";
+    // Browser belum mengizinkan bunyi (belum ada ketukan): bukan file
+    // rusak. Ketukan berikutnya mencoba lagi lewat startMusicEngine.
+    if (name === "NotAllowedError") return false;
+    if (name === "AbortError" && customIntentionalPause) return false;
+    handleCustomFailure(key);
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (generation !== customGeneration) return false;
+  if (!musicWanted || document.hidden) {
+    // Dimatikan/disembunyikan selagi play() berjalan: jangan berbunyi.
+    pauseCustomAudioNow();
+    return false;
+  }
+  if (el.paused) {
+    handleCustomFailure(key);
+    return false;
+  }
+  publishMusicStatus({ source: "custom", customError: null, customPlaying: true });
+  applyMusicGain(0.5);
+  return true;
+}
+
+/**
+ * Pastikan Musik Sendiri berbunyi. Blob baru dibaca dari IndexedDB di
+ * sini — yaitu hanya saat musik dinyalakan. Idempoten: ketuk cepat,
+ * geser volume, dan ketukan pemulihan tidak pernah membuat dobel.
+ */
+function ensureCustomPlaying(): Promise<boolean> {
+  if (
+    !musicWanted || typeof document === "undefined" || document.hidden ||
+    !customMeta || customFailedKey === customMusicKey(customMeta)
+  ) {
+    return Promise.resolve(false);
+  }
+  if (
+    customAudio && !customAudio.paused &&
+    customLoadedKey === customMusicKey(customMeta)
+  ) {
+    return Promise.resolve(true);
+  }
+  if (customLoadPromise) return customLoadPromise;
+  const meta = customMeta;
+  const key = customMusicKey(meta);
+  const generation = customGeneration;
+  const promise = (async (): Promise<boolean> => {
+    const ctx = ensureContext();
+    if (!ctx || !compressorNode) return false;
+    ensureMusicGain(ctx);
+    if (customLoadedKey !== key) {
+      let blob: Blob | null = null;
+      try {
+        blob = await getCustomMusicBlob();
+      } catch {
+        blob = null;
+      }
+      if (generation !== customGeneration) return false;
+      if (!blob || blob.size <= 0) {
+        handleCustomFailure(key);
+        return false;
+      }
+      // Lepas lagu lama + hentikan bawaan sebelum lagu pengguna
+      // terdengar: tidak pernah ada dua lagu bertumpuk.
+      unloadCustomAudio();
+      stopBuiltinLoopNow();
+      const el = ensureCustomAudio(ctx);
+      const typed = blob.type
+        ? blob
+        : new Blob([blob], { type: CUSTOM_MUSIC_MIME[meta.format] });
+      customObjectUrl = URL.createObjectURL(typed);
+      customLoadedKey = key;
+      el.loop = true;
+      el.preload = "auto";
+      el.src = customObjectUrl;
+    } else {
+      stopBuiltinLoopNow();
+    }
+    if (generation !== customGeneration) return false;
+    if (!musicWanted || document.hidden) return false;
+    if (customPauseTimer) clearTimeout(customPauseTimer);
+    customPauseTimer = null;
+    const el = ensureCustomAudio(ctx);
+    publishMusicStatus({ source: "custom" });
+    return playCustomElement(el, generation, key);
+  })();
+  customLoadPromise = promise;
+  void promise.finally(() => {
+    if (customLoadPromise === promise) customLoadPromise = null;
+  });
+  return promise;
+}
+
+function resolveCustomMetaAndStart(): void {
+  if (customMetaPromise) return;
+  const generation = customGeneration;
+  const promise = (async () => {
+    let meta: CustomMusicMeta | null = null;
+    try {
+      meta = await getCustomMusicMeta();
+    } catch {
+      meta = null; // penyimpanan tidak bisa dibaca: lagu bawaan saja
+    }
+    // Pengguna mengganti/menghapus lagu selagi metadata dibaca:
+    // hasil lama ini tidak boleh menimpa pilihan terbarunya.
+    if (generation !== customGeneration) return;
+    customMeta = meta;
+    publishMusicStatus({
+      customMeta: meta,
+      customKnown: true,
+      source: meta && customFailedKey !== customMusicKey(meta)
+        ? "custom"
+        : "builtin",
+    });
+    if (musicWanted && !document.hidden) startMusicEngine();
+  })();
+  customMetaPromise = promise;
+  void promise.finally(() => {
+    if (customMetaPromise === promise) customMetaPromise = null;
+  });
+}
+
 function startMusicEngine(): void {
   if (!musicWanted || typeof document === "undefined" || document.hidden) return;
   const ctx = ensureContext();
   if (!ctx || !compressorNode) return;
   ensureMusicGain(ctx);
-  if (renderedLoop) {
-    stopMusicScheduler();
-    startLoopSource(ctx, renderedLoop);
+  if (customMeta === undefined) {
+    // Cek metadata dulu (bukan Blob-nya) agar lagu bawaan tidak
+    // menyala sesaat lalu ditumpuk Musik Sendiri.
+    resolveCustomMetaAndStart();
     return;
   }
-  if (loopSource) {
-    applyMusicGain(0.5);
+  if (customMeta && customFailedKey !== customMusicKey(customMeta)) {
+    void ensureCustomPlaying();
     return;
   }
-  // Render loop sekali di latar; selama menunggu, lagu belum berbunyi
-  // (biasanya <1 detik). Render dimulai saat browser idle (r6) agar
-  // penjadwalan ratusan nada tidak berebut thread utama dengan
-  // ketukan pertama pengguna (ganti layar/buka pelajaran). Generasi
-  // menjaga ketuk cepat on/off: hasil render hanya diputar bila
-  // musik masih menyala saat selesai.
-  if (!renderPromise) {
-    renderPromise = new Promise<AudioBuffer | null>((resolve) => {
-      const begin = () => {
-        if (!musicWanted) {
-          resolve(null);
-          return;
-        }
-        renderMusicLoop(ctx).then(resolve, () => resolve(null));
-      };
-      const idle = (window as unknown as Record<string, unknown>).requestIdleCallback as
-        | ((cb: () => void, opts?: { timeout: number }) => void)
-        | undefined;
-      if (idle) idle(begin, { timeout: 1500 });
-      else setTimeout(begin, 300);
-    });
+  startBuiltinEngine();
+}
+
+/**
+ * Beri tahu mesin musik bahwa Musik Sendiri baru disimpan/diganti
+ * (meta) atau dihapus (null). Bila musik sedang menyala, lagu langsung
+ * berganti; bila mati, file TIDAK dimuat — hanya metadata yang dicatat
+ * dan lagu baru dibaca saat musik dinyalakan.
+ */
+export async function refreshCustomMusic(
+  meta: CustomMusicMeta | null,
+  volume?: number,
+): Promise<MusicPlaybackStatus> {
+  if (typeof volume === "number" && Number.isFinite(volume)) {
+    musicVolume = Math.min(100, Math.max(0, volume));
   }
-  void renderPromise.then((buffer) => {
-    renderPromise = null;
-    if (buffer) renderedLoop = buffer;
-    // Cukup periksa musicWanted: ketuk off->on selama render berjalan
-    // tetap harus berbunyi begitu render selesai (dulu pemeriksaan
-    // generasi membuat musik diam sampai ketukan berikutnya).
-    if (!musicWanted) return;
-    if (typeof document !== "undefined" && document.hidden) return;
-    const liveCtx = ensureContext();
-    if (!liveCtx) return;
-    if (buffer) startLoopSource(liveCtx, buffer);
-    else startMusicScheduler(liveCtx); // render tidak bisa: scheduler cadangan
+  customGeneration += 1;
+  customLoadPromise = null;
+  customMeta = meta;
+  customFailedKey = null;
+  unloadCustomAudio();
+  publishMusicStatus({
+    customMeta: meta,
+    customKnown: true,
+    customError: null,
+    customPlaying: false,
+    source: meta ? "custom" : "builtin",
   });
+  if (musicWanted && typeof document !== "undefined" && !document.hidden) {
+    if (meta) {
+      const ok = await ensureCustomPlaying();
+      if (!ok && musicStatus.source === "custom" && !musicStatus.customError) {
+        // Belum boleh berbunyi (menunggu ketukan): tetap pilihan
+        // pengguna, ketukan berikutnya memutarnya.
+        publishMusicStatus({ source: "custom" });
+      }
+    } else {
+      startBuiltinEngine();
+      applyMusicGain(0.5);
+    }
+  }
+  return musicStatus;
 }
 
 /**
@@ -1161,12 +1059,14 @@ export function setMusicEnabled(enabled: boolean, volume: number): void {
   musicVolume = Math.min(100, Math.max(0, Number.isFinite(volume) ? volume : 35));
   try {
     if (enabled) {
+      if (customPauseTimer) clearTimeout(customPauseTimer);
+      customPauseTimer = null;
       startMusicEngine();
       applyMusicGain(0.5);
     } else {
       applyMusicGain(0.25);
       stopLoopSource();
-      stopMusicScheduler();
+      scheduleCustomPause();
     }
   } catch {
     /* musik opsional, kegagalan tidak mengganggu belajar */
