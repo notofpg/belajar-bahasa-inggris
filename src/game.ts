@@ -1,7 +1,7 @@
-import { ALL_LESSONS, type FlatLesson } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r16";
+export const APP_VERSION = "2026.12.21-r17";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -126,6 +126,11 @@ export type GameState = {
    * dan TIDAK pernah mengunci pelajaran berikutnya.
    */
   exams: Record<string, ExamRecord>;
+  /** Langkah guru (video/bicara) yang sudah dikerjakan di jalur satu pintu. */
+  teacherDone: string[];
+  /** Pelajaran inti yang sudah dilewati posisi lama saat jalur guru lahir;
+   *  pengguna lama tidak diseret mundur ke materi yang sudah dilewatinya. */
+  teacherSkipped: string[];
 };
 
 export type ExamRecord = {
@@ -198,6 +203,8 @@ export function defaultState(): GameState {
     tutorMode: "beginner",
     jumpIndex: 0,
     exams: {},
+    teacherDone: [],
+    teacherSkipped: [],
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -450,6 +457,17 @@ export function normalizeState(raw: unknown): GameState {
       }
       return out;
     })(),
+    teacherDone: [...new Set((Array.isArray(r.teacherDone) ? r.teacherDone : [])
+      .filter((v): v is string => typeof v === "string" && TEACHER_CHECKPOINTS.some((c) => c.id === v)))],
+    teacherSkipped: Array.isArray(r.teacherSkipped)
+      ? [...new Set(r.teacherSkipped.filter((v): v is string => typeof v === "string" && CORE_PATH_IDS.includes(v)))]
+      : (() => {
+          // Migrasi sekali dari peta lama: inti di belakang posisi
+          // tertinggi yang sudah selesai dianggap sudah dilewati.
+          const highest = ALL_LESSONS.filter((l) => completed[l.id])
+            .reduce((m, l) => Math.max(m, l.index), -1);
+          return CORE_PATH.filter((l) => !completed[l.id] && l.index < highest).map((l) => l.id);
+        })(),
   };
 }
 
@@ -576,12 +594,67 @@ export function cefrOf(s: GameState): CefrLevel {
 }
 
 export function nextLesson(s: GameState): FlatLesson {
-  // Mulai dari titik lompat cek level; pelajaran lama di bawahnya yang
-  // belum selesai tetap bisa diulang dari peta, tapi tidak menahan maju.
+  // Satu pintu: jalur guru dulu (81 pelajaran yang membuka kemampuan
+  // baru), bukan 357 node peta. Titik lompat cek level tetap dihormati,
+  // posisi lama tidak diseret mundur, dan sisa peta jadi perpustakaan
+  // opsional sesudah jalur guru tuntas.
+  const skipped = new Set(s.teacherSkipped ?? []);
+  const core = CORE_PATH.find(
+    (l) => !s.completed[l.id] && !skipped.has(l.id) && l.index >= s.jumpIndex,
+  );
+  if (core) return core;
   const fromJump = ALL_LESSONS.find((l) => l.index >= s.jumpIndex && !s.completed[l.id]);
   if (fromJump) return fromJump;
   return ALL_LESSONS.find((l) => !s.completed[l.id])
     ?? (ALL_LESSONS[ALL_LESSONS.length - 1] as FlatLesson);
+}
+
+export type TeacherStep =
+  | { kind: "review"; title: string; desc: string; minutes: number; count: number; stage: string }
+  | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
+  | { kind: "video" | "speaking"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
+
+/**
+ * Satu-satunya keputusan "belajar apa sekarang?": review yang jatuh
+ * tempo dulu (ingatan yang mau hilang), lalu gerbang video/bicara yang
+ * tepat di titik ini, lalu pelajaran inti berikutnya. Pengguna cukup
+ * menekan satu tombol; menu lain tetap ada di belakang.
+ */
+export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
+  const lesson = nextLesson(s);
+  const stage = coreStageOf(lesson.id);
+  const due = dueSrs(s, now);
+  if (due.length > 0) {
+    return {
+      kind: "review", count: due.length, stage,
+      title: "Ingat lagi dulu",
+      desc: `${Math.min(8, due.length)} materi waktunya diulang, tanpa pilihan jawaban. Ini yang membuat ingatan nempel.`,
+      minutes: 3,
+    };
+  }
+  const checkpoint = TEACHER_CHECKPOINTS.find(
+    (c) => c.atLessonId === lesson.id && !(s.teacherDone ?? []).includes(c.id),
+  );
+  if (checkpoint) {
+    return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
+      minutes: checkpoint.minutes, checkpoint, lesson, stage };
+  }
+  return {
+    kind: "lesson", lesson, stage,
+    title: lesson.title,
+    desc: lesson.goal,
+    minutes: 6,
+  };
+}
+
+/** Posisi di jalur guru untuk ditampilkan jujur di Beranda. */
+export function coreProgress(s: GameState): { done: number; total: number } {
+  const skipped = new Set(s.teacherSkipped ?? []);
+  const relevant = CORE_PATH.filter((l) => !skipped.has(l.id) && l.index >= s.jumpIndex);
+  return {
+    done: relevant.filter((l) => s.completed[l.id]).length,
+    total: relevant.length,
+  };
 }
 
 export function isUnlocked(s: GameState, index: number): boolean {
@@ -590,6 +663,9 @@ export function isUnlocked(s: GameState, index: number): boolean {
   if (lesson && s.completed[lesson.id]) return true;
   // Titik lompat cek level: semua sampai titik itu terbuka untuk diulang.
   if (index <= s.jumpIndex) return true;
+  // Pelajaran inti berikutnya selalu terbuka walau node peta opsional
+  // di antaranya belum dikerjakan.
+  if (lesson && nextLesson(s).id === lesson.id) return true;
   const prev = ALL_LESSONS[index - 1];
   if (prev && s.completed[prev.id]) return true;
   // Pengguna yang sudah melewati titik ini (mis. unit baru disisipkan di

@@ -406,40 +406,125 @@ function readingExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
   };
 }
 
-/** Bangkitkan satu sesi pelajaran lengkap dengan variasi jenis latihan. */
+// Kesalahan khas penutur Indonesia, dikoreksi di level saat pola itu
+// mulai dipakai — bukan daftar grammar acak. Bahasa Indonesia tidak
+// punya to be, perubahan verb, atau urutan sifat-benda yang sama,
+// jadi justru di situlah murid Indonesia paling sering tersandung.
+const INDONESIAN_ERRORS: Record<string, { wrong: string; right: string; why: string }[]> = {
+  A1: [
+    { wrong: "I very happy.", right: "I am very happy.", why: "Bahasa Indonesia boleh tanpa kata kerja, bahasa Inggris tidak: I am + kata sifat." },
+    { wrong: "She go to school.", right: "She goes to school.", why: "Untuk he/she, verb ditambah -s: she goes." },
+    { wrong: "I have a book red.", right: "I have a red book.", why: "Urutannya kebalik dari Indonesia: warna dulu, baru bendanya." },
+    { wrong: "I want eat rice.", right: "I want to eat rice.", why: "Setelah want ada to: want to eat." },
+    { wrong: "My house big.", right: "My house is big.", why: "Jangan hilangkan is: my house is big." },
+    { wrong: "I am agree.", right: "I agree.", why: "Agree sudah kata kerja, tidak perlu am." },
+    { wrong: "He is a teacher good.", right: "He is a good teacher.", why: "Kata sifat sebelum kata benda: a good teacher." },
+    { wrong: "I don't hungry.", right: "I am not hungry.", why: "Hungry kata sifat, pasangannya am not, bukan don't." },
+  ],
+  A2: [
+    { wrong: "Yesterday I go to the market.", right: "Yesterday I went to the market.", why: "Yesterday memaksa verb 2: go menjadi went." },
+    { wrong: "Did you went home?", right: "Did you go home?", why: "Did sudah menandai lampau, verb kembali ke bentuk 1." },
+    { wrong: "I didn't went.", right: "I didn't go.", why: "Sesudah didn't selalu verb 1." },
+    { wrong: "She can speaks English.", right: "She can speak English.", why: "Sesudah can tidak ada -s: can speak." },
+    { wrong: "This is more better.", right: "This is better.", why: "Better sudah berarti lebih baik, jangan ditambah more." },
+    { wrong: "I will to call you.", right: "I will call you.", why: "Sesudah will langsung verb 1, tanpa to." },
+    { wrong: "I am boring today.", right: "I am bored today.", why: "Bored = merasa bosan. Boring = membuat orang bosan." },
+    { wrong: "He was go home.", right: "He went home.", why: "Satu penanda lampau saja: went, bukan was go." },
+  ],
+  B1: [
+    { wrong: "I have went there.", right: "I have gone there.", why: "Sesudah have memakai verb 3: gone, bukan went." },
+    { wrong: "I have seen him yesterday.", right: "I saw him yesterday.", why: "Ada yesterday, jadi verb 2 saja." },
+    { wrong: "I learn English since two years.", right: "I have learned English for two years.", why: "For + lama waktu; since + titik awal." },
+    { wrong: "Although it rained, but we went.", right: "Although it rained, we went.", why: "Although dan but tidak dipakai bersamaan." },
+    { wrong: "Let's discuss about it.", right: "Let's discuss it.", why: "Discuss tidak butuh about." },
+    { wrong: "I need many informations.", right: "I need a lot of information.", why: "Information tidak bisa dihitung, tidak ada -s." },
+    { wrong: "I am used to wake up early.", right: "I am used to waking up early.", why: "Be used to diikuti verb-ing." },
+    { wrong: "She told to me the story.", right: "She told me the story.", why: "Tell langsung orangnya: told me." },
+  ],
+  B2: [
+    { wrong: "If I would have money, I would travel.", right: "If I had money, I would travel.", why: "Bagian if memakai verb 2, would di bagian hasil." },
+    { wrong: "Despite of the rain, we continued.", right: "Despite the rain, we continued.", why: "Despite tidak pernah diikuti of." },
+    { wrong: "He suggested me to practise.", right: "He suggested that I practise.", why: "Suggest tidak memakai pola suggest me to." },
+    { wrong: "The reason is because I was tired.", right: "The reason is that I was tired.", why: "Reason dan because dobel; pilih salah satu." },
+    { wrong: "People is busy.", right: "People are busy.", why: "People itu jamak: people are." },
+    { wrong: "I look forward to meet you.", right: "I look forward to meeting you.", why: "To di sini kata depan, diikuti verb-ing." },
+  ],
+  C1: [
+    { wrong: "Despite of the evidence, he refused.", right: "Despite the evidence, he refused.", why: "Despite tidak pernah diikuti of." },
+    { wrong: "The data proves absolutely that it works.", right: "The data suggest that it works.", why: "Bahasa mahir itu hati-hati: suggest, bukan klaim mutlak." },
+    { wrong: "I suggest you to reconsider.", right: "I suggest that you reconsider.", why: "Suggest that + subjek + verb dasar." },
+    { wrong: "In my opinion, I think it is useful.", right: "In my opinion, it is useful.", why: "Satu penanda opini saja, jangan dobel." },
+  ],
+};
+
+function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: string): Exercise {
+  const pool = INDONESIAN_ERRORS[lesson.unit.cefr] ?? INDONESIAN_ERRORS.A1 ?? [];
+  const item = pool[Math.abs(lesson.index) % pool.length] as (typeof pool)[number];
+  return {
+    id, type: "grammar",
+    instruction: "Kesalahan yang sering dibuat orang Indonesia. Mana yang benar?",
+    prompt: `"${item.wrong}"`,
+    answer: item.right,
+    options: shuffle([item.right, item.wrong], rand),
+    speakText: item.right, speakRate: cefrRate(lesson.unit.cefr),
+    explain: item.why,
+    mistakeEn: item.right, mistakeId: item.why,
+    tag: "kesalahan-indonesia",
+  };
+}
+
+/**
+ * Satu pelajaran ala guru (r17), dipadatkan dari 9-11 soal pilihan
+ * yang banyak terlalu mudah menjadi 8-9 langkah yang semuanya
+ * melatih kemampuan bicara:
+ * 1 dengar-tirukan (shadowing, bicara sejak soal pertama)
+ * 2 kenali kata / cocokkan singkat
+ * 3 dengarkan tanpa teks
+ * 4 pola kalimat inti
+ * 5 susun urutan kata atau lengkapi
+ * 6 koreksi kesalahan khas orang Indonesia
+ * 7 ingat tanpa pilihan (ketik)
+ * 8 percakapan/bacaan/terjemahan
+ * 9 ucapkan dari ingatan (bukan membaca jawaban)
+ */
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
   const used = new Set<string>();
-  // Tangga kesulitan TETAP dan beralur (audit 2026-12-21: urutan lama
-  // berputar mengikuti posisi pelajaran, jadi soal ketik kalimat penuh —
-  // yang paling berat — bisa muncul sebagai soal kedua sebelum kata
-  // sempat dikenali). Sekarang selalu: kenali kata -> cocokkan ->
-  // dengarkan -> lengkapi kalimat -> grammar -> susun kalimat ->
-  // terjemahkan -> ketik sendiri -> bacaan/percakapan -> bicara.
-  // Variasinya dari isi soal, bukan dari mengacak tangga.
+  const shadow = speakingExercise(lesson, rand, "e1", used);
+  shadow.instruction = "Dengar, lalu tirukan keras-keras";
   const list: Exercise[] = [
-    vocabExercise(lesson, rand, false, "e1", used),
-    matchExercise(lesson, rand, "e2"),
+    shadow,
+    lesson.unit.cefr === "A1"
+      ? matchExercise(lesson, rand, "e2")
+      : vocabExercise(lesson, rand, false, "e2", used),
     listeningExercise(lesson, rand, "e3", used),
-    fillExercise(lesson, rand, "e4", used),
-    grammarExerciseFor(lesson, rand, "e5"),
-    builderExercise(lesson, rand, "e6", used),
+    grammarExerciseFor(lesson, rand, "e4"),
     lesson.index % 2 === 0
-      ? vocabExercise(lesson, rand, true, "e7", used)
-      : sentenceTranslateExerciseFor(
-          lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e7"),
-    // Mengetik dari ingatan adalah anak tangga terberat sebelum bicara.
-    // Di A1 cukup satu kata (kalimat penuh belum adil untuk yang baru
-    // kenal kata lepas); A2 ke atas bergantian kata dan kalimat pendek.
+      ? builderExercise(lesson, rand, "e5", used)
+      : fillExercise(lesson, rand, "e5", used),
+    indonesianErrorExercise(lesson, rand, "e6"),
     lesson.unit.cefr === "A1" || lesson.index % 3 === 0
-      ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e8")
-      : typingExercise(lesson, rand, "e8", used),
+      ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e7")
+      : typingExercise(lesson, rand, "e7", used),
   ];
-  const reading = readingExerciseFor(lesson, rand, "e9");
-  if (reading) list.push(reading);
-  const dialogue = dialogueExerciseFor(lesson, rand, "e10");
-  if (dialogue) list.push(dialogue);
-  list.push(speakingExercise(lesson, rand, "e11", used));
+  const dialogue = dialogueExerciseFor(lesson, rand, "e8");
+  const reading = readingExerciseFor(lesson, rand, "e8");
+  list.push(dialogue ?? reading ?? sentenceTranslateExerciseFor(
+    lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e8"));
+  // Penutup selalu produksi dari ingatan: petunjuk Indonesia saja,
+  // kalimat Inggrisnya tidak ditampilkan sebelum mencoba.
+  const target = pickUnused(lessonSentences(lesson), rand, used);
+  list.push({
+    id: "e9", type: "speaking",
+    instruction: "Sekarang tanpa contoh: ucapkan dalam bahasa Inggris",
+    prompt: target.id,
+    sub: "Dari ingatanmu. Ini langkah yang membuatmu bisa bicara.",
+    answer: target.en,
+    speakText: target.en, speakRate: cefrRate(lesson.unit.cefr),
+    explain: `"${target.en}" artinya "${target.id}".`,
+    mistakeEn: target.en, mistakeId: target.id,
+    recall: true,
+  });
   return list;
 }
 

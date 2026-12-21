@@ -1785,3 +1785,110 @@ export const lessonById = (id: string): FlatLesson | undefined =>
 export const TOTAL_VOCAB = new Set(
   ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
 ).size;
+
+// ============================ JALUR GURU (r17) ============================
+// Audit metode 2026-12-21: peta 357 pelajaran memaksa pemula melewati
+// 96 unit bank yang kata sama diulang tiga pelajaran berturut-turut
+// (Kenali/Pakai/Ngobrol) sebelum pola bicara berikutnya. Itu rasa
+// "banyak level", bukan cepat bisa bicara.
+//
+// Metode terpilih: pola kalimat inti + kata berfrekuensi tinggi dalam
+// bongkahan kalimat (chunking), dengar-tirukan (shadowing), bicara sejak
+// pelajaran pertama, mengingat aktif tanpa pilihan, pengulangan
+// berjarak SRS, koreksi kesalahan khas penutur Indonesia, lalu
+// percakapan nyata bertahap. Verb 2 baru masuk saat cerita kemarin
+// (A2), verb 3 saat pengalaman have+verb3 (B1) — bukan hafalan tabel
+// di hari pertama.
+//
+// Jalur utama di bawah hanya pelajaran yang membuka kemampuan baru.
+// Sisa peta TIDAK dihapus: tetap perpustakaan latihan opsional di menu
+// Belajar dan baru ditawarkan tombol utama sesudah jalur guru tuntas.
+export const CORE_PATH_IDS: string[] = [
+  // Tahap 1 — Berani bicara (A1): diri, makan, rutinitas, hidup sehari-hari
+  "u1l1", "u1l2", "u1l3", "u3l1", "u3l2", "u3l3", "u4l1", "u4l3",
+  "u2l1", "u2l3", "b-sekolah-a1-2l1", "b-kerja-a1-2l1", "b-uang-a1-1l1",
+  "b-perjalanan-a1-2l1", "b-kesehatan-a1-2l1", "b-waktu-a1-1l1",
+  "b-hobi-a1-2l1", "b-teknologi-a1-2l1", "u4l2", "u15l2",
+  // Tahap 2 — Cerita & rencana (A2): kemarin, besok, bisa/harus, kota
+  "u5l1", "u5l2", "u5l3", "u6l1", "u6l2", "u6l3", "u7l1", "u7l2", "u7l3",
+  "u16l1", "u16l2", "u16l3", "b-sekolah-a2-2l1", "b-kerja-a2-1l1",
+  "b-uang-a2-1l1", "b-kesehatan-a2-1l1", "b-waktu-a2-2l1",
+  "b-perasaan-a2-1l1", "b-makanan-a2-1l1", "b-teknologi-a2-2l1",
+  // Tahap 3 — Ngobrol sungguhan (B1): pengalaman, opini+alasan, cerita
+  "u8l1", "u8l2", "u8l3", "u9l1", "u9l2", "u9l3", "u10l1", "u10l2", "u10l3",
+  "u17l1", "u17l2", "u17l3", "b-sekolah-b1-1l1", "b-kerja-b1-1l1",
+  "b-uang-b1-1l1", "b-perjalanan-b1-1l1", "b-perasaan-b1-2l1",
+  "b-teknologi-b1-1l1",
+  // Tahap 4 — Lancar & tepat (B2): pengandaian, kerja, presentasi
+  "u11l1", "u11l2", "u11l3", "u12l1", "u12l2", "u12l3",
+  "u18l1", "u18l2", "u18l3", "b-sekolah-b2-2l1", "b-kerja-b2-2l1",
+  "b-uang-b2-2l1", "b-perasaan-b2-2l1",
+  // Tahap 5 — Master di aplikasi ini (C1 pengenalan): diskusi & argumen
+  "u20l1", "u20l2", "u20l3", "u13l1", "u13l3", "u21l2", "u21l3",
+  "u22l1", "u14l1", "u14l3",
+];
+
+export const CORE_PATH: FlatLesson[] = CORE_PATH_IDS
+  .map((id) => lessonById(id))
+  .filter((l): l is FlatLesson => Boolean(l));
+
+export function coreStageOf(lessonId: string): string {
+  const i = CORE_PATH_IDS.indexOf(lessonId);
+  if (i < 0) return "Perpustakaan latihan";
+  if (i < 20) return "Tahap 1 · Berani bicara";
+  if (i < 40) return "Tahap 2 · Cerita & rencana";
+  if (i < 58) return "Tahap 3 · Ngobrol sungguhan";
+  if (i < 71) return "Tahap 4 · Lancar & tepat";
+  return "Tahap 5 · Master";
+}
+
+/**
+ * Langkah guru di antara pelajaran. Video hanya yang pendek dan
+ * langsung mempercepat langkah berikutnya; bicara adalah gerbang tiap
+ * gugus materi, bukan menu yang harus dicari sendiri. `atLessonId`
+ * berarti langkah ini jalan tepat sebelum pelajaran itu.
+ */
+export type TeacherCheckpoint = {
+  id: string;
+  kind: "video" | "speaking";
+  atLessonId: string;
+  title: string;
+  desc: string;
+  videoId?: string;
+  minutes: number;
+};
+
+export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
+  { id: "video-bbc-kenalan", kind: "video", atLessonId: "u3l1", videoId: "I_tRSrPru94", minutes: 3,
+    title: "Dengar penutur asli berkenalan", desc: "Video BBC 2,5 menit. Tirukan keras-keras, jangan cuma ditonton." },
+  { id: "bicara-kenalan", kind: "speaking", atLessonId: "u3l1", minutes: 3,
+    title: "Bicara: perkenalkan dirimu", desc: "Empat kalimat dari ingatanmu. Salah tidak apa-apa, mulutmu yang dilatih." },
+  { id: "video-rutinitas", kind: "video", atLessonId: "u4l3", videoId: "bq6GBbh3uhU", minutes: 5,
+    title: "Dengar rutinitas penutur asli", desc: "Video BBC 5 menit tentang kegiatan dan sarapan, persis materi barumu." },
+  { id: "bicara-hariku", kind: "speaking", atLessonId: "u2l1", minutes: 3,
+    title: "Bicara: ceritakan harimu", desc: "Makan, kerja, dan yang sedang kamu lakukan — tanpa membaca pilihan." },
+  { id: "video-th", kind: "video", atLessonId: "u15l2", videoId: "GpSvNpoq_js", minutes: 3,
+    title: "Bunyi th dalam 3 menit", desc: "Bunyi yang tidak ada di bahasa Indonesia, dijelaskan bahasa Indonesia." },
+  { id: "bicara-a1", kind: "speaking", atLessonId: "u5l1", minutes: 4,
+    title: "Bicara: hidupku sehari-hari", desc: "Gerbang A1. Kalau ini lancar, kamu siap cerita kemarin." },
+  { id: "video-verb", kind: "video", atLessonId: "u5l1", videoId: "fN0K-wrGIlk", minutes: 6,
+    title: "Verb 1, 2, 3 tanpa mumet", desc: "Enam menit Belajar sama Bule, tepat sebelum kamu membutuhkannya." },
+  { id: "bicara-kemarin", kind: "speaking", atLessonId: "u6l1", minutes: 4,
+    title: "Bicara: ceritakan kemarin", desc: "Verb 2 dipakai bicara, bukan dihafal dari tabel." },
+  { id: "bicara-rencana", kind: "speaking", atLessonId: "u7l1", minutes: 4,
+    title: "Bicara: rencanaku", desc: "Besok, bisa, harus, dan sebaiknya dalam kalimatmu sendiri." },
+  { id: "bicara-a2", kind: "speaking", atLessonId: "u8l1", minutes: 5,
+    title: "Bicara: di kota & perjalanan", desc: "Gerbang A2: tanya arah, belanja, dan menginap." },
+  { id: "bicara-pengalaman", kind: "speaking", atLessonId: "u9l1", minutes: 5,
+    title: "Bicara: pengalaman hidupku", desc: "Pernah dan sudah, dengan have + verb 3." },
+  { id: "bicara-opini", kind: "speaking", atLessonId: "u10l1", minutes: 5,
+    title: "Bicara: pendapat + alasanku", desc: "Menurut saya… karena… tetapi… jadi…" },
+  { id: "bicara-b1", kind: "speaking", atLessonId: "u11l1", minutes: 6,
+    title: "Bicara: cerita utuh", desc: "Gerbang B1: awal, tengah, akhir tanpa berhenti lama." },
+  { id: "bicara-kerja", kind: "speaking", atLessonId: "u18l1", minutes: 6,
+    title: "Bicara: kerja & teknologi", desc: "Kalimat tempat kerja yang sopan dan jelas." },
+  { id: "bicara-b2", kind: "speaking", atLessonId: "u20l1", minutes: 6,
+    title: "Bicara: presentasi mini", desc: "Gerbang B2: buka, jelaskan, tutup." },
+  { id: "bicara-master", kind: "speaking", atLessonId: "u14l3", minutes: 8,
+    title: "Bicara: diskusi & argumen", desc: "Latihan terakhir sebelum ujian akhir jalur guru." },
+];

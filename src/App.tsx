@@ -9,7 +9,7 @@ Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingB
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
-import { ALL_LESSONS, UNITS, type FlatLesson } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, UNITS, type FlatLesson } from "./curriculum";
 import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
@@ -22,8 +22,8 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 difficultyLabel, dueSrs, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
-todayKey, weakestType, type GameState,
+coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
+todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, type AnswerRecord } from "./LessonRunner";
 import {
@@ -200,6 +200,7 @@ export function App() {
   const [bankOpen, setBankOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
+  const [teacherVideo, setTeacherVideo] = useState<{ videoId: string; checkpointId: string } | null>(null);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
   const [messages, setMessages] = useState<TutorMessage[]>([]);
   const sessionRef = useRef<Session | null>(null);
@@ -463,14 +464,15 @@ export function App() {
     for (const l of ALL_LESSONS) {
       if (state.completed[l.id] && l.index > highestDone) highestDone = l.index;
     }
+    const coreNextId = nextLesson(state).id;
     return ALL_LESSONS.filter((l) =>
-      l.index === 0
+      l.id === coreNextId
+      || l.index === 0
       || Boolean(state.completed[l.id])
       || l.index <= state.jumpIndex
       || highestDone >= l.index
       || Boolean(ALL_LESSONS[l.index - 1] && state.completed[ALL_LESSONS[l.index - 1]?.id ?? ""]));
   }, [state.completed, state.jumpIndex]);
-  const upcoming = nextLesson(state);
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const lvl = levelOf(state.xp);
   const quests = dailyQuests(state);
@@ -691,6 +693,34 @@ export function App() {
     }
     setFinish(null);
     setSession({ kind: "practice", title, exercises, practiceId: id, loseHearts: false });
+  }
+
+  /**
+   * Satu pintu: tombol utama selalu menjalankan langkah guru berikutnya
+   * (review jatuh tempo -> video/bicara di titiknya -> pelajaran inti).
+   * Pengguna tidak pernah perlu memilih menu untuk belajar hari ini.
+   */
+  function startTeacherStep() {
+    const step = nextTeacherStep(stateRef.current);
+    if (step.kind === "review") { startPractice("review"); return; }
+    if (step.kind === "lesson") { setIntro(step.lesson); return; }
+    if (step.kind === "video" && step.checkpoint.videoId) {
+      setTeacherVideo({ videoId: step.checkpoint.videoId, checkpointId: step.checkpoint.id });
+      setVideoOpen(true);
+      return;
+    }
+    // Bicara: kalimat dari pelajaran inti terakhir yang selesai,
+    // diucapkan dari ingatan (speakingSet + fallback ketik di runner).
+    const doneCore = CORE_PATH.filter((l) => stateRef.current.completed[l.id]);
+    const pool = doneCore.slice(-4).length > 0 ? doneCore.slice(-4) : [step.lesson];
+    setFinish(null);
+    setSession({
+      kind: "practice",
+      title: step.title,
+      exercises: speakingSet(pool, 4),
+      practiceId: `teacher:${step.checkpoint.id}`,
+      loseHearts: false,
+    });
   }
 
   function startPlacement(variant?: "sedikit" | "bisa") {
@@ -920,6 +950,10 @@ export function App() {
       };
       if (sess.examUnitId) {
         next = recordExamResult(next, sess.examUnitId, accuracy);
+      }
+      if (sess.practiceId?.startsWith("teacher:")) {
+        const id = sess.practiceId.slice(8);
+        next.teacherDone = [...new Set([...(s.teacherDone ?? []), id])];
       }
       if (lesson) {
         const prev = s.completed[lesson.id];
@@ -1171,15 +1205,10 @@ export function App() {
         {tab === "home" && (
           <HomeScreen
             state={state}
-            upcoming={upcoming}
+            step={nextTeacherStep(state)}
             allDone={allDone}
-            onStartNext={() => setIntro(upcoming)}
-            onOpenVerb={() => setVerbOpen(true)}
-            onOpenBank={() => setBankOpen(true)}
-            onOpenVideo={() => setVideoOpen(true)}
+            onStartNext={startTeacherStep}
             onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
-            onReview={() => startPractice("review")}
-            onExam={(unitId) => startExam(unitId)}
           />
         )}
         {tab === "learn" && (
@@ -1363,10 +1392,7 @@ export function App() {
           onClose={() => setFinish(null)}
           onNext={() => {
             setFinish(null);
-            const target = finish.nextLessonId
-              ? ALL_LESSONS.find((l) => l.id === finish.nextLessonId)
-              : undefined;
-            setIntro(target ?? nextLesson(stateRef.current));
+            startTeacherStep();
           }}
           onPractice={() => {
             setFinish(null);
@@ -1471,7 +1497,7 @@ export function App() {
       {videoOpen && !session && (
         <Suspense fallback={<ScreenLoading />}>
           <VideoTutorial
-            onClose={() => setVideoOpen(false)}
+            onClose={() => { setVideoOpen(false); setTeacherVideo(null); }}
             onPraktik={(id) => {
               setVideoOpen(false);
               startPractice(id);
@@ -1479,6 +1505,14 @@ export function App() {
             musicOn={state.music}
             musicVolume={state.musicVolume}
             onPlayingChange={setVideoPlaying}
+            focusVideoId={teacherVideo?.videoId}
+            onTeacherDone={teacherVideo ? () => {
+              const id = teacherVideo.checkpointId;
+              update((st) => ({ ...st, teacherDone: [...new Set([...(st.teacherDone ?? []), id])] }));
+              setTeacherVideo(null);
+              setVideoOpen(false);
+              startTeacherStep();
+            } : undefined}
           />
         </Suspense>
       )}
@@ -1706,8 +1740,10 @@ function WelcomeScreen({
 }
 
 // Bibo: maskot Belajar Public Speaking (burung indigo, jambul koral,
-// syal kuning). Digambar orisinal di sini untuk kartu pintu masuk di
-// Beranda: satu pintu masuk, dua aplikasi terpisah.
+// syal kuning). Saka: serigala guru Belajar Psikologi (kacamata,
+// sweater ungu). Gambar orisinal yang sama dengan aplikasi asalnya,
+// untuk kartu pintu masuk di Beranda: satu pintu masuk, tiga aplikasi
+// terpisah, progres masing-masing tidak dicampur.
 function BiboAvatar({ size = 64 }: { size?: number }) {
   return (
     <img
@@ -1724,8 +1760,6 @@ function BiboAvatar({ size = 64 }: { size?: number }) {
   );
 }
 
-// Saka: serigala guru Belajar Psikologi. Kartu pintu masuk ketiga di
-// Beranda: satu pintu masuk, tiga aplikasi terpisah.
 function SakaAvatar({ size = 64 }: { size?: number }) {
   return (
     <img
@@ -1748,32 +1782,20 @@ function SakaAvatar({ size = 64 }: { size?: number }) {
 // (quest, rencana, toko) ada di Profil.
 
 function HomeScreen({
-  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onOpenVideo, onSetMinutes, onReview, onExam,
+  state, step, allDone, onStartNext, onSetMinutes,
 }: {
   state: GameState;
-  upcoming: FlatLesson;
+  step: TeacherStep;
   allDone: boolean;
   onStartNext: () => void;
-  onOpenVerb: () => void;
-  onOpenBank: () => void;
-  onOpenVideo: () => void;
   onSetMinutes: (minutes: number) => void;
-  onReview: () => void;
-  onExam: (unitId: string) => void;
 }) {
-  // Beranda = benar-benar satu layar di semua ukuran, termasuk HP
-  // pendek 360x568 dan saat Review Ingatan/Ujian muncul: pelajaran +
-  // LANJUT MAIN · streak/target · review (bila jatuh tempo) · tiga
-  // pintasan · dua aplikasi lain. Wadahnya setinggi ruang tersisa
-  // persis (h-full, menu bawah dalam aliran) dan kepadatannya
-  // menyesuaikan TINGGI layar, bukan lebarnya: layar tinggi (>=741px)
-  // lega dan terpusat, layar pendek ringkas, layar sangat pendek
-  // (<=610px) paling ringkas — bar progres unit jadi angka di pill dan
-  // subjudul pintasan disembunyikan, tapi semua tombol tetap ada dan
-  // tetap >=44px. Panel Atur target melayang di atas isi (absolute),
-  // jadi membukanya tidak pernah menambah tinggi halaman. Jalur belajar
-  // lengkap ada di menu Belajar, quest/rencana/toko di Profil — tidak
-  // ada fitur yang dihapus.
+  // Beranda satu pintu (r17): Qori sudah menentukan langkah berikutnya,
+  // pengguna cukup menekan satu tombol. Review, ujian, Verb, Bank Kata,
+  // dan Video tidak lagi bersaing di sini — review/video/bicara datang
+  // sendiri pada waktunya, sisanya tetap lengkap di menu bawah.
+  // Wadah setinggi ruang tersisa persis, jadi tetap satu layar di HP
+  // pendek 360x568 sampai laptop.
   const [aturTarget, setAturTarget] = useState(false);
   const goalReached = state.today.xp >= state.dailyGoal;
   const menitHariIni = Math.floor(state.today.seconds / 60);
@@ -1781,56 +1803,59 @@ function HomeScreen({
   const menitPct = Math.min(100, Math.round((state.today.seconds / (state.dailyMinutes * 60)) * 100));
   const apiMenyala = state.lastStudy === todayKey();
   const doneCount = Object.keys(state.completed).length;
-  const unitIndex = UNITS.findIndex((u) => u.id === upcoming.unit.id);
-  const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === upcoming.unit.id);
-  const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
-  const dueCount = dueSrs(state).length;
-  const readyExam = nextExam(state).ready;
+  const lesson = step.kind === "review" ? nextLesson(state) : step.lesson;
+  const core = coreProgress(state);
+  const kindLabel = step.kind === "review" ? "Review ingatan"
+    : step.kind === "video" ? "Video langkah ini"
+    : step.kind === "speaking" ? "Latihan bicara"
+    : "Pelajaran berikutnya";
+  const flow = step.kind === "lesson"
+    ? "Penjelasan → dengar & tirukan → kuis → bicara dari ingatan"
+    : step.kind === "review" ? "Tanpa pilihan jawaban, supaya ingatan nempel"
+    : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
+    : "Mulutmu yang dilatih, bukan cuma jarimu";
 
   return (
     <div className="flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
-        className="eq-hero shrink-0 p-3.5 text-white [@media(max-height:610px)]:p-2.5 [@media(min-height:741px)]:p-4"
-        style={{ background: upcoming.unit.color, boxShadow: `0 6px 0 ${upcoming.unit.dark}` }}
-        aria-label="Pelajaran berikutnya"
+        className="eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
+        style={{ background: step.kind === "review" ? "#e08600" : lesson.unit.color, boxShadow: `0 6px 0 ${step.kind === "review" ? "#b96a00" : lesson.unit.dark}` }}
+        aria-label="Langkah belajar berikutnya"
       >
         <div className="flex items-center justify-between gap-3">
-          <p className="shrink-0 rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide">
-            {upcoming.unit.cefr} · Unit {unitIndex + 1}/{UNITS.length}
-            <span className="hidden [@media(max-height:610px)]:inline"> · {unitDone}/{unitLessons.length}</span>
-            {state.boost ? " · Boost XP 2x" : ""}
+          <p className="min-w-0 truncate rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide">
+            {step.stage} · {core.done}/{core.total}
           </p>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="max-w-[118px] truncate font-display text-[13px] font-bold leading-tight">
-              {allDone ? "Luar biasa!" : goalReached ? "Target tercapai!" : `Halo${state.name ? `, ${state.name}` : ""}!`}
-            </span>
-            <Mascot size={40} mood={goalReached || allDone ? "celebrate" : "happy"} />
+          <span className="flex shrink-0 items-end gap-1">
+            <Mascot size={44} mood={goalReached || allDone ? "celebrate" : "happy"} />
+            <NamedAvatar guide="you" mood="happy" size={36} />
           </span>
         </div>
-        <h2 className="mt-1 line-clamp-2 font-display text-[22px] font-bold leading-tight [@media(max-height:610px)]:text-[20px] [@media(min-height:741px)]:mt-1.5 [@media(min-height:741px)]:text-2xl">{upcoming.unit.title}</h2>
-        <p className="line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
-          {allDone ? "Ulangi level terakhir untuk menjaga ingatanmu." : `Berikutnya: ${upcoming.title} — ${upcoming.goal}`}
+        <p className="mt-1 text-[13px] font-black uppercase tracking-wide opacity-90">
+          {allDone ? "Jalur guru tuntas" : `Langkah ini · ${kindLabel} · ±${step.minutes} menit`}
         </p>
-        <div className="mt-2 flex items-center gap-1.5 [@media(max-height:610px)]:hidden [@media(min-height:741px)]:mt-2.5" aria-label={`${unitDone} dari ${unitLessons.length} pelajaran unit ini selesai`}>
-          {unitLessons.map((l) => (
-            <span
-              key={l.id}
-              className={`h-2.5 flex-1 rounded-full ${state.completed[l.id] ? "bg-white" : "bg-white/35"}`}
-            />
-          ))}
-          <span className="ml-1 text-xs font-black">{unitDone}/{unitLessons.length}</span>
+        <h2 className="mt-0.5 line-clamp-2 font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
+        <p className="line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
+          {step.desc}
+        </p>
+        <p className="mt-1.5 truncate text-[13px] font-bold opacity-90">{flow}</p>
+        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur guru ${core.done} dari ${core.total} pelajaran inti`}>
+          <div className="h-full rounded-full bg-white" style={{ width: `${core.total ? Math.max(2, (core.done / core.total) * 100) : 0}%` }} />
         </div>
         <button
           type="button"
           data-sound="primary"
           onClick={onStartNext}
-          aria-label={allDone ? "Ulangi level terakhir" : `Lanjut belajar: ${upcoming.title}`}
-          className="btn3d mx-auto mt-2.5 flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:mt-2 [@media(max-height:610px)]:h-12 [@media(min-height:741px)]:mt-3 [@media(min-height:741px)]:h-14"
-          style={{ color: upcoming.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
+          aria-label={`Lanjut belajar: ${kindLabel}, ${step.title}`}
+          className="btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-12"
+          style={{ color: step.kind === "review" ? "#8a5200" : lesson.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
-          {allDone ? "Ulangi" : doneCount === 0 ? "Mulai Main" : "Lanjut Main"}
+          {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
         </button>
+        <p className="mt-2 text-center text-[13px] font-bold opacity-90">
+          Satu pintu saja. Qori yang menentukan urutannya, kamu tinggal jalan.
+        </p>
       </section>
 
       {/* Streak + target menit: SATU baris yang selalu terlihat. Api
@@ -1903,80 +1928,6 @@ function HomeScreen({
         )}
       </section>
 
-      {(readyExam || dueCount > 0) && (
-        <div className={`grid shrink-0 gap-2.5 ${readyExam && dueCount > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
-          {readyExam && (
-            <button
-              type="button"
-              onClick={() => onExam(readyExam.unitId)}
-              aria-label={`Ujian Pengulangan unit ${readyExam.unitTitle} siap, 12 soal campuran. Ketuk untuk mulai.`}
-              className="eq-tile flex h-12 items-center gap-2 bg-[#e8f7d9] px-2.5 py-1.5 text-left [@media(max-height:610px)]:h-11 [@media(min-height:741px)]:h-[54px]"
-              style={{ borderBottomColor: "var(--accent-dark)" }}
-            >
-              <GraduationCap size={21} className="shrink-0 text-[var(--accent-dark)]" />
-              <span className="min-w-0">
-                <span className="block truncate font-display text-[14px] font-bold leading-tight text-[var(--good-text)] [@media(min-height:741px)]:text-[15px]">Ujian siap!</span>
-                <span className="block truncate text-[13px] font-semibold text-[var(--good-text)]">
-                  {readyExam.unitTitle} · 12 soal{readyExam.record ? ` · skor ${readyExam.record.last}` : ""}
-                </span>
-              </span>
-            </button>
-          )}
-          {dueCount > 0 && (
-            <button
-              type="button"
-              onClick={onReview}
-              aria-label={`Review ingatan, ${dueCount} materi jatuh tempo`}
-              className="eq-tile flex h-12 items-center gap-2 bg-[#fff1e0] px-2.5 py-1.5 text-left [@media(max-height:610px)]:h-11 [@media(min-height:741px)]:h-[54px]"
-              style={{ borderBottomColor: "#e08600" }}
-            >
-              <RotateCcw size={20} className="shrink-0 text-[#e08600]" />
-              <span className="min-w-0">
-                <span className="block truncate font-display text-[14px] font-bold leading-tight text-[#8a5200] [@media(min-height:741px)]:text-[15px]">Review Ingatan</span>
-                <span className="block truncate text-[13px] font-semibold text-[#8a5200]">{dueCount} materi waktunya diulang</span>
-              </span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Tiga pintasan sejajar: Verb, Bank Kata, Video. */}
-      <div className="grid shrink-0 grid-cols-3 gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenVerb}
-          aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-tile flex h-14 flex-col items-center justify-center gap-0.5 bg-[#f3e8ff] px-1.5 py-1.5 text-center [@media(max-height:610px)]:h-[52px] [@media(min-height:741px)]:h-[78px] [@media(min-height:741px)]:gap-1"
-          style={{ borderBottomColor: "#a560d8" }}
-        >
-          <Repeat size={24} className="text-[#7c3aed]" />
-          <span className="font-display text-[15px] font-bold leading-tight text-[#5b21b6]">Verb</span>
-          <span className="hidden [@media(min-height:741px)]:block text-[11px] font-bold leading-tight text-[#7c3aed]">go→went</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenBank}
-          aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level`}
-          className="eq-tile flex h-14 flex-col items-center justify-center gap-0.5 bg-[var(--info-bg)] px-1.5 py-1.5 text-center [@media(max-height:610px)]:h-[52px] [@media(min-height:741px)]:h-[78px] [@media(min-height:741px)]:gap-1"
-          style={{ borderBottomColor: "var(--blue-dark)" }}
-        >
-          <BookOpen size={24} className="text-[var(--blue-dark)]" />
-          <span className="font-display text-[15px] font-bold leading-tight text-[var(--info-text)]">Bank Kata</span>
-          <span className="hidden [@media(min-height:741px)]:block text-[11px] font-bold leading-tight text-[var(--info-text)]">{BANK_TOTAL} kata</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenVideo}
-          aria-label="Buka Video Tutorial, 22 video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
-          className="eq-tile flex h-14 flex-col items-center justify-center gap-0.5 bg-[#ffe9e9] px-1.5 py-1.5 text-center [@media(max-height:610px)]:h-[52px] [@media(min-height:741px)]:h-[78px] [@media(min-height:741px)]:gap-1"
-          style={{ borderBottomColor: "#d33131" }}
-        >
-          <MonitorPlay size={24} className="text-[#d33131]" />
-          <span className="font-display text-[15px] font-bold leading-tight text-[#8c1d1d]">Video</span>
-          <span className="hidden [@media(min-height:741px)]:block text-[11px] font-bold leading-tight text-[#8c1d1d]">guru asli</span>
-        </button>
-      </div>
-
       {/* Satu pintu masuk, tiga aplikasi terpisah — Bibo dan Saka
           sejajar satu baris, progres masing-masing tidak dicampur. */}
       <div className="grid shrink-0 grid-cols-2 gap-2.5">
@@ -2012,7 +1963,6 @@ function HomeScreen({
     </div>
   );
 }
-
 
 // Panel Profil: quest harian + lipatan rencana/cek level/toko.
 // Tanpa duplikasi target dan tanpa Kata Hari Ini.
