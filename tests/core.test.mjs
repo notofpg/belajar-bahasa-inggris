@@ -332,3 +332,63 @@ test("r21 kecepatan Qori: thinking mati, batas token, tenggat total", async () =
     globalThis.fetch = realFetch;
   }
 });
+
+test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async () => {
+  const { CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
+  const g = await import("../src/game.ts");
+  const seq = g.courseSequence();
+  const periksa = (s) => {
+    const pos = g.coursePosition(s);
+    const step = g.nextTeacherStep(s);
+    if (pos.finished) return;
+    // Bintang belum selesai paling awal selalu terbuka.
+    const bintang = seq.find((n) => n.id === pos.lesson.id);
+    assert.equal(g.isCourseNodeLocked(s, bintang), false);
+    assert.equal(g.isUnlocked(s, pos.lesson.index), true);
+    // Langkah tombol Beranda tidak pernah pelajaran terkunci/lebih jauh.
+    if (step.kind !== "review") assert.equal(step.lesson.id, pos.lesson.id);
+    const nodeNow = seq.find((n) => n.id === g.currentCourseNodeId(s, step));
+    assert.equal(g.isCourseNodeLocked(s, nodeNow), false);
+    for (const n of seq) {
+      const done = n.kind === "lesson"
+        ? Boolean(s.completed[n.id]) : (s.teacherDone ?? []).includes(n.id);
+      if (done) assert.equal(g.isCourseNodeLocked(s, n), false);
+      else if (n.coreIndex > pos.coreIndex) assert.equal(g.isCourseNodeLocked(s, n), true);
+      else assert.equal(g.isCourseNodeLocked(s, n), false);
+    }
+  };
+  // Keadaan persis keluhan: 10 selesai, ulangan menunggu, bintang
+  // Sekolah A1-2 sesudah gerbang harus terbuka, bukan abu-abu.
+  const keluhan = defaultState();
+  keluhan.levelChecked = true;
+  for (const l of CORE_PATH.slice(0, 10)) keluhan.completed[l.id] = { stars: 3, best: 100, times: 1 };
+  assert.equal(g.nextTeacherStep(keluhan).kind, "ulangan");
+  assert.equal(g.coursePosition(keluhan).lesson.id, "b-sekolah-a1-2l1");
+  periksa(keluhan);
+  // Semua 81 posisi x gerbang kosong/selesai + review jatuh tempo.
+  for (let n = 0; n < 81; n += 1) {
+    for (const gerbang of [[], TEACHER_CHECKPOINTS.map((c) => c.id)]) {
+      const s = defaultState();
+      s.levelChecked = true;
+      s.teacherDone = gerbang;
+      for (const l of CORE_PATH.slice(0, n)) s.completed[l.id] = { stars: 3, best: 100, times: 1 };
+      periksa(s);
+      if (n > 0) {
+        s.srs = [{ key: "hello", en: "hello", id: "halo", type: "vocab",
+          lessonId: CORE_PATH[0].id, box: 0, due: 0, seen: 1, correct: 1, wrong: 0 }];
+        periksa(s);
+      }
+    }
+  }
+  // Progres berlubang: pelajaran jauh selesai tidak melompati posisi,
+  // tidak tergembok, dan progresnya tidak hilang/mundur.
+  const lubang = defaultState();
+  lubang.levelChecked = true;
+  for (const l of [CORE_PATH[30], CORE_PATH[60], CORE_PATH[80]]) {
+    lubang.completed[l.id] = { stars: 2, best: 80, times: 1 };
+  }
+  periksa(lubang);
+  assert.equal(g.coursePosition(lubang).coreIndex, 0);
+  assert.equal(Object.keys(lubang.completed).length, 3);
+  assert.equal(g.APP_VERSION, "2026.12.22-r24");
+});

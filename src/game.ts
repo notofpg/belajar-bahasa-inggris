@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r23";
+export const APP_VERSION = "2026.12.22-r24";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -768,6 +768,30 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     desc: lesson.goal,
     minutes: 6,
   };
+}
+
+/**
+ * Kunci node Peta Kursus (r24) — dihitung dari POSISI PELAJARAN,
+ * bukan dari urutan node di daftar. Dulu peta mengunci semua node
+ * sesudah node "Kamu di sini": begitu langkah Beranda adalah ulangan/
+ * video/bicara, bintang pelajaran yang belum dilewati (tepat sesudah
+ * gerbang itu) ikut tergembok abu-abu, dan pelajaran jauh yang sudah
+ * pernah selesai juga terkunci walau isUnlocked bilang terbuka —
+ * pengguna melihat dirinya "berada di bintang yang terkunci" dan
+ * materi Beranda terasa bukan milik bintangnya. Sekarang: node yang
+ * sudah selesai tidak pernah terkunci, semua node di titik posisi
+ * sekarang (gerbang + bintang pelajarannya) terbuka, dan yang
+ * terkunci hanya pelajaran sesudah posisi. Sama persis dengan
+ * isUnlocked, jadi peta, perpustakaan, dan Beranda satu jawaban.
+ */
+export function isCourseNodeLocked(s: GameState, node: CourseNode): boolean {
+  const done = node.kind === "lesson"
+    ? Boolean(s.completed[node.id])
+    : (s.teacherDone ?? []).includes(node.id);
+  if (done) return false;
+  const pos = coursePosition(s);
+  if (pos.finished) return false;
+  return node.coreIndex > pos.coreIndex;
 }
 
 /** Posisi kursus untuk ditampilkan jujur di Beranda. */

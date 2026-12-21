@@ -20,7 +20,7 @@ writingSet, type Exercise, type SkillId,
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
+courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
@@ -1260,7 +1260,17 @@ export function App() {
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
             onOpenVideo={() => setVideoOpen(true)}
-            onOpenLesson={(l) => setIntro(l)}
+            onOpenLesson={(l) => {
+              // Satu penjaga terakhir: pelajaran terkunci tidak bisa
+              // dibuka dari peta mana pun, jadi materi yang jalan
+              // selalu bintang yang terbuka di posisi pengguna.
+              if (!isUnlocked(stateRef.current, l.index)) {
+                pushToast("Masih terkunci",
+                  `"${l.title}" terbuka sesudah "${nextLesson(stateRef.current).title}" selesai. Kamu tidak dilompatkan ke materi yang belum diajarkan.`, "lock");
+                return;
+              }
+              setIntro(l);
+            }}
             onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
             onTeacherStep={startTeacherStep}
@@ -1865,6 +1875,11 @@ function HomeScreen({
   const doneCount = Object.keys(state.completed).length;
   const lesson = step.kind === "review" ? nextLesson(state) : step.lesson;
   const core = coreProgress(state);
+  const pos = coursePosition(state);
+  // Nomor pelajaran dari POSISI, bukan jumlah selesai: pelajaran jauh
+  // yang pernah selesai tidak boleh membuat Beranda bilang "ke-11"
+  // padahal bintangnya di peta pelajaran ke-1.
+  const nomorPelajaran = Math.min(core.total, pos.coreIndex - pos.start + 1);
   const kindLabel = step.kind === "review" ? "Review ingatan"
     : step.kind === "ulangan" ? "Ulangan gugus"
     : step.kind === "evaluasi" ? "Evaluasi tahap"
@@ -1919,8 +1934,10 @@ function HomeScreen({
         </button>
         <p className="eq-home-caption mt-2 text-center text-[13px] font-bold opacity-90">
           {step.kind === "lesson"
-            ? `Pelajaran ke-${Math.min(core.total, core.done + 1)} dari ${core.total} · node yang sama dengan "Kamu di sini" di Peta Kursus`
-            : `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`}
+            ? `Pelajaran ke-${nomorPelajaran} dari ${core.total} · bintang "Kamu di sini" di Peta Kursus`
+            : pos.finished
+              ? `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`
+              : `Sesudah langkah ini: ${pos.lesson.title} · bintangnya sudah terbuka di Peta`}
         </p>
       </section>
 
@@ -2272,7 +2289,7 @@ function CourseScreen({
           <p className="font-semibold leading-snug">
             {pos.finished
               ? "Jalur kursusnya tuntas. Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.done + 1)} dari ${pos.total}. Yang di atas node-mu sudah selesai, yang di bawahnya terkunci sampai gilirannya — tidak ada lompatan.`}
+              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.coreIndex - pos.start + 1)} dari ${pos.total}: "${pos.lesson.title}". Bintang itu terbuka; yang terkunci hanya pelajaran sesudahnya — tidak ada lompatan.`}
           </p>
         </SpeechRow>
       </div>
@@ -2291,11 +2308,17 @@ function CourseScreen({
               <div className="grid gap-1.5">
                 {nodes.map(({ node, at }) => {
                   const isCurrent = at === currentAt;
-                  const locked = currentAt >= 0 && at > currentAt;
+                  // r24: kunci dari posisi pelajaran, bukan urutan
+                  // node — bintang yang belum dilewati tetap terbuka
+                  // walau langkah sekarang ulangan/video/bicara, dan
+                  // yang sudah selesai tidak pernah tergembok lagi.
+                  const locked = isCourseNodeLocked(state, node);
                   const done = node.kind === "lesson"
                     ? Boolean(state.completed[node.id])
                     : (state.teacherDone ?? []).includes(node.id);
-                  const skipped = !done && !isCurrent && !locked;
+                  const bintangBerikutnya = !pos.finished && !isCurrent
+                    && node.kind === "lesson" && node.id === pos.lesson.id;
+                  const skipped = !done && !isCurrent && !locked && !bintangBerikutnya;
                   const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
                   const meta = node.kind === "lesson"
                     ? `Pelajaran ${node.coreIndex + 1} dari 81 · ${node.lesson.unit.cefr}`
@@ -2318,7 +2341,9 @@ function CourseScreen({
                             ? `${title}, masih terkunci. Selesaikan langkah sebelumnya dulu.`
                             : done
                               ? `${title}, sudah selesai. Ketuk untuk mengulang.`
-                              : `${title}. Ketuk untuk membuka.`}
+                              : bintangBerikutnya
+                                ? `Bintang berikutnya: ${title}, sudah terbuka. Ketuk untuk mulai pelajaran ini.`
+                                : `${title}. Ketuk untuk membuka.`}
                         onClick={() => {
                           if (isCurrent) { onTeacherStep(); return; }
                           if (locked) {
@@ -2350,8 +2375,13 @@ function CourseScreen({
                               Kamu di sini · {step.kind === "review" ? "ingat lagi dulu" : "mulai"}
                             </span>
                           )}
+                          {bintangBerikutnya && (
+                            <span className="block font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
+                              Bintang berikutnya · sudah terbuka
+                            </span>
+                          )}
                           <span className={`block font-display text-[17px] font-bold leading-tight ${locked ? "text-[var(--dim)]" : ""}`}>
-                            {isCurrent && step.kind === "review" ? step.title : title}
+                            {title}
                           </span>
                           <span className="block truncate text-[13px] font-semibold text-[var(--dim)]">
                             {skipped ? "Terbuka · boleh dikerjakan kapan saja" : meta}
@@ -2786,7 +2816,9 @@ function LearnScreen({
                         <button
                           type="button"
                           aria-label={
-                            done
+                            isCurrent
+                              ? `Kamu di sini: ${lesson.title}, bintang yang terbuka di posisimu. Ketuk untuk langkah yang sama dengan tombol Beranda.`
+                              : done
                               ? `${lesson.title}, selesai, ${done.stars} bintang. Ketuk untuk mengulang.`
                               : unlocked
                                 ? `${lesson.title}. Ketuk untuk mulai.`
