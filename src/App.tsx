@@ -9,12 +9,12 @@ Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingB
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
-import { ALL_LESSONS, CORE_PATH, UNITS, type FlatLesson } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, UNITS, rumusOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
-speakingSet, translationSet, unitExamSet, verbExercises, vocabularySet,
+speakingSet, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
 writingSet, type Exercise, type SkillId,
 } from "./exercises";
 import {
@@ -22,7 +22,7 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 difficultyLabel, dueSrs, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, type AnswerRecord } from "./LessonRunner";
@@ -649,6 +649,11 @@ export function App() {
     } else if (id === "translation") {
       exercises = translationSet(pool, 8);
       title = "Translation Practice";
+    } else if (id.startsWith("teacher-test-")) {
+      const cp = TEACHER_CHECKPOINTS.find((c) => c.id === id.slice(13));
+      if (!cp) return;
+      startTeacherTest(cp);
+      return;
     } else if (id.startsWith("boss-")) {
       // Node puncak unit di peta sekarang Ujian Pengulangan unit itu.
       startExam(id.slice(5));
@@ -700,10 +705,33 @@ export function App() {
    * (review jatuh tempo -> video/bicara di titiknya -> pelajaran inti).
    * Pengguna tidak pernah perlu memilih menu untuk belajar hari ini.
    */
+  /**
+   * Ulangan Gugus langsung dibahas per soal; Evaluasi Tahap memakai
+   * mode ujian (tidak dibocorkan, hasil + pembahasan di akhir).
+   * Dua-duanya tanpa pilihan jawaban, yang salah masuk SRS, dan tidak
+   * lulus tidak pernah mengunci belajar berikutnya.
+   */
+  function startTeacherTest(cp: TeacherCheckpoint) {
+    setFinish(null);
+    setExamResult(null);
+    setSession({
+      kind: "practice",
+      title: cp.title,
+      exercises: teacherTestExercises(cp),
+      practiceId: `teacher:${cp.id}`,
+      examUnitId: cp.kind === "evaluasi" ? cp.id : undefined,
+      loseHearts: false,
+    });
+  }
+
   function startTeacherStep() {
     const step = nextTeacherStep(stateRef.current);
     if (step.kind === "review") { startPractice("review"); return; }
     if (step.kind === "lesson") { setIntro(step.lesson); return; }
+    if (step.kind === "ulangan" || step.kind === "evaluasi") {
+      startTeacherTest(step.checkpoint);
+      return;
+    }
     if (step.kind === "video" && step.checkpoint.videoId) {
       setTeacherVideo({ videoId: step.checkpoint.videoId, checkpointId: step.checkpoint.id });
       setVideoOpen(true);
@@ -831,7 +859,7 @@ export function App() {
         }
       }
       // SRS SEMUA materi: benar maupun salah masuk jadwal pengulangan
-      // 1, 3, 7, 16, 30, lalu 90 hari. Soal ulangan di akhir sesi (retry)
+      // 8 jam, 2, 4, 7, 14, 30, lalu 90 hari. Soal ulangan akhir sesi (retry)
       // tidak mengubah jadwal, agar tidak mengarang ingatan jangka panjang.
       if (!rec.retry && !rec.skipped && rec.exercise.type === "match" && rec.exercise.pairs) {
         // Soal cocokkan memuat 4 kata: semuanya masuk jadwal, bukan hanya satu.
@@ -954,6 +982,10 @@ export function App() {
       if (sess.practiceId?.startsWith("teacher:")) {
         const id = sess.practiceId.slice(8);
         next.teacherDone = [...new Set([...(s.teacherDone ?? []), id])];
+        // Skor ulangan tercatat juga (evaluasi sudah lewat examUnitId),
+        // supaya kemajuannya terlihat di menu Latihan, bukan hilang.
+        const cp = TEACHER_CHECKPOINTS.find((c) => c.id === id);
+        if (cp?.range && !sess.examUnitId) next = recordExamResult(next, id, accuracy);
       }
       if (lesson) {
         const prev = s.completed[lesson.id];
@@ -985,10 +1017,11 @@ export function App() {
         attempts: (prevRecord?.attempts ?? 0) + 1,
       };
       setSession(null);
+      const cpHasil = TEACHER_CHECKPOINTS.find((c) => c.id === sess.examUnitId);
       setExamResult({
         unitId: sess.examUnitId,
-        unitTitle: status?.unitTitle ?? sess.title,
-        cefr: status?.cefr ?? "A1",
+        unitTitle: cpHasil?.title ?? status?.unitTitle ?? sess.title,
+        cefr: status?.cefr ?? (cpHasil?.range ? CORE_PATH[cpHasil.range[0]]?.unit.cefr ?? "A1" : "A1"),
         score: accuracy,
         correct,
         total: scored.length,
@@ -1421,11 +1454,18 @@ export function App() {
           onClose={() => setExamResult(null)}
           onNext={() => {
             setExamResult(null);
-            setIntro(nextLesson(stateRef.current));
+            startTeacherStep();
           }}
-          onRetry={() => startExam(examResult.unitId, true)}
+          onRetry={() => {
+            const cp = TEACHER_CHECKPOINTS.find((c) => c.id === examResult.unitId);
+            if (cp) startTeacherTest(cp);
+            else startExam(examResult.unitId, true);
+          }}
           onRepeatLesson={() => {
-            const first = ALL_LESSONS.find((l) => l.unit.id === examResult.unitId);
+            const cp = TEACHER_CHECKPOINTS.find((c) => c.id === examResult.unitId);
+            const first = cp?.range
+              ? CORE_PATH[cp.range[0]]
+              : ALL_LESSONS.find((l) => l.unit.id === examResult.unitId);
             setExamResult(null);
             if (first) setIntro(first);
           }}
@@ -1806,12 +1846,16 @@ function HomeScreen({
   const lesson = step.kind === "review" ? nextLesson(state) : step.lesson;
   const core = coreProgress(state);
   const kindLabel = step.kind === "review" ? "Review ingatan"
+    : step.kind === "ulangan" ? "Ulangan gugus"
+    : step.kind === "evaluasi" ? "Evaluasi tahap"
     : step.kind === "video" ? "Video langkah ini"
     : step.kind === "speaking" ? "Latihan bicara"
     : "Pelajaran berikutnya";
   const flow = step.kind === "lesson"
     ? "Penjelasan → dengar & tirukan → kuis → bicara dari ingatan"
     : step.kind === "review" ? "Tanpa pilihan jawaban, supaya ingatan nempel"
+    : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
+    : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
@@ -1819,7 +1863,7 @@ function HomeScreen({
     <div className="flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
         className="eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
-        style={{ background: step.kind === "review" ? "#e08600" : lesson.unit.color, boxShadow: `0 6px 0 ${step.kind === "review" ? "#b96a00" : lesson.unit.dark}` }}
+        style={{ background: step.kind === "review" ? "#e08600" : step.kind === "evaluasi" ? "#7c3aed" : step.kind === "ulangan" ? "#1899d6" : lesson.unit.color, boxShadow: `0 6px 0 ${step.kind === "review" ? "#b96a00" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#1273a3" : lesson.unit.dark}` }}
         aria-label="Langkah belajar berikutnya"
       >
         <div className="flex items-center justify-between gap-3">
@@ -1848,7 +1892,7 @@ function HomeScreen({
           onClick={onStartNext}
           aria-label={`Lanjut belajar: ${kindLabel}, ${step.title}`}
           className="btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-12"
-          style={{ color: step.kind === "review" ? "#8a5200" : lesson.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
+          style={{ color: step.kind === "review" ? "#8a5200" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#0b5a80" : lesson.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
           {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
@@ -2739,8 +2783,8 @@ function PracticeScreen({
             desc: due > 0
               ? `${due} materi jatuh tempo. Ketik/ucapkan tanpa pilihan.`
               : (state.srs ?? []).length > 0
-                ? `${(state.srs ?? []).length} materi terjadwal (1–90 hari), belum ada yang jatuh tempo`
-                : "Semua materi yang kamu jawab dijadwalkan diulang 1, 3, 7, 16, 30, 90 hari",
+                ? `${(state.srs ?? []).length} materi terjadwal (${SRS_SCHEDULE_LABEL}), belum ada yang jatuh tempo`
+                : `Semua materi yang kamu jawab dijadwalkan diulang ${SRS_SCHEDULE_LABEL}`,
             meta: "±5 menit",
             color: "#ff4b4b", dark: "#d33131", icon: RotateCcw,
             badge: due > 0 ? `${due}` : undefined,
@@ -2812,6 +2856,41 @@ function PracticeScreen({
                   : "Selesaikan satu unit dulu, lalu ujian pengulangannya terbuka di sini dan di peta."}
               </p>
             )}
+          </div>
+          <div className="py-3">
+            <p className="font-display text-lg font-bold leading-tight">Ulangan &amp; Evaluasi Jalur Guru</p>
+            <p className="text-sm font-semibold text-[var(--dim)]">
+              Datang sendiri di tombol Lanjut: ulangan tiap 4–5 pelajaran, evaluasi tiap tahap,
+              semuanya tanpa pilihan jawaban. Materi yang kamu jawab diulang {SRS_SCHEDULE_LABEL};
+              yang salah kembali ke awal dan muncul lagi hari itu juga.
+            </p>
+            <div className="mt-2 grid gap-1.5">
+              {TEACHER_CHECKPOINTS.filter((c) => c.range).map((c) => {
+                const rec = state.exams[c.id];
+                const rentang = CORE_PATH.slice(c.range?.[0], c.range?.[1]);
+                const siap = rentang.filter((l) => state.completed[l.id]).length >= Math.ceil(rentang.length / 2);
+                return (
+                  <div key={c.id} className="flex items-center gap-2 rounded-2xl bg-[var(--surface2)] px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display text-[15px] font-bold leading-tight">{c.title}</p>
+                      <p className="text-[13px] font-semibold text-[var(--dim)]">
+                        {rec ? `Terbaik ${rec.best} · terakhir ${rec.last} · ${rec.attempts} kali` : siap ? "Siap dikerjakan" : "Belum sampai sini"}
+                      </p>
+                    </div>
+                    {siap && (
+                      <button
+                        type="button"
+                        onClick={() => onStart(`teacher-test-${c.id}`)}
+                        aria-label={`${rec ? "Ulangi" : "Kerjakan"} ${c.title}`}
+                        className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-1.5 font-display text-sm font-bold text-white"
+                      >
+                        {rec ? "Ulangi" : "Mulai"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
           <div className="py-3">
             <p className="font-display text-lg font-bold leading-tight">Tes per Level CEFR</p>
@@ -4025,7 +4104,16 @@ function LessonIntro({
   const [langkah, setLangkah] = useState(0);
   const vocab = lesson.vocab;
   const examples = lesson.examples;
-  const namaLangkah = ["Tujuan", "Kata baru", "Contoh"];
+  // r18: pelajaran yang membuka pola baru punya langkah Rumus sendiri —
+  // pola kalimatnya ditulis jelas seperti rumus, bukan tersirat di
+  // penjelasan. Sesudah itu rumus dipakai dua kali di latihan tanpa
+  // pilihan, masuk jadwal pengulangan, dan diuji di ulangan/evaluasi.
+  const rumus = rumusOf(lesson.id);
+  const namaLangkah = rumus
+    ? ["Tujuan", "Rumus", "Kata baru", "Contoh"]
+    : ["Tujuan", "Kata baru", "Contoh"];
+  const terakhir = namaLangkah.length - 1;
+  const namaIni = namaLangkah[langkah];
   return (
     <div className="eq-dots fixed inset-0 z-40 flex flex-col">
       <div className="pt-safe">
@@ -4039,12 +4127,12 @@ function LessonIntro({
             >
               <ChevronDown size={26} className="rotate-90" />
             </button>
-            <div className="flex flex-1 items-center gap-1.5" aria-label={`Langkah ${langkah + 1} dari 3: ${namaLangkah[langkah]}`}>
+            <div className="flex flex-1 items-center gap-1.5" aria-label={`Langkah ${langkah + 1} dari ${namaLangkah.length}: ${namaIni}`}>
               {namaLangkah.map((n, i) => (
                 <span key={n} className={`h-2.5 flex-1 rounded-full ${i <= langkah ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} />
               ))}
             </div>
-            <span className="shrink-0 font-display text-sm font-bold text-[var(--dim)]">{langkah + 1}/3</span>
+            <span className="shrink-0 font-display text-sm font-bold text-[var(--dim)]">{langkah + 1}/{namaLangkah.length}</span>
           </div>
           <p className="mt-1 text-xs font-black uppercase tracking-wider" style={{ color: lesson.unit.dark }}>
             {lesson.unit.cefr} · {lesson.unit.title}{done ? " · Sudah selesai" : ""}
@@ -4055,7 +4143,7 @@ function LessonIntro({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px]" key={langkah}>
-          {langkah === 0 && (
+          {namaIni === "Tujuan" && (
             <>
               <h3 className="font-display text-lg font-bold">Langkah 1 · Tujuan</h3>
               <p className="mt-1 text-[17px] font-bold leading-snug">{lesson.goal}</p>
@@ -4076,9 +4164,44 @@ function LessonIntro({
             </>
           )}
 
-          {langkah === 2 && (
+          {namaIni === "Rumus" && rumus && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah 3 · Dengarkan &amp; tirukan</h3>
+              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Rumus: {rumus.judul}</h3>
+              <div className="mt-3 rounded-3xl border-2 border-[var(--blue)] bg-[var(--info-bg)] p-4">
+                <p className="font-display text-[19px] font-bold leading-snug text-[var(--info-text)]">{rumus.pola}</p>
+                <p className="mt-1.5 font-semibold leading-snug text-[var(--info-text)]">{rumus.arti}</p>
+              </div>
+              <div className="mt-3 grid gap-2">
+                {rumus.contoh.map((c) => (
+                  <div key={c.en} className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="font-display text-[17px] font-bold leading-tight">{c.en}</p>
+                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Dengarkan: ${c.en}`}
+                      onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                    >
+                      <Volume2 size={20} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3">
+                <SpeechRow guide="teacher" mood="encourage" size={48}>
+                  <p className="font-semibold leading-snug">
+                    Jebakannya: {rumus.jebakan} Nanti rumus ini kamu pakai sendiri di latihan, tanpa pilihan jawaban, lalu diulang lagi {SRS_SCHEDULE_LABEL} sampai nempel.
+                  </p>
+                </SpeechRow>
+              </div>
+            </>
+          )}
+
+          {namaIni === "Contoh" && (
+            <>
+              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Dengarkan &amp; tirukan</h3>
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">Ketuk tombol suara, dengarkan, lalu ucapkan keras-keras menirukannya.</p>
               <div className="mt-3 grid gap-3">
                 {examples.map((e, i) => (
@@ -4108,9 +4231,9 @@ function LessonIntro({
             </>
           )}
 
-          {langkah === 1 && (
+          {namaIni === "Kata baru" && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah 2 · Kata baru</h3>
+              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Kata baru</h3>
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
                 Ketuk kata untuk mendengar bunyinya. Tulisan biru itu panduan bunyinya.
               </p>
@@ -4146,12 +4269,12 @@ function LessonIntro({
             <button
               type="button"
               data-sound="primary"
-              onClick={() => (langkah < 2 ? setLangkah(langkah + 1) : onStart())}
-              aria-label={langkah < 2 ? `Lanjut ke langkah ${langkah + 2}: ${namaLangkah[langkah + 1]}` : done ? "Ulangi latihan" : "Mulai latihan"}
+              onClick={() => (langkah < terakhir ? setLangkah(langkah + 1) : onStart())}
+              aria-label={langkah < terakhir ? `Lanjut ke langkah ${langkah + 2}: ${namaLangkah[langkah + 1]}` : done ? "Ulangi latihan" : "Mulai latihan"}
               className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
             >
               <Play size={22} fill="currentColor" />
-              {langkah < 2 ? `Lanjut · ${namaLangkah[langkah + 1]}` : done ? "Ulangi Latihan" : "Mulai Latihan"}
+              {langkah < terakhir ? `Lanjut · ${namaLangkah[langkah + 1]}` : done ? "Ulangi Latihan" : "Mulai Latihan"}
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { ALL_LESSONS, type FlatLesson, type SpeakerId, type Vocab } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, RUMUS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
 import type { SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
 import { BANK_WORDS, bankWords, type BankWord } from "./wordbank";
@@ -473,6 +473,124 @@ function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: str
   };
 }
 
+// ============================ RUMUS, ULANGAN, EVALUASI (r18) ============================
+// Rumus tidak cukup dibaca: di pelajaran ia dilengkapi lalu dipakai
+// membuat kalimat baru, dua-duanya tanpa pilihan. Ulangan gugus dan
+// Evaluasi tahap mengujinya lagi dari ingatan, dicampur kata dan
+// kalimat rentang itu. Tidak ada satu pun pilihan jawaban di sini —
+// memilih dari empat opsi membuktikan pengenalan, bukan ingatan.
+
+function rumusIsianExercise(r: Rumus, lesson: FlatLesson, id: string): Exercise {
+  return {
+    id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
+    instruction: `Rumus ${r.judul}: lengkapi kata yang hilang (tanpa pilihan)`,
+    prompt: `${r.isian.soal} (${r.isian.id})`,
+    answer: r.isian.jawab,
+    speakText: r.isian.en, speakRate: cefrRate(lesson.unit.cefr),
+    explain: `${r.pola}. Kalimat lengkap: "${r.isian.en}" = "${r.isian.id}". ${r.jebakan}`,
+    mistakeEn: r.isian.en, mistakeId: r.isian.id,
+  };
+}
+
+function rumusBuatExercise(
+  r: Rumus, lesson: FlatLesson, id: string, which = 0,
+): Exercise {
+  const item = r.buat[which % r.buat.length] as { en: string; id: string };
+  return {
+    id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
+    instruction: `Pakai rumus ${r.judul}: buat kalimat Inggrisnya (tanpa pilihan)`,
+    prompt: item.id,
+    answer: item.en,
+    speakText: item.en, speakRate: cefrRate(lesson.unit.cefr),
+    explain: `${r.pola}. "${item.en}" = "${item.id}". ${r.jebakan}`,
+    mistakeEn: item.en, mistakeId: item.id,
+  };
+}
+
+/**
+ * Ulangan Gugus (8 soal) dan Evaluasi Tahap (14 soal), semuanya
+ * mengingat aktif tanpa pilihan: lengkapi rumus, buat kalimat dari
+ * rumus, kata dari ingatan, kalimat pelajaran dari ingatan, dan
+ * bicara dari ingatan. Sampel menyebar ke seluruh rentang dan berganti
+ * tiap percobaan, jadi mengulang evaluasi bukan menghafal soal.
+ */
+export function teacherTestExercises(cp: TeacherCheckpoint): Exercise[] {
+  const [from, to] = cp.range ?? [0, 5];
+  const lessons = CORE_PATH.slice(from, to);
+  const evaluasi = cp.kind === "evaluasi";
+  const rand = rng(freshSeed(cp.id));
+  const used = new Set<string>();
+  const ambil = (key: string) => {
+    const k = key.toLowerCase();
+    if (used.has(k)) return false;
+    used.add(k);
+    return true;
+  };
+  const rumusList = shuffle(
+    RUMUS.filter((r) => lessons.some((l) => l.id === r.lessonId)), rand);
+  const lessonOf = (r: Rumus) =>
+    lessons.find((l) => l.id === r.lessonId) ?? (lessons[0] as FlatLesson);
+  const kata = shuffle(lessons.flatMap((l) => l.vocab.map((w) => ({ w, l }))), rand);
+  const kalimat = shuffle(
+    lessons.flatMap((l) => lessonSentences(l)
+      .filter((x) => x.en.split(" ").length <= 8).map((x) => ({ x, l }))), rand);
+  const out: Exercise[] = [];
+  const nRumus = evaluasi ? 3 : 2;
+  for (const r of rumusList.slice(0, nRumus)) {
+    if (ambil(r.isian.en)) out.push(rumusIsianExercise(r, lessonOf(r), `t${out.length}`));
+  }
+  for (const [i, r] of shuffle(rumusList, rand).slice(0, nRumus).entries()) {
+    const ex = rumusBuatExercise(r, lessonOf(r), `t${out.length}`, i + (evaluasi ? 1 : 0));
+    if (ambil(ex.answer)) out.push(ex);
+  }
+  const nKata = evaluasi ? 3 : 2;
+  let kataMasuk = 0;
+  for (const { w, l } of kata) {
+    if (kataMasuk >= nKata) break;
+    if (!ambil(w.en)) continue;
+    out.push({ ...vocabTypingExerciseFor(l, w, `t${out.length}`), lessonId: l.id, recall: true });
+    kataMasuk++;
+  }
+  const kalimatIngatan = (x: Vocab, l: FlatLesson): Exercise => ({
+    ...typingExerciseFor(l, x, `t${out.length}`), lessonId: l.id, recall: true,
+    instruction: "Dari ingatan: tulis kalimat Inggrisnya (tanpa pilihan)",
+  });
+  const nKalimat = evaluasi ? 3 : 1;
+  let kalimatMasuk = 0;
+  for (const { x, l } of kalimat) {
+    if (kalimatMasuk >= nKalimat) break;
+    if (!ambil(x.en)) continue;
+    out.push(kalimatIngatan(x, l));
+    kalimatMasuk++;
+  }
+  // Penutup selalu bicara dari ingatan: yang diuji kemampuan bicara,
+  // bukan cuma jari. Evaluasi dua kalimat, ulangan satu.
+  const nBicara = evaluasi ? 2 : 1;
+  let bicaraMasuk = 0;
+  for (const { x, l } of kalimat) {
+    if (bicaraMasuk >= nBicara) break;
+    if (!ambil(x.en)) continue;
+    out.push({
+      id: `t${out.length}`, type: "speaking", lessonId: l.id, recall: true,
+      instruction: "Ucapkan dalam bahasa Inggris, dari ingatanmu",
+      prompt: x.id, sub: "Tanpa contoh dan tanpa pilihan.",
+      answer: x.en, speakText: x.en, speakRate: cefrRate(l.unit.cefr),
+      explain: `"${x.en}" artinya "${x.id}".`,
+      mistakeEn: x.en, mistakeId: x.id,
+    });
+    bicaraMasuk++;
+  }
+  // Rentang tanpa rumus cukup (gugus kata) tetap diisi sampai jumlahnya
+  // pas dengan kalimat ingatan lain, bukan soal pilihan.
+  const target = evaluasi ? 14 : 8;
+  for (const { x, l } of kalimat) {
+    if (out.length >= target) break;
+    if (!ambil(x.en)) continue;
+    out.splice(Math.max(0, out.length - bicaraMasuk), 0, kalimatIngatan(x, l));
+  }
+  return out.slice(0, target).map((ex, i) => ({ ...ex, id: `t${i}` }));
+}
+
 /**
  * Satu pelajaran ala guru (r17), dipadatkan dari 9-11 soal pilihan
  * yang banyak terlalu mudah menjadi 8-9 langkah yang semuanya
@@ -507,6 +625,20 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
       ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e7")
       : typingExercise(lesson, rand, "e7", used),
   ];
+  // r18: rumus dipakai, bukan cuma dibaca — lengkapi polanya sesudah
+  // grammar, lalu buat kalimat baru dari pola itu sebelum percakapan.
+  // Pelajaran tanpa rumus baru tetap dapat satu kata ingatan tambahan,
+  // karena keluhannya jelas: terlalu sedikit dan tidak diulang.
+  const rumus = rumusOf(lesson.id);
+  if (rumus) {
+    list.splice(4, 0, rumusIsianExercise(rumus, lesson, "e-rumus-1"));
+    used.add(rumus.isian.en.toLowerCase());
+    const buat = rumusBuatExercise(rumus, lesson, "e-rumus-2", lesson.index % 2);
+    list.push(buat);
+    used.add(buat.answer.toLowerCase());
+  } else {
+    list.push(vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e-kata-lagi"));
+  }
   const dialogue = dialogueExerciseFor(lesson, rand, "e8");
   const reading = readingExerciseFor(lesson, rand, "e8");
   list.push(dialogue ?? reading ?? sentenceTranslateExerciseFor(
@@ -1220,8 +1352,8 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
       answer,
       speakText: answer,
       explain: contextAnswer
-        ? `Jawaban yang tepat: "${answer}". Nanti muncul lagi sesuai jadwal pengulangan (1, 3, 7, 16, 30, lalu 90 hari).`
-        : `"${m.id}" = "${m.en}". Nanti muncul lagi sesuai jadwal pengulangan (1, 3, 7, 16, 30, lalu 90 hari).`,
+        ? `Jawaban yang tepat: "${answer}". Nanti muncul lagi sesuai jadwal pengulangan (8 jam, 2, 4, 7, 14, 30, lalu 90 hari).`
+        : `"${m.id}" = "${m.en}". Nanti muncul lagi sesuai jadwal pengulangan (8 jam, 2, 4, 7, 14, 30, lalu 90 hari).`,
       mistakeEn: m.en, mistakeId: m.id,
       lessonId: m.lessonId || undefined,
       speaker,

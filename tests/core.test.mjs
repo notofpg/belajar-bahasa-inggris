@@ -95,20 +95,20 @@ test("gemini fallback model: model 404 turun ke model berikutnya", async () => {
   }
 });
 
-test("SRS semua materi: benar pun terjadwal 1..90 hari, salah kembali kotak 0", async () => {
-  const { SRS_INTERVAL_DAYS, recordSrsAnswer, dueSrs, defaultState } = await import("../src/game.ts");
-  assert.deepEqual(SRS_INTERVAL_DAYS, [1, 3, 7, 16, 30, 90]);
+test("SRS semua materi: 8 jam/2/4/7/14/30/90 hari, salah kembali kotak 0", async () => {
+  const { SRS_INTERVAL_HOURS, recordSrsAnswer, dueSrs, defaultState } = await import("../src/game.ts");
+  assert.deepEqual(SRS_INTERVAL_HOURS, [8, 48, 96, 168, 336, 720, 2160]);
   const now = 1_700_000_000_000;
   let srs = recordSrsAnswer([], { en: "hello", id: "halo", type: "vocab" }, true, { now });
-  assert.equal(srs[0].due, now + 86400000); // benar pertama: besok
+  assert.equal(srs[0].due, now + 8 * 3600000); // benar pertama: 8 jam lagi
   // Benar lagi sebelum jatuh tempo: jadwal tidak dipercepat.
   srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, true, { now: now + 1000 });
-  assert.equal(srs[0].due, now + 86400000);
+  assert.equal(srs[0].due, now + 8 * 3600000);
   // Ingat saat jatuh tempo berurutan sampai interval 90 hari.
-  let at = now + 86400000;
-  for (const days of [3, 7, 16, 30, 90]) {
+  let at = now + 8 * 3600000;
+  for (const hours of [48, 96, 168, 336, 720, 2160]) {
     srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, true, { now: at });
-    assert.equal(srs[0].due, at + days * 86400000);
+    assert.equal(srs[0].due, at + hours * 3600000);
     at = srs[0].due;
   }
   srs = recordSrsAnswer(srs, { en: "hello", id: "halo", type: "vocab" }, false, { now: at });

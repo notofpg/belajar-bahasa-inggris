@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r17";
+export const APP_VERSION = "2026.12.21-r18";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -28,7 +28,7 @@ export type SrsItem = {
   id: string;
   type: string;
   lessonId: string;
-  /** Kotak 0-5; intervalnya SRS_INTERVAL_DAYS[box] hari. */
+  /** Kotak 0-6; jedanya SRS_INTERVAL_HOURS[box] jam. */
   box: number;
   due: number;
   seen: number;
@@ -291,7 +291,7 @@ export function normalizeState(raw: unknown): GameState {
         en, id,
         type: asString(v.type, 30) || "vocab",
         lessonId: knownLessons.has(asString(v.lessonId, 30)) ? asString(v.lessonId, 30) : "",
-        box: clampInt(v.box, 0, 5, 0),
+        box: clampInt(v.box, 0, 6, 0),
         due: clampInt(v.due, 0, Date.now() + 400 * 86400000, 0),
         seen: clampInt(v.seen, 0, 100000, 1),
         correct: clampInt(v.correct, 0, 100000, 0),
@@ -310,7 +310,9 @@ export function normalizeState(raw: unknown): GameState {
       });
     }
   }
-  const srs = [...srsByKey.values()].slice(-400);
+  // 800, bukan 400: jalur inti saja sekitar 700 materi; batas lama
+  // diam-diam membuang jadwal materi awal sebelum sempat nempel.
+  const srs = [...srsByKey.values()].slice(-800);
 
   const todayRaw = asRecord(r.today);
   const weekRaw = asRecord(r.week);
@@ -441,7 +443,7 @@ export function normalizeState(raw: unknown): GameState {
     exams: (() => {
       // Progres lama belum punya field ujian: mulai kosong, tidak ada
       // yang hilang. Unit tak dikenal / nilai mustahil dibuang.
-      const knownUnits = new Set(ALL_LESSONS.map((l) => l.unit.id));
+      const knownUnits = new Set([...ALL_LESSONS.map((l) => l.unit.id), ...TEACHER_CHECKPOINTS.filter((c) => c.range).map((c) => c.id)]);
       const out: Record<string, ExamRecord> = {};
       for (const [unitId, value] of Object.entries(asRecord(r.exams))) {
         if (!knownUnits.has(unitId)) continue;
@@ -612,7 +614,7 @@ export function nextLesson(s: GameState): FlatLesson {
 export type TeacherStep =
   | { kind: "review"; title: string; desc: string; minutes: number; count: number; stage: string }
   | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
-  | { kind: "video" | "speaking"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
+  | { kind: "video" | "speaking" | "ulangan" | "evaluasi"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
 /**
  * Satu-satunya keputusan "belajar apa sekarang?": review yang jatuh
@@ -632,9 +634,27 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
       minutes: 3,
     };
   }
-  const checkpoint = TEACHER_CHECKPOINTS.find(
-    (c) => c.atLessonId === lesson.id && !(s.teacherDone ?? []).includes(c.id),
+  // Evaluasi akhir: jalur inti tuntas, tidak ada pelajaran berikutnya
+  // yang bisa jadi penanda, jadi dicek langsung di sini.
+  const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
+  if (akhir && s.completed["u14l3"] && !(s.teacherDone ?? []).includes(akhir.id)) {
+    return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
+      minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
+  }
+  // Ulangan/evaluasi mendahului video/bicara di titik yang sama:
+  // gugus yang baru selesai diuji dulu, baru materi berikutnya dibuka.
+  // Rentang yang sebagian besar belum dikerjakan (lompat level / posisi
+  // lama) tidak diujikan — menguji materi yang belum diajarkan itu curang.
+  const siap = (c: TeacherCheckpoint) => {
+    if (!c.range) return true;
+    const rentang = CORE_PATH.slice(c.range[0], c.range[1]);
+    return rentang.filter((l) => s.completed[l.id]).length >= Math.ceil(rentang.length / 2);
+  };
+  const diTitikIni = TEACHER_CHECKPOINTS.filter(
+    (c) => c.atLessonId === lesson.id && c.id !== "evaluasi-5"
+      && !(s.teacherDone ?? []).includes(c.id) && siap(c),
   );
+  const checkpoint = diTitikIni.find((c) => c.range) ?? diTitikIni[0];
   if (checkpoint) {
     return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
       minutes: checkpoint.minutes, checkpoint, lesson, stage };
@@ -869,8 +889,18 @@ export function weakestType(s: GameState): { type: string; label: string; wrong:
   return { type: worst.type, label: TYPE_LABELS[worst.type] ?? worst.type, wrong: worst.wrong };
 }
 
-/** Interval pengulangan berjeda per kotak (hari), termasuk jangka panjang. */
-export const SRS_INTERVAL_DAYS = [1, 3, 7, 16, 30, 90];
+/**
+ * Jadwal pengulangan berjeda per kotak, dalam JAM (r18, diperapat untuk
+ * pemula absolut atas keluhan "cuma bisa pas belajar doang"):
+ * benar pertama kali -> 8 jam lagi (hari yang sama kalau kembali
+ * malamnya, atau besok pagi), lalu 2 hari, 4 hari, 7 hari, 14 hari,
+ * 30 hari, 90 hari. Dulu 1/3/7/16/30/90 hari: lompatan 7 ke 16 hari
+ * terlalu jauh untuk ingatan yang baru dua kali terbukti. Salah selalu
+ * kembali ke awal dan muncul lagi hari itu juga.
+ */
+export const SRS_INTERVAL_HOURS = [8, 48, 96, 168, 336, 720, 2160];
+/** Teks jadwal yang sama untuk ditampilkan ke pengguna. */
+export const SRS_SCHEDULE_LABEL = "8 jam, 2, 4, 7, 14, 30, lalu 90 hari";
 
 /** SEMUA materi yang jatuh tempo untuk di-review sekarang (bukan hanya kesalahan). */
 export function dueSrs(s: GameState, now = Date.now()): SrsItem[] {
@@ -894,7 +924,7 @@ export function nextReviewDue(s: GameState, now = Date.now()): number | null {
 
 /**
  * Catat satu jawaban ke jadwal SRS. Materi BENAR pun dijadwalkan ulang
- * (besok, lalu makin jarang sampai 90 hari) supaya tidak lupa diam-diam.
+ * (8 jam lagi, lalu makin jarang sampai 90 hari) supaya tidak lupa diam-diam.
  * Kotak hanya naik bila mengingat setelah jatuh tempo; menjawab benar
  * berkali-kali di sesi yang sama tidak mempercepat jadwal.
  * Salah: kembali ke kotak 0 (di review diberi jeda 1 jam anti-farming).
@@ -912,10 +942,10 @@ export function recordSrsAnswer(
     const fresh: SrsItem = {
       key, en: item.en, id: item.id, type: item.type,
       lessonId: item.lessonId ?? "", box: 0,
-      due: correct ? now + SRS_INTERVAL_DAYS[0]! * 86400000 : now,
+      due: correct ? now + SRS_INTERVAL_HOURS[0]! * 3600000 : now,
       seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
     };
-    return [...srs, fresh].slice(-400);
+    return [...srs, fresh].slice(-800);
   }
   return srs.map((m) => {
     if (m.key !== key) return m;
@@ -930,8 +960,8 @@ export function recordSrsAnswer(
       return { ...base, box: 0, due: opts.isReview ? now + 3600000 : now };
     }
     if (m.due > now) return base; // belum jatuh tempo: jadwal tidak berubah
-    const box = Math.min(SRS_INTERVAL_DAYS.length - 1, m.box + 1);
-    return { ...base, box, due: now + SRS_INTERVAL_DAYS[box]! * 86400000 };
+    const box = Math.min(SRS_INTERVAL_HOURS.length - 1, m.box + 1);
+    return { ...base, box, due: now + SRS_INTERVAL_HOURS[box]! * 3600000 };
   });
 }
 
