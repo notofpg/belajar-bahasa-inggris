@@ -196,14 +196,18 @@ function KartuVideo({
             <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-extrabold text-white/85">
               Memuat pemutar… butuh internet ya.
             </p>
+            {/* Embed resmi TANPA atribut sandbox dan TANPA lazy:
+                pemutar YouTube menolak jalan di iframe sandboxed, dan
+                iframe ini hanya dibuat sesudah diketuk, jadi lazy
+                cuma menunda. Di website, CSP wajib mengizinkan
+                frame-src https://www.youtube.com (dulu tidak ada —
+                itu sebabnya semua video gagal dibuka). */}
             <iframe
               className="absolute inset-0 h-full w-full"
               title={v.judul}
-              loading="lazy"
               src={sumber}
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
             />
           </>

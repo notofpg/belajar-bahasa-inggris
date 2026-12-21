@@ -294,7 +294,8 @@ export function App() {
   // menyala/terlihat, dan ada ketukan dalam 3 menit terakhir (video yang
   // sedang berputar tetap dihitung tanpa ketukan). Sekadar membuka
   // aplikasi, diam di Beranda/Profil, atau layar terkunci TIDAK dihitung.
-  // Satu ketukan jam tiap 20 detik, jadi ringan dan tidak lag.
+  // Satu ketukan jam tiap 5 detik: pelajaran pendek tetap terhitung,
+  // tetap ringan dan tidak lag.
   const lastInteractionRef = useRef(Date.now());
   useEffect(() => {
     const touch = () => { lastInteractionRef.current = Date.now(); };
@@ -313,7 +314,7 @@ export function App() {
       if (document.visibilityState !== "visible") return;
       if (!videoPlaying && Date.now() - lastInteractionRef.current > 180000) return;
       const sebelum = stateRef.current;
-      update((st) => addStudySeconds(st, 20), { silentAchievements: true });
+      update((st) => addStudySeconds(st, 5), { silentAchievements: true });
       if (sebelum.lastStudy !== todayKey() && stateRef.current.lastStudy === todayKey()) {
         pushToast(
           "Target hari ini tercapai!",
@@ -321,7 +322,7 @@ export function App() {
           "flame",
         );
       }
-    }, 20000);
+    }, 5000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, belajarAktif, videoPlaying]);
@@ -1091,7 +1092,7 @@ export function App() {
           Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
       <header className="sticky top-0 z-30 border-b-2 border-[var(--border)] bg-[var(--bg)]">
         <div className="pt-safe">
-          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5">
+          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5 lg:max-w-[720px]">
             <div
               className="flex min-w-0 flex-1 items-center gap-1.5"
               aria-label={`Streak ${state.streak} hari, ${state.xp} XP level ${lvl.level}, koin unlimited`}
@@ -1139,7 +1140,7 @@ export function App() {
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main key={tab} className="mx-auto w-full max-w-xl px-4 pb-24">
+      <main key={tab} className="mx-auto w-full max-w-xl px-4 pb-24 lg:max-w-[720px]">
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -1733,6 +1734,12 @@ function HomeScreen({
   onReview: () => void;
   onExam: (unitId: string) => void;
 }) {
+  // Beranda = satu layar HP, lima baris saja, tidak ada yang menumpuk:
+  // sapaan Qori · pelajaran + LANJUT MAIN · streak/target satu baris ·
+  // tiga pintasan · dua aplikasi lain. Jalur belajar lengkap ada di menu
+  // Belajar, quest/rencana/toko/pengaturan di Profil — tidak ada fitur
+  // yang dihapus, hanya tidak semuanya ditumpuk di layar awal.
+  const [aturTarget, setAturTarget] = useState(false);
   const goalReached = state.today.xp >= state.dailyGoal;
   const menitHariIni = Math.floor(state.today.seconds / 60);
   const menitTercapai = dailyTargetReached(state);
@@ -1742,47 +1749,33 @@ function HomeScreen({
   const unitIndex = UNITS.findIndex((u) => u.id === upcoming.unit.id);
   const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === upcoming.unit.id);
   const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
-  const UnitIcon = UNIT_ICONS[upcoming.unit.icon] ?? Star;
-  const previewWords = upcoming.vocab.slice(0, 3);
-  const nextSteps = ALL_LESSONS.slice(upcoming.index, upcoming.index + 3);
   const dueCount = dueSrs(state).length;
-  const exam = nextExam(state);
-  const readyExam = exam.ready;
+  const readyExam = nextExam(state).ready;
 
   return (
-    <div className="pb-2 pt-3">
-      <SpeechRow guide="qori" mood={goalReached || allDone ? "celebrate" : "happy"} size={64}>
-        <p className="font-display text-lg font-bold leading-snug">
-          {allDone
-            ? `Semua ${ALL_LESSONS.length} level selesai${state.name ? `, ${state.name}` : ""}. Luar biasa!`
-            : goalReached
-              ? `Target hari ini tercapai${state.name ? `, ${state.name}` : ""}! Satu level lagi?`
-              : `Halo${state.name ? `, ${state.name}` : ""}! Satu ketukan, kita mulai.`}
-        </p>
-        <p className="text-sm font-semibold text-[var(--dim)]">
-          {state.music ? "Musik latar menyala pelan. " : ""}Belajar sambil main, fokus seperti les.
-        </p>
-      </SpeechRow>
-
+    <div className="flex flex-col gap-2 pb-2 pt-2">
       <section
-        className="eq-hero mt-3 p-4 text-white"
+        className="eq-hero p-3.5 text-white"
         style={{ background: upcoming.unit.color, boxShadow: `0 6px 0 ${upcoming.unit.dark}` }}
         aria-label="Pelajaran berikutnya"
       >
-        <div className="flex items-start justify-between gap-3">
-          <p className="rounded-full bg-white/25 px-3 py-1 text-xs font-black uppercase tracking-wider">
+        <div className="flex items-center justify-between gap-3">
+          <p className="rounded-full bg-white/25 px-3 py-0.5 text-xs font-black uppercase tracking-wider">
             {upcoming.unit.cefr} · Unit {unitIndex + 1}/{UNITS.length}
+            {state.boost ? " · Boost XP 2x" : ""}
           </p>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/25">
-            <UnitIcon size={28} />
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="font-display text-[13px] font-bold leading-tight">
+              {allDone ? "Luar biasa!" : goalReached ? "Target tercapai!" : `Halo${state.name ? `, ${state.name}` : ""}!`}
+            </span>
+            <Mascot size={42} mood={goalReached || allDone ? "celebrate" : "happy"} />
           </span>
         </div>
-        <h2 className="mt-2 font-display text-[26px] font-bold leading-tight">{upcoming.unit.title}</h2>
-        <p className="font-semibold leading-snug opacity-95">
+        <h2 className="mt-1.5 font-display text-[23px] font-bold leading-tight">{upcoming.unit.title}</h2>
+        <p className="line-clamp-2 text-[15px] font-semibold leading-snug opacity-95">
           {allDone ? "Ulangi level terakhir untuk menjaga ingatanmu." : `Berikutnya: ${upcoming.title} — ${upcoming.goal}`}
         </p>
-
-        <div className="mt-3 flex items-center gap-1.5" aria-label={`${unitDone} dari ${unitLessons.length} pelajaran unit ini selesai`}>
+        <div className="mt-2.5 flex items-center gap-1.5" aria-label={`${unitDone} dari ${unitLessons.length} pelajaran unit ini selesai`}>
           {unitLessons.map((l) => (
             <span
               key={l.id}
@@ -1791,33 +1784,12 @@ function HomeScreen({
           ))}
           <span className="ml-1 text-xs font-black">{unitDone}/{unitLessons.length}</span>
         </div>
-
-        {previewWords.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Kata yang akan kamu pelajari">
-            {previewWords.map((w) => (
-              <span key={w.en} className="rounded-full bg-white px-2.5 py-1 font-display text-[13px] font-bold" style={{ color: upcoming.unit.dark }}>
-                {w.en} <span className="font-semibold opacity-70">· {w.id}</span>
-              </span>
-            ))}
-          </div>
-        )}
-        {state.boost && (
-          <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#fff3c4] px-2.5 py-0.5 font-display text-xs font-bold text-[#7a5b00]">
-            <Zap size={13} /> Boost XP 2x aktif
-          </p>
-        )}
-        {!allDone && exam.next && (
-          <p className="mt-2 flex items-center gap-1.5 text-sm font-bold opacity-95">
-            <GraduationCap size={17} />
-            Ujian Pengulangan terbuka setelah unit ini selesai ({exam.next.lessonsDone}/{exam.next.lessonsTotal} pelajaran)
-          </p>
-        )}
         <button
           type="button"
           data-sound="primary"
           onClick={onStartNext}
           aria-label={allDone ? "Ulangi level terakhir" : `Lanjut belajar: ${upcoming.title}`}
-          className="btn3d mx-auto mt-3.5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide"
+          className="btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide"
           style={{ color: upcoming.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
@@ -1825,246 +1797,185 @@ function HomeScreen({
         </button>
       </section>
 
-      {/* Target menit harian: cincin + api streak. Api hari ini menyala
-          saat target tercapai; belum tercapai tidak menghukum apa pun. */}
-      <section className="eq-card mt-3 p-3.5" aria-label="Target belajar hari ini">
-        <div className="flex items-center gap-3.5">
-          <div className="relative h-[76px] w-[76px] shrink-0" aria-hidden="true">
-            <svg viewBox="0 0 76 76" className="h-full w-full -rotate-90">
-              <circle cx="38" cy="38" r="32" fill="none" stroke="var(--border)" strokeWidth="8" />
-              <circle
-                cx="38" cy="38" r="32" fill="none"
-                stroke={menitTercapai ? "#ff9600" : "var(--accent)"}
-                strokeWidth="8" strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 32}
-                strokeDashoffset={2 * Math.PI * 32 * (1 - menitPct / 100)}
-              />
-            </svg>
-            <span className={`absolute inset-0 flex items-center justify-center ${apiMenyala ? "text-[#ff9600]" : "text-[var(--locked-icon)]"}`}>
-              <Flame size={34} fill={apiMenyala ? "currentColor" : "none"} />
-            </span>
-          </div>
+      {/* Streak + target menit: SATU baris yang selalu terlihat. Api
+          menyala saat target tercapai; pilihan target baru terbuka
+          kalau tombol Atur diketuk (juga ada di Profil > Pengaturan). */}
+      <section className="eq-card px-3.5 py-2.5" aria-label="Streak dan target belajar hari ini">
+        <div className="flex items-center gap-3">
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${apiMenyala ? "bg-[#fff1e0] text-[#ff9600]" : "bg-[var(--surface2)] text-[var(--locked-icon)]"}`}>
+            <Flame size={26} fill={apiMenyala ? "currentColor" : "none"} />
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="font-display text-lg font-bold leading-tight">
-              {menitTercapai
-                ? `Target tercapai · ${menitHariIni} menit`
-                : `Target hari ini · ${menitHariIni} dari ${state.dailyMinutes} menit`}
+            <p className="font-display text-[15px] font-bold leading-tight whitespace-nowrap">
+              Streak {state.streak} hari · {menitHariIni}/{state.dailyMinutes} mnt
+              {menitTercapai ? " · target tercapai!" : ""}
             </p>
-            <p className="text-sm font-semibold leading-snug text-[var(--dim)]">
+            <div
+              className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--border)]"
+              role="progressbar"
+              aria-valuenow={menitPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Target hari ini ${menitPct} persen`}
+            >
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.max(menitPct, state.today.seconds > 0 ? 4 : 0)}%`, background: menitTercapai ? "#ff9600" : "var(--accent)" }}
+              />
+            </div>
+            <p className="mt-1 truncate text-[13px] font-semibold leading-tight text-[var(--dim)]">
               {apiMenyala
-                ? `Api streak hari ini menyala — ${state.streak} hari. Sisanya bonus, bukan kewajiban.`
-                : menitHariIni > 0
-                  ? `Kurang ${state.dailyMinutes - menitHariIni} menit lagi untuk menyalakan api hari ini. Pelan saja, tidak ada hukuman.`
-                  : "Belajar sungguhan yang dihitung — pelajaran, latihan, Bicara, video. Bukan sekadar membuka aplikasi."}
-            </p>
-            <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-              {state.today.xp}/{state.dailyGoal} XP · {doneCount} dari {ALL_LESSONS.length} level · koin ∞
+                ? "Api menyala · bonus"
+                : state.today.seconds > 0
+                  ? `Kurang ${Math.max(1, state.dailyMinutes - menitHariIni)} menit lagi · tanpa hukuman`
+                  : "Api menyala saat target tercapai"}
+              {" · "}{state.today.xp}/{state.dailyGoal} XP
             </p>
           </div>
+          <button
+            type="button"
+            aria-expanded={aturTarget}
+            aria-label="Atur target menit per hari"
+            onClick={() => setAturTarget((v) => !v)}
+            className="shrink-0 rounded-full border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-display text-sm font-bold text-[var(--dim)]"
+          >
+            Atur
+          </button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Atur target menit per hari">
-          <span className="text-sm font-bold text-[var(--dim)]">Targetku:</span>
-          {DAILY_MINUTE_CHOICES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={state.dailyMinutes === m}
-              aria-label={`Target ${m} menit per hari`}
-              onClick={() => onSetMinutes(m)}
-              className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
-                state.dailyMinutes === m
-                  ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-              }`}
-            >
-              {m} mnt
-            </button>
-          ))}
-          <span className="text-xs font-semibold text-[var(--dim)]">5 menit sungguhan lebih baik daripada 30 yang cuma niat.</span>
-        </div>
+        {aturTarget && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih target menit per hari">
+            <span className="text-sm font-bold text-[var(--dim)]">Targetku:</span>
+            {DAILY_MINUTE_CHOICES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={state.dailyMinutes === m}
+                aria-label={`Target ${m} menit per hari`}
+                onClick={() => { onSetMinutes(m); setAturTarget(false); }}
+                className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
+                  state.dailyMinutes === m
+                    ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                }`}
+              >
+                {m} mnt
+              </button>
+            ))}
+            <span className="text-xs font-semibold text-[var(--dim)]">5 menit sungguhan lebih baik daripada 30 yang cuma niat.</span>
+          </div>
+        )}
       </section>
 
-      {readyExam && (
-        <button
-          type="button"
-          onClick={() => onExam(readyExam.unitId)}
-          aria-label={`Ujian Pengulangan unit ${readyExam.unitTitle} siap, 12 soal campuran. Ketuk untuk mulai.`}
-          className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#e8f7d9] p-3.5 text-left"
-          style={{ borderBottomColor: "var(--accent-dark)" }}
-        >
-          <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-white" style={{ "--node-shadow": "var(--accent-dark)" } as React.CSSProperties}>
-            <GraduationCap size={24} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg font-bold leading-tight text-[var(--good-text)]">
-              Ujian Pengulangan siap!
-            </span>
-            <span className="block text-sm font-semibold text-[var(--good-text)]">
-              Unit {readyExam.unitTitle} · 12 soal campuran
-              {readyExam.record
-                ? ` · skor terakhir ${readyExam.record.last}, lulus ${EXAM_PASS_SCORE}+`
-                : " · buktikan ingatanmu, tidak mengunci belajar"}
-            </span>
-          </span>
-          <Play size={20} className="shrink-0 text-[var(--accent-dark)]" fill="currentColor" />
-        </button>
+      {(readyExam || dueCount > 0) && (
+        <div className={`grid gap-2.5 ${readyExam && dueCount > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
+          {readyExam && (
+            <button
+              type="button"
+              onClick={() => onExam(readyExam.unitId)}
+              aria-label={`Ujian Pengulangan unit ${readyExam.unitTitle} siap, 12 soal campuran. Ketuk untuk mulai.`}
+              className="eq-tile flex items-center gap-2.5 bg-[#e8f7d9] px-3 py-2.5 text-left"
+              style={{ borderBottomColor: "var(--accent-dark)" }}
+            >
+              <GraduationCap size={24} className="shrink-0 text-[var(--accent-dark)]" />
+              <span className="min-w-0">
+                <span className="block font-display text-[15px] font-bold leading-tight text-[var(--good-text)]">Ujian siap!</span>
+                <span className="block truncate text-[13px] font-semibold text-[var(--good-text)]">
+                  {readyExam.unitTitle} · 12 soal{readyExam.record ? ` · skor ${readyExam.record.last}` : ""}
+                </span>
+              </span>
+            </button>
+          )}
+          {dueCount > 0 && (
+            <button
+              type="button"
+              onClick={onReview}
+              aria-label={`Review ingatan, ${dueCount} materi jatuh tempo`}
+              className="eq-tile flex items-center gap-2.5 bg-[#fff1e0] px-3 py-2.5 text-left"
+              style={{ borderBottomColor: "#e08600" }}
+            >
+              <RotateCcw size={22} className="shrink-0 text-[#e08600]" />
+              <span className="min-w-0">
+                <span className="block font-display text-[15px] font-bold leading-tight text-[#8a5200]">Review Ingatan</span>
+                <span className="block truncate text-[13px] font-semibold text-[#8a5200]">{dueCount} materi waktunya diulang</span>
+              </span>
+            </button>
+          )}
+        </div>
       )}
 
-      {dueCount > 0 && (
-        <button
-          type="button"
-          onClick={onReview}
-          aria-label={`Review ingatan, ${dueCount} materi jatuh tempo`}
-          className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#fff1e0] p-3.5 text-left"
-          style={{ borderBottomColor: "#e08600" }}
-        >
-          <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ff9600] text-white" style={{ "--node-shadow": "#e08600" } as React.CSSProperties}>
-            <RotateCcw size={22} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg font-bold leading-tight text-[#8a5200]">Review Ingatan</span>
-            <span className="block text-sm font-semibold text-[#8a5200]">{dueCount} materi waktunya diulang biar nempel lama</span>
-          </span>
-          <Play size={20} className="shrink-0 text-[#e08600]" fill="currentColor" />
-        </button>
-      )}
-
-      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+      {/* Tiga pintasan sejajar: Verb, Bank Kata, Video. */}
+      <div className="grid grid-cols-3 gap-2.5">
         <button
           type="button"
           onClick={onOpenVerb}
           aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-tile bg-[#f3e8ff] p-3.5 text-left"
+          className="eq-tile flex flex-col items-center gap-1 bg-[#f3e8ff] px-1.5 py-2 text-center"
           style={{ borderBottomColor: "#a560d8" }}
         >
-          <span className="node3d flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ce82ff] text-white" style={{ "--node-shadow": "#a560d8" } as React.CSSProperties}>
-            <Repeat size={22} />
-          </span>
-          <span className="mt-2 block font-display text-lg font-bold leading-tight text-[#5b21b6]">Belajar Verb</span>
-          <span className="block text-sm font-semibold text-[#7c3aed]">go → went → gone</span>
+          <Repeat size={24} className="text-[#7c3aed]" />
+          <span className="font-display text-[15px] font-bold leading-tight text-[#5b21b6]">Verb</span>
+          <span className="text-[11px] font-bold leading-tight text-[#7c3aed]">go→went</span>
         </button>
         <button
           type="button"
           onClick={onOpenBank}
           aria-label={`Buka Bank Kata, ${BANK_TOTAL} kata per tema dan level`}
-          className="eq-tile bg-[var(--info-bg)] p-3.5 text-left"
+          className="eq-tile flex flex-col items-center gap-1 bg-[var(--info-bg)] px-1.5 py-2 text-center"
           style={{ borderBottomColor: "var(--blue-dark)" }}
         >
-          <span className="node3d flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--blue)] text-white" style={{ "--node-shadow": "var(--blue-dark)" } as React.CSSProperties}>
-            <BookOpen size={22} />
-          </span>
-          <span className="mt-2 block font-display text-lg font-bold leading-tight text-[var(--info-text)]">Bank Kata</span>
-          <span className="block text-sm font-semibold text-[var(--info-text)]">{BANK_TOTAL} kata + bunyinya</span>
+          <BookOpen size={24} className="text-[var(--blue-dark)]" />
+          <span className="font-display text-[15px] font-bold leading-tight text-[var(--info-text)]">Bank Kata</span>
+          <span className="text-[11px] font-bold leading-tight text-[var(--info-text)]">{BANK_TOTAL} kata</span>
+        </button>
+        <button
+          type="button"
+          onClick={onOpenVideo}
+          aria-label="Buka Video Tutorial, 22 video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
+          className="eq-tile flex flex-col items-center gap-1 bg-[#ffe9e9] px-1.5 py-2 text-center"
+          style={{ borderBottomColor: "#d33131" }}
+        >
+          <MonitorPlay size={24} className="text-[#d33131]" />
+          <span className="font-display text-[15px] font-bold leading-tight text-[#8c1d1d]">Video</span>
+          <span className="text-[11px] font-bold leading-tight text-[#8c1d1d]">guru asli</span>
         </button>
       </div>
 
-      {/* Video Tutorial: guru sungguhan di YouTube, diputar di dalam
-          aplikasi. Di bawah tombol utama, jadi LANJUT MAIN tetap satu-
-          satunya tombol utama Beranda. */}
-      <button
-        type="button"
-        onClick={onOpenVideo}
-        aria-label="Buka Video Tutorial, 22 video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
-        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#ffe9e9] p-3.5 text-left"
-        style={{ borderBottomColor: "#d33131" }}
-      >
-        <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ff4b4b] text-white" style={{ "--node-shadow": "#d33131" } as React.CSSProperties}>
-          <MonitorPlay size={24} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg font-bold leading-tight text-[#8c1d1d]">Video Tutorial</span>
-          <span className="block text-sm font-semibold text-[#8c1d1d]">
-            22 video guru sungguhan — verb, percakapan, listening — diputar di sini, tidak usah ke YouTube
+      {/* Satu pintu masuk, tiga aplikasi terpisah — Bibo dan Saka
+          sejajar satu baris, progres masing-masing tidak dicampur. */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <a
+          href="https://belajar-public-speaking-id.vercel.app"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
+          className="eq-tile flex items-center gap-2 bg-[#eef2ff] px-2.5 py-1.5 text-left"
+          style={{ borderBottomColor: "#4338ca" }}
+        >
+          <BiboAvatar size={38} />
+          <span className="min-w-0">
+            <span className="block font-display text-[14px] font-bold leading-tight text-[#312e81]">Public Speaking</span>
+            <span className="block text-[12px] font-bold leading-tight text-[#4338ca]">bareng Bibo</span>
           </span>
-        </span>
-        <Play size={20} className="shrink-0 text-[#d33131]" fill="currentColor" />
-      </button>
-
-      {/* Satu pintu masuk, dua aplikasi terpisah: kartu besar ke
-          Belajar Public Speaking, di bawah tombol utama agar tidak
-          menghalangi LANJUT MAIN dan tidak mengubah progres di sini. */}
-      <a
-        href="https://belajar-public-speaking-id.vercel.app"
-        target="_blank"
-        rel="noreferrer"
-        aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#eef2ff] p-4 text-left"
-        style={{ borderBottomColor: "#4338ca" }}
-      >
-        <span className="flex shrink-0 flex-col items-center">
-          <BiboAvatar size={64} />
-          <span className="text-xs font-black leading-tight text-[#4338ca]">Bibo</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-[22px] font-bold leading-tight text-[#312e81]">
-            Belajar Public Speaking
+        </a>
+        <a
+          href="https://belajar-psikologi.vercel.app"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
+          className="eq-tile flex items-center gap-2 bg-[#f3efff] px-2.5 py-1.5 text-left"
+          style={{ borderBottomColor: "#6d28d9" }}
+        >
+          <SakaAvatar size={38} />
+          <span className="min-w-0">
+            <span className="block font-display text-[14px] font-bold leading-tight text-[#4c1d95]">Psikologi</span>
+            <span className="block text-[12px] font-bold leading-tight text-[#6d28d9]">bareng Saka</span>
           </span>
-          <span className="mt-0.5 block font-semibold leading-snug text-[#4338ca]">
-            Latihan berani bicara di depan umum bareng Bibo, dari nol sampai percaya diri.
-          </span>
-          <span className="mt-1.5 inline-block rounded-full bg-[#4f46e5] px-3 py-1 font-display text-sm font-bold text-white">
-            Buka aplikasinya
-          </span>
-        </span>
-        <Play size={24} className="shrink-0 text-[#4338ca]" fill="currentColor" />
-      </a>
-
-      <a
-        href="https://belajar-psikologi.vercel.app"
-        target="_blank"
-        rel="noreferrer"
-        aria-label="Buka Belajar Psikologi, aplikasi terpisah kuliah psikologi dan stoik bersama Saka si serigala"
-        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#f5f0ff] p-4 text-left"
-        style={{ borderBottomColor: "#7c3aed" }}
-      >
-        <span className="flex shrink-0 flex-col items-center">
-          <SakaAvatar size={64} />
-          <span className="text-xs font-black leading-tight text-[#7c3aed]">Saka</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-[22px] font-bold leading-tight text-[#4c1d95]">
-            Belajar Psikologi
-          </span>
-          <span className="mt-0.5 block font-semibold leading-snug text-[#7c3aed]">
-            Kuliah psikologi dan stoik bareng Saka, belajar mengontrol emosi dan nafsu.
-          </span>
-          <span className="mt-1.5 inline-block rounded-full bg-[#7c3aed] px-3 py-1 font-display text-sm font-bold text-white">
-            Buka aplikasinya
-          </span>
-        </span>
-        <Play size={24} className="shrink-0 text-[#7c3aed]" fill="currentColor" />
-      </a>
-
-      {nextSteps.length > 1 && (
-        <section className="mt-4" aria-label="Jalur belajar berikutnya">
-          <h3 className="font-display text-lg font-bold">Jalurmu berikutnya</h3>
-          <div className="mt-2 flex items-start">
-            {nextSteps.map((l, i) => (
-              <div key={l.id} className="relative flex flex-1 flex-col items-center text-center">
-                {i < nextSteps.length - 1 && (
-                  <span aria-hidden="true" className="absolute left-1/2 top-5 h-[3px] w-full rounded bg-[var(--border)]" />
-                )}
-                <span
-                  className="node3d relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-white"
-                  style={{
-                    background: i === 0 ? l.unit.color : "var(--locked)",
-                    color: i === 0 ? "#fff" : "var(--locked-icon)",
-                    "--node-shadow": i === 0 ? l.unit.dark : "var(--locked-shadow)",
-                  } as React.CSSProperties}
-                >
-                  {i === 0 ? <Play size={18} fill="currentColor" /> : <Star size={18} />}
-                </span>
-                <span className={`mt-1.5 px-1 text-[13px] font-bold leading-tight ${i === 0 ? "" : "text-[var(--dim)]"}`}>
-                  {l.title}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+        </a>
+      </div>
     </div>
   );
 }
+
 
 // Panel Profil: quest harian + lipatan rencana/cek level/toko.
 // Tanpa duplikasi target dan tanpa Kata Hari Ini.
@@ -4117,104 +4028,138 @@ function LessonIntro({
   onClose: () => void;
   onStart: () => void;
 }) {
+  // Alur jelas untuk pemula absolut, SATU langkah per layar, tanpa
+  // scroll panjang: 1 Tujuan -> 2 Contoh (dengarkan & tirukan) ->
+  // 3 Kata baru -> latihan (satu soal per layar, umpan balik langsung).
+  const [langkah, setLangkah] = useState(0);
   const vocab = lesson.vocab.slice(0, 6);
   const examples = lesson.examples.slice(0, 2);
+  const namaLangkah = ["Tujuan", "Contoh", "Kata baru"];
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-dots fixed inset-0 z-40 flex flex-col">
       <div className="pt-safe">
-        <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Kembali"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
-          >
-            <ChevronDown size={26} className="rotate-90" />
-          </button>
-
+        <div className="mx-auto w-full max-w-xl px-4 pt-2 lg:max-w-[720px]">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => (langkah > 0 ? setLangkah(langkah - 1) : onClose())}
+              aria-label={langkah > 0 ? "Langkah sebelumnya" : "Kembali"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
+            >
+              <ChevronDown size={26} className="rotate-90" />
+            </button>
+            <div className="flex flex-1 items-center gap-1.5" aria-label={`Langkah ${langkah + 1} dari 3: ${namaLangkah[langkah]}`}>
+              {namaLangkah.map((n, i) => (
+                <span key={n} className={`h-2.5 flex-1 rounded-full ${i <= langkah ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} />
+              ))}
+            </div>
+            <span className="shrink-0 font-display text-sm font-bold text-[var(--dim)]">{langkah + 1}/3</span>
+          </div>
           <p className="mt-1 text-xs font-black uppercase tracking-wider" style={{ color: lesson.unit.dark }}>
             {lesson.unit.cefr} · {lesson.unit.title}{done ? " · Sudah selesai" : ""}
           </p>
-          <h2 className="font-display text-[28px] font-bold leading-tight">{lesson.title}</h2>
-          <p className="font-semibold text-[var(--dim)]">Tujuan: {lesson.goal}</p>
-
-          <div className="mt-4">
-            <SpeechRow guide="teacher" mood="encourage" size={52}>
-              <div className="grid gap-1.5">
-                {lesson.explain.split(/(?<=[.!?])\s+/).filter(Boolean).map((sentence) => (
-                  <p key={sentence} className="font-semibold leading-snug">{sentence}</p>
-                ))}
-              </div>
-            </SpeechRow>
-          </div>
-
-          <h3 className="mt-4 font-display text-lg font-bold">Dengarkan &amp; tirukan</h3>
-          <div className="mt-2 grid gap-3">
-            {examples.map((e, i) => (
-              <SpeechRow
-                key={e.en}
-                guide={i % 2 === 0 ? "friend" : "you"}
-                mood="happy"
-                size={44}
-                side={i % 2 === 0 ? "left" : "right"}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-display text-lg font-bold leading-snug">{e.en}</p>
-                  <button
-                    type="button"
-                    aria-label={`Dengarkan: ${e.en}`}
-                    onClick={() => speak(e.en, cefrRate(lesson.unit.cefr))}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                  >
-                    <Volume2 size={17} />
-                  </button>
-                </div>
-                <p className="text-sm font-semibold text-[var(--dim)]">{e.id}</p>
-              </SpeechRow>
-            ))}
-          </div>
-
-          <h3 className="mt-4 font-display text-lg font-bold">Kata baru</h3>
-          <p className="text-sm font-semibold text-[var(--dim)]">
-            Ketuk kata untuk mendengar bunyinya. Tulisan kecil di bawahnya panduan bunyi sederhana.
-          </p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {vocab.map((w) => (
-              <button
-                key={w.en}
-                type="button"
-                aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
-                onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
-                className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2.5 text-left"
-              >
-                <span className="flex items-center justify-between gap-1 font-display font-bold leading-tight">
-                  {w.en}
-                  <Volume2 size={15} className="shrink-0 text-[var(--blue)]" />
-                </span>
-                <span className="block text-xs font-bold text-[var(--blue-dark)]">{pronounceGuide(w.en)}</span>
-                <span className="block text-sm font-semibold text-[var(--dim)]">{w.id}</span>
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-4 text-center text-sm font-semibold text-[var(--dim)]">
-            Salah tidak apa-apa: hearts unlimited, belajar tidak pernah berhenti.
-            {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
-          </p>
+          <h2 className="font-display text-[24px] font-bold leading-tight">{lesson.title}</h2>
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 border-t-2 border-[var(--border)] bg-[var(--surface)]">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px]" key={langkah}>
+          {langkah === 0 && (
+            <>
+              <h3 className="font-display text-lg font-bold">Langkah 1 · Tujuan</h3>
+              <p className="mt-1 text-[17px] font-bold leading-snug">{lesson.goal}</p>
+              <div className="mt-3">
+                <SpeechRow guide="teacher" mood="encourage" size={52}>
+                  <div className="grid gap-1.5">
+                    {lesson.explain.split(/(?<=[.!?])\s+/).filter(Boolean).map((sentence) => (
+                      <p key={sentence} className="font-semibold leading-snug">{sentence}</p>
+                    ))}
+                  </div>
+                </SpeechRow>
+              </div>
+              <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
+                Sesudah ini: dengarkan contohnya, kenali kata barunya, baru latihan satu soal per layar.
+                Salah tidak apa-apa — belajar tidak pernah berhenti.
+                {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
+              </p>
+            </>
+          )}
+
+          {langkah === 1 && (
+            <>
+              <h3 className="font-display text-lg font-bold">Langkah 2 · Dengarkan &amp; tirukan</h3>
+              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">Ketuk tombol suara, dengarkan, lalu ucapkan keras-keras menirukannya.</p>
+              <div className="mt-3 grid gap-3">
+                {examples.map((e, i) => (
+                  <SpeechRow
+                    key={e.en}
+                    guide={i % 2 === 0 ? "friend" : "you"}
+                    mood="happy"
+                    size={44}
+                    side={i % 2 === 0 ? "left" : "right"}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-display text-lg font-bold leading-snug">{e.en}</p>
+                      <button
+                        type="button"
+                        aria-label={`Dengarkan: ${e.en}`}
+                        onClick={() => speak(e.en, cefrRate(lesson.unit.cefr))}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                      >
+                        <Volume2 size={20} />
+                      </button>
+                    </div>
+                    <p className="text-sm font-semibold text-[var(--dim)]">{e.id}</p>
+                  </SpeechRow>
+                ))}
+              </div>
+            </>
+          )}
+
+          {langkah === 2 && (
+            <>
+              <h3 className="font-display text-lg font-bold">Langkah 3 · Kata baru</h3>
+              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+                Ketuk kata untuk mendengar bunyinya. Tulisan biru itu panduan bunyinya.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {vocab.map((w) => (
+                  <button
+                    key={w.en}
+                    type="button"
+                    aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
+                    onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
+                    className="min-h-[76px] rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2.5 text-left"
+                  >
+                    <span className="flex items-center justify-between gap-1 font-display text-[17px] font-bold leading-tight">
+                      {w.en}
+                      <Volume2 size={16} className="shrink-0 text-[var(--blue)]" />
+                    </span>
+                    <span className="block text-xs font-bold text-[var(--blue-dark)]">{pronounceGuide(w.en)}</span>
+                    <span className="block text-sm font-semibold text-[var(--dim)]">{w.id}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
+                Siap? Latihannya satu soal per layar, dan tiap jawaban langsung dijelaskan.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t-2 border-[var(--border)] bg-[var(--surface)]">
         <div className="pb-safe">
-          <div className="mx-auto w-full max-w-xl px-4 py-3">
+          <div className="mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px]">
             <button
               type="button"
               data-sound="primary"
-              onClick={onStart}
+              onClick={() => (langkah < 2 ? setLangkah(langkah + 1) : onStart())}
+              aria-label={langkah < 2 ? `Lanjut ke langkah ${langkah + 2}: ${namaLangkah[langkah + 1]}` : done ? "Ulangi latihan" : "Mulai latihan"}
               className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
             >
               <Play size={22} fill="currentColor" />
-              {done ? "Ulangi Latihan" : "Mulai Latihan"}
+              {langkah < 2 ? `Lanjut · ${namaLangkah[langkah + 1]}` : done ? "Ulangi Latihan" : "Mulai Latihan"}
             </button>
           </div>
         </div>
@@ -4222,6 +4167,7 @@ function LessonIntro({
     </div>
   );
 }
+
 
 // ============================ SELESAI ============================
 // Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.

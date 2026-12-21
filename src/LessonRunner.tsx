@@ -261,8 +261,8 @@ export function LessonRunner({
       </div>
 
       {/* Isi soal */}
-      <div className="flex-1 overflow-y-auto">
-        <div className={`mx-auto w-full max-w-xl px-4 py-4 ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className={`mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
             <SpeechRow guide={guide} mood="encourage" size={52}>
               <h2 className="font-display text-xl font-bold leading-snug">{ex.instruction}</h2>
