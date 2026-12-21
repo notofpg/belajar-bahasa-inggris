@@ -502,9 +502,23 @@ const INDONESIAN_ERRORS: Record<string, { wrong: string; right: string; why: str
   ],
 };
 
-function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: string): Exercise {
-  const pool = INDONESIAN_ERRORS[lesson.unit.cefr] ?? INDONESIAN_ERRORS.A1 ?? [];
-  const item = pool[Math.abs(lesson.index) % pool.length] as (typeof pool)[number];
+// r22: koreksi kesalahan HANYA di pelajaran yang baru mengajarkan pola
+// itu. Dulu dipilih dari indeks peta, jadi pelajaran pertama langsung
+// mengoreksi "I very happy" padahal happy belum diajarkan, dan
+// pelajaran bank bisa kena pola yang belum pernah dibuka.
+const ERROR_AT: Record<string, [string, number]> = {
+  u1l2: ["A1", 0], u3l1: ["A1", 1], u2l3: ["A1", 2], u3l2: ["A1", 7],
+  u2l1: ["A1", 4], u9l1: ["A1", 5], u5l1: ["A2", 0], u5l3: ["A2", 1],
+  u6l3: ["A2", 3], u7l3: ["A2", 4], u6l1: ["A2", 5], u8l1: ["B1", 0],
+  u8l2: ["B1", 2], u8l3: ["B1", 1], u9l2: ["B1", 3], u17l2: ["B1", 6],
+  u11l1: ["B2", 0], u12l2: ["B2", 5], u14l3: ["C1", 0], u20l1: ["C1", 1],
+};
+
+function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: string): Exercise | null {
+  const at = ERROR_AT[lesson.id];
+  if (!at) return null;
+  const item = (INDONESIAN_ERRORS[at[0]] ?? [])[at[1]];
+  if (!item) return null;
   return {
     id, type: "grammar",
     instruction: "Mana perbaikan yang benar?",
@@ -562,9 +576,16 @@ function rumusBuatExercise(
  * bicara dari ingatan. Sampel menyebar ke seluruh rentang dan berganti
  * tiap percobaan, jadi mengulang evaluasi bukan menghafal soal.
  */
-export function teacherTestExercises(cp: TeacherCheckpoint): Exercise[] {
+export function teacherTestExercises(
+  cp: TeacherCheckpoint, completedIds?: ReadonlySet<string>,
+): Exercise[] {
   const [from, to] = cp.range ?? [0, 5];
-  const lessons = CORE_PATH.slice(from, to);
+  // r22: bila progres diberikan, HANYA pelajaran yang benar-benar
+  // selesai yang diujikan. Dulu seluruh rentang ikut walau baru
+  // separuhnya dikerjakan — itulah "tiba-tiba susah" di HP pengguna.
+  const lessons = CORE_PATH.slice(from, to)
+    .filter((l) => !completedIds || completedIds.has(l.id));
+  if (lessons.length === 0) return [];
   const evaluasi = cp.kind === "evaluasi";
   const rand = rng(freshSeed(cp.id));
   const used = new Set<string>();
@@ -669,7 +690,8 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
     lesson.index % 2 === 0
       ? builderExercise(lesson, rand, "e5", used)
       : fillExercise(lesson, rand, "e5", used),
-    indonesianErrorExercise(lesson, rand, "e6"),
+    indonesianErrorExercise(lesson, rand, "e6")
+      ?? vocabExercise(lesson, rand, true, "e6", used),
     lesson.unit.cefr === "A1" || lesson.index % 3 === 0
       ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e7")
       : typingExercise(lesson, rand, "e7", used),

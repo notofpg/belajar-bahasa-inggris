@@ -1012,7 +1012,15 @@ export function MateriDibacakan({ text, lang, label }: {
     }
     setPhase("menyiapkan");
     try {
-      const result = await api.aiVoice({ text: clean.slice(0, 1200), lang });
+      // r22: batas tegas 12 detik. Dulu suara AI bisa digantung
+      // 25 detik x 2 model x 2 key sebelum suara perangkat bicara,
+      // jadi di HP terasa "tidak ada suara". Lewat 12 detik, suara
+      // perangkat langsung bicara dan sebabnya ditulis jujur.
+      const result = await Promise.race([
+        api.aiVoice({ text: clean.slice(0, 1200), lang }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("suara-ai-lama")), 12000)),
+      ]);
       if (token !== tokenRef.current) return;
       if (result.audio_base64) {
         aiVoiceCache.set(`${lang}:${clean}`, {
@@ -1027,7 +1035,7 @@ export function MateriDibacakan({ text, lang, label }: {
       }
     } catch {
       if (token !== tokenRef.current) return;
-      setNote("Suara AI tidak terhubung, jadi suara perangkat yang bicara.");
+      setNote("Suara AI lama atau tidak terhubung (batas 12 detik), jadi suara perangkat yang bicara sekarang. Periksa API key Gemini di Profil bila sering begini.");
     }
     if (token !== tokenRef.current) return;
     setSource("Suara perangkat");

@@ -113,8 +113,8 @@ export function fastThinkingConfig(
  *  per model x 4 model x semua key — bisa ber menit-menit. Sekarang satu
  *  percobaan maks. 12 detik, seluruh jawaban maks. 25 detik, lalu gagal
  *  dengan penjelasan + tombol coba lagi. */
-export const AI_ATTEMPT_TIMEOUT_MS = 12_000;
-export const AI_TOTAL_BUDGET_MS = 25_000;
+export const AI_ATTEMPT_TIMEOUT_MS = 9_000;
+export const AI_TOTAL_BUDGET_MS = 20_000;
 
 export interface AiCallOptions {
   json?: boolean;
@@ -213,7 +213,7 @@ export async function testGeminiKey(key: string): Promise<TestResult> {
   const results = await Promise.all(candidates.map(async (model) => {
     try {
       const { latencyMs } = await generateWithGemini(
-        key, model, "Reply with exactly: OK", { maxOutputTokens: 16 });
+        key, model, "Reply with exactly: OK", { maxOutputTokens: 256 });
       return { model, ok: true as const, latencyMs };
     } catch (err) {
       const status = err instanceof GeminiHttpError ? err.status : null;
@@ -444,7 +444,7 @@ export async function synthesizeGeminiVoice(key: string, text: string): Promise<
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
           },
         }),
-      }, 25_000);
+      }, 10_000);
       if (!res.ok) {
         const d = errorDiagnostic(res.status);
         lastNote = `${d.title}. ${d.fix}`;
@@ -464,8 +464,9 @@ export async function synthesizeGeminiVoice(key: string, text: string): Promise<
       return { ok: true, audioBase64: inline.data, sampleRate: rate, model };
     } catch (err) {
       lastNote = err instanceof GeminiTimeoutError
-        ? "Suara AI lama dibuat (lebih dari 25 detik), jadi aplikasi berhenti menunggu dan suara perangkat yang bicara."
+        ? "Suara AI lama dibuat (lebih dari 10 detik), jadi aplikasi berhenti menunggu dan suara perangkat yang bicara."
         : "Tidak bisa menghubungi Google untuk suara AI. Periksa internetmu.";
+      if (err instanceof GeminiTimeoutError) break;
     }
   }
   return { ok: false, note: lastNote };

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r21";
+export const APP_VERSION = "2026.12.21-r22";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -461,15 +461,14 @@ export function normalizeState(raw: unknown): GameState {
     })(),
     teacherDone: [...new Set((Array.isArray(r.teacherDone) ? r.teacherDone : [])
       .filter((v): v is string => typeof v === "string" && TEACHER_CHECKPOINTS.some((c) => c.id === v)))],
-    teacherSkipped: Array.isArray(r.teacherSkipped)
-      ? [...new Set(r.teacherSkipped.filter((v): v is string => typeof v === "string" && CORE_PATH_IDS.includes(v)))]
-      : (() => {
-          // Migrasi sekali dari peta lama: inti di belakang posisi
-          // tertinggi yang sudah selesai dianggap sudah dilewati.
-          const highest = ALL_LESSONS.filter((l) => completed[l.id])
-            .reduce((m, l) => Math.max(m, l.index), -1);
-          return CORE_PATH.filter((l) => !completed[l.id] && l.index < highest).map((l) => l.id);
-        })(),
+    // r22 — PERBAIKAN POSISI. Migrasi r17 menandai semua pelajaran inti
+    // di belakang pelajaran selesai TERTINGGI sebagai "sudah dilewati".
+    // Satu pelajaran jauh yang pernah dibuka (perpustakaan/eksplorasi)
+    // cukup untuk melompati pengguna ke materi susah yang belum
+    // diajarkan, dan tombol Beranda masuk ke node jauh yang di peta
+    // belum dilewati. Penanda itu dibuang: progres selesai tetap utuh,
+    // posisi kembali ke pelajaran inti belum selesai PALING AWAL.
+    teacherSkipped: [],
   };
 }
 
@@ -595,20 +594,130 @@ export function cefrOf(s: GameState): CefrLevel {
   return nextLesson(s).unit.cefr as CefrLevel;
 }
 
+// ============================ POSISI KURSUS (r22) ============================
+// SATU keputusan posisi untuk Beranda, Peta Kursus, kunci node, ulangan,
+// dan review. Keluhan pengguna di HP asli: tombol utama Beranda masuk ke
+// node bintang jauh yang belum dilewati dan pelajaran tiba-tiba susah
+// padahal ia masih di belakang. Penyebabnya tiga: (1) teacherSkipped
+// migrasi r17 (lihat normalizeState), (2) urutan jalur inti tidak sama
+// dengan urutan peta 357 node sehingga "posisi" terlihat melompat
+// melewati puluhan node, (3) ulangan boleh jalan bila separuh rentangnya
+// selesai lalu menguji seluruh rentang termasuk yang belum diajarkan.
+// Sekarang: posisi = pelajaran inti belum selesai paling awal, Peta
+// Kursus menggambar urutan yang sama persis (courseSequence), node
+// sesudah posisi terkunci, dan tidak ada ujian/review dari materi yang
+// belum selesai. Perpustakaan 357 pelajaran tetap ada sebagai pilihan
+// sadar, bukan jalur utama.
+
+/** Indeks inti tempat kursus mulai: 0, kecuali pengguna sendiri memilih
+ *  mulai dari hasil cek level (jumpIndex) — maka pelajaran inti pertama
+ *  level itu. Bukan dari pelajaran selesai tertinggi. */
+export function courseStartIndex(s: GameState): number {
+  if (!s.jumpIndex || s.jumpIndex <= 0) return 0;
+  const cefr = ALL_LESSONS[s.jumpIndex]?.unit.cefr;
+  if (!cefr || cefr === "A1") return 0;
+  const i = CORE_PATH.findIndex((l) => l.unit.cefr === cefr);
+  return i < 0 ? 0 : i;
+}
+
+export type CoursePosition = {
+  start: number;
+  /** Indeks inti pelajaran sekarang; CORE_PATH.length bila kursus tuntas. */
+  coreIndex: number;
+  lesson: FlatLesson;
+  done: number;
+  total: number;
+  finished: boolean;
+};
+
+export function coursePosition(s: GameState): CoursePosition {
+  const start = courseStartIndex(s);
+  let coreIndex = CORE_PATH.length;
+  for (let i = start; i < CORE_PATH.length; i += 1) {
+    const l = CORE_PATH[i];
+    if (l && !s.completed[l.id]) { coreIndex = i; break; }
+  }
+  const finished = coreIndex >= CORE_PATH.length;
+  const relevant = CORE_PATH.slice(start);
+  return {
+    start, coreIndex, finished,
+    lesson: (finished
+      ? ALL_LESSONS.find((l) => !s.completed[l.id]) ?? CORE_PATH[CORE_PATH.length - 1]
+      : CORE_PATH[coreIndex]) as FlatLesson,
+    done: relevant.filter((l) => s.completed[l.id]).length,
+    total: relevant.length,
+  };
+}
+
 export function nextLesson(s: GameState): FlatLesson {
-  // Satu pintu: jalur guru dulu (81 pelajaran yang membuka kemampuan
-  // baru), bukan 357 node peta. Titik lompat cek level tetap dihormati,
-  // posisi lama tidak diseret mundur, dan sisa peta jadi perpustakaan
-  // opsional sesudah jalur guru tuntas.
-  const skipped = new Set(s.teacherSkipped ?? []);
-  const core = CORE_PATH.find(
-    (l) => !s.completed[l.id] && !skipped.has(l.id) && l.index >= s.jumpIndex,
-  );
-  if (core) return core;
-  const fromJump = ALL_LESSONS.find((l) => l.index >= s.jumpIndex && !s.completed[l.id]);
-  if (fromJump) return fromJump;
-  return ALL_LESSONS.find((l) => !s.completed[l.id])
-    ?? (ALL_LESSONS[ALL_LESSONS.length - 1] as FlatLesson);
+  return coursePosition(s).lesson;
+}
+
+/** Review yang boleh datang di satu pintu: HANYA materi pelajaran inti
+ *  yang sudah selesai dan berada di belakang posisi sekarang. Materi
+ *  dari pelajaran jauh/perpustakaan menunggu sampai jalurnya sampai
+ *  di sana — bukan menyergap pemula dengan soal susah. */
+export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
+  const pos = coursePosition(s);
+  return dueSrs(s, now).filter((m) => {
+    const i = CORE_PATH_IDS.indexOf(m.lessonId);
+    if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
+    return pos.finished && Boolean(s.completed[m.lessonId]);
+  });
+}
+
+/** Gerbang di satu titik, urut seperti dijalankan satu pintu:
+ *  ulangan/evaluasi dulu, lalu video/bicara. */
+function checkpointsAt(lessonId: string): TeacherCheckpoint[] {
+  const here = TEACHER_CHECKPOINTS.filter(
+    (c) => c.atLessonId === lessonId && c.id !== "evaluasi-5");
+  return [...here.filter((c) => c.range), ...here.filter((c) => !c.range)];
+}
+
+/** Ulangan/evaluasi hanya bila SELURUH rentangnya sudah selesai
+ *  (bagian sebelum titik cek level tidak dihitung dan tidak diujikan). */
+export function checkpointReady(s: GameState, c: TeacherCheckpoint): boolean {
+  if (!c.range) return true;
+  const start = courseStartIndex(s);
+  const rentang = CORE_PATH.slice(Math.max(c.range[0], start), c.range[1]);
+  return rentang.length > 0 && rentang.every((l) => s.completed[l.id]);
+}
+
+export type CourseNode =
+  | { kind: "lesson"; id: string; coreIndex: number; lesson: FlatLesson; stage: string }
+  | { kind: "checkpoint"; id: string; coreIndex: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
+
+/** Urutan kursus persis seperti dijalankan tombol Beranda: pelajaran
+ *  inti + gerbangnya, ditutup Evaluasi Akhir. Peta Kursus menggambar
+ *  daftar ini, jadi Beranda dan peta tidak bisa lagi tidak sinkron. */
+export function courseSequence(): CourseNode[] {
+  const out: CourseNode[] = [];
+  CORE_PATH.forEach((lesson, coreIndex) => {
+    for (const checkpoint of checkpointsAt(lesson.id)) {
+      out.push({ kind: "checkpoint", id: checkpoint.id, coreIndex, checkpoint,
+        lesson, stage: coreStageOf(lesson.id) });
+    }
+    out.push({ kind: "lesson", id: lesson.id, coreIndex, lesson,
+      stage: coreStageOf(lesson.id) });
+  });
+  const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
+  const last = CORE_PATH[CORE_PATH.length - 1];
+  if (akhir && last) {
+    out.push({ kind: "checkpoint", id: akhir.id, coreIndex: CORE_PATH.length,
+      checkpoint: akhir, lesson: last, stage: "Tahap 5 · Master" });
+  }
+  return out;
+}
+
+/** Id node Peta Kursus yang sama dengan langkah tombol Beranda sekarang. */
+export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): string {
+  if (step.kind === "lesson") return step.lesson.id;
+  if (step.kind === "review") {
+    // Review menumpang node langkah berikutnya yang sebenarnya
+    // (gerbang atau pelajaran), bukan membuat posisi kedua.
+    return currentCourseNodeId(s, nextTeacherStep({ ...s, srs: [] }));
+  }
+  return step.checkpoint.id;
 }
 
 export type TeacherStep =
@@ -617,47 +726,41 @@ export type TeacherStep =
   | { kind: "video" | "speaking" | "ulangan" | "evaluasi"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
 /**
- * Satu-satunya keputusan "belajar apa sekarang?": review yang jatuh
- * tempo dulu (ingatan yang mau hilang), lalu gerbang video/bicara yang
- * tepat di titik ini, lalu pelajaran inti berikutnya. Pengguna cukup
- * menekan satu tombol; menu lain tetap ada di belakang.
+ * Satu-satunya keputusan "belajar apa sekarang?": review materi yang
+ * sudah selesai, lalu gerbang tepat di titik ini, lalu pelajaran inti
+ * belum selesai paling awal. Tidak pernah node terkunci, tidak pernah
+ * materi yang belum diajarkan.
  */
 export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
-  const lesson = nextLesson(s);
-  const stage = coreStageOf(lesson.id);
-  const due = dueSrs(s, now);
+  const pos = coursePosition(s);
+  const lesson = pos.lesson;
+  const stage = pos.finished ? "Tahap 6 · Translator & perpustakaan" : coreStageOf(lesson.id);
+  const due = courseDueSrs(s, now);
   if (due.length > 0) {
     return {
       kind: "review", count: due.length, stage,
       title: "Ingat lagi dulu",
-      desc: `${Math.min(8, due.length)} materi waktunya diulang, tanpa pilihan jawaban. Ini yang membuat ingatan nempel.`,
+      desc: `${Math.min(8, due.length)} materi yang sudah kamu selesaikan waktunya diulang, tanpa pilihan jawaban. Ini yang membuat ingatan nempel.`,
       minutes: 3,
     };
   }
-  // Evaluasi akhir: jalur inti tuntas, tidak ada pelajaran berikutnya
-  // yang bisa jadi penanda, jadi dicek langsung di sini.
   const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
-  if (akhir && s.completed["u14l3"] && !(s.teacherDone ?? []).includes(akhir.id)) {
+  if (akhir && pos.finished && !(s.teacherDone ?? []).includes(akhir.id)
+      && checkpointReady(s, akhir)) {
     return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
       minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
   }
-  // Ulangan/evaluasi mendahului video/bicara di titik yang sama:
-  // gugus yang baru selesai diuji dulu, baru materi berikutnya dibuka.
-  // Rentang yang sebagian besar belum dikerjakan (lompat level / posisi
-  // lama) tidak diujikan — menguji materi yang belum diajarkan itu curang.
-  const siap = (c: TeacherCheckpoint) => {
-    if (!c.range) return true;
-    const rentang = CORE_PATH.slice(c.range[0], c.range[1]);
-    return rentang.filter((l) => s.completed[l.id]).length >= Math.ceil(rentang.length / 2);
-  };
-  const diTitikIni = TEACHER_CHECKPOINTS.filter(
-    (c) => c.atLessonId === lesson.id && c.id !== "evaluasi-5"
-      && !(s.teacherDone ?? []).includes(c.id) && siap(c),
-  );
-  const checkpoint = diTitikIni.find((c) => c.range) ?? diTitikIni[0];
-  if (checkpoint) {
-    return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
-      minutes: checkpoint.minutes, checkpoint, lesson, stage };
+  if (!pos.finished) {
+    // Gerbang di titik mulai cek level dilewati: materinya belum
+    // diajarkan di aplikasi ini, jadi tidak diuji dan tidak ditagih.
+    const checkpoint = pos.coreIndex === pos.start && pos.start > 0
+      ? undefined
+      : checkpointsAt(lesson.id).find(
+          (c) => !(s.teacherDone ?? []).includes(c.id) && checkpointReady(s, c));
+    if (checkpoint) {
+      return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
+        minutes: checkpoint.minutes, checkpoint, lesson, stage };
+    }
   }
   return {
     kind: "lesson", lesson, stage,
@@ -667,35 +770,27 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
   };
 }
 
-/** Posisi di jalur guru untuk ditampilkan jujur di Beranda. */
+/** Posisi kursus untuk ditampilkan jujur di Beranda. */
 export function coreProgress(s: GameState): { done: number; total: number } {
-  const skipped = new Set(s.teacherSkipped ?? []);
-  const relevant = CORE_PATH.filter((l) => !skipped.has(l.id) && l.index >= s.jumpIndex);
-  return {
-    done: relevant.filter((l) => s.completed[l.id]).length,
-    total: relevant.length,
-  };
+  const pos = coursePosition(s);
+  return { done: pos.done, total: pos.total };
 }
 
 export function isUnlocked(s: GameState, index: number): boolean {
-  if (index === 0) return true;
   const lesson = ALL_LESSONS[index];
-  if (lesson && s.completed[lesson.id]) return true;
-  // Titik lompat cek level: semua sampai titik itu terbuka untuk diulang.
-  if (index <= s.jumpIndex) return true;
-  // Pelajaran inti berikutnya selalu terbuka walau node peta opsional
-  // di antaranya belum dikerjakan, dan semua node DI BAWAH posisi itu
-  // ikut terbuka (perpustakaan opsional). Bug nyata r21: jalur inti
-  // melompat dari idx 8 ke idx 36 (Sekolah & Belajar A1-2), peta
-  // menandai node itu "Kamu di sini · Mulai" tetapi menggemboknya
-  // karena node opsional sebelumnya belum selesai — posisi, Beranda,
-  // dan kunci peta sekarang satu keputusan yang sama.
-  if (index <= nextLesson(s).index) return true;
-  const prev = ALL_LESSONS[index - 1];
-  if (prev && s.completed[prev.id]) return true;
-  // Pengguna yang sudah melewati titik ini (mis. unit baru disisipkan di
-  // tengah jalur) tidak pernah terkunci ulang.
-  return ALL_LESSONS.some((l) => l.index >= index && s.completed[l.id]);
+  if (!lesson) return false;
+  if (s.completed[lesson.id]) return true;
+  const pos = coursePosition(s);
+  const coreIndex = CORE_PATH_IDS.indexOf(lesson.id);
+  if (coreIndex >= 0) {
+    // Jalur kursus ketat berurutan: yang terbuka posisi sekarang dan
+    // sebelumnya. Node sesudahnya terkunci sampai gilirannya.
+    return pos.finished || coreIndex <= pos.coreIndex;
+  }
+  // Perpustakaan opsional: terbuka sampai level yang sedang dipelajari,
+  // bukan melompat ke level yang belum diajarkan.
+  return pos.finished
+    || cefrIndexOf(lesson.unit.cefr) <= cefrIndexOf(pos.lesson.unit.cefr);
 }
 
 // ============================ UJIAN PENGULANGAN ============================

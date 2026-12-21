@@ -326,15 +326,10 @@ export const api = {
       `Pesan pengguna sekarang: "${args.message}"`,
       `Field JSON wajib: reply, correction, explanation_id, natural (semua string, boleh kosong selain reply).`,
     ].filter(Boolean).join("\n\n");
+    const aiStarted = Date.now();
     const ai = await aiJson<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>(
-      prompt, { maxOutputTokens: 512 });
+      prompt, { maxOutputTokens: 768 });
     const reply = ai.data;
-    if (!reply?.reply?.trim() && ai.hadKeys) {
-      // Key ada tapi AI gagal: katakan sebabnya + cara memperbaikinya,
-      // pesan pengguna tetap di layar dan tombol Coba kirim lagi muncul.
-      throw new Error(
-        `${ai.error ?? "AI tidak menjawab."} Pesanmu tidak hilang — ketuk Coba kirim lagi di bawah, tidak perlu mengetik ulang.`);
-    }
     if (reply?.reply?.trim()) {
       const tutorMsg: TutorMessage = {
         id: Date.now() + 1, role: "tutor", text: reply.reply.trim(),
@@ -346,7 +341,10 @@ export const api = {
       write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
       return { message: tutorMsg, ok: true, via: "gemini" };
     }
-    if (!ai.hadKeys) {
+    // r22: key pengguna gagal CEPAT (kuota/ditolak) -> AI bawaan env
+    // langsung mengambil alih. Gagal karena lama tidak ditumpuk
+    // penantian kedua; sebabnya dikatakan dan ada tombol coba lagi.
+    if (!ai.hadKeys || Date.now() - aiStarted < 9000) {
       const server = await serverAi<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>({
         kind: "tutor", message: args.message, level: args.level, mode: args.mode,
         context: args.context, history: (args.history ?? []).slice(-6),
@@ -362,6 +360,10 @@ export const api = {
         write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
         return { message: tutorMsg, ok: true, via: "server" as const };
       }
+    }
+    if (ai.hadKeys) {
+      throw new Error(
+        `${ai.error ?? "AI tidak menjawab."} AI bawaan juga belum menjawab. Pesanmu tidak hilang — ketuk Coba kirim lagi di bawah, tidak perlu mengetik ulang.`);
     }
     // Belum ada key dan AI bawaan belum menjawab: koreksi pola offline jujur.
     const offline = offlinePatternCorrection(args.message);

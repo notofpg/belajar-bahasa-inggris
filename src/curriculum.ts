@@ -52,13 +52,13 @@ export const UNITS: Unit[] = [
     lessons: [
       {
         id: "u1l1", title: "Halo, Dunia!", goal: "Menyapa orang dan bilang nama kamu",
-        explain: "Untuk menyapa, pakai \"Hello\" (halo) atau \"Hi\" (hai, lebih santai). Untuk bilang nama: \"My name is ...\" artinya \"Nama saya ...\". \"I am ...\" juga bisa, artinya \"Saya ...\". Alfabet Inggris sama 26 huruf, tapi bunyinya beda: A dibaca 'ei', E 'i', I 'ai', J 'jei', G 'ji', Y 'wai'. Ketuk tombol suara di kosakata untuk mendengar bunyi yang benar, lalu tirukan.",
+        explain: "Hari ini satu kemampuan saja: menyapa dan bilang nama. \"Hello\" artinya halo, \"Hi\" juga halo tapi lebih santai. \"My name is Andi\" artinya \"Nama saya Andi\". \"I am Andi\" artinya \"Saya Andi\". Kalau orang bertanya \"What is your name?\" (siapa namamu?), jawab saja \"My name is ...\" lalu namamu. \"Student\" artinya pelajar, jadi \"I am a student\" artinya saya seorang pelajar. Ketuk tombol suara, dengarkan, lalu tirukan keras-keras.",
         examples: ex([
           ["Hello! My name is Andi.", "Halo! Nama saya Andi.", "Dipakai saat pertama bertemu orang."],
           ["Hi, I am Sari.", "Hai, saya Sari.", "\"Hi\" lebih santai, untuk teman."],
           ["Nice to meet you.", "Senang bertemu kamu.", "Dijawab: \"Nice to meet you too.\""],
         ]),
-        vocab: v([["hello", "halo"], ["name", "nama"], ["friend", "teman"], ["morning", "pagi hari"], ["thank you", "terima kasih"], ["goodbye", "selamat tinggal / sampai jumpa"]]),
+        vocab: v([["hello", "halo"], ["hi", "hai"], ["name", "nama"], ["friend", "teman"], ["student", "pelajar"], ["thank you", "terima kasih"], ["goodbye", "selamat tinggal / sampai jumpa"]]),
         sentences: v([
           ["My name is Andi", "Nama saya Andi"],
           ["I am a student", "Saya seorang pelajar"],
@@ -66,7 +66,7 @@ export const UNITS: Unit[] = [
           ["Thank you very much", "Terima kasih banyak"],
         ]),
         grammar: { q: "___ name is Budi.", options: ["My", "I", "Me", "Am"], answer: "My", why: "\"My\" artinya \"-ku / saya punya\". Jadi \"My name\" = nama saya." },
-        dialogue: { line: "Hello! My name is Emma. What is your name?", speaker: "tourist", options: ["My name is Andi.", "I am fine, thank you.", "Goodbye, Emma.", "Yes, please."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
+        dialogue: { line: "Hello! My name is Emma. What is your name?", speaker: "tourist", options: ["My name is Andi.", "I am a student.", "Goodbye, Emma.", "Thank you very much."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
       },
       {
         id: "u1l2", title: "Apa Kabar?", goal: "Bertanya dan menjawab kabar",

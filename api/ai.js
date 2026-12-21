@@ -19,8 +19,8 @@
 // banyak): hanya rem ledakan singkat per alamat, bukan batas belajar.
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
-const ATTEMPT_MS = 12_000;
-const TOTAL_MS = 25_000;
+const ATTEMPT_MS = 9_000;
+const TOTAL_MS = 20_000;
 
 // --- Perlindungan dasar saja: maks. 30 permintaan/menit per alamat ---
 const hits = new Map();
@@ -206,7 +206,7 @@ export default async function handler(req, res) {
   try {
     if (body.kind === "tutor") {
       if (!clip(body.message, 600).trim()) return res.status(400).json({ ok: false, note: "Pesan kosong." });
-      const out = await generateText(keys, tutorPrompt(body), 512);
+      const out = await generateText(keys, tutorPrompt(body), 768);
       return res.status(200).json({ ok: true, ...out });
     }
     if (body.kind === "coach") {
@@ -219,7 +219,9 @@ export default async function handler(req, res) {
       if (!text) return res.status(400).json({ ok: false, note: "Teks kosong." });
       let lastStatus = 0;
       let adaModelSuara = false;
+      const voiceDeadline = Date.now() + 12_000;
       for (const key of rotatedKeys(keys)) {
+      if (voiceDeadline - Date.now() <= 500) break;
       let models = [];
       try { models = (await discover(key)).voice; } catch (err) { lastStatus = err?.status ?? 0; continue; }
       if (models.length) adaModelSuara = true;
@@ -231,7 +233,7 @@ export default async function handler(req, res) {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
             },
-          }, 25_000);
+          }, Math.max(500, Math.min(10_000, voiceDeadline - Date.now())));
           if (status >= 200 && status < 300) {
             const inline = (json.candidates?.[0]?.content?.parts ?? [])
               .find((p) => p.inlineData?.data)?.inlineData;

@@ -20,7 +20,7 @@ writingSet, type Exercise, type SkillId,
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-difficultyLabel, dueSrs, levelOf, makeProgressExport,
+courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
@@ -189,6 +189,7 @@ export function App() {
   const [state, setState] = useState<GameState>(() => defaultState());
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
+  const [translatorOpen, setTranslatorOpen] = useState(false);
   const [intro, setIntro] = useState<FlatLesson | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [finish, setFinish] = useState<FinishInfo | null>(null);
@@ -458,21 +459,15 @@ export function App() {
   }
 
   const unlockedLessons = useMemo(() => {
-    // Setara isUnlocked per pelajaran, tapi indeks selesai tertinggi
-    // dihitung sekali (dulu tiap pelajaran memindai 357 pelajaran).
-    let highestDone = -1;
-    for (const l of ALL_LESSONS) {
-      if (state.completed[l.id] && l.index > highestDone) highestDone = l.index;
-    }
-    const coreNextIndex = nextLesson(state).index;
-    return ALL_LESSONS.filter((l) =>
-      l.index <= coreNextIndex
-      || l.index === 0
-      || Boolean(state.completed[l.id])
-      || l.index <= state.jumpIndex
-      || highestDone >= l.index
-      || Boolean(ALL_LESSONS[l.index - 1] && state.completed[ALL_LESSONS[l.index - 1]?.id ?? ""]));
-  }, [state.completed, state.jumpIndex]);
+    // r22: latihan hanya dari pelajaran inti yang SUDAH selesai di
+    // belakang posisi. Dulu "terbuka" berarti semua node peta sampai
+    // indeks posisi — puluhan pelajaran yang belum pernah diajarkan
+    // ikut jadi soal Latihan Cepat.
+    const pos = coursePosition(state);
+    const taught = CORE_PATH.slice(pos.start, pos.coreIndex)
+      .filter((l) => state.completed[l.id]);
+    return taught.length > 0 ? taught : [pos.lesson];
+  }, [state]);
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const lvl = levelOf(state.xp);
   const quests = dailyQuests(state);
@@ -533,14 +528,12 @@ export function App() {
   function startPractice(id: string) {
     const current = stateRef.current;
     const done = ALL_LESSONS.filter((l) => current.completed[l.id]);
-    const pool = done.length > 0 ? done : unlockedLessons;
+    const pool = unlockedLessons;
     // Materi yang sudah dibuka: yang selesai + pelajaran berikutnya.
     // Latihan Cepat/Tantangan Campuran mengambil dari sini (dulu hanya
     // dari yang selesai, jadi pemula 1 pelajaran soalnya itu-itu saja).
     const openedPool = unlockedLessons.length > 0 ? unlockedLessons : pool;
-    const focusLesson = done.length > 0
-      ? done.reduce((a, b) => (b.index > a.index ? b : a))
-      : nextLesson(current);
+    const focusLesson = unlockedLessons[unlockedLessons.length - 1] ?? nextLesson(current);
     const practiceOpts = {
       lessons: openedPool,
       focusLessonId: focusLesson.id,
@@ -552,7 +545,7 @@ export function App() {
     let title = "";
     if (id === "review") {
       // SRS semua materi: yang benar pun dijadwalkan ulang, bukan hanya salah.
-      const due = dueSrs(stateRef.current);
+      const due = courseDueSrs(stateRef.current);
       if ((stateRef.current.srs ?? []).length === 0) {
         pushToast("Belum ada materi terjadwal", "Selesaikan satu pelajaran dulu. Semua materinya otomatis dijadwalkan untuk diulang besok, lalu makin jarang.", "target");
         return;
@@ -611,7 +604,7 @@ export function App() {
       title = `Intensive Training ${minutes} Menit`;
     } else if (id === "weakness") {
       const rec = adaptiveRecommendation(stateRef.current);
-      if (rec.practiceId === "review" && dueSrs(stateRef.current).length > 0) {
+      if (rec.practiceId === "review" && courseDueSrs(stateRef.current).length > 0) {
         startPractice("review");
         return;
       }
@@ -712,14 +705,47 @@ export function App() {
    * lulus tidak pernah mengunci belajar berikutnya.
    */
   function startTeacherTest(cp: TeacherCheckpoint) {
+    const exercises = teacherTestExercises(
+      cp, new Set(Object.keys(stateRef.current.completed)));
+    if (exercises.length === 0) {
+      pushToast("Belum ada materi untuk diuji",
+        "Selesaikan pelajarannya dulu. Ulangan hanya menguji materi yang sudah kamu selesaikan.", "lock");
+      return;
+    }
     setFinish(null);
     setExamResult(null);
     setSession({
       kind: "practice",
       title: cp.title,
-      exercises: teacherTestExercises(cp),
+      exercises,
       practiceId: `teacher:${cp.id}`,
       examUnitId: cp.kind === "evaluasi" ? cp.id : undefined,
+      loseHearts: false,
+    });
+  }
+
+  function startCheckpoint(cp: TeacherCheckpoint, lesson: FlatLesson) {
+    if (cp.kind === "ulangan" || cp.kind === "evaluasi") {
+      startTeacherTest(cp);
+      return;
+    }
+    if (cp.kind === "video" && cp.videoId) {
+      setTeacherVideo({ videoId: cp.videoId, checkpointId: cp.id });
+      setVideoOpen(true);
+      return;
+    }
+    // Bicara: hanya kalimat pelajaran inti yang sudah selesai di
+    // belakang posisi, diucapkan dari ingatan.
+    const pos = coursePosition(stateRef.current);
+    const doneCore = CORE_PATH.slice(pos.start, Math.max(pos.coreIndex, pos.start))
+      .filter((l) => stateRef.current.completed[l.id]);
+    const pool = doneCore.length > 0 ? doneCore.slice(-4) : [lesson];
+    setFinish(null);
+    setSession({
+      kind: "practice",
+      title: cp.title,
+      exercises: speakingSet(pool, 4),
+      practiceId: `teacher:${cp.id}`,
       loseHearts: false,
     });
   }
@@ -728,27 +754,7 @@ export function App() {
     const step = nextTeacherStep(stateRef.current);
     if (step.kind === "review") { startPractice("review"); return; }
     if (step.kind === "lesson") { setIntro(step.lesson); return; }
-    if (step.kind === "ulangan" || step.kind === "evaluasi") {
-      startTeacherTest(step.checkpoint);
-      return;
-    }
-    if (step.kind === "video" && step.checkpoint.videoId) {
-      setTeacherVideo({ videoId: step.checkpoint.videoId, checkpointId: step.checkpoint.id });
-      setVideoOpen(true);
-      return;
-    }
-    // Bicara: kalimat dari pelajaran inti terakhir yang selesai,
-    // diucapkan dari ingatan (speakingSet + fallback ketik di runner).
-    const doneCore = CORE_PATH.filter((l) => stateRef.current.completed[l.id]);
-    const pool = doneCore.slice(-4).length > 0 ? doneCore.slice(-4) : [step.lesson];
-    setFinish(null);
-    setSession({
-      kind: "practice",
-      title: step.title,
-      exercises: speakingSet(pool, 4),
-      practiceId: `teacher:${step.checkpoint.id}`,
-      loseHearts: false,
-    });
+    startCheckpoint(step.checkpoint, step.lesson);
   }
 
   function startPlacement(variant?: "sedikit" | "bisa") {
@@ -781,7 +787,7 @@ export function App() {
     } else if (action === "tutor") {
       update((s) => ({ ...s, tutorMode: "speaking" }));
       setTab("speaking");
-    } else if (action === "review" && dueSrs(stateRef.current).length === 0) {
+    } else if (action === "review" && courseDueSrs(stateRef.current).length === 0) {
       // Tidak ada yang jatuh tempo: langkah review dianggap selesai hari ini,
       // ganti dengan latihan campuran agar tetap belajar.
       markPlanStep("review");
@@ -1254,6 +1260,8 @@ export function App() {
             onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
             onTeacherStep={startTeacherStep}
+            onCheckpoint={startCheckpoint}
+            onOpenTranslator={() => { setTranslatorOpen(true); setTab("speaking"); }}
           />
         )}
         {tab === "practice" && (
@@ -1268,6 +1276,8 @@ export function App() {
         {tab === "speaking" && (
           <Suspense fallback={<ScreenLoading />}>
           <SpeakingStudio
+            key={translatorOpen ? "academy" : "studio"}
+            initialMode={translatorOpen ? "academy" : undefined}
             state={state}
             onScenario={startScenario}
             onScenarioExercises={(title, exercises, practiceId) => {
@@ -1854,7 +1864,7 @@ function HomeScreen({
     : step.kind === "speaking" ? "Latihan bicara"
     : "Pelajaran berikutnya";
   const flow = step.kind === "lesson"
-    ? "Penjelasan → dengar & tirukan → kuis → bicara dari ingatan"
+    ? "Penjelasan → tirukan → kuis → bicara"
     : step.kind === "review" ? "Tanpa pilihan jawaban, supaya ingatan nempel"
     : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
     : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
@@ -1900,7 +1910,9 @@ function HomeScreen({
           {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
         </button>
         <p className="mt-2 text-center text-[13px] font-bold opacity-90">
-          Satu pintu saja. Qori yang menentukan urutannya, kamu tinggal jalan.
+          {step.kind === "lesson"
+            ? `Pelajaran ke-${Math.min(core.total, core.done + 1)} dari ${core.total} · node yang sama dengan "Kamu di sini" di Peta Kursus`
+            : `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`}
         </p>
       </section>
 
@@ -2187,6 +2199,188 @@ function TodayPanel({
   );
 }
 
+// ============================ PETA KURSUS (r22) ============================
+// Kursus profesional satu urutan, dari tahu satu-dua kata sampai
+// translator. Daftar ini courseSequence() — urutan yang sama persis
+// dengan tombol Lanjut di Beranda, jadi posisinya tidak bisa beda:
+// node "Kamu di sini" adalah langkah Beranda sekarang, sebelumnya
+// selesai/terbuka, sesudahnya terkunci sampai gilirannya. Peta 357
+// pelajaran lama tetap ada sebagai Perpustakaan opsional.
+
+const COURSE_STAGES: { stage: string; desc: string }[] = [
+  { stage: "Tahap 1 · Berani bicara", desc: "Dari satu-dua kata: nama, kabar, makan, harimu, keluarga. Kalimat pendek yang benar-benar dipakai." },
+  { stage: "Tahap 2 · Cerita & rencana", desc: "Kemarin (verb 2), besok, bisa dan harus, kota dan perjalanan." },
+  { stage: "Tahap 3 · Ngobrol sungguhan", desc: "Pernah dan sudah (have + verb 3), pendapat dengan alasan, cerita utuh." },
+  { stage: "Tahap 4 · Lancar & tepat", desc: "Pengandaian, bahasa kerja, presentasi dan rapat." },
+  { stage: "Tahap 5 · Master", desc: "Diskusi bernuansa, idiom, bahasa halus, argumen." },
+];
+
+function CourseScreen({
+  state, onOpenLesson, onLocked, onTeacherStep, onCheckpoint,
+  onOpenTranslator, onOpenLibrary,
+}: {
+  state: GameState;
+  onOpenLesson: (l: FlatLesson) => void;
+  onLocked: (message?: string) => void;
+  onTeacherStep: () => void;
+  onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
+  onOpenTranslator: () => void;
+  onOpenLibrary: () => void;
+}) {
+  const pos = coursePosition(state);
+  const step = nextTeacherStep(state);
+  const sequence = useMemo(() => courseSequence(), []);
+  const currentId = currentCourseNodeId(state, step);
+  const currentAt = sequence.findIndex((n) => n.id === currentId);
+  const currentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = currentRef.current;
+    if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="py-4">
+      <h2 className="font-display text-[26px] font-bold leading-tight">Peta Kursus</h2>
+      <p className="text-sm font-semibold text-[var(--dim)]">
+        Dari tahu satu-dua kata sampai translator · {pos.done}/{pos.total} pelajaran ·
+        satu urutan, sama persis dengan tombol Lanjut di Beranda
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Pilih peta">
+        <span className="rounded-2xl bg-[var(--accent)] px-3 py-2.5 text-center font-display font-bold text-white" aria-current="page">
+          Jalur Kursus
+        </span>
+        <button
+          type="button"
+          onClick={onOpenLibrary}
+          aria-label="Buka Perpustakaan, 357 pelajaran opsional per tema dan level"
+          className="rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 font-display font-bold text-[var(--dim)]"
+        >
+          Perpustakaan
+        </button>
+      </div>
+      <div className="mt-3">
+        <SpeechRow guide="qori" mood="encourage" size={48}>
+          <p className="font-semibold leading-snug">
+            {pos.finished
+              ? "Jalur kursusnya tuntas. Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
+              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.done + 1)} dari ${pos.total}. Yang di atas node-mu sudah selesai, yang di bawahnya terkunci sampai gilirannya — tidak ada lompatan.`}
+          </p>
+        </SpeechRow>
+      </div>
+
+      {COURSE_STAGES.map(({ stage, desc }) => {
+        const nodes = sequence
+          .map((node, at) => ({ node, at }))
+          .filter(({ node }) => node.stage === stage);
+        if (nodes.length === 0) return null;
+        return (
+          <section key={stage} aria-label={stage} className="mt-6">
+            <h3 className="font-display text-lg font-bold leading-tight">{stage}</h3>
+            <p className="text-sm font-semibold text-[var(--dim)]">{desc}</p>
+            <div className="relative mt-3">
+              <span aria-hidden="true" className="absolute bottom-4 left-[27px] top-4 border-l-[3px] border-dashed border-[var(--border)]" />
+              <div className="grid gap-1.5">
+                {nodes.map(({ node, at }) => {
+                  const isCurrent = at === currentAt;
+                  const locked = currentAt >= 0 && at > currentAt;
+                  const done = node.kind === "lesson"
+                    ? Boolean(state.completed[node.id])
+                    : (state.teacherDone ?? []).includes(node.id);
+                  const skipped = !done && !isCurrent && !locked;
+                  const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
+                  const meta = node.kind === "lesson"
+                    ? `Pelajaran ${node.coreIndex + 1} dari 81 · ${node.lesson.unit.cefr}`
+                    : node.checkpoint.kind === "ulangan" ? "Ulangan · hanya materi yang sudah selesai"
+                      : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
+                        : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
+                          : "Latihan bicara dari ingatan";
+                  const Icon = done ? Check : locked ? Lock
+                    : node.kind === "checkpoint"
+                      ? node.checkpoint.kind === "video" ? MonitorPlay
+                        : node.checkpoint.kind === "speaking" ? Mic : GraduationCap
+                      : Star;
+                  return (
+                    <div key={node.id} ref={isCurrent ? currentRef : undefined} className="relative">
+                      <button
+                        type="button"
+                        aria-label={isCurrent
+                          ? `Kamu di sini: ${step.title}. Ketuk untuk mulai langkah yang sama dengan tombol Lanjut Beranda.`
+                          : locked
+                            ? `${title}, masih terkunci. Selesaikan langkah sebelumnya dulu.`
+                            : done
+                              ? `${title}, sudah selesai. Ketuk untuk mengulang.`
+                              : `${title}. Ketuk untuk membuka.`}
+                        onClick={() => {
+                          if (isCurrent) { onTeacherStep(); return; }
+                          if (locked) {
+                            onLocked(`"${title}" terbuka sesudah langkah sebelumnya selesai. Posisi kamu sekarang: ${step.title}.`);
+                            return;
+                          }
+                          if (node.kind === "lesson") onOpenLesson(node.lesson);
+                          else onCheckpoint(node.checkpoint, node.lesson);
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-3xl px-2 py-2 text-left ${
+                          isCurrent ? "border-2 border-[var(--accent)] bg-[var(--good-bg)]" : ""}`}
+                      >
+                        <span
+                          className={`node3d relative z-10 flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
+                          style={{
+                            background: locked ? "var(--locked)"
+                              : node.kind === "checkpoint" ? "var(--gold)" : node.lesson.unit.color,
+                            color: locked ? "var(--locked-icon)"
+                              : node.kind === "checkpoint" ? "#5c4300" : "#fff",
+                            "--node-shadow": locked ? "var(--locked-shadow)"
+                              : node.kind === "checkpoint" ? "var(--gold-dark)" : node.lesson.unit.dark,
+                          } as React.CSSProperties}
+                        >
+                          <Icon size={24} strokeWidth={2.6} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          {isCurrent && (
+                            <span className="block font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
+                              Kamu di sini · {step.kind === "review" ? "ingat lagi dulu" : "mulai"}
+                            </span>
+                          )}
+                          <span className={`block font-display text-[17px] font-bold leading-tight ${locked ? "text-[var(--dim)]" : ""}`}>
+                            {isCurrent && step.kind === "review" ? step.title : title}
+                          </span>
+                          <span className="block truncate text-[13px] font-semibold text-[var(--dim)]">
+                            {skipped ? "Terbuka · boleh dikerjakan kapan saja" : meta}
+                          </span>
+                        </span>
+                        {isCurrent && <Mascot size={44} mood="happy" />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+      })}
+
+      <section aria-label="Tahap 6 · Translator" className="mt-6 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-4">
+        <h3 className="font-display text-lg font-bold leading-tight">Tahap 6 · Translator &amp; Interpreter</h3>
+        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+          Sesudah lancar: menerjemahkan makna dan konteks, idiom, bahasa resmi dan santai,
+          email dan dokumen, lalu interpreter Indonesia ⇄ Inggris. Ini jalur latihan
+          penerjemah di aplikasi, bukan sertifikat profesi.
+        </p>
+        <button
+          type="button"
+          onClick={onOpenTranslator}
+          aria-label="Buka Translator and Interpreter Academy"
+          className="btn3d mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--blue)] px-4 font-display font-bold text-white"
+          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+        >
+          <GraduationCap size={20} /> Buka Translator Academy
+        </button>
+      </section>
+    </div>
+  );
+}
+
 // ============================ BELAJAR: PETA PETUALANGAN ============================
 // Peta perjalanan BAWAH KE ATAS seperti game petualangan: titik awal di
 // bawah, materi berikutnya bergerak naik, jalur berkelok kiri-kanan.
@@ -2195,6 +2389,7 @@ function TodayPanel({
 
 function LearnScreen({
   state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
+  onCheckpoint, onOpenTranslator,
 }: {
   state: GameState;
   onOpenVerb: () => void;
@@ -2205,7 +2400,10 @@ function LearnScreen({
   onLocked: (message?: string) => void;
   /** Langkah satu pintu yang sama persis dengan tombol Lanjut Beranda. */
   onTeacherStep: () => void;
+  onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
+  onOpenTranslator: () => void;
 }) {
+  const [mode, setMode] = useState<"kursus" | "perpustakaan">("kursus");
   const current = nextLesson(state);
   // Langkah satu pintu yang sama dengan tombol Lanjut di Beranda: bila
   // yang menunggu review/ulangan/video/bicara, peta mengatakannya,
@@ -2247,25 +2445,11 @@ function LearnScreen({
     }
     return map;
   }, []);
-  // Indeks pelajaran selesai tertinggi: kunci terbuka/tidak tanpa
-  // memindai 357 pelajaran untuk tiap node (setara isUnlocked).
-  const highestDone = useMemo(() => {
-    let highest = -1;
-    for (const lesson of ALL_LESSONS) {
-      if (state.completed[lesson.id] && lesson.index > highest) highest = lesson.index;
-    }
-    return highest;
-  }, [state.completed]);
   // r21: HARUS sama dengan isUnlocked di game.ts, termasuk aturan
   // "posisi jalur inti dan semua di bawahnya terbuka" yang dulu hilang
   // di salinan peta ini — itulah sebab node "Kamu di sini" tergembok.
   const lessonUnlocked = (lesson: FlatLesson): boolean =>
-    lesson.index <= current.index
-    || lesson.index === 0
-    || Boolean(state.completed[lesson.id])
-    || lesson.index <= state.jumpIndex
-    || highestDone >= lesson.index
-    || Boolean(ALL_LESSONS[lesson.index - 1] && state.completed[ALL_LESSONS[lesson.index - 1]?.id ?? ""]);
+    isUnlocked(state, lesson.index);
 
   // Jendela render peta (r6, perbaikan berat): dulu 119 unit / 357
   // level / 476 tombol dirender sekaligus — mount, layout halaman
@@ -2379,13 +2563,27 @@ function LearnScreen({
     document.scrollingElement?.scrollBy(0, delta);
   }, [range.start, range.end]);
 
+  if (mode === "kursus") {
+    return (
+      <CourseScreen
+        state={state}
+        onOpenLesson={onOpenLesson}
+        onLocked={onLocked}
+        onTeacherStep={onTeacherStep}
+        onCheckpoint={onCheckpoint}
+        onOpenTranslator={onOpenTranslator}
+        onOpenLibrary={() => setMode("perpustakaan")}
+      />
+    );
+  }
+
   return (
     <div className="py-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-[26px] font-bold leading-tight">Peta Petualangan</h2>
+          <h2 className="font-display text-[26px] font-bold leading-tight">Perpustakaan</h2>
           <p className="text-sm font-semibold text-[var(--dim)]">
-            {UNITS.length} unit · {ALL_LESSONS.length} level · naik dari bawah ke atas
+            {UNITS.length} unit · {ALL_LESSONS.length} pelajaran opsional · jalur utamamu tetap Peta Kursus
           </p>
         </div>
         <button
@@ -2406,6 +2604,14 @@ function LearnScreen({
           Posisi saya
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => setMode("kursus")}
+        aria-label="Kembali ke Jalur Kursus, urutan yang sama dengan tombol Lanjut Beranda"
+        className="mt-3 w-full rounded-2xl bg-[var(--accent)] px-3 py-2.5 font-display font-bold text-white"
+      >
+        ← Jalur Kursus
+      </button>
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         <button
           type="button"
@@ -2733,7 +2939,7 @@ function PracticeScreen({
     );
   }
 
-  const due = dueSrs(state).length;
+  const due = courseDueSrs(state).length;
 
   return (
     <div className="py-4">
@@ -4158,8 +4364,8 @@ function LessonIntro({
   // pilihan, masuk jadwal pengulangan, dan diuji di ulangan/evaluasi.
   const rumus = rumusOf(lesson.id);
   const namaLangkah = rumus
-    ? ["Tujuan", "Rumus", "Kata baru", "Contoh"]
-    : ["Tujuan", "Kata baru", "Contoh"];
+    ? ["Penjelasan", "Rumus", "Kata baru", "Contoh"]
+    : ["Penjelasan", "Kata baru", "Contoh"];
   const terakhir = namaLangkah.length - 1;
   const namaIni = namaLangkah[langkah];
   return (
@@ -4191,9 +4397,9 @@ function LessonIntro({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px]" key={langkah}>
-          {namaIni === "Tujuan" && (
+          {namaIni === "Penjelasan" && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah 1 · Tujuan</h3>
+              <h3 className="font-display text-lg font-bold">Langkah 1 · Penjelasan guru</h3>
               <p className="mt-1 text-[17px] font-bold leading-snug">{lesson.goal}</p>
               <div className="mt-3">
                 <SpeechRow guide="teacher" mood="encourage" size={52}>
@@ -4205,9 +4411,9 @@ function LessonIntro({
                 </SpeechRow>
               </div>
               <MateriDibacakan
-                text={`${lesson.goal} ${lesson.explain}`}
+                text={`Tujuan pelajaran ini: ${lesson.goal}. ${lesson.explain}`}
                 lang="id"
-                label="Dengarkan materi"
+                label="Qori bacakan penjelasannya"
               />
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
                 Sesudah ini: kenali kata barunya, dengarkan contoh kalimatnya, baru latihan satu soal per layar.
@@ -4252,6 +4458,14 @@ function LessonIntro({
             </>
           )}
 
+          {namaIni === "Rumus" && rumus && (
+            <MateriDibacakan
+              text={`Rumus ${rumus.judul}. ${rumus.arti} Contohnya: ${rumus.contoh.map((c) => `${c.en} Artinya ${c.id}`).join(" ")} Jebakannya: ${rumus.jebakan}`}
+              lang="id"
+              label="Qori bacakan rumusnya"
+            />
+          )}
+
           {namaIni === "Contoh" && (
             <>
               <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Dengarkan &amp; tirukan</h3>
@@ -4287,6 +4501,34 @@ function LessonIntro({
                 ))}
               </div>
             </>
+          )}
+
+          {namaIni === "Contoh" && (
+            <div className="mt-4">
+              <h4 className="font-display font-bold">Semua kalimat pelajaran ini</h4>
+              <p className="text-sm font-semibold text-[var(--dim)]">
+                Latihannya hanya memakai kalimat dan kata di halaman ini. Tidak ada materi
+                yang ditanyakan sebelum diajarkan.
+              </p>
+              <div className="mt-2 grid gap-2">
+                {lesson.sentences.map((c) => (
+                  <div key={c.en} className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="font-display text-[17px] font-bold leading-tight">{c.en}</p>
+                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Dengarkan: ${c.en}`}
+                      onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                    >
+                      <Volume2 size={20} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           {namaIni === "Kata baru" && (

@@ -294,9 +294,11 @@ function SpeakBox({
 }
 
 export function SpeakingStudio({
-  state, onScenario, onScenarioExercises, onCoachDone, freeTalk,
+  state, onScenario, onScenarioExercises, onCoachDone, freeTalk, initialMode,
 }: {
   state: GameState;
+  /** Dibuka langsung dari Tahap 6 Peta Kursus. */
+  initialMode?: "academy";
   onScenario: (scenario: SpeakingScenario) => void;
   onScenarioExercises: (title: string, exercises: Exercise[], practiceId: string) => void;
   onCoachDone: () => void;
@@ -304,7 +306,7 @@ export function SpeakingStudio({
 }) {
   void onScenarioExercises;
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<ModeId>("conversation");
+  const [mode, setMode] = useState<ModeId>(initialMode ?? "conversation");
   const [level, setLevel] = useState<StudioLevel>(() => cefrEstimate(state));
   const [openModule, setOpenModule] = useState<string>("");
   const [transcript, setTranscript] = useState("");
