@@ -329,6 +329,27 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme;
+    // Bar status dan navigasi HP mengikuti warna latar aplikasi,
+    // bukan hijau terang terpisah (keluhan pengguna 2026-12-21:
+    // "ko ga full sii ada hijau hijau di atas nya"). Tema di dalam
+    // aplikasi bisa beda dari sistem, jadi theme-color diperbarui
+    // dari tema yang benar-benar tampil.
+    const gelapSistem = window.matchMedia("(prefers-color-scheme: dark)");
+    const terapkan = () => {
+      const gelap = state.theme === "dark" || (state.theme === "system" && gelapSistem.matches);
+      const warna = gelap ? "#131f24" : "#f2f9ec";
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        document.head.appendChild(meta);
+      }
+      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => { m.content = warna; });
+      document.documentElement.style.backgroundColor = warna;
+    };
+    terapkan();
+    gelapSistem.addEventListener("change", terapkan);
+    return () => gelapSistem.removeEventListener("change", terapkan);
   }, [state.theme]);
 
   // Musik latar: browser melarang audio sebelum ketukan pertama, jadi

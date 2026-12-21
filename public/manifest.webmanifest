@@ -1,5 +1,5 @@
 {
-  "background_color": "#fffdf4",
+  "background_color": "#f2f9ec",
   "categories": [
     "education",
     "games"
@@ -26,12 +26,12 @@
       "type": "image/png"
     }
   ],
+  "id": ".",
   "lang": "id",
   "name": "Belajar Bahasa Inggris — Learn English. Play. Level Up.",
   "orientation": "portrait",
   "scope": ".",
   "short_name": "Belajar Bahasa Inggris",
   "start_url": ".",
-  "theme_color": "#58cc02",
-  "id": "."
+  "theme_color": "#f2f9ec"
 }

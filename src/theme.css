@@ -116,6 +116,9 @@
   --locked-shadow: #26363e;
 }
 
+/* Latar menyatu dari status bar sampai navigasi bawah HP. */
+html { background-color: var(--bg); }
+
 body {
   overflow-x: clip;
   font-family: var(--font-body);

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, type FlatLesson } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r15";
+export const APP_VERSION = "2026.12.21-r16";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
