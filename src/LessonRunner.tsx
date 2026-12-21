@@ -260,7 +260,7 @@ export function LessonRunner({
   const speaker: GuideId = ex.speaker ?? "friend";
 
   return (
-    <div className="eq-dots fixed inset-0 z-40 flex flex-col">
+    <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
       {/* Header sesi */}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3">
@@ -738,8 +738,9 @@ export function LessonRunner({
         </div>
       </div>
 
-      {/* Bar bawah: periksa / umpan balik */}
-      <div className="pb-safe">
+      {/* Bar bawah: periksa / umpan balik. r23: di Muse tombolnya
+          diangkat penuh dari bilah bawah Muse, di website normal. */}
+      <div className="eq-bottom-pad">
         {feedback === null ? (
           <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-4">
             {ex.type === "speaking" && (
@@ -843,7 +844,7 @@ export function LessonRunner({
 
       {/* Konfirmasi keluar */}
       {confirmQuit && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Konfirmasi keluar">
+        <div className="eq-dialog-pad fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Konfirmasi keluar">
           <div className="anim-pop w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 text-center">
             <Mascot size={80} mood="sad" className="mx-auto" />
             <h3 className="mt-2 font-display text-xl font-bold">{exam ? "Keluar dari ujian?" : "Keluar dari pelajaran?"}</h3>

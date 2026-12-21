@@ -36,7 +36,7 @@ export function VerbLab({
   );
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
       <div className="pt-safe">
         <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
           <button
@@ -161,7 +161,7 @@ export function VerbLab({
       </div>
 
       <div className="fixed inset-x-0 bottom-0 border-t-2 border-[var(--border)] bg-[var(--surface)]">
-        <div className="pb-safe">
+        <div className="eq-bottom-pad">
           <div className="mx-auto w-full max-w-xl px-4 py-3">
             <button
               type="button"

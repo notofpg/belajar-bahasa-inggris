@@ -311,7 +311,7 @@ export function VideoTutorial({
     : [{ topik: pilih, daftar: VIDEO_TUTORIAL.filter((v) => v.topik === pilih) }];
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
       <div className="pt-safe">
         <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
           <button
@@ -807,8 +807,8 @@ function PemutarRangkuman({ v, onClose, onPraktik, onTontonAsli }: {
   const selesaiSoal = r.soal.every((_, n) => jawab[n] !== undefined);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--bg)]" role="dialog" aria-label={`Rangkuman Qori: ${v.judul}`}>
-      <div className="pt-safe pb-safe mx-auto flex h-full w-full max-w-xl flex-col gap-2 px-4 py-2">
+    <div className="eq-fixed-screen fixed inset-0 z-50 bg-[var(--bg)]" role="dialog" aria-label={`Rangkuman Qori: ${v.judul}`}>
+      <div className="pt-safe mx-auto flex h-full w-full max-w-xl flex-col gap-2 px-4 pb-2">
         <div className="flex items-center gap-2.5">
           <button type="button" onClick={() => { berhenti(); onClose(); }} aria-label="Kembali ke daftar video"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]">

@@ -348,3 +348,89 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .char-tap { transition: none; }
   .char-tap:active { transform: none; }
 }
+
+/* ===== r23: tombol bawah tidak kepotong bilah Muse =====
+   Akar masalahnya: Beranda dikunci h-dvh (100dvh) DI DALAM root Muse
+   yang sudah diberi padding bilah atas (--header-height) dan bilah
+   bawah (--bottom-padding), jadi menu bawah terdorong keluar layar
+   persis sebesar kedua bilah itu. Menu/tombol fixed juga hanya memakai
+   safe-area perangkat, yang di Android terbaca 0 padahal bilah Muse
+   menutupinya. Perbaikannya memakai penanda yang HANYA disuntikkan
+   Muse (--header-height / --bottom-padding): di website luar kedua
+   variabel itu tidak ada dan theme website mengisinya 0, jadi website
+   tetap normal menempel di bawah seperti semula. */
+:root {
+  /* Adaptasi runtime website: TIDAK ada bilah Muse di sini, jadi semua
+     jarak ekstra 0 dan yang tersisa hanya safe-area perangkat seperti
+     semula. Koreksi pengguna: jarak aman khusus di Muse saja, website
+     luar tetap normal di bawah. */
+  --eq-host-top: 0px;
+  --eq-host-bottom: 0px;
+  --eq-host-gap: 0px;
+  --eq-bottom-clearance: env(safe-area-inset-bottom, 0px);
+  --eq-flow-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Satu layar yang benar-benar tersedia: viewport dikurangi bilah atas
+   dan bawah Muse (di website = 100dvh persis). */
+.eq-satu-layar { height: calc(100dvh - var(--eq-host-top) - var(--eq-host-bottom)); }
+.eq-min-satu-layar { min-height: calc(100dvh - var(--eq-host-top) - var(--eq-host-bottom)); }
+
+/* Bilah/tombol fixed di tepi bawah: seluruhnya di atas bilah Muse. */
+.eq-bottom-pad { padding-bottom: var(--eq-bottom-clearance); }
+/* Menu bawah dalam aliran Beranda: root Muse sudah mengangkatnya dari
+   bilahnya, tinggal napas ekstranya (website: safe-area perangkat). */
+.eq-flow-bottom-pad { padding-bottom: var(--eq-flow-bottom); }
+/* Isi tab selain Beranda tidak berakhir di belakang menu bawah. */
+.eq-main-bottom { padding-bottom: calc(6rem + var(--eq-bottom-clearance)); }
+/* Kotak ketik tutor melayang tepat di atas menu bawah, bukan di baliknya. */
+.eq-sticky-above-nav { bottom: calc(5rem + var(--eq-bottom-clearance)); }
+/* Layar penuh fixed (pelajaran, video, hasil): mulai di bawah bilah
+   atas Muse dan berakhir di atas bilah bawahnya. */
+.eq-fixed-screen { padding-top: var(--eq-host-top); padding-bottom: var(--eq-bottom-clearance); }
+.eq-fixed-top { padding-top: var(--eq-host-top); }
+/* Dialog yang menempel di bawah: tombolnya tidak masuk bilah Muse. */
+.eq-dialog-pad { padding-bottom: calc(1rem + var(--eq-bottom-clearance)); }
+
+/* Beranda menyesuaikan RUANG YANG BENAR-BENAR TERSEDIA, bukan tinggi
+   viewport: di Muse viewport yang sama menyisakan ruang lebih pendek
+   karena bilah atas+bawah, dan media query tinggi layar tidak tahu itu.
+   Container query ini yang membuat tombol utama tetap terlihat penuh
+   tanpa scroll di kedua tempat; di website yang ruangnya lega tidak
+   ada yang berubah. */
+.eq-home-wrap { container-type: size; }
+
+@container (max-height: 480px) {
+  .eq-home { gap: 6px; padding-top: 2px; padding-bottom: 2px; }
+  .eq-home-hero { padding: 12px 14px; }
+  .eq-home-title { font-size: 21px; }
+  .eq-home-desc { font-size: 14px; -webkit-line-clamp: 1; }
+  .eq-home-cta { height: 50px; margin-top: 8px; }
+  .eq-home-caption {
+    margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .eq-home-streak { padding-top: 6px; padding-bottom: 6px; }
+  .eq-home-tile { height: 46px; }
+}
+
+@container (max-height: 405px) {
+  .eq-home { gap: 4px; padding-top: 0; padding-bottom: 0; }
+  .eq-home-hero { padding: 10px 12px; }
+  /* Dua baris keterangan yang mengulang isi panel; langkah, tombol
+     utama, streak, dan pintu dua aplikasi tetap semuanya tampil. */
+  .eq-home-flow, .eq-home-caption { display: none; }
+  .eq-home-cta { height: 48px; margin-top: 6px; }
+  .eq-home-tile { height: 44px; }
+}
+
+/* HP terpendek di dalam Muse (ruang isi sekitar 320px): keterangan
+   satu baris dilepas, tombol utama dan menu tetap ukuran jempol. */
+@container (max-height: 365px) {
+  .eq-home-hero { padding: 8px 12px; }
+  .eq-home-kicker { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq-home-desc { display: none; }
+  .eq-home-title { font-size: 19px; }
+  .eq-home-cta { height: 46px; margin-top: 5px; }
+  .eq-home-streak { padding-top: 4px; padding-bottom: 4px; }
+  .eq-home-tile { height: 40px; }
+}

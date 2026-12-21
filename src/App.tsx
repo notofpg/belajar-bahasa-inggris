@@ -1131,7 +1131,7 @@ export function App() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--bg)] px-6 text-center">
+      <div className="eq-min-satu-layar flex flex-col items-center justify-center gap-4 bg-[var(--bg)] px-6 text-center">
         <Mascot size={110} />
         <p className="font-display text-xl font-bold">Belajar Bahasa Inggris</p>
         <p className="font-semibold text-[var(--dim)]">
@@ -1177,14 +1177,18 @@ export function App() {
     );
   }
 
-  // Beranda dikunci persis satu viewport (header + isi + menu bawah
-  // dalam satu aliran flex): tidak ada scroll halaman dan tidak ada
-  // kartu yang bisa terpotong di belakang menu bawah, di HP pendek
-  // sekalipun. Tab lain tetap mengalir dan bisa digeser seperti semula,
-  // dengan menu bawah melayang.
+  // Beranda dikunci persis satu layar yang tersedia (header + isi +
+  // menu bawah dalam satu aliran flex): tidak ada scroll halaman dan
+  // tidak ada kartu yang bisa terpotong di belakang menu bawah, di HP
+  // pendek sekalipun. r23: tingginya eq-satu-layar, bukan 100dvh mentah
+  // — di Muse viewport dikurangi bilah atas+bawah Muse, kalau tidak
+  // menu bawah terdorong keluar layar dan kepotong bilah Muse (keluhan
+  // pengguna). Di website luar pengurangnya 0, tetap 100dvh normal.
+  // Tab lain tetap mengalir dan bisa digeser seperti semula, dengan
+  // menu bawah melayang.
   const berandaSatuLayar = tab === "home";
   return (
-    <div className={`${berandaSatuLayar ? "flex h-dvh flex-col overflow-hidden" : "min-h-screen"} bg-[var(--bg)] text-[var(--text)]`}>
+    <div className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
 
@@ -1240,7 +1244,7 @@ export function App() {
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${berandaSatuLayar ? "min-h-0 flex-1" : "pb-24"}`}>
+      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${berandaSatuLayar ? "eq-home-wrap min-h-0 flex-1" : "eq-main-bottom"}`}>
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -1377,7 +1381,11 @@ export function App() {
 
       {/* Navigasi bawah */}
       <nav className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)] shadow-[0_-4px_18px_rgba(70,163,2,0.10)]`} aria-label="Menu utama">
-        <div className="pb-safe">
+        {/* r23: di Muse menu diangkat dari bilah bawah Muse (dalam
+            aliran Beranda root Muse sudah mengangkatnya, tinggal napas
+            ekstra; menu melayang tab lain diangkat penuh). Di website
+            kedua kelas ini hanya safe-area perangkat, tetap normal. */}
+        <div className={berandaSatuLayar ? "eq-flow-bottom-pad" : "eq-bottom-pad"}>
           <div className="mx-auto grid w-full max-w-xl grid-cols-5">
             {navItems.map((item) => {
               const active = tab === item.id;
@@ -1676,7 +1684,7 @@ function WelcomeScreen({
     { id: "bisa" as const, label: "Aku sudah bisa", desc: "Sudah bisa ngobrol, mau naik level" },
   ];
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="eq-min-satu-layar bg-[var(--bg)] text-[var(--text)]">
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
       <div className="pt-safe">
@@ -1872,9 +1880,9 @@ function HomeScreen({
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
   return (
-    <div className="flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
+    <div className="eq-home flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
-        className="eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
+        className="eq-home-hero eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
         style={{ background: step.kind === "review" ? "#e08600" : step.kind === "evaluasi" ? "#7c3aed" : step.kind === "ulangan" ? "#1899d6" : lesson.unit.color, boxShadow: `0 6px 0 ${step.kind === "review" ? "#b96a00" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#1273a3" : lesson.unit.dark}` }}
         aria-label="Langkah belajar berikutnya"
       >
@@ -1887,14 +1895,14 @@ function HomeScreen({
             <NamedAvatar guide="you" mood="happy" size={36} />
           </span>
         </div>
-        <p className="mt-1 text-[13px] font-black uppercase tracking-wide opacity-90">
+        <p className="eq-home-kicker mt-1 text-[13px] font-black uppercase tracking-wide opacity-90">
           {allDone ? "Jalur guru tuntas" : `Langkah ini · ${kindLabel} · ±${step.minutes} menit`}
         </p>
-        <h2 className="mt-0.5 line-clamp-2 font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
-        <p className="line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
+        <h2 className="eq-home-title mt-0.5 line-clamp-2 font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
+        <p className="eq-home-desc line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
           {step.desc}
         </p>
-        <p className="mt-1.5 truncate text-[13px] font-bold opacity-90">{flow}</p>
+        <p className="eq-home-flow mt-1.5 truncate text-[13px] font-bold opacity-90">{flow}</p>
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur guru ${core.done} dari ${core.total} pelajaran inti`}>
           <div className="h-full rounded-full bg-white" style={{ width: `${core.total ? Math.max(2, (core.done / core.total) * 100) : 0}%` }} />
         </div>
@@ -1903,13 +1911,13 @@ function HomeScreen({
           data-sound="primary"
           onClick={onStartNext}
           aria-label={`Lanjut belajar: ${kindLabel}, ${step.title}`}
-          className="btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-12"
+          className="eq-home-cta btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-12"
           style={{ color: step.kind === "review" ? "#8a5200" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#0b5a80" : lesson.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
           {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
         </button>
-        <p className="mt-2 text-center text-[13px] font-bold opacity-90">
+        <p className="eq-home-caption mt-2 text-center text-[13px] font-bold opacity-90">
           {step.kind === "lesson"
             ? `Pelajaran ke-${Math.min(core.total, core.done + 1)} dari ${core.total} · node yang sama dengan "Kamu di sini" di Peta Kursus`
             : `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`}
@@ -1919,7 +1927,7 @@ function HomeScreen({
       {/* Streak + target menit: SATU baris yang selalu terlihat. Api
           menyala saat target tercapai; pilihan target baru terbuka
           kalau tombol Atur diketuk (juga ada di Profil > Pengaturan). */}
-      <section className="eq-card relative shrink-0 px-3 py-2 [@media(max-height:610px)]:py-1.5 [@media(min-height:741px)]:py-3" aria-label="Streak dan target belajar hari ini">
+      <section className="eq-home-streak eq-card relative shrink-0 px-3 py-2 [@media(max-height:610px)]:py-1.5 [@media(min-height:741px)]:py-3" aria-label="Streak dan target belajar hari ini">
         <div className="flex items-center gap-2">
           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full [@media(min-height:741px)]:h-11 [@media(min-height:741px)]:w-11 ${apiMenyala ? "bg-[#fff1e0] text-[#ff9600]" : "bg-[var(--surface2)] text-[var(--locked-icon)]"}`}>
             <Flame size={24} fill={apiMenyala ? "currentColor" : "none"} />
@@ -1994,7 +2002,7 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-          className="eq-tile flex h-[50px] items-center gap-1.5 bg-[#eef2ff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[#eef2ff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
           style={{ borderBottomColor: "#4338ca" }}
         >
           <BiboAvatar size={34} />
@@ -2008,7 +2016,7 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
-          className="eq-tile flex h-[50px] items-center gap-1.5 bg-[#f3efff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[#f3efff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
           style={{ borderBottomColor: "#6d28d9" }}
         >
           <SakaAvatar size={34} />
@@ -3554,7 +3562,7 @@ function TutorScreen({
       {micNote && <p className="mt-3 text-center font-semibold text-[var(--red)]">{micNote}</p>}
 
       <form
-        className="sticky bottom-20 mt-4 flex items-end gap-2 eq-card p-2 shadow-sm"
+        className="eq-sticky-above-nav sticky mt-4 flex items-end gap-2 eq-card p-2 shadow-sm"
         onSubmit={(e) => {
           e.preventDefault();
           submit(input);
@@ -4294,7 +4302,7 @@ function ProfileScreen({
       )}
 
       {confirmReset && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Konfirmasi reset progres">
+        <div className="eq-dialog-pad fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Konfirmasi reset progres">
           <div className="anim-pop w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 text-center">
             <Mascot size={80} mood="sad" className="mx-auto" />
             <h3 className="mt-2 font-display text-xl font-bold">Reset semua progres?</h3>
@@ -4369,7 +4377,7 @@ function LessonIntro({
   const terakhir = namaLangkah.length - 1;
   const namaIni = namaLangkah[langkah];
   return (
-    <div className="eq-dots fixed inset-0 z-40 flex flex-col">
+    <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
       <div className="pt-safe">
         <div className="mx-auto w-full max-w-xl px-4 pt-2 lg:max-w-[720px]">
           <div className="flex items-center gap-2">
@@ -4564,7 +4572,7 @@ function LessonIntro({
       </div>
 
       <div className="border-t-2 border-[var(--border)] bg-[var(--surface)]">
-        <div className="pb-safe">
+        <div className="eq-bottom-pad">
           <div className="mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px]">
             <button
               type="button"
@@ -4608,7 +4616,7 @@ function FinishScreen({
           ? "Bagus! Sedikit lagi menuju sempurna."
           : "Kamu sudah berusaha, itu yang terpenting. Materinya sudah dijadwalkan di Review Ingatan, menu Latihan.";
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
@@ -4705,7 +4713,7 @@ function ExamIntro({
 }) {
   if (!status) return null;
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-16 pt-6">
           <button
@@ -4806,7 +4814,7 @@ function ExamResultScreen({
   const skipped = info.records.filter((r) => r.skipped);
   const stars = info.score >= 90 ? 3 : info.score >= EXAM_PASS_SCORE ? 2 : 1;
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       {info.passed && <Confetti />}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-16 pt-8 text-center">
@@ -4979,7 +4987,7 @@ function PlacementResultScreen({
 }) {
   const [name, setName] = useState(initialName);
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <Confetti />
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
@@ -5070,7 +5078,7 @@ function ShopSheet({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="eq-bottom-pad fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Toko Belajar Bahasa Inggris"

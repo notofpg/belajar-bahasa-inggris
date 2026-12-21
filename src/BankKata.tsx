@@ -45,7 +45,7 @@ export function WordBank({
   }, [level, themeId, query]);
 
   return (
-    <div className="eq-dots fixed inset-0 z-40 overflow-y-auto">
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <div className="pt-safe">
         <div className="mx-auto w-full max-w-xl px-4 pb-16 pt-3">
           <button
