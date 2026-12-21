@@ -17,7 +17,10 @@
 // header ke endpoint resmi providernya. Tidak pernah masuk URL, log,
 // export progres, atau repository.
 
-import { generateWithFallback, testGeminiKey } from "./gemini";
+import {
+  AI_ATTEMPT_TIMEOUT_MS, AI_TOTAL_BUDGET_MS, generateWithFallback, testGeminiKey,
+  type AiCallOptions,
+} from "./gemini";
 
 export type Provider = "gemini" | "openai" | "anthropic" | "openrouter" | "groq";
 
@@ -88,7 +91,7 @@ export function providerDiagnostic(
   if (status === null) {
     return {
       title: `Tidak bisa menghubungi ${name}`,
-      cause: "Internet terputus, provider lambat menjawab (lebih dari 30 detik), atau browser memblokir permintaan.",
+      cause: "Internet terputus, provider lambat menjawab (lebih dari 12 detik), atau browser memblokir permintaan.",
       fix: "Periksa internetmu, lalu tekan Tes lagi. Latihan biasa tetap bisa jalan offline.",
     };
   }
@@ -153,6 +156,8 @@ export interface ProviderTestResult {
   cause?: string;
   fix?: string;
   testedAt: string;
+  /** Waktu jawab panggilan tes, bila terukur (r21). */
+  latencyMs?: number | null;
 }
 
 export class ProviderHttpError extends Error {
@@ -178,7 +183,7 @@ async function providerFetch(
   init: RequestInit,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
+  const timer = setTimeout(() => controller.abort(), AI_ATTEMPT_TIMEOUT_MS);
   try {
     return await fetch(url, {
       ...init,
@@ -331,6 +336,7 @@ export async function testProviderKey(rawKey: string): Promise<ProviderTestResul
       cause: result.ok ? undefined : result.title,
       fix: result.fix,
       testedAt: result.testedAt,
+      latencyMs: result.latencyMs ?? null,
     };
   }
   let models: string[];
@@ -356,7 +362,8 @@ export async function testProviderKey(rawKey: string): Promise<ProviderTestResul
   let last: ProviderTestResult | null = null;
   for (const model of models.slice(0, 4)) {
     try {
-      await chatOnce(provider, key, model, "Reply with exactly: OK", 8);
+      const started = Date.now();
+      await chatOnce(provider, key, model, "Reply with exactly: OK", 16);
       return {
         ok: true,
         provider,
@@ -364,6 +371,7 @@ export async function testProviderKey(rawKey: string): Promise<ProviderTestResul
         models: models.slice(0, 40),
         title: `Terhubung — ${PROVIDER_LABEL[provider]} model ${model}`,
         testedAt,
+        latencyMs: Date.now() - started,
       };
     } catch (err) {
       const status = err instanceof ProviderHttpError ? err.status : null;
@@ -389,16 +397,20 @@ export async function generateWithProvider(
   preferredModel: string | null,
   knownModels: string[],
   prompt: string,
-): Promise<{ text: string; model: string }> {
+  opts?: AiCallOptions,
+): Promise<{ text: string; model: string; latencyMs?: number }> {
   if (provider === "gemini") {
-    return generateWithFallback(key, preferredModel, knownModels, prompt);
+    return generateWithFallback(key, preferredModel, knownModels, prompt, opts);
   }
+  const deadline = opts?.deadline ?? Date.now() + AI_TOTAL_BUDGET_MS;
   const order = [...new Set([preferredModel, ...knownModels].filter(Boolean) as string[])];
   let lastError: unknown = new Error(`Tidak ada model untuk key ${PROVIDER_LABEL[provider]} ini.`);
-  for (const model of order.slice(0, 4)) {
+  for (const model of order.slice(0, 3)) {
+    if (Date.now() >= deadline - 500) break;
     try {
-      const text = await chatOnce(provider, key, model, prompt);
-      return { text, model };
+      const started = Date.now();
+      const text = await chatOnce(provider, key, model, prompt, opts?.maxOutputTokens);
+      return { text, model, latencyMs: Date.now() - started };
     } catch (err) {
       lastError = err;
       const status = err instanceof ProviderHttpError ? err.status : null;

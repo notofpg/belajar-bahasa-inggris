@@ -77,7 +77,7 @@ test("gemini fallback model: model 404 turun ke model berikutnya", async () => {
   const tried = [];
   globalThis.fetch = async (url) => {
     tried.push(String(url));
-    if (String(url).includes("model-mati")) {
+    if (String(url).includes("flash-lite")) {
       return { ok: false, status: 404, json: async () => ({}) };
     }
     return {
@@ -86,9 +86,14 @@ test("gemini fallback model: model 404 turun ke model berikutnya", async () => {
     };
   };
   try {
-    const out = await generateWithFallback("kunci-uji", "model-mati", ["model-mati", "model-hidup"], "halo");
+    const out = await generateWithFallback(
+      "kunci-uji", "gemini-3.1-pro",
+      ["gemini-3.1-pro", "gemini-3.5-flash-lite", "gemini-3.8-flash"], "halo");
     assert.equal(out.text, "OK");
-    assert.equal(out.model, "model-hidup");
+    // r21: model lambat tersimpan (Pro) tidak dicoba pertama; Flash-Lite
+    // 404 turun ke Flash.
+    assert.equal(out.model, "gemini-3.8-flash");
+    assert.match(tried[0], /flash-lite/);
     assert.equal(tried.length, 2);
   } finally {
     globalThis.fetch = realFetch;
@@ -294,4 +299,36 @@ test("r9: Musik Sendiri lokal — format, peringatan besar, tanpa export", async
   assert.ok(sound.includes("File Musik Sendiri tidak bisa diputar"));
   const { makeProgressExport } = await import("../src/game.ts");
   assert.ok(!JSON.stringify(makeProgressExport(defaultState())).includes(".mp3"));
+});
+
+test("r21 kecepatan Qori: thinking mati, batas token, tenggat total", async () => {
+  const { fastThinkingConfig, generateWithFallback, rankGeminiModelNames } =
+    await import("../src/gemini.ts");
+  assert.deepEqual(fastThinkingConfig("gemini-2.5-flash"), { thinkingBudget: 0 });
+  assert.deepEqual(fastThinkingConfig("gemini-3.5-flash-lite"), { thinkingLevel: "minimal" });
+  assert.deepEqual(fastThinkingConfig("gemini-3.8-flash"), { thinkingLevel: "low" });
+  assert.equal(rankGeminiModelNames(["gemini-3.1-pro", "gemini-3.5-flash-lite"])[0],
+    "gemini-3.5-flash-lite");
+  const realFetch = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    await new Promise((_res, rej) =>
+      init.signal.addEventListener("abort", () => rej(new Error("aborted"))));
+  };
+  try {
+    const started = Date.now();
+    await assert.rejects(
+      generateWithFallback("kunci-uji", "gemini-3.5-flash-lite",
+        ["gemini-3.5-flash-lite", "gemini-3.8-flash"], "halo",
+        { json: true, maxOutputTokens: 512, deadline: Date.now() + 1_200 }),
+      /lama menjawab/,
+    );
+    assert.ok(Date.now() - started < 2_500, "berhenti di tenggat, bukan menggantung");
+    assert.deepEqual(bodies[0].generationConfig.thinkingConfig, { thinkingLevel: "minimal" });
+    assert.equal(bodies[0].generationConfig.maxOutputTokens, 512);
+    assert.equal(bodies[0].generationConfig.responseMimeType, "application/json");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

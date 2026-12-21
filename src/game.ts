@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r20";
+export const APP_VERSION = "2026.12.21-r21";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -684,8 +684,13 @@ export function isUnlocked(s: GameState, index: number): boolean {
   // Titik lompat cek level: semua sampai titik itu terbuka untuk diulang.
   if (index <= s.jumpIndex) return true;
   // Pelajaran inti berikutnya selalu terbuka walau node peta opsional
-  // di antaranya belum dikerjakan.
-  if (lesson && nextLesson(s).id === lesson.id) return true;
+  // di antaranya belum dikerjakan, dan semua node DI BAWAH posisi itu
+  // ikut terbuka (perpustakaan opsional). Bug nyata r21: jalur inti
+  // melompat dari idx 8 ke idx 36 (Sekolah & Belajar A1-2), peta
+  // menandai node itu "Kamu di sini · Mulai" tetapi menggemboknya
+  // karena node opsional sebelumnya belum selesai — posisi, Beranda,
+  // dan kunci peta sekarang satu keputusan yang sama.
+  if (index <= nextLesson(s).index) return true;
   const prev = ALL_LESSONS[index - 1];
   if (prev && s.completed[prev.id]) return true;
   // Pengguna yang sudah melewati titik ini (mis. unit baru disisipkan di

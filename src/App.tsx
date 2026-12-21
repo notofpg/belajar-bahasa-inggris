@@ -25,7 +25,7 @@ addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nex
 SRS_SCHEDULE_LABEL, coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
-import { LessonRunner, type AnswerRecord } from "./LessonRunner";
+import { LessonRunner, MateriDibacakan, type AnswerRecord } from "./LessonRunner";
 import {
 TUTOR_MODES, adaptiveRecommendation, cefrEstimate,
 firstLessonIndexOfLevel, mastery, placementExercises, planSteps, scenarioExercises,
@@ -464,9 +464,9 @@ export function App() {
     for (const l of ALL_LESSONS) {
       if (state.completed[l.id] && l.index > highestDone) highestDone = l.index;
     }
-    const coreNextId = nextLesson(state).id;
+    const coreNextIndex = nextLesson(state).index;
     return ALL_LESSONS.filter((l) =>
-      l.id === coreNextId
+      l.index <= coreNextIndex
       || l.index === 0
       || Boolean(state.completed[l.id])
       || l.index <= state.jumpIndex
@@ -1253,6 +1253,7 @@ export function App() {
             onOpenLesson={(l) => setIntro(l)}
             onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
+            onTeacherStep={startTeacherStep}
           />
         )}
         {tab === "practice" && (
@@ -1422,6 +1423,7 @@ export function App() {
       {finish && !session && (
         <FinishScreen
           info={finish}
+          nextStepTitle={nextTeacherStep(state).title}
           onClose={() => setFinish(null)}
           onNext={() => {
             setFinish(null);
@@ -2192,7 +2194,7 @@ function TodayPanel({
 // checkpoint unit hanya label teks kecil, satu chip "Posisi saya".
 
 function LearnScreen({
-  state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked,
+  state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
 }: {
   state: GameState;
   onOpenVerb: () => void;
@@ -2201,8 +2203,14 @@ function LearnScreen({
   onOpenLesson: (l: FlatLesson) => void;
   onExam: (unitId: string) => void;
   onLocked: (message?: string) => void;
+  /** Langkah satu pintu yang sama persis dengan tombol Lanjut Beranda. */
+  onTeacherStep: () => void;
 }) {
   const current = nextLesson(state);
+  // Langkah satu pintu yang sama dengan tombol Lanjut di Beranda: bila
+  // yang menunggu review/ulangan/video/bicara, peta mengatakannya,
+  // bukan pura-pura pelajaran ini langkah sekarang.
+  const teacherStep = nextTeacherStep(state);
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const currentRef = useRef<HTMLDivElement>(null);
 
@@ -2248,8 +2256,12 @@ function LearnScreen({
     }
     return highest;
   }, [state.completed]);
+  // r21: HARUS sama dengan isUnlocked di game.ts, termasuk aturan
+  // "posisi jalur inti dan semua di bawahnya terbuka" yang dulu hilang
+  // di salinan peta ini — itulah sebab node "Kamu di sini" tergembok.
   const lessonUnlocked = (lesson: FlatLesson): boolean =>
-    lesson.index === 0
+    lesson.index <= current.index
+    || lesson.index === 0
     || Boolean(state.completed[lesson.id])
     || lesson.index <= state.jumpIndex
     || highestDone >= lesson.index
@@ -2542,7 +2554,9 @@ function LearnScreen({
                     >
                       {isCurrent && (
                         <span className="relative z-10 mb-1 rounded-xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-display text-sm font-bold uppercase tracking-wide text-[var(--accent-dark)]">
-                          Kamu di sini · Mulai
+                          {teacherStep.kind === "lesson"
+                            ? "Kamu di sini · Mulai"
+                            : `Kamu di sini · ${teacherStep.title}`}
                         </span>
                       )}
                       <div className="relative">
@@ -2564,7 +2578,9 @@ function LearnScreen({
                                 ? `${lesson.title}. Ketuk untuk mulai.`
                                 : `${lesson.title}, masih terkunci. Selesaikan pelajaran sebelumnya.`
                           }
-                          onClick={() => (unlocked || done ? onOpenLesson(lesson) : onLocked())}
+                          onClick={() => (isCurrent
+                            ? onTeacherStep()
+                            : unlocked || done ? onOpenLesson(lesson) : onLocked())}
                           className={`node3d relative flex h-[58px] w-[58px] items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
                           style={{
                             background: done || unlocked ? unit.color : "var(--locked)",
@@ -3003,6 +3019,48 @@ function PracticeScreen({
 
 // ============================ AI TUTOR ============================
 
+/**
+ * Indikator Qori menjawab yang jujur (r21): titik mengetik + detik yang
+ * benar-benar berjalan + keterangan apa adanya. Tidak pura-pura streaming
+ * (jawaban Qori berbentuk JSON utuh: balasan + koreksi + penjelasan,
+ * jadi ditampilkan sekali saat lengkap), dan pengguna tahu aplikasi
+ * berhenti menunggu paling lama sekitar 25 detik, bukan menggantung.
+ */
+function QoriTyping() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(
+      () => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const note = seconds < 6
+    ? "Qori sedang menjawab…"
+    : seconds < 14
+      ? "AI agak lambat kali ini, masih ditunggu…"
+      : "Lama sekali — aplikasi berhenti menunggu di sekitar 25 detik, lalu kamu bisa coba lagi tanpa mengetik ulang.";
+  return (
+    <div className="flex items-start gap-2" role="status" aria-label="Qori sedang mengetik">
+      <NamedAvatar guide="qori" mood="think" size={44} className="mt-0.5" />
+      <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="h-2.5 w-2.5 rounded-full bg-[var(--dim)]"
+              style={{ animation: `typing-dot 1s ease-in-out ${i * 0.18}s infinite` }}
+            />
+          ))}
+          <span className="ml-2 text-sm font-black tabular-nums text-[var(--dim)]">
+            {seconds} dtk
+          </span>
+        </div>
+        <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">{note}</p>
+      </div>
+    </div>
+  );
+}
+
 function TutorScreen({
   state, messages, setMessages, onChatted, onModeChange,
 }: {
@@ -3034,7 +3092,7 @@ function TutorScreen({
   useEffect(() => () => micStopRef.current?.(), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const [failedText, setFailedText] = useState("");
-  const [via, setVia] = useState<"gemini" | "builtin" | null>(null);
+  const [via, setVia] = useState<"gemini" | "builtin" | "server" | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const level = cefrEstimate(state);
   const canMic = useMemo(() => recognitionSupported(), []);
@@ -3047,7 +3105,7 @@ function TutorScreen({
         name: state.name,
         mode,
         context: tutorContext(state),
-        history: messages.slice(-10).map((m) => ({ role: m.role, text: m.text })),
+        history: messages.slice(-6).map((m) => ({ role: m.role, text: m.text.slice(0, 300) })),
       }),
     onSuccess: (data, message) => {
       setVia(data.via);
@@ -3060,14 +3118,16 @@ function TutorScreen({
         setFailedText(message);
       }
     },
-    onError: (_error, message) => {
+    onError: (error, message) => {
       setFailedText(message);
       setMessages((prev) => [
         ...prev,
         {
           id: -Date.now(),
           role: "tutor",
-          text: "Maaf, aku sedang tidak bisa terhubung. Periksa koneksimu, lalu ketuk Coba kirim lagi di bawah.",
+          text: error instanceof Error && error.message
+            ? `Maaf, AI belum bisa menjawab. ${error.message}`
+            : "Maaf, aku sedang tidak bisa terhubung. Periksa koneksimu, lalu ketuk Coba kirim lagi di bawah.",
           correction: null,
           explanation: null,
           natural: null,
@@ -3119,6 +3179,7 @@ function TutorScreen({
         <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--dim)]">
           Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
           {via === "gemini" && " Memakai AI dari API key milikmu."}
+          {via === "server" && " Memakai AI bawaan website (key pemilik di server, bukan di HP-mu)."}
           {via === "builtin" && " Memakai koreksi pola offline di website ini — bukan AI (atur API key di Profil bila mau)."}
         </p>
         {messages.length > 0 && !confirmClear && (
@@ -3270,20 +3331,7 @@ function TutorScreen({
             </div>
           ),
         )}
-        {send.isPending && (
-          <div className="flex items-start gap-2" aria-label="Qori sedang mengetik">
-            <NamedAvatar guide="qori" mood="think" size={44} className="mt-0.5" />
-            <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
-              {[0, 1, 2].map((i) => (
-                <span
-                  key={i}
-                  className="h-2.5 w-2.5 rounded-full bg-[var(--dim)]"
-                  style={{ animation: `typing-dot 1s ease-in-out ${i * 0.18}s infinite` }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
+        {send.isPending && <QoriTyping />}
         <div ref={bottomRef} />
       </div>
 
@@ -4156,6 +4204,11 @@ function LessonIntro({
                   </div>
                 </SpeechRow>
               </div>
+              <MateriDibacakan
+                text={`${lesson.goal} ${lesson.explain}`}
+                lang="id"
+                label="Dengarkan materi"
+              />
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
                 Sesudah ini: kenali kata barunya, dengarkan contoh kalimatnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
@@ -4203,6 +4256,11 @@ function LessonIntro({
             <>
               <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Dengarkan &amp; tirukan</h3>
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">Ketuk tombol suara, dengarkan, lalu ucapkan keras-keras menirukannya.</p>
+              <MateriDibacakan
+                text={examples.map((e) => e.en).join(" ")}
+                lang="en"
+                label="Dengarkan semua contoh"
+              />
               <div className="mt-3 grid gap-3">
                 {examples.map((e, i) => (
                   <SpeechRow
@@ -4288,9 +4346,11 @@ function LessonIntro({
 // Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.
 
 function FinishScreen({
-  info, onClose, onNext, onPractice, onExam,
+  info, nextStepTitle, onClose, onNext, onPractice, onExam,
 }: {
   info: FinishInfo;
+  /** Langkah satu pintu berikutnya — sama persis dengan Beranda. */
+  nextStepTitle: string;
   onClose: () => void;
   onNext: () => void;
   onPractice: () => void;
@@ -4370,10 +4430,10 @@ function FinishScreen({
           <button
             type="button"
             data-sound="primary"
-            onClick={info.isLesson && info.nextTitle ? onNext : onClose}
+            onClick={onNext}
             className={`btn3d ${unitExam ? "mt-3" : "mt-8"} flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white`}
           >
-            {info.isLesson && info.nextTitle ? `Lanjut: ${info.nextTitle}` : "Lanjut"}
+            {`Lanjut: ${nextStepTitle}`}
           </button>
           <div className="mt-2 flex gap-6">
             <button type="button" onClick={onPractice} className="py-2 font-display font-bold text-[var(--blue-dark)] underline">

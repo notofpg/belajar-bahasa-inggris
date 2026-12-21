@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-Check, Mic, Square, Turtle, Volume2, X,
+Check, Loader2, Mic, Square, Turtle, Volume2, X,
 } from "lucide-react";
 import { answerMatches, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
-import { listenOnce, playSound, recognitionSupported, speak, stopSpeaking, ttsSupported } from "./speech";
+import { listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, speak, stopSpeaking, ttsSupported } from "./speech";
+import { api } from "./api";
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
 
@@ -479,7 +480,7 @@ export function LessonRunner({
                   <button
                     key={opt}
                     type="button"
-                    data-sound="select"
+                    data-sound="none"
                     disabled={feedback !== null}
                     aria-pressed={isSel}
                     onClick={() => setSelected(opt)}
@@ -871,6 +872,203 @@ export function LessonRunner({
         </div>
       )}
 
+    </div>
+  );
+}
+
+/**
+ * Materi dibacakan (r21): dengar sambil baca, kata yang sedang dibaca
+ * disorot. Suara AI natural Gemini dari key pengguna didahulukan; bila
+ * belum ada key/model suara atau gagal, suara perangkat yang bicara dan
+ * sebabnya ditulis jujur di layar — tidak pura-pura AI. Sorotan
+ * mengikuti waktu audio sungguhan (suara AI) atau perkiraan tempo baca
+ * (suara perangkat, yang tidak memberi tanda per kata di semua HP).
+ * Suara HANYA bunyi karena tombol ini diketuk; soal pilihan jawaban
+ * tidak pernah bersuara sendiri.
+ */
+const aiVoiceCache = new Map<string, { audio: string; rate: number; model: string }>();
+
+export function MateriDibacakan({ text, lang, label }: {
+  text: string;
+  lang: "id" | "en";
+  label: string;
+}) {
+  const [phase, setPhase] = useState<"diam" | "menyiapkan" | "membaca">("diam");
+  const [progress, setProgress] = useState(0);
+  const [note, setNote] = useState("");
+  const [source, setSource] = useState("");
+  const stopRef = useRef<(() => void) | null>(null);
+  const tokenRef = useRef(0);
+  const clean = useMemo(
+    () => text.replace(/[·→←↑↓*#>_]/g, " ").replace(/\s+/g, " ").trim(),
+    [text],
+  );
+  const words = useMemo(() => clean.split(" ").filter(Boolean), [clean]);
+  // Batas tiap kata dalam proporsi karakter: sorotan mengikuti panjang
+  // kata, bukan menganggap semua kata sama lama.
+  const bounds = useMemo(() => {
+    const total = words.reduce((n, w) => n + w.length + 1, 0) || 1;
+    let at = 0;
+    return words.map((w) => { at += w.length + 1; return at / total; });
+  }, [words]);
+  const activeWord = phase === "membaca"
+    ? Math.min(words.length - 1, bounds.findIndex((b) => progress <= b))
+    : -1;
+
+  useEffect(() => () => { tokenRef.current += 1; stopRef.current?.(); }, []);
+
+  function stop() {
+    tokenRef.current += 1;
+    stopRef.current?.();
+    stopRef.current = null;
+    setPhase("diam");
+    setProgress(0);
+  }
+
+  function track(durationMs: number, token: number, done: () => void) {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (token !== tokenRef.current) { clearInterval(timer); return; }
+      const p = Math.min(1, (Date.now() - started) / durationMs);
+      setProgress(p);
+      if (p >= 1) { clearInterval(timer); done(); }
+    }, 100);
+    return () => clearInterval(timer);
+  }
+
+  async function playAi(audio: string, rate: number, token: number): Promise<boolean> {
+    try {
+      const binary = atob(audio);
+      const samples = Math.floor(binary.length / 2);
+      if (samples < rate / 4) return false;
+      const ctx = new AudioContext();
+      const buffer = ctx.createBuffer(1, samples, rate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < samples; i += 1) {
+        const lo = binary.charCodeAt(i * 2);
+        const hi = binary.charCodeAt(i * 2 + 1);
+        channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      await ctx.resume();
+      if (token !== tokenRef.current) { void ctx.close(); return true; }
+      notifySpeechStarted(clean, 1);
+      setPhase("membaca");
+      const untrack = track(buffer.duration * 1000, token, () => {
+        if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
+      });
+      src.onended = () => { notifySpeechEnded(); void ctx.close().catch(() => undefined); };
+      stopRef.current = () => {
+        untrack();
+        try { src.stop(); } catch { /* sudah berhenti */ }
+        notifySpeechEnded();
+        void ctx.close().catch(() => undefined);
+      };
+      src.start();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function playDevice(token: number) {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) { setPhase("diam"); setNote("HP ini tidak punya suara baca perangkat."); return; }
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = lang === "id" ? "id-ID" : "en-US";
+      utter.rate = lang === "id" ? 0.98 : 0.88;
+      const voice = synth.getVoices().find((v) => v.lang.startsWith(lang));
+      if (voice) utter.voice = voice;
+      notifySpeechStarted(clean, utter.rate);
+      setPhase("membaca");
+      // Perkiraan tempo baca; onend sungguhan yang mengakhiri.
+      const untrack = track((clean.length / 13) * 1000, token, () => undefined);
+      const finish = () => {
+        untrack();
+        notifySpeechEnded();
+        if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
+      };
+      utter.onend = finish;
+      utter.onerror = finish;
+      stopRef.current = () => { untrack(); synth.cancel(); notifySpeechEnded(); };
+      synth.speak(utter);
+    } catch {
+      setPhase("diam");
+    }
+  }
+
+  async function start() {
+    const token = ++tokenRef.current;
+    setNote("");
+    setProgress(0);
+    const cached = aiVoiceCache.get(`${lang}:${clean}`);
+    if (cached) {
+      setSource(`Suara AI natural (${cached.model})`);
+      if (await playAi(cached.audio, cached.rate, token)) return;
+    }
+    setPhase("menyiapkan");
+    try {
+      const result = await api.aiVoice({ text: clean.slice(0, 1200), lang });
+      if (token !== tokenRef.current) return;
+      if (result.audio_base64) {
+        aiVoiceCache.set(`${lang}:${clean}`, {
+          audio: result.audio_base64, rate: result.sample_rate,
+          model: result.model ?? "Gemini",
+        });
+        setSource(`Suara AI natural (${result.model ?? "Gemini"})`);
+        if (await playAi(result.audio_base64, result.sample_rate, token)) return;
+        setNote("Audio AI tidak bisa diputar di browser ini, jadi suara perangkat yang bicara.");
+      } else if (result.note) {
+        setNote(result.note);
+      }
+    } catch {
+      if (token !== tokenRef.current) return;
+      setNote("Suara AI tidak terhubung, jadi suara perangkat yang bicara.");
+    }
+    if (token !== tokenRef.current) return;
+    setSource("Suara perangkat");
+    playDevice(token);
+  }
+
+  return (
+    <div className="mt-3 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-3.5">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          data-sound="none"
+          onClick={() => (phase === "diam" ? void start() : stop())}
+          aria-label={phase === "diam" ? label : "Berhenti membacakan"}
+          className="btn3d flex h-11 shrink-0 items-center gap-2 rounded-2xl bg-[var(--blue)] px-4 font-display font-bold text-white"
+          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+        >
+          {phase === "menyiapkan"
+            ? <Loader2 size={19} className="animate-spin" />
+            : phase === "membaca" ? <Square size={17} /> : <Volume2 size={19} />}
+          {phase === "menyiapkan" ? "Menyiapkan suara AI…" : phase === "membaca" ? "Berhenti" : label}
+        </button>
+        {source && phase !== "diam" && (
+          <span className="min-w-0 text-xs font-black text-[var(--dim)]">{source}</span>
+        )}
+      </div>
+      {phase === "membaca" && (
+        <p className="mt-2.5 text-[16px] font-semibold leading-relaxed" aria-live="off">
+          {words.map((word, i) => (
+            <span
+              key={`${i}-${word}`}
+              className={i === activeWord
+                ? "rounded-md bg-[var(--gold)] px-0.5 font-black text-[#4a3500]"
+                : i < activeWord ? "text-[var(--dim)]" : ""}
+            >
+              {word}{i < words.length - 1 ? " " : ""}
+            </span>
+          ))}
+        </p>
+      )}
+      {note && <p className="mt-2 text-sm font-semibold text-[var(--dim)]">{note}</p>}
     </div>
   );
 }

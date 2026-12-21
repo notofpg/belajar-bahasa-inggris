@@ -86,7 +86,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
     onSuccess: (data) => {
       refresh();
       if (data.key.status === "connected") {
-        onToast("Test Connection berhasil", `Model ${data.key.model ?? "-"} menjawab panggilan tes dengan nyata.`);
+        onToast("Test Connection berhasil", `Model tercepat untuk key-mu: ${data.key.model ?? "-"}${data.latency_ms ? ` — menjawab tes dalam ${(data.latency_ms / 1000).toFixed(1).replace(".", ",")} detik` : ""}. Model itu yang dipakai Qori.`);
       } else {
         onToast("Test Connection gagal", data.key.error?.title ?? "Lihat diagnosis di bawah.");
       }
@@ -134,13 +134,13 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
         {active
           ? active.status === "connected"
             ? `Qori memakai ${active.providerLabel} milikmu (model ${active.model ?? "otomatis"}).`
-            : "Key aktifmu sedang error. Website ini tidak punya AI bawaan, jadi Qori memakai koreksi pola offline (bukan AI) sampai key-nya beres — atau aplikasi mencoba key terhubung lainmu."
-          : "Belum ada key aktif. Website ini tidak punya AI bawaan, jadi Qori hanya memberi koreksi pola offline (bukan AI). Tempel API key milikmu bila ingin Qori memakai AI."}
+            : "Key aktifmu sedang error. Aplikasi mencoba key terhubung lainmu dan memberitahu sebab errornya; perbaiki key-nya atau hapus supaya Qori memakai AI bawaan website."
+          : "Belum ada key aktif, jadi Qori memakai AI bawaan website (key pemilik di server Vercel, dibatasi supaya kuotanya awet). Tempel API key milikmu bila ingin tanpa antre dan tanpa batas bawaan."}
       </p>
       <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
         Cukup tempel key: provider dan model terdeteksi serta diuji otomatis.
         Key baru yang terhubung langsung aktif; bila gagal, Qori pindah ke key
-        terhubung lainmu, lalu koreksi pola offline (bukan AI). Key disimpan di
+        terhubung lainmu. Key milikmu selalu didahulukan dari AI bawaan. Key disimpan di
         localStorage Chrome ini dan tidak ikut export progres.
       </p>
 

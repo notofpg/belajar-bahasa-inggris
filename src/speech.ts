@@ -5,7 +5,7 @@
 import { speechScore } from "./exercises";
 import { notifyMicActive, notifySpeechEnded, notifySpeechStarted } from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, notifySpeechEnded, notifySpeechStarted, type SoundKind } from "./sound";
 
 // Token ucapan terakhir: membatalkan ucapan lama memicu onend/onerror
 // ucapan lama secara asinkron. Tanpa token, event lama itu melepas
