@@ -2,6 +2,7 @@ import { ALL_LESSONS, CORE_PATH, RUMUS, rumusOf, type FlatLesson, type Rumus, ty
 import type { SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
 import { BANK_WORDS, bankWords, type BankWord } from "./wordbank";
+import { pronounceGuide } from "./pronounce";
 
 export type ExerciseType =
   | "vocab" | "translate" | "listening" | "speaking" | "grammar"
@@ -35,6 +36,14 @@ export type Exercise = {
   cefr?: string;
   /** Review Ingatan: jawaban tidak ditampilkan/diperdengarkan sebelum mencoba. */
   recall?: boolean;
+  /**
+   * Konteks/penjelasan/contoh bahasa Indonesia yang tampil SEBELUM soal
+   * dijawab (r19). Keluhan pengguna di HP asli: soal terasa kosong,
+   * "tidak ada apa-apa langsung disuruh jawab". Sekarang setiap soal
+   * belajar membawa aturan, contoh, kata bantu, atau petunjuknya
+   * sendiri di layar yang sama; hanya mode ujian yang menyembunyikannya.
+   */
+  ajar?: string;
 };
 
 /** Kecepatan suara per level: pemula lebih pelan agar jelas. */
@@ -137,6 +146,29 @@ function unitSentences(lesson: FlatLesson): Vocab[] {
   );
 }
 
+// ---- Konteks sebelum menjawab (r19) ----
+function contohKata(lesson: FlatLesson, word: Vocab): string {
+  const sent = lessonSentences(lesson).find((x) =>
+    x.en.toLowerCase().includes(word.en.toLowerCase()));
+  return sent
+    ? `Kata ini dipakai di kalimat: "${sent.en}" = "${sent.id}".`
+    : `Kata dari pelajaran "${lesson.title}", yang baru kamu kenali di pengantar. Ketuk tombol suara untuk mendengar bunyinya.`;
+}
+function kataBantu(lesson: FlatLesson, text = ""): string {
+  const inText = lesson.vocab.filter((w) =>
+    text.toLowerCase().includes(w.en.toLowerCase()));
+  const list = (inText.length > 0 ? inText : lesson.vocab).slice(0, 6);
+  return `Kata bantu: ${list.map((w) => `${w.en} = ${w.id}`).join(" · ")}.`;
+}
+function petunjukKata(en: string): string {
+  const bersih = en.replace(/[^A-Za-z ]/g, "");
+  return `Petunjuk: diawali huruf "${bersih.charAt(0).toLowerCase()}", ${bersih.replace(/ /g, "").length} huruf, dibaca ${pronounceGuide(en)}.`;
+}
+function petunjukKalimat(en: string): string {
+  const kata = en.split(" ").filter(Boolean);
+  return `Petunjuk: kalimatnya ${kata.length} kata dan diawali "${kata[0] ?? ""}".`;
+}
+
 function vocabExercise(
   lesson: FlatLesson, rand: () => number, flip: boolean, id: string, used?: Set<string>,
 ): Exercise {
@@ -150,7 +182,8 @@ function vocabExerciseFor(
   if (flip) {
     return {
       id, type: "translate",
-      instruction: "Terjemahkan ke bahasa Inggris",
+      instruction: "Pilih bahasa Inggris dari kata ini",
+      ajar: contohKata(lesson, word),
       prompt: word.id,
       answer: word.en,
       options: optionsFor(word.en, pool.map((w) => w.en), rand),
@@ -161,7 +194,8 @@ function vocabExerciseFor(
   }
   return {
     id, type: "vocab",
-    instruction: "Apa arti kata ini?",
+    instruction: "Apa arti kata bahasa Inggris ini?",
+    ajar: contohKata(lesson, word),
     prompt: word.en,
     answer: word.id,
     options: optionsFor(word.id, pool.map((w) => w.id), rand),
@@ -189,7 +223,8 @@ function listeningExerciseFor(
   const pool = useSentence ? unitSentences(lesson) : unitVocab(lesson);
   return {
     id, type: "listening",
-    instruction: "Dengarkan, lalu pilih artinya",
+    instruction: "Dengarkan suaranya, lalu pilih artinya",
+    ajar: `Nara mengucapkan ${useSentence ? "satu kalimat" : "satu kata"} bahasa Inggris dari pelajaran "${lesson.title}". Ketuk tombol biru besar untuk mendengarnya, boleh berkali-kali. Kalau suaranya tidak keluar, tulisannya akan ditampilkan — kamu tidak akan disuruh menebak layar kosong.`,
     prompt: "",
     sub: "Tekan tombol suara untuk mendengar",
     answer: item.id,
@@ -215,6 +250,7 @@ function builderExerciseFor(
   return {
     id, type: "builder",
     instruction: "Susun kata menjadi kalimat yang benar",
+    ajar: `Urutan bahasa Inggris: siapa atau apa dulu, baru kata kerjanya, lalu sisanya. Contoh: "I am happy" = "Saya senang". Kalimat yang kamu susun artinya "${sent.id}", dan semua katanya sudah disediakan di bawah.`,
     prompt: sent.id,
     answer: sent.en,
     words: shuffled,
@@ -258,7 +294,8 @@ function fillExerciseFor(
     .filter((w) => w.toLowerCase() !== answer.toLowerCase());
   return {
     id, type: "fill",
-    instruction: "Lengkapi kalimat yang kosong",
+    instruction: "Lengkapi satu kata yang hilang",
+    ajar: `Baca artinya dulu: "${sent.id}". Bagian ____ itu satu kata bahasa Inggris yang hilang dari kalimatnya. ${kataBantu(lesson, sent.en)}`,
     prompt: shown,
     sub: sent.id,
     answer,
@@ -281,7 +318,8 @@ function typingExercise(
 function typingExerciseFor(lesson: FlatLesson, sent: Vocab, id: string): Exercise {
   return {
     id, type: "typing",
-    instruction: "Tulis terjemahannya dalam bahasa Inggris",
+    instruction: "Tulis kalimat ini dalam bahasa Inggris",
+    ajar: `Kalimat dari pelajaran "${lesson.title}". ${petunjukKalimat(sent.en)} ${kataBantu(lesson, sent.en)}`,
     prompt: sent.id,
     answer: sent.en,
     speakText: sent.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -300,6 +338,7 @@ function speakingExerciseFor(lesson: FlatLesson, sent: Vocab, id: string): Exerc
   return {
     id, type: "speaking",
     instruction: "Ucapkan kalimat ini dengan lantang",
+    ajar: `Langkahnya: 1) ketuk "Dengarkan contoh", 2) tirukan keras-keras, 3) baru ketuk mikrofon dan ucapkan sendiri. Kalimat dan artinya tertulis di bawah, tidak perlu menghafal dulu.`,
     prompt: sent.en,
     sub: sent.id,
     answer: sent.en,
@@ -324,6 +363,7 @@ function matchExercise(lesson: FlatLesson, rand: () => number, id: string): Exer
   return {
     id, type: "match",
     instruction: "Cocokkan kata dengan artinya",
+    ajar: `Empat kata yang baru kamu kenali di pelajaran "${lesson.title}". Caranya: ketuk satu kata bahasa Inggris di kiri, lalu ketuk artinya di kanan. Tombol suara kecil membacakan bunyi katanya. Salah pasang tidak apa-apa, coba lagi.`,
     prompt: "Pasangkan semua kata",
     answer: "matched",
     pairs,
@@ -335,7 +375,8 @@ function matchExercise(lesson: FlatLesson, rand: () => number, id: string): Exer
 function vocabTypingExerciseFor(lesson: FlatLesson, word: Vocab, id: string): Exercise {
   return {
     id, type: "typing",
-    instruction: "Tulis bahasa Inggrisnya",
+    instruction: "Tulis satu kata bahasa Inggrisnya",
+    ajar: `${contohKata(lesson, word)} ${petunjukKata(word.en)}`,
     prompt: word.id,
     answer: word.en,
     speakText: word.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -350,7 +391,8 @@ function sentenceTranslateExerciseFor(
 ): Exercise {
   return {
     id, type: "translate",
-    instruction: "Terjemahkan ke bahasa Indonesia",
+    instruction: "Apa arti kalimat bahasa Inggris ini?",
+    ajar: `Baca pelan-pelan, tidak perlu paham tiap kata. ${kataBantu(lesson, sent.en)}`,
     prompt: sent.en,
     answer: sent.id,
     options: optionsFor(sent.id, unitSentences(lesson).map((s) => s.id), rand),
@@ -363,7 +405,8 @@ function sentenceTranslateExerciseFor(
 function grammarExerciseFor(lesson: FlatLesson, rand: () => number, id: string): Exercise {
   return {
     id, type: "grammar",
-    instruction: "Pilih jawaban grammar yang benar",
+    instruction: "Pakai aturan di atas: pilih kata untuk bagian kosong",
+    ajar: `Aturannya: ${lesson.grammar.why} Bagian ___ di kalimat bawah diisi satu kata dari pilihan.`,
     prompt: lesson.grammar.q,
     answer: lesson.grammar.answer,
     options: shuffle(lesson.grammar.options, rand),
@@ -379,6 +422,7 @@ function dialogueExerciseFor(lesson: FlatLesson, rand: () => number, id: string)
   return {
     id, type: "conversation",
     instruction: "Pilih balasan yang paling tepat",
+    ajar: `Petunjuk situasinya: ${lesson.dialogue.why} ${kataBantu(lesson, lesson.dialogue.line)} Ketuk "Dengarkan" untuk mendengar kalimatnya.`,
     prompt: lesson.dialogue.line,
     speaker: lesson.dialogue.speaker,
     answer: lesson.dialogue.answer,
@@ -394,7 +438,8 @@ function readingExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
   if (!lesson.reading) return null;
   return {
     id, type: "reading",
-    instruction: "Baca teks ini, lalu jawab pertanyaannya",
+    instruction: "Baca teksnya, lalu jawab pertanyaannya",
+    ajar: `Jawabannya ada di dalam teks, tidak perlu paham semua kata. ${kataBantu(lesson, lesson.reading.text)} Boleh ketuk "Dengarkan teks" dulu.`,
     prompt: lesson.reading.q,
     sub: lesson.reading.text,
     answer: lesson.reading.answer,
@@ -462,8 +507,9 @@ function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: str
   const item = pool[Math.abs(lesson.index) % pool.length] as (typeof pool)[number];
   return {
     id, type: "grammar",
-    instruction: "Kesalahan yang sering dibuat orang Indonesia. Mana yang benar?",
-    prompt: `"${item.wrong}"`,
+    instruction: "Mana perbaikan yang benar?",
+    ajar: `Orang Indonesia sering keliru di sini. Aturannya: ${item.why}`,
+    prompt: `Kalimat yang salah: "${item.wrong}"`,
     answer: item.right,
     options: shuffle([item.right, item.wrong], rand),
     speakText: item.right, speakRate: cefrRate(lesson.unit.cefr),
@@ -483,7 +529,8 @@ function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: str
 function rumusIsianExercise(r: Rumus, lesson: FlatLesson, id: string): Exercise {
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
-    instruction: `Rumus ${r.judul}: lengkapi kata yang hilang (tanpa pilihan)`,
+    instruction: `Rumus ${r.judul}: lengkapi kata yang hilang`,
+    ajar: `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${r.contoh[0]?.en}" = "${r.contoh[0]?.id}". Sekarang isi bagian ___ dengan satu kata.`,
     prompt: `${r.isian.soal} (${r.isian.id})`,
     answer: r.isian.jawab,
     speakText: r.isian.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -498,7 +545,8 @@ function rumusBuatExercise(
   const item = r.buat[which % r.buat.length] as { en: string; id: string };
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
-    instruction: `Pakai rumus ${r.judul}: buat kalimat Inggrisnya (tanpa pilihan)`,
+    instruction: `Pakai rumus ${r.judul}: buat kalimat Inggrisnya`,
+    ajar: `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${r.contoh[0]?.en}" = "${r.contoh[0]?.id}". Tiru pola contoh itu untuk kalimat di bawah.`,
     prompt: item.id,
     answer: item.en,
     speakText: item.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -553,7 +601,7 @@ export function teacherTestExercises(cp: TeacherCheckpoint): Exercise[] {
   }
   const kalimatIngatan = (x: Vocab, l: FlatLesson): Exercise => ({
     ...typingExerciseFor(l, x, `t${out.length}`), lessonId: l.id, recall: true,
-    instruction: "Dari ingatan: tulis kalimat Inggrisnya (tanpa pilihan)",
+    instruction: "Dari ingatan: tulis kalimat Inggrisnya",
   });
   const nKalimat = evaluasi ? 3 : 1;
   let kalimatMasuk = 0;
@@ -573,7 +621,8 @@ export function teacherTestExercises(cp: TeacherCheckpoint): Exercise[] {
     out.push({
       id: `t${out.length}`, type: "speaking", lessonId: l.id, recall: true,
       instruction: "Ucapkan dalam bahasa Inggris, dari ingatanmu",
-      prompt: x.id, sub: "Tanpa contoh dan tanpa pilihan.",
+      ajar: `Kalimat dari pelajaran "${l.title}" yang sudah kamu pelajari. ${petunjukKalimat(x.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
+      prompt: x.id, sub: "Artinya tertulis di atas. Ucapkan bahasa Inggrisnya.",
       answer: x.en, speakText: x.en, speakRate: cefrRate(l.unit.cefr),
       explain: `"${x.en}" artinya "${x.id}".`,
       mistakeEn: x.en, mistakeId: x.id,
@@ -648,9 +697,10 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
   const target = pickUnused(lessonSentences(lesson), rand, used);
   list.push({
     id: "e9", type: "speaking",
-    instruction: "Sekarang tanpa contoh: ucapkan dalam bahasa Inggris",
+    instruction: "Sekarang giliranmu: ucapkan dalam bahasa Inggris",
+    ajar: `${rumus ? `Rumus pelajaran ini: ${rumus.pola}. ` : ""}Kalimat ini baru saja kamu latih di pelajaran "${lesson.title}". ${petunjukKalimat(target.en)} Kalau lupa, pakai tombol Bantuan.`,
     prompt: target.id,
-    sub: "Dari ingatanmu. Ini langkah yang membuatmu bisa bicara.",
+    sub: "Artinya tertulis di atas. Ucapkan bahasa Inggrisnya.",
     answer: target.en,
     speakText: target.en, speakRate: cefrRate(lesson.unit.cefr),
     explain: `"${target.en}" artinya "${target.id}".`,
@@ -916,6 +966,7 @@ function bankExerciseFor(
   const rate = cefrRate(word.level);
   const base = {
     id, tag: "bank", cefr: word.level, speakRate: rate,
+    ajar: `Kata dari Bank Kata. Contoh pemakaiannya: "${word.example}" = "${word.exampleId}".`,
     mistakeEn: word.en, mistakeId: word.id,
   };
   const example = word.example.replace(/[.!?]+$/, "");
@@ -928,13 +979,15 @@ function bankExerciseFor(
         speakText: word.en,
         explain: `"${word.id}" dalam bahasa Inggris adalah "${word.en}". Contoh: "${word.example}"` };
     case "dengar":
-      return { ...base, type: "listening", instruction: "Dengarkan, lalu pilih artinya",
+      return { ...base, type: "listening", instruction: "Dengarkan suaranya, lalu pilih artinya",
+        ajar: "Satu kata bahasa Inggris akan diucapkan. Ketuk tombol biru besar, boleh berkali-kali. Kalau suaranya tidak keluar, tulisannya ditampilkan.",
         prompt: "", sub: "Tekan tombol suara untuk mendengar", answer: word.id,
         options: optionsFor(word.id, pool.map((w) => w.id), rand),
         speakText: word.en,
         explain: `Yang kamu dengar: "${word.en}" artinya "${word.id}".` };
     case "ketik":
-      return { ...base, type: "typing", instruction: "Tulis bahasa Inggrisnya",
+      return { ...base, type: "typing", instruction: "Tulis satu kata bahasa Inggrisnya",
+        ajar: `Contoh pemakaiannya: "${word.example}" = "${word.exampleId}". ${petunjukKata(word.en)}`,
         prompt: word.id, answer: word.en, speakText: word.en,
         explain: `"${word.id}" dalam bahasa Inggris adalah "${word.en}". Contoh: "${word.example}"` };
     case "isi": {
@@ -958,6 +1011,7 @@ function bankExerciseFor(
     case "verb2":
       return { ...base, type: "grammar",
         instruction: "Pilih verb 2 (bentuk kemarin) yang benar",
+        ajar: `Verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah). Kata ini: "${word.en}" = "${word.id}".`,
         prompt: `${word.en} (verb 1) -> ___ (verb 2, kemarin)`,
         answer: word.v2 as string,
         options: optionsFor(word.v2 as string,
@@ -967,6 +1021,7 @@ function bankExerciseFor(
     case "verb3":
       return { ...base, type: "grammar",
         instruction: "Pilih verb 3 (setelah have/has) yang benar",
+        ajar: `Sesudah have/has selalu verb 3, artinya sudah atau pernah. Contoh: "I have eaten" = "Saya sudah makan". Kata ini: "${word.en}" = "${word.id}".`,
         prompt: `I have ___ . (${word.en} = ${word.id})`,
         answer: word.v3 as string,
         options: optionsFor(word.v3 as string,
@@ -1280,37 +1335,17 @@ function sameLevelPool(
 export function conversationSet(lessons: FlatLesson[]): Exercise[] {
   const rand = rng(freshSeed("conv"));
   const pool = sameLevelPool(lessons, (l) => Boolean(l.dialogue));
-  return shuffle(pool, rand).slice(0, 6).map((lesson, i) => ({
-    id: `c${i}`, type: "conversation" as const,
-    instruction: "Pilih balasan yang paling tepat",
-    prompt: lesson.dialogue?.line ?? "",
-    speaker: lesson.dialogue?.speaker ?? "friend",
-    answer: lesson.dialogue?.answer ?? "",
-    options: shuffle(lesson.dialogue?.options ?? [], rand),
-    speakText: lesson.dialogue?.line,
-    speakRate: cefrRate(lesson.unit.cefr),
-    explain: lesson.dialogue?.why ?? "",
-    mistakeEn: lesson.dialogue?.line,
-    mistakeId: lesson.dialogue?.answer,
-  }));
+  return shuffle(pool, rand).slice(0, 6)
+    .map((lesson, i) => dialogueExerciseFor(lesson, rand, `c${i}`))
+    .filter((e): e is Exercise => e !== null);
 }
 
 export function readingSet(lessons: FlatLesson[]): Exercise[] {
   const rand = rng(freshSeed("read"));
   const pool = sameLevelPool(lessons, (l) => Boolean(l.reading));
-  return shuffle(pool, rand).slice(0, 5).map((lesson, i) => ({
-    id: `r${i}`, type: "reading" as const,
-    instruction: "Baca teks ini, lalu jawab pertanyaannya",
-    prompt: lesson.reading?.q ?? "",
-    sub: lesson.reading?.text,
-    answer: lesson.reading?.answer ?? "",
-    options: shuffle(lesson.reading?.options ?? [], rand),
-    speakText: lesson.reading?.text,
-    speakRate: cefrRate(lesson.unit.cefr),
-    explain: `Jawaban yang benar: "${lesson.reading?.answer ?? ""}".`,
-    mistakeEn: lesson.reading ? `${lesson.reading.text} — ${lesson.reading.q}` : undefined,
-    mistakeId: lesson.reading?.answer,
-  }));
+  return shuffle(pool, rand).slice(0, 5)
+    .map((lesson, i) => readingExerciseFor(lesson, rand, `r${i}`))
+    .filter((e): e is Exercise => e !== null);
 }
 
 /**
@@ -1344,8 +1379,9 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
       id: `rv${i}`,
       type: speak ? "speaking" as const : "typing" as const,
       instruction: speak
-        ? "Ingat-ingat: ucapkan jawabannya (tanpa pilihan)"
-        : "Ingat-ingat: ketik jawabannya (tanpa pilihan)",
+        ? "Ulangan: ucapkan bahasa Inggrisnya"
+        : "Ulangan: ketik bahasa Inggrisnya",
+      ajar: `Ini materi yang sudah pernah kamu pelajari${lesson ? ` di pelajaran "${lesson.title}"` : ""}, muncul lagi supaya ingatanmu makin kuat. ${answer.includes(" ") ? petunjukKalimat(answer) : petunjukKata(answer)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
       // Petunjuk saja yang tampil; jawaban tidak dibocorkan sebelum mencoba.
       prompt: cue,
       sub: speak ? "Ucapkan dari ingatanmu, jangan membaca jawaban." : undefined,
@@ -1376,6 +1412,7 @@ function verbExerciseFor(
   const base = {
     id,
     tag: "verb",
+    ajar: `Kata kerja "${verb.v1}" dipakai di kalimat: "${verb.example}" = "${verb.exampleId}". Ingat: verb 1 sekarang/biasa, verb 2 kemarin, verb 3 sesudah have/has (sudah/pernah).`,
     explain:
       `${verb.v1} → ${verb.v2} → ${verb.v3} artinya "${verb.id}". ` +
       `Verb 1 untuk sekarang/biasa, verb 2 untuk kemarin, verb 3 untuk sudah/pernah (have + verb 3).`,
@@ -1404,7 +1441,8 @@ function verbExerciseFor(
     case "dengar":
       return {
         ...base, type: "listening",
-        instruction: "Dengarkan kata kerja ini, lalu pilih artinya",
+        instruction: "Dengarkan suaranya, lalu pilih artinya",
+        ajar: "Satu kata kerja bahasa Inggris akan diucapkan. Ketuk tombol biru besar, boleh berkali-kali. Kalau suaranya tidak keluar, tulisannya ditampilkan.",
         prompt: "",
         sub: "Tekan tombol suara untuk mendengar",
         answer: verb.id,
@@ -1414,7 +1452,8 @@ function verbExerciseFor(
     case "ketik":
       return {
         ...base, type: "typing",
-        instruction: "Tulis bahasa Inggrisnya",
+        instruction: "Tulis satu kata bahasa Inggrisnya",
+        ajar: `Dipakai di kalimat: "${verb.example}" = "${verb.exampleId}". ${petunjukKata(verb.v1)}`,
         prompt: verb.id,
         answer: verb.v1,
         speakText: verb.v1, speakRate: 0.85,
@@ -1450,7 +1489,8 @@ function verbExerciseFor(
     case "ketik2":
       return {
         ...base, type: "typing",
-        instruction: "Tulis verb 2-nya",
+        instruction: "Tulis verb 2-nya (bentuk kemarin)",
+        ajar: `Verb 2 dipakai untuk kemarin. Contoh kalimatnya: "${verb.example}" = "${verb.exampleId}". ${petunjukKata(verb.v2)}`,
         prompt: `Verb 2 dari "${verb.v1}" (${verb.id})`,
         answer: verb.v2,
         speakText: verb.v2, speakRate: 0.85,
@@ -1714,7 +1754,8 @@ export function translationSet(lessons: FlatLesson[], count = 8): Exercise[] {
     const sent = pickUnused(lessonSentences(lesson), rand, used);
     return {
       id: `tr${i}`, type: "translate" as const,
-      instruction: "Terjemahkan ke bahasa Indonesia",
+      instruction: "Apa arti kalimat bahasa Inggris ini?",
+      ajar: `Baca pelan-pelan, tidak perlu paham tiap kata. ${kataBantu(lesson, sent.en)}`,
       prompt: sent.en,
       answer: sent.id,
       options: optionsFor(sent.id, unitSentences(lesson).map((s) => s.id), rand),

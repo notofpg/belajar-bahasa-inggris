@@ -28,6 +28,7 @@ function pq(
     level, skill,
     exercise: {
       explain: "Ini cek level, tidak apa-apa kalau belum bisa. Salah pun tidak mengurangi apa-apa.",
+      ajar: "Ini cek level, bukan pelajaran, jadi memang tidak diajarkan dulu. Kalau belum tahu, pilih yang paling masuk akal saja. Salah tidak mengurangi apa-apa dan tidak mengunci belajar.",
       ...partial,
       id: `pl-${level}-${n}`,
     },
@@ -471,6 +472,7 @@ export function scenarioExercises(scenario: SpeakingScenario): Exercise[] {
     id: `sc-${scenario.id}-${i}`,
     type: "speaking" as const,
     instruction: `${scenario.title}: ucapkan kalimat ini`,
+    ajar: "Langkahnya: 1) ketuk \"Dengarkan contoh\", 2) tirukan keras-keras, 3) baru ketuk mikrofon. Kalimat dan artinya tertulis di bawah.",
     prompt: line.en,
     sub: line.id,
     answer: line.en,

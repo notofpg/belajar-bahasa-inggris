@@ -43,7 +43,7 @@ export function LessonRunner({
   const [selected, setSelected] = useState<string>("");
   const [typed, setTyped] = useState("");
   const [built, setBuilt] = useState<number[]>([]);
-  const [feedback, setFeedback] = useState<null | { correct: boolean; skipped?: boolean }>(null);
+  const [feedback, setFeedback] = useState<null | { correct: boolean; skipped?: boolean; helped?: boolean }>(null);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [shake, setShake] = useState(false);
@@ -65,6 +65,11 @@ export function LessonRunner({
   // ketukan dan onstart tampil status "Menyiapkan suara…" seketika,
   // agar pengguna tahu ketukannya diterima walau TTS perangkat telat.
   const [speechStarted, setSpeechStarted] = useState(false);
+  // r19: bantuan terbuka, dan tulisan soal suara bila TTS tidak bunyi.
+  const [dibantu, setDibantu] = useState(false);
+  const [teksSuara, setTeksSuara] = useState(false);
+  const [suaraGagal, setSuaraGagal] = useState(false);
+  const suaraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const ex = queue[index];
   const total = queue.length;
@@ -85,19 +90,14 @@ export function LessonRunner({
     setLastScore(null);
     setSpeaking(false);
     setSpeechStarted(false);
-    if (ex?.type === "listening" && ex.speakText) {
-      const t = setTimeout(() => {
-        setSpeaking(true);
-        setSpeechStarted(false);
-        speak(
-          ex.speakText as string,
-          ex.speakRate ?? 0.88,
-          () => { setSpeaking(false); setSpeechStarted(false); },
-          () => setSpeechStarted(true),
-        );
-      }, 150);
-      return () => clearTimeout(t);
-    }
+    setDibantu(false);
+    setTeksSuara(false);
+    setSuaraGagal(false);
+    if (suaraTimer.current) clearTimeout(suaraTimer.current);
+    // r19: TIDAK lagi memutar suara sendiri. Di Chrome Android suara
+    // tanpa ketukan sering diam-diam tidak bunyi, dan pengguna melihat
+    // layar kosong lalu disuruh menjawab. Sekarang tombol biru besar
+    // yang diketuk pengguna sendiri, dan kegagalan suara terdeteksi.
     return undefined;
   }, [index, ex?.type, ex?.speakText, ex?.speakRate]);
 
@@ -134,17 +134,22 @@ export function LessonRunner({
     // Penjaga klik ganda: satu soal hanya tercatat sekali.
     if (recordedRef.current.has(index)) return;
     recordedRef.current.add(index);
-    const rec: AnswerRecord = { exercise: ex, correct, skipped, retry: isRetry, given };
+    // Bantuan dibuka di soal ingatan: jujur dicatat belum diingat,
+    // supaya materinya dijadwalkan diulang lagi, bukan dianggap bisa.
+    const helped = dibantu && Boolean(ex.recall) && !skipped;
+    const finalCorrect = helped ? false : correct;
+    const rec: AnswerRecord = { exercise: ex, correct: finalCorrect, skipped, retry: isRetry, given };
     setRecords((r) => [...r, rec]);
     onAnswer(rec);
-    setFeedback({ correct, skipped });
+    setFeedback({ correct: finalCorrect, skipped, helped });
+    correct = finalCorrect;
     if (exam) {
       // Ujian: bunyi netral saja, benar/salah tidak dibocorkan.
       if (!skipped) playSound("select", sound);
       return;
     }
     if (!skipped) playSound(correct ? "correct" : "wrong", sound);
-    if (!correct && !skipped) {
+    if (!correct && !skipped && !helped) {
       setShake(true);
       setTimeout(() => setShake(false), 450);
       // Ulangi soal yang salah sekali di akhir sesi (tanpa mengurangi heart lagi).
@@ -174,6 +179,30 @@ export function LessonRunner({
       finishedRef.current = true;
       onFinish(records);
     } else setIndex(index + 1);
+  }
+
+  function putarSuaraSoal(rate: number) {
+    if (!ex?.speakText) return;
+    setSpeaking(true);
+    setSpeechStarted(false);
+    setSuaraGagal(false);
+    if (suaraTimer.current) clearTimeout(suaraTimer.current);
+    let mulai = false;
+    const jalan = speak(
+      ex.speakText,
+      rate,
+      () => { setSpeaking(false); setSpeechStarted(false); },
+      () => { mulai = true; setSpeechStarted(true); },
+    );
+    // Suara yang tidak mulai dalam 1,6 detik dianggap gagal di HP ini:
+    // tulisannya langsung ditampilkan, tidak ada layar kosong.
+    suaraTimer.current = setTimeout(() => {
+      if (!mulai) {
+        setSpeaking(false);
+        setSuaraGagal(true);
+        setTeksSuara(true);
+      }
+    }, jalan ? 1600 : 0);
   }
 
   function startMic() {
@@ -271,6 +300,28 @@ export function LessonRunner({
             <h2 className="font-display text-[22px] font-bold leading-snug">{ex.instruction}</h2>
           )}
 
+          {!exam && ex.ajar && (
+            <div className="mt-3 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3.5 py-2.5">
+              <p className="font-display text-sm font-black uppercase tracking-wide text-[var(--blue-dark)]">Dulu, ingat ini</p>
+              <p className="mt-0.5 font-semibold leading-snug text-[var(--info-text)]">{ex.ajar}</p>
+              {feedback === null && !dibantu && (
+                <button
+                  type="button"
+                  onClick={() => setDibantu(true)}
+                  className="mt-2 rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3.5 py-1.5 font-display text-sm font-bold text-[var(--blue-dark)]"
+                >
+                  Belum ingat? Lihat bantuan
+                </button>
+              )}
+              {dibantu && feedback === null && (
+                <p className="mt-2 rounded-xl bg-[var(--surface)] px-3 py-2 font-semibold leading-snug" role="status">
+                  Bantuannya: {ex.explain}
+                  {ex.recall ? " Sekarang jawab sendiri ya — materi ini nanti diulang lagi supaya nempel." : " Sekarang jawab soalnya ya."}
+                </p>
+              )}
+            </div>
+          )}
+
           {ex.type === "reading" && ex.sub && (
             <div className="mt-4 eq-card p-4">
               <p className="text-base leading-relaxed">{ex.sub}</p>
@@ -320,17 +371,7 @@ export function LessonRunner({
                 type="button"
                 data-sound="none"
                 aria-label="Putar suara"
-                onClick={() => {
-                  if (!ex.speakText) return;
-                  setSpeaking(true);
-                  setSpeechStarted(false);
-                  speak(
-                    ex.speakText,
-                    ex.speakRate ?? 0.88,
-                    () => { setSpeaking(false); setSpeechStarted(false); },
-                    () => setSpeechStarted(true),
-                  );
-                }}
+                onClick={() => putarSuaraSoal(ex.speakRate ?? 0.88)}
                 className="btn3d flex h-24 w-24 items-center justify-center rounded-[28px] bg-[var(--blue)] text-white"
                 style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
               >
@@ -345,22 +386,12 @@ export function LessonRunner({
                   ? speechStarted
                     ? "Sedang berbunyi — dengarkan baik-baik ya."
                     : "Menyiapkan suara…"
-                  : `${GUIDE_INFO.friend.name} yang bicara — dengarkan baik-baik ya.`}
+                  : `Ketuk tombol biru besar: ${GUIDE_INFO.friend.name} akan mengucapkan bahasa Inggrisnya. Lalu pilih artinya di bawah.`}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!ex.speakText) return;
-                    setSpeaking(true);
-                    setSpeechStarted(false);
-                    speak(
-                      ex.speakText,
-                      Math.max(0.5, (ex.speakRate ?? 0.88) - 0.3),
-                      () => { setSpeaking(false); setSpeechStarted(false); },
-                      () => setSpeechStarted(true),
-                    );
-                  }}
+                  onClick={() => putarSuaraSoal(Math.max(0.5, (ex.speakRate ?? 0.88) - 0.3))}
                   className="inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
                 >
                   <Turtle size={18} /> Putar pelan-pelan
@@ -376,10 +407,21 @@ export function LessonRunner({
                   </button>
                 )}
               </div>
-              {!hasTts && ex.speakText && (
-                <p className="rounded-2xl bg-[var(--surface2)] px-4 py-2 text-center font-bold">
-                  Perangkatmu tidak mendukung suara. Baca ini: “{ex.speakText}”
+              {(teksSuara || !hasTts) && ex.speakText ? (
+                <p className="rounded-2xl bg-[var(--surface2)] px-4 py-2.5 text-center font-bold" role="status">
+                  {suaraGagal || !hasTts
+                    ? "Suaranya tidak keluar di HP ini, jadi ini tulisannya. Baca ini, lalu pilih artinya: "
+                    : "Tulisannya: "}
+                  <span className="font-display text-lg">“{ex.speakText}”</span>
                 </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setTeksSuara(true)}
+                  className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--dim)]"
+                >
+                  Suara tidak bunyi? Lihat tulisannya
+                </button>
               )}
             </div>
           )}
@@ -747,7 +789,7 @@ export function LessonRunner({
                 <p className={`font-display text-xl font-bold ${exam ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam
                     ? feedback.skipped ? "Dilewati, tidak apa-apa." : "Jawaban tercatat."
-                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
+                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.helped ? "Bagus, kamu sudah mencobanya dengan bantuan." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
                 </p>
                 {exam ? (
                   <p className="font-semibold text-[var(--info-text)]">
