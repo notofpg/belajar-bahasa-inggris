@@ -4045,12 +4045,16 @@ function LessonIntro({
   onStart: () => void;
 }) {
   // Alur jelas untuk pemula absolut, SATU langkah per layar, tanpa
-  // scroll panjang: 1 Tujuan -> 2 Contoh (dengarkan & tirukan) ->
-  // 3 Kata baru -> latihan (satu soal per layar, umpan balik langsung).
+  // scroll panjang: 1 Tujuan -> 2 Kata baru -> 3 Contoh (dengarkan &
+  // tirukan, memakai kata yang baru dikenal) -> latihan (satu soal per
+  // layar, tangga kesulitan, umpan balik langsung). Audit 2026-12-21:
+  // dulu contoh sebelum kata, kata ketujuh dan contoh ketiga tidak
+  // pernah ditampilkan tapi tetap diujikan, dan catatan contoh
+  // (termasuk verb 1/2/3) tidak dirender sama sekali.
   const [langkah, setLangkah] = useState(0);
-  const vocab = lesson.vocab.slice(0, 6);
-  const examples = lesson.examples.slice(0, 2);
-  const namaLangkah = ["Tujuan", "Contoh", "Kata baru"];
+  const vocab = lesson.vocab;
+  const examples = lesson.examples;
+  const namaLangkah = ["Tujuan", "Kata baru", "Contoh"];
   return (
     <div className="eq-dots fixed inset-0 z-40 flex flex-col">
       <div className="pt-safe">
@@ -4094,16 +4098,16 @@ function LessonIntro({
                 </SpeechRow>
               </div>
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Sesudah ini: dengarkan contohnya, kenali kata barunya, baru latihan satu soal per layar.
+                Sesudah ini: kenali kata barunya, dengarkan contoh kalimatnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
                 {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
               </p>
             </>
           )}
 
-          {langkah === 1 && (
+          {langkah === 2 && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah 2 · Dengarkan &amp; tirukan</h3>
+              <h3 className="font-display text-lg font-bold">Langkah 3 · Dengarkan &amp; tirukan</h3>
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">Ketuk tombol suara, dengarkan, lalu ucapkan keras-keras menirukannya.</p>
               <div className="mt-3 grid gap-3">
                 {examples.map((e, i) => (
@@ -4126,15 +4130,16 @@ function LessonIntro({
                       </button>
                     </div>
                     <p className="text-sm font-semibold text-[var(--dim)]">{e.id}</p>
+                    {e.note && <p className="mt-0.5 text-xs font-bold text-[var(--blue-dark)]">{e.note}</p>}
                   </SpeechRow>
                 ))}
               </div>
             </>
           )}
 
-          {langkah === 2 && (
+          {langkah === 1 && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah 3 · Kata baru</h3>
+              <h3 className="font-display text-lg font-bold">Langkah 2 · Kata baru</h3>
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
                 Ketuk kata untuk mendengar bunyinya. Tulisan biru itu panduan bunyinya.
               </p>
@@ -4157,7 +4162,7 @@ function LessonIntro({
                 ))}
               </div>
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Siap? Latihannya satu soal per layar, dan tiap jawaban langsung dijelaskan.
+                Sesudah kata, dengarkan contoh kalimatnya. Latihannya satu soal per layar, dari yang paling mudah, dan tiap jawaban langsung dijelaskan.
               </p>
             </>
           )}

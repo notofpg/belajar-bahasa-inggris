@@ -12,9 +12,15 @@
 // lazy load, jadi HP tetap ringan. referrerPolicy strict-origin (bukan
 // no-referrer): pemutar YouTube menolak jalan (error 153) bila asal
 // halaman disembunyikan total.
-// Semua 22 video diverifikasi 2026-12-21: oEmbed resmi YouTube (judul,
-// kanal, thumbnail), playableInEmbed=true dan durasi persis dari halaman
-// videonya. Yang tidak bisa di-embed/tidak relevan tidak dimasukkan.
+// Semua 22 video diverifikasi 2026-12-21 dan dicek ULANG pada audit
+// alur di hari yang sama: oEmbed resmi YouTube (judul, kanal),
+// playableInEmbed=true, durasi persis, dan deskripsi videonya dibaca
+// untuk menilai topik+level. Dua video diganti karena melompat level
+// untuk pemula absolut: "16 Tenses" Titik Nol -> Present Continuous
+// Kampung Inggris LC (tenses kedua di peta), dan IPA mmmEnglish
+// (bahasa Inggris kecepatan normal level menengah, dulu keliru
+// dilabeli "Inggris pelan") -> bunyi th bahasa Indonesia. Urutan tiap
+// topik = urutan tonton dari termudah; gudang cicilan paling akhir.
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Play, X } from "lucide-react";
 import { SpeechRow } from "./Mascot";
@@ -47,51 +53,57 @@ export const VIDEO_TOPIK = [
 ] as const;
 
 export const VIDEO_TUTORIAL: VideoTutorialItem[] = [
+  // Urutan di dalam tiap topik adalah urutan tonton yang disarankan
+  // (audit alur 2026-12-21): yang termudah dan terpendek dulu, video
+  // gudang panjang untuk dicicil (1000 kata, 100 verb) paling akhir.
   // ---------- Kosakata Dasar ----------
   { id: "ntxalr8gDQQ", judul: "100+ Kosakata Bahasa Inggris Penting Dalam Kehidupan Sehari-hari | Bahasa Inggris Untuk Pemula", kanal: "Mr Bob Kampung Inggris", detik: 468, bahasa: "Indonesia", topik: "Kosakata Dasar", unit: "Bank Kata · Unit Keluarga & Rumah",
     kenapa: "Pendek dan langsung ke kata yang dipakai tiap hari, dari guru Kampung Inggris Pare. Pintu masuk yang pas kalau kamu baru kenal kata lepas.",
     poin: ["100+ kata penting kehidupan sehari-hari", "Dipilih untuk pemula, bukan kata ujian", "Dengar bunyinya, jangan cuma baca tulisannya"],
     latihan: "Pilih 5 kata yang paling sering kamu pakai di rumah, ucapkan keras-keras, lalu uji di Vocabulary Training.",
     praktik: "vocabulary", praktikLabel: "Latihan kosakata" },
-  { id: "GDhHMI68iXs", judul: "1000 Kosa Kata Penting dalam Bahasa Inggris yang Paling Sering Digunakan dalam Kehidupan Sehari hari", kanal: "Miss Katty", detik: 3293, bahasa: "Indonesia", topik: "Kosakata Dasar", unit: "Bank Kata semua tema",
-    kenapa: "Gudang kata besar untuk dicicil, bukan ditelan sekali duduk. Seribu kata paling sering dipakai itu fondasi ngobrol sehari-hari.",
-    poin: ["1000 kata yang paling sering digunakan", "Cocok dicicil 10 menit sehari", "Berhenti tiap kata baru dan tirukan bunyinya"],
-    latihan: "Tonton 10 menit saja hari ini. Catat kata yang belum kenal, cari di Bank Kata, lalu latihan kosakata.",
-    praktik: "vocabulary", praktikLabel: "Latihan kosakata" },
   { id: "wgWIlZV1OII", judul: "Phrases English Speakers Use Every Day", kanal: "Learn English with Bob the Canadian", detik: 628, bahasa: "Inggris pelan", topik: "Kosakata Dasar", unit: "Unit Salam & Perkenalan",
     kenapa: "Bob bicara pelan dan jelas seperti guru sabar. Frasa utuh yang dipakai penutur asli tiap hari lebih berguna daripada kata lepas.",
     poin: ["Frasa sehari-hari penutur asli, bukan bahasa buku", "Diucapkan pelan supaya bisa ditirukan", "Hafalkan sebagai satu bongkahan kalimat"],
     latihan: "Tirukan 3 frasa favoritmu sampai lancar tanpa membaca, lalu pakai di Simulasi Percakapan.",
     praktik: "conversation", praktikLabel: "Simulasi percakapan" },
-
+  { id: "GDhHMI68iXs", judul: "1000 Kosa Kata Penting dalam Bahasa Inggris yang Paling Sering Digunakan dalam Kehidupan Sehari hari", kanal: "Miss Katty", detik: 3293, bahasa: "Indonesia", topik: "Kosakata Dasar", unit: "Bank Kata semua tema",
+    kenapa: "Gudang kata besar untuk dicicil, bukan ditelan sekali duduk. Seribu kata paling sering dipakai itu fondasi ngobrol sehari-hari.",
+    poin: ["1000 kata yang paling sering digunakan", "Cocok dicicil 10 menit sehari", "Berhenti tiap kata baru dan tirukan bunyinya"],
+    latihan: "Tonton 10 menit saja hari ini. Catat kata yang belum kenal, cari di Bank Kata, lalu latihan kosakata.",
+    praktik: "vocabulary", praktikLabel: "Latihan kosakata" },
   // ---------- Verb 1, 2, 3 ----------
   { id: "fN0K-wrGIlk", judul: "Cara TERMUDAH Ngerti Verb 1, 2, 3, dan Verb ING - Basic English #9 | Belajar sama Bule", kanal: "Belajar sama Bule", detik: 376, bahasa: "Indonesia", topik: "Verb 1, 2, 3", unit: "Belajar Verb · Unit Kemarin & Masa Lalu",
     kenapa: "Mulai dari sini: cuma 6 menit, dijelaskan bahasa Indonesia santai tanpa grammar mumet, persis untuk yang sering ketuker verb 1/2/3.",
     poin: ["Verb 1 dipakai kapan", "Kenapa verb 2 itu masa lalu, dan verb 3 sebenarnya buat apa", "Kapan harus pakai verb + ING"],
     latihan: "Langsung buktikan: kuis Verb 1, 2, 3 di aplikasi ini, 8 soal saja.",
     praktik: "verb-bentuk", praktikLabel: "Kuis Verb 1, 2, 3" },
-  { id: "XgnWNvl3P6A", judul: "KUPAS TUNTAS VERB 1, 2 DAN 3 DALAM BAHASA INGGRIS - Kampung Inggris LC", kanal: "Kampung Inggris LC - Language Center", detik: 981, bahasa: "Indonesia", topik: "Verb 1, 2, 3", unit: "Belajar Verb · Unit Kemarin & Masa Lalu",
-    kenapa: "Versi tuntasnya dari Mr. Yaya Kampung Inggris LC, buat yang masih pusing sesudah video pendeknya. Tonton sesudah Belajar sama Bule.",
-    poin: ["Verb 1, 2, 3 dikupas habis satu-satu", "Beda fungsi tiap bentuk dalam kalimat", "Contoh yang dekat dengan belajar orang Indonesia"],
-    latihan: "Sesudah ini buka Belajar Verb dan hafalkan bertiga: go → went → gone, eat → ate → eaten. Lalu kuisnya.",
-    praktik: "verb-bentuk", praktikLabel: "Kuis Verb 1, 2, 3" },
   { id: "WNlW1npuRi4", judul: "Cara Membedakan Verb 1, Verb 2, Verb 3 dalam Bahasa Inggris | Grammar Dasar", kanal: "Joesin translation", detik: 437, bahasa: "Indonesia", topik: "Verb 1, 2, 3", unit: "Belajar Verb · Unit Pengalaman Hidup",
-    kenapa: "Penjelasan sederhana soal fungsi tiap bentuk di berbagai tenses. Penguat ketiga kalau dua video sebelumnya belum nempel.",
+    kenapa: "Sesudah Belajar sama Bule, ini penguatnya: penjelasan sederhana soal fungsi tiap bentuk di berbagai tenses, sebelum masuk versi tuntasnya.",
     poin: ["Perbedaan tiap bentuk kata kerja", "Fungsi dan cara pakainya dalam tenses", "Dibuat sederhana untuk pemula grammar"],
     latihan: "Uji beda benar dan salahnya di kuis Verb: Benar atau Salah?",
     praktik: "verb-kalimat", praktikLabel: "Verb: Benar atau Salah?" },
+  { id: "XgnWNvl3P6A", judul: "KUPAS TUNTAS VERB 1, 2 DAN 3 DALAM BAHASA INGGRIS - Kampung Inggris LC", kanal: "Kampung Inggris LC - Language Center", detik: 981, bahasa: "Indonesia", topik: "Verb 1, 2, 3", unit: "Belajar Verb · Unit Kemarin & Masa Lalu",
+    kenapa: "Versi tuntasnya dari Mr. Yaya Kampung Inggris LC. Tonton ketiga, sesudah Belajar sama Bule dan Joesin, kalau masih ada yang pusing.",
+    poin: ["Verb 1, 2, 3 dikupas habis satu-satu", "Beda fungsi tiap bentuk dalam kalimat", "Contoh yang dekat dengan belajar orang Indonesia"],
+    latihan: "Sesudah ini buka Belajar Verb dan hafalkan bertiga: go → went → gone, eat → ate → eaten. Lalu kuisnya.",
+    praktik: "verb-bentuk", praktikLabel: "Kuis Verb 1, 2, 3" },
   { id: "ngj8wEX7YOQ", judul: "Cara Cepat Menguasai 100 Verb + kalimatnya | Belajar Dasar Bahasa Inggris", kanal: "Miss Katty", detik: 1783, bahasa: "Indonesia", topik: "Verb 1, 2, 3", unit: "Belajar Verb semua level",
     kenapa: "Seratus verb langsung dengan kalimatnya, jadi kamu hafal kata kerja sekaligus cara memakainya, bukan daftar kering.",
     poin: ["100 verb dasar yang sering dipakai", "Tiap verb ada contoh kalimatnya", "Dicicil per 10 verb, jangan sekali habis"],
     latihan: "Ambil 10 verb pertama, ucapkan kalimatnya keras-keras, lalu kuis Verb Dasar.",
     praktik: "verb-dasar", praktikLabel: "Kuis Verb Dasar" },
-
   // ---------- Percakapan Dasar ----------
   { id: "ZGdKE2EbKPM", judul: "Cara Mudah dan Tepat Memperkenalkan diri dalam Bahasa Inggris untuk Pemula - Mr. Bob Kampung Inggris", kanal: "Mr Bob Kampung Inggris", detik: 409, bahasa: "Indonesia", topik: "Percakapan Dasar", unit: "Unit Salam & Perkenalan",
     kenapa: "Kalimat pertama yang wajib bisa: memperkenalkan diri. Langkah awalnya dijelaskan untuk pemula yang bingung mulai dari mana.",
     poin: ["Cara memulai perkenalan tanpa bingung", "Urutan yang mudah dan tepat untuk pemula", "Langsung bisa ditiru dengan namamu sendiri"],
     latihan: "Perkenalkan dirimu keras-keras 3 kali: nama, asal, kesibukan. Lalu Simulasi Percakapan.",
     praktik: "conversation", praktikLabel: "Simulasi percakapan" },
+  { id: "I_tRSrPru94", judul: "How to introduce yourself: Easy English Conversations 💬 Episode 1", kanal: "BBC Learning English", detik: 157, bahasa: "Inggris pelan", topik: "Percakapan Dasar", unit: "Unit Salam & Perkenalan",
+    kenapa: "Cuma dua setengah menit dari BBC: apa yang benar-benar dikatakan penutur Inggris saat pertama bertemu. Pendek, asli, bisa diulang-ulang.",
+    poin: ["Salam dan tanya nama versi penutur asli", "Percakapan mudah dengan beberapa presenter BBC", "Ada worksheet gratis di situs BBC"],
+    latihan: "Jawab pertanyaan BBC-nya keras-keras: What's your name? Lalu Latihan Bicara.",
+    praktik: "speaking", praktikLabel: "Latihan bicara" },
   { id: "_WVCYP6441g", judul: "Percakapan Bahasa Inggris Sehari-hari || Ungkapan Bahasa Inggris yang Sering Digunakan", kanal: "English Class by Tari", detik: 620, bahasa: "Indonesia", topik: "Percakapan Dasar", unit: "Unit Salam & Perkenalan · Kota & Arah",
     kenapa: "Dengar lalu tirukan ungkapan yang sering dipakai sehari-hari. Metodenya persis yang bikin mulut berani ngomong.",
     poin: ["Ungkapan percakapan sehari-hari", "Latihan mendengarkan dan menirukan", "Yang sering dipakai, jadi mudah dihafal"],
@@ -102,29 +114,22 @@ export const VIDEO_TUTORIAL: VideoTutorialItem[] = [
     poin: ["25 frasa percakapan umum dalam 10 menit", "Artinya dijelaskan bahasa Indonesia", "Frasa yang sering kamu dengar di film dan video"],
     latihan: "Pilih 5 frasa, buat kalimatmu sendiri, ucapkan. Lanjut Simulasi Percakapan.",
     praktik: "conversation", praktikLabel: "Simulasi percakapan" },
-  { id: "I_tRSrPru94", judul: "How to introduce yourself: Easy English Conversations 💬 Episode 1", kanal: "BBC Learning English", detik: 157, bahasa: "Inggris pelan", topik: "Percakapan Dasar", unit: "Unit Salam & Perkenalan",
-    kenapa: "Cuma dua setengah menit dari BBC: apa yang benar-benar dikatakan penutur Inggris saat pertama bertemu. Pendek, asli, bisa diulang-ulang.",
-    poin: ["Salam dan tanya nama versi penutur asli", "Percakapan mudah dengan beberapa presenter BBC", "Ada worksheet gratis di situs BBC"],
-    latihan: "Jawab pertanyaan BBC-nya keras-keras: What's your name? Lalu Latihan Bicara.",
-    praktik: "speaking", praktikLabel: "Latihan bicara" },
-
   // ---------- Pengucapan ----------
-  { id: "0kNMry0iRIk", judul: "3 RAHASIA PENGUCAPAN BAHASA INGGRIS", kanal: "Aaron’s English", detik: 194, bahasa: "Indonesia", topik: "Pengucapan", unit: "Semua unit · tombol suara tiap kata",
-    kenapa: "Tiga menit yang menenangkan: pengucapan itu susah untuk semua murid, dan Aaron kasih 3 rahasia plus cara penutur asli sebenarnya menilai aksenmu.",
-    poin: ["3 rahasia pengucapan yang baik", "Apa yang penutur asli pikirkan soal aksen", "Jelas lebih penting daripada terdengar bule"],
-    latihan: "Latihan Bicara 6 soal: ucapkan pelan dan jelas, jangan buru-buru.",
-    praktik: "speaking", praktikLabel: "Latihan bicara" },
   { id: "3kBWeni6u6w", judul: "Kupas Tuntas Pengucapan Huruf dalam Bahasa Inggris", kanal: "Joesin translation", detik: 909, bahasa: "Indonesia", topik: "Pengucapan", unit: "Bank Kata · panduan bunyi",
     kenapa: "Fondasinya: bunyi huruf Inggris tidak sama dengan huruf Indonesia. Sekali ini beres, kata baru jauh lebih mudah dibaca.",
     poin: ["Pelafalan huruf Inggris yang benar", "Dasar bicara jelas dan dengar lebih tajam", "Kenapa tulisan dan bunyi Inggris sering beda"],
     latihan: "Buka Bank Kata, ketuk suara 10 kata, tirukan bunyinya bukan ejaannya. Lalu Latihan Bicara.",
     praktik: "speaking", praktikLabel: "Latihan bicara" },
-  { id: "n4NVPg2kHv4", judul: "English Pronunciation Training | Improve Your Accent & Speak Clearly", kanal: "mmmEnglish", detik: 466, bahasa: "Inggris pelan", topik: "Pengucapan", unit: "Panduan bunyi di tiap kata",
-    kenapa: "Emma mengajarkan alfabet fonetik (IPA) dengan ramah: simbol bunyi yang sama dengan panduan bunyi di aplikasi ini. Untuk nanti, saat dasar sudah enak.",
-    poin: ["Apa itu IPA dan kenapa menolong", "Membaca bunyi kata dari kamus", "Mengucapkan kata yang belum pernah didengar"],
-    latihan: "Cocokkan 5 simbol bunyi di Bank Kata dengan suaranya, lalu Latihan Bicara.",
+  { id: "GpSvNpoq_js", judul: "CARA MENGUCAPKAN/PRONUNCIATION BUNYI \"th\" DALAM BAHASA INGGRIS", kanal: "MS S2's English", detik: 175, bahasa: "Indonesia", topik: "Pengucapan", unit: "Unit Suara & Alfabet · Bunyi yang Sering Tertukar",
+    kenapa: "Bunyi th tidak ada di bahasa Indonesia, jadi think sering jadi tink dan thank jadi teng. Tiga menit bahasa Indonesia: th tipis dan th tebal, persis pelajaran Bunyi yang Sering Tertukar di peta.",
+    poin: ["Dua bunyi th: tipis (think, thank) dan tebal (this, mother)", "Posisi lidah di antara gigi, bukan di gusi", "Kenapa simbol bunyi di kamus menolong"],
+    latihan: "Ucapkan pelan di depan cermin: think, thank, three, lalu this, that, mother. Lanjut Latihan Bicara.",
     praktik: "speaking", praktikLabel: "Latihan bicara" },
-
+  { id: "0kNMry0iRIk", judul: "3 RAHASIA PENGUCAPAN BAHASA INGGRIS", kanal: "Aaron’s English", detik: 194, bahasa: "Indonesia", topik: "Pengucapan", unit: "Semua unit · tombol suara tiap kata",
+    kenapa: "Tiga menit yang menenangkan: pengucapan itu susah untuk semua murid, dan Aaron kasih 3 rahasia plus cara penutur asli sebenarnya menilai aksenmu.",
+    poin: ["3 rahasia pengucapan yang baik", "Apa yang penutur asli pikirkan soal aksen", "Jelas lebih penting daripada terdengar bule"],
+    latihan: "Latihan Bicara 6 soal: ucapkan pelan dan jelas, jangan buru-buru.",
+    praktik: "speaking", praktikLabel: "Latihan bicara" },
   // ---------- Grammar Dasar ----------
   { id: "k2_2H3qT9q0", judul: "BELAJAR BAHASA INGGRIS DASAR - PART OF SPEECH PART 1", kanal: "Kampung Inggris LC - Language Center", detik: 761, bahasa: "Indonesia", topik: "Grammar Dasar", unit: "Semua unit · fondasi kalimat",
     kenapa: "Jawaban Kampung Inggris LC untuk 'mulainya dari mana?': kenali dulu jenis kata. Tanpa ini, rumus tenses cuma hafalan kosong.",
@@ -141,12 +146,11 @@ export const VIDEO_TUTORIAL: VideoTutorialItem[] = [
     poin: ["Verb dalam simple present untuk pemula", "Kebiasaan sehari-hari: I work, she works", "Guru asli, murid asli, tempo pemula"],
     latihan: "Ceritakan harimu 5 kalimat simple present, lalu Grammar Training.",
     praktik: "grammar", praktikLabel: "Latihan grammar" },
-  { id: "B2IldXHBDA0", judul: "Belajar Bahasa Inggris - Cara Mudah Memahami 16 Tenses", kanal: "Titik Nol English Course", detik: 904, bahasa: "Indonesia", topik: "Grammar Dasar", unit: "Peta besar · semua unit tenses",
-    kenapa: "Peta besarnya saja, supaya kamu tahu sedang di mana. Jangan dihafal semua sekarang: aplikasi ini mengajarnya satu-satu di peta Belajar.",
-    poin: ["16 tenses dilihat sebagai satu peta", "Pola waktu: sekarang, lampau, nanti", "Mana yang dipakai duluan dalam hidup nyata"],
-    latihan: "Cukup tandai 3 tenses pertama yang kamu pelajari di sini, lalu lanjut Grammar Training.",
+  { id: "pGkmRjXiKq4", judul: "Pengertian dan Penggunaan Present Continuous Tense | TEATU with Mr Diaz - Kampung Inggris LC", kanal: "Kampung Inggris LC - Language Center", detik: 662, bahasa: "Indonesia", topik: "Grammar Dasar", unit: "Unit Rutinitas & Waktu · Sedang Apa?",
+    kenapa: "Tenses kedua yang kamu temui di peta, bukan enam belas sekaligus: sedang terjadi sekarang (I am learning). Mr Diaz Kampung Inggris LC menjelaskan pengertian dan pemakaiannya bahasa Indonesia.",
+    poin: ["Present continuous untuk yang sedang terjadi sekarang", "Rumusnya: am/is/are + verb-ing", "Beda dengan kebiasaan sehari-hari (simple present)"],
+    latihan: "Sebutkan 3 hal yang sedang terjadi di sekitarmu: I am sitting. She is cooking. Lalu Grammar Training.",
     praktik: "grammar", praktikLabel: "Latihan grammar" },
-
   // ---------- Listening Pemula ----------
   { id: "WR9_nsLyaEY", judul: "Let's Learn English Lesson 1 - Welcome!", kanal: "VOA Learning English", detik: 230, bahasa: "Inggris pelan", topik: "Listening Pemula", unit: "Unit Salam & Perkenalan",
     kenapa: "Serial pemula VOA yang memang dibuat untuk yang mulai dari nol: bicara sangat pelan, kata terbatas, cerita bersambung Anna.",
@@ -176,9 +180,11 @@ const durasi = (d: number) =>
     : `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}`;
 
 function KartuVideo({
-  v, aktif, onPutar, onTutup, onPraktik,
+  v, urutan, aktif, onPutar, onTutup, onPraktik,
 }: {
   v: VideoTutorialItem;
+  /** Posisi dalam topiknya: 1 = tonton ini dulu. */
+  urutan: number;
   aktif: boolean;
   onPutar: () => void;
   onTutup: () => void;
@@ -240,7 +246,12 @@ function KartuVideo({
         <p className="text-xs font-black uppercase tracking-wide text-[var(--accent-dark)]">
           {v.kanal} · {durasi(v.detik)}
         </p>
-        <p className="text-xs font-bold text-[var(--dim)]">{v.topik} · Nyambung ke: {v.unit}</p>
+        <p className="text-xs font-bold text-[var(--dim)]">
+          <span className="mr-1.5 rounded-md bg-[var(--surface2)] px-1.5 py-0.5 font-black text-[var(--accent-dark)]">
+            {urutan === 1 ? "Tonton dulu" : `Urutan ke-${urutan}`}
+          </span>
+          {v.topik} · Nyambung ke: {v.unit}
+        </p>
         {aktif && (
           <button
             type="button"
@@ -345,7 +356,7 @@ export function VideoTutorial({
                 Ini video <strong>milik kreatornya</strong> — Kampung Inggris, BBC, VOA, dan kawan-kawan —
                 tapi <strong>diputar langsung di sini</strong>. Ketuk gambarnya, videonya jalan di tempat itu juga,
                 tidak usah pindah ke YouTube. Baru dimuat saat diketuk, jadi tetap ringan. Butuh internet ya.
-                Satu video sehari, lalu latihannya — itu saja.
+                Tiap topik sudah kuurutkan dari yang termudah — mulai dari yang bertanda Tonton dulu. Satu video sehari, lalu latihannya, itu saja.
               </p>
             </SpeechRow>
           </div>
@@ -371,10 +382,11 @@ export function VideoTutorial({
             <section key={topik} className="mt-6" aria-label={`Video ${topik}`}>
               <h3 className="font-display text-xl font-bold">{topik}</h3>
               <div className="mt-2.5 flex flex-col gap-3.5">
-                {daftar.map((v) => (
+                {daftar.map((v, i) => (
                   <KartuVideo
                     key={v.id}
                     v={v}
+                    urutan={i + 1}
                     aktif={diputar === v.id}
                     onPutar={() => setDiputar(v.id)}
                     onTutup={() => setDiputar(null)}

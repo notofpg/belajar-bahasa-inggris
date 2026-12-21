@@ -6,7 +6,7 @@
 import {
   BANK_LEVELS, BANK_THEMES, bankWords, type BankLevel, type BankWord,
 } from "./wordbank";
-import { BANK_EXTRA_DIALOGUES } from "./bankextra";
+import { BANK_A2_DIALOGUES, BANK_EXTRA_DIALOGUES } from "./bankextra";
 
 export type Vocab = { en: string; id: string };
 export type Example = { en: string; id: string; note: string };
@@ -1478,7 +1478,7 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "will (janji/prediksi)", explain: "\"Will\" untuk janji dan prediksi: I will help you. It will rain.", q: "I ___ help you tomorrow, I promise.", options: ["will", "will to", "am will", "wills"], answer: "will", why: "Janji memakai will + verb 1." },
     { title: "was / were", explain: "Bentuk lampau be: I/he/she was, you/we/they were. Yesterday I was sick.", q: "They ___ at home last night.", options: ["were", "was", "are yesterday", "be"], answer: "were", why: "They + were untuk masa lalu." },
     { title: "did (tanya lampau)", explain: "Pertanyaan lampau: Did you go? Jawab: Yes, I did. Verb kembali ke bentuk 1.", q: "___ you visit your grandmother yesterday?", options: ["Did", "Do yesterday", "Does", "Are"], answer: "Did", why: "Yesterday menandakan lampau: Did you visit...?" },
-    { title: "more / most", explain: "Kata panjang: more beautiful, the most beautiful. Kata pendek: bigger, the biggest.", q: "This is the ___ interesting book I have read.", options: ["most", "more", "much", "many"], answer: "most", why: "Paling menarik: the most interesting." },
+    { title: "more / most", explain: "Kata panjang: more beautiful, the most beautiful. Kata pendek: bigger, the biggest.", q: "This is the ___ interesting book in the library.", options: ["most", "more", "much", "many"], answer: "most", why: "Paling menarik: the most interesting." },
     { title: "have to", explain: "\"Have to\" = harus karena aturan/keadaan: I have to work today.", q: "She has to ___ early tomorrow.", options: ["wake up", "wakes up", "woke up yesterday", "waking up to"], answer: "wake up", why: "Setelah has to memakai verb 1." },
     { title: "before / after + -ing", explain: "Before/after diikuti verb-ing: Wash hands before eating.", q: "Brush your teeth before ___ to bed.", options: ["going", "go yesterday", "goes", "gone"], answer: "going", why: "Setelah before memakai verb-ing." },
     { title: "both / either", explain: "Both = keduanya, either = salah satu: Both answers are correct.", q: "___ my parents work in the fields.", options: ["Both", "Either of", "Each are", "Every are"], answer: "Both", why: "Kedua orang tua: both my parents." },
@@ -1486,20 +1486,20 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
   ],
   B1: [
     { title: "Present perfect (have + verb 3)", explain: "Pengalaman/sudah: have/has + verb 3. \"I have visited Bali.\" Waktu pastinya tidak disebut.", q: "Have you ever ___ fried rice?", options: ["eaten", "eat", "ate yesterday", "eating"], answer: "eaten", why: "Setelah have memakai verb 3: eaten." },
+    { title: "Present perfect vs past simple", explain: "Ada waktu pasti kemarin = verb 2. Tanpa waktu pasti/sudah = have + verb 3.", q: "I ___ my keys yesterday, but I found them.", options: ["lost", "have lost yesterday", "lose yesterday", "losing"], answer: "lost", why: "Ada yesterday, jadi verb 2: lost." },
+    { title: "for / since (sudah sejak)", explain: "\"For\" + lama waktu (for two years), \"since\" + titik awal (since 2020). Keduanya sahabat present perfect.", q: "I have learned English ___ six months.", options: ["for", "since", "from yesterday", "at"], answer: "for", why: "Six months adalah lama waktu, jadi for." },
     { title: "If ... will ...", explain: "Syarat nyata: If + present, will + verb 1. \"If it rains, we will stay home.\"", q: "If you study daily, you ___ improve.", options: ["will", "would yesterday", "improves", "improved"], answer: "will", why: "Hasil syarat nyata memakai will." },
     { title: "used to (dulu biasa)", explain: "Kebiasaan dulu yang sekarang tidak: used to + verb 1. \"I used to walk to school.\"", q: "We ___ live in the city, but now we live in a village.", options: ["used to", "use to yesterday", "using to", "used"], answer: "used to", why: "Dulu biasa, sekarang tidak: used to." },
-    { title: "Kalimat pasif dasar", explain: "Pasif: be + verb 3, fokus pada benda. \"Rice is grown in this village.\"", q: "English ___ in many countries.", options: ["is spoken", "speaks", "spoke yesterday", "speaking"], answer: "is spoken", why: "Pasif: is + verb 3 (spoken)." },
-    { title: "who / which", explain: "Who untuk orang, which untuk benda: \"the teacher who helps us\", \"the book which I read\".", q: "The woman ___ sells vegetables is my aunt.", options: ["who", "which", "where", "when"], answer: "who", why: "Untuk orang memakai who." },
-    { title: "although (walaupun)", explain: "\"Although\" menunjukkan pertentangan: \"Although it rained, we went out.\"", q: "___ he was tired, he finished the work.", options: ["Although", "Because", "So", "And"], answer: "Although", why: "Capek tapi tetap selesai: pertentangan, although." },
     { title: "might (mungkin)", explain: "\"Might\" artinya mungkin (belum pasti), diikuti verb 1: \"It might rain later.\"", q: "Take an umbrella. It ___ rain.", options: ["might", "might to", "mights", "might raining"], answer: "might", why: "Might + verb 1 untuk kemungkinan." },
-    { title: "Reported speech dasar", explain: "Melaporkan ucapan: \"I am tired\" -> He said he was tired. Verb mundur satu langkah.", q: "She said she ___ busy.", options: ["was", "is yesterday", "be", "am"], answer: "was", why: "Ucapan dilaporkan: is menjadi was." },
-    { title: "Present perfect vs past simple", explain: "Ada waktu pasti kemarin = verb 2. Tanpa waktu pasti/sudah = have + verb 3.", q: "I ___ my keys yesterday, but I found them.", options: ["lost", "have lost yesterday", "lose yesterday", "losing"], answer: "lost", why: "Ada yesterday, jadi verb 2: lost." },
     { title: "will vs going to", explain: "Keputusan spontan/janji = will. Rencana sudah diputuskan = going to.", q: "Watch out! You ___ drop the glass.", options: ["are going to", "will yesterday", "drop to", "drops"], answer: "are going to", why: "Kejadian yang terlihat akan terjadi: going to." },
-    { title: "Modal perfect: could have", explain: "Could have + verb 3 = sebenarnya bisa dulu, tapi tidak terjadi.", q: "You could have ___ me earlier.", options: ["called", "call", "calls", "calling"], answer: "called", why: "Setelah could have memakai verb 3." },
+    { title: "who / which", explain: "Who untuk orang, which untuk benda: \"the teacher who helps us\", \"the book which I read\".", q: "The woman ___ sells vegetables is my aunt.", options: ["who", "which", "where", "when"], answer: "who", why: "Untuk orang memakai who." },
     { title: "Relative clause: where", explain: "Where untuk tempat: the village where I was born.", q: "This is the school ___ I studied.", options: ["where", "which place is", "who", "when place"], answer: "where", why: "School adalah tempat, jadi where." },
+    { title: "although (walaupun)", explain: "\"Although\" menunjukkan pertentangan: \"Although it rained, we went out.\"", q: "___ he was tired, he finished the work.", options: ["Although", "Because", "So", "And"], answer: "Although", why: "Capek tapi tetap selesai: pertentangan, although." },
+    { title: "Kalimat pasif dasar", explain: "Pasif: be + verb 3, fokus pada benda. \"Rice is grown in this village.\"", q: "English ___ in many countries.", options: ["is spoken", "speaks", "spoke yesterday", "speaking"], answer: "is spoken", why: "Pasif: is + verb 3 (spoken)." },
+    { title: "Passive lampau", explain: "Was/were + verb 3 untuk pasif lampau: The bridge was built in 1990.", q: "The house ___ built fifty years ago.", options: ["was", "is build", "were build", "builds"], answer: "was", why: "Pasif lampau tunggal: was built." },
+    { title: "Reported speech dasar", explain: "Melaporkan ucapan: \"I am tired\" -> He said he was tired. Verb mundur satu langkah.", q: "She said she ___ busy.", options: ["was", "is yesterday", "be", "am"], answer: "was", why: "Ucapan dilaporkan: is menjadi was." },
     { title: "Gerund sebagai subjek", explain: "Verb-ing bisa jadi subjek: Reading improves vocabulary.", q: "___ English daily builds confidence.", options: ["Speaking", "Speak to", "Spoke", "Speaks"], answer: "Speaking", why: "Subjek kegiatan memakai verb-ing." },
     { title: "so / such", explain: "So + kata sifat, such + kata benda: so tired, such a long day.", q: "It was ___ a long journey that we slept early.", options: ["such", "so", "very a", "too a"], answer: "such", why: "Such a + kata benda: such a long journey." },
-    { title: "Passive lampau", explain: "Was/were + verb 3 untuk pasif lampau: The bridge was built in 1990.", q: "The house ___ built fifty years ago.", options: ["was", "is build", "were build", "builds"], answer: "was", why: "Pasif lampau tunggal: was built." },
     { title: "Question tag", explain: "Ekor pertanyaan: You are tired, aren't you? Kalimat positif, ekor negatif.", q: "She can speak English, ___ she?", options: ["can't", "can", "isn't", "doesn't"], answer: "can't", why: "Can positif, ekornya can't." },
   ],
   B2: [
@@ -1576,15 +1576,20 @@ function bankUnit(
       : bankWords("A1", "keluarga").slice(0, 3);
   const patterns = GRAMMAR_PATTERNS[level];
   const dialogueIdx = level === "B2" ? 2 : level === "B1" ? 1 : 0;
-  const dialogue = (part === 1
-    ? BANK_EXTRA_DIALOGUES[theme.id]?.[dialogueIdx] ?? theme.dialogues[dialogueIdx]
-    : theme.dialogues[dialogueIdx]) as (typeof theme.dialogues)[number];
-  const otherThemeWords = BANK_THEMES
-    .filter((t) => t.id !== theme.id)
-    .flatMap((t) => bankWords(level, t.id).slice(0, 2));
+  // A2 punya dialognya sendiri (kemarin & rencana); dulu A2 mengulang
+  // dialog A1 yang sama persis sehingga percakapan tidak naik tingkat.
+  const dialogue = (level === "A2"
+    ? BANK_A2_DIALOGUES[theme.id]?.[part] ?? theme.dialogues[0]
+    : part === 1
+      ? BANK_EXTRA_DIALOGUES[theme.id]?.[dialogueIdx] ?? theme.dialogues[dialogueIdx]
+      : theme.dialogues[dialogueIdx]) as (typeof theme.dialogues)[number];
 
   const makeLesson = (n: 0 | 1 | 2): Lesson => {
-    const pattern = patterns[(themeIdx * 2 + part + n) % patterns.length] as GrammarPattern;
+    // Pola maju satu tiap pelajaran mengikuti jalur: pola baru tiap
+    // pelajaran, lalu pola yang sama kembali sesudah 16 pelajaran
+    // sebagai pengulangan berjarak. Dulu (themeIdx*2+part+n) soal
+    // grammar yang sama muncul tiga kali dalam empat pelajaran.
+    const pattern = patterns[(themeIdx * 6 + part * 3 + n) % patterns.length] as GrammarPattern;
     const focusWords = n === 0
       ? partWords
       : n === 1
@@ -1638,7 +1643,10 @@ function bankUnit(
       examples: exampleWords.map((w) => ({
         en: w.example,
         id: w.exampleId,
-        note: w.v2
+        // Di A1 cukup arti dan bentuk sekarang: verb 2/3 baru
+        // diajarkan di unit Kemarin & Masa Lalu (A2), jadi catatan
+        // A1 tidak melompat ke bentuk yang belum dikenal.
+        note: w.v2 && level !== "A1"
           ? `"${w.en}" = ${w.id}. Verb 1 ${w.en} (sekarang), verb 2 ${w.v2} (kemarin), verb 3 ${w.v3} (sudah, setelah have/has).`
           : `"${w.en}" artinya ${w.id}.`,
       })),
@@ -1670,36 +1678,42 @@ function bankUnit(
       const text = textWords.map((w) => w.example).join(" ");
       const focus = partWords[2] as BankWord;
       const kind = (themeIdx + part + levelIdx) % 3;
+      // Pertanyaan bacaan dalam bahasa Indonesia (pemula absolut belum
+      // tentu paham "Which word is in the text?") dan pengecoh hanya
+      // kata/kalimat yang SUDAH diajarkan di unit ini — dulu pengecohnya
+      // kata tema lain yang belum pernah muncul, jadi soalnya menebak
+      // kata asing, bukan membaca.
+      const inText = new Set(textWords.map((w) => w.en.toLowerCase()));
+      const taughtOther = [...partWords, ...reviewWords].filter(
+        (w) => !inText.has(w.en.toLowerCase()),
+      );
       if (kind === 0) {
-        const distractors = otherThemeWords
-          .map((w) => w.en)
-          .filter((en) => !text.toLowerCase().includes(en.toLowerCase()))
-          .slice(0, 3);
+        const distractors = taughtOther.map((w) => w.en).slice(0, 3);
         lesson.reading = {
           text,
-          q: "Which word is in the text?",
+          q: "Kata mana yang ada di teks di atas?",
           options: [focus.en, ...distractors],
           answer: focus.en,
         };
       } else if (kind === 1) {
-        const distractors = otherThemeWords
+        const distractors = taughtOther
           .map((w) => w.id)
           .filter((id) => id.toLowerCase() !== focus.id.toLowerCase())
           .slice(0, 3);
         lesson.reading = {
           text,
-          q: `In the text, what does "${focus.en}" mean?`,
+          q: `Di teks itu, apa arti "${focus.en}"?`,
           options: [focus.id, ...distractors],
           answer: focus.id,
         };
       } else {
-        const distractors = otherThemeWords
+        const distractors = taughtOther
           .map((w) => w.example)
           .filter((e) => e !== focus.example)
           .slice(0, 3);
         lesson.reading = {
           text,
-          q: "Which sentence is true from the text?",
+          q: "Kalimat mana yang benar sesuai teks di atas?",
           options: [focus.example, ...distractors],
           answer: focus.example,
         };
@@ -1744,6 +1758,19 @@ for (const level of BANK_LEVELS.filter((l) => l !== "C1")) {
 // jadi progres dan pembukaan level pengguna lama tetap utuh.
 const CEFR_RANK: Record<string, number> = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
 UNITS.sort((a, b) => (CEFR_RANK[a.cefr] ?? 9) - (CEFR_RANK[b.cefr] ?? 9));
+
+// Unit Argumen & Akademik (u14) ditutup pelajaran "Ujian Akhir: Mahir!",
+// jadi unit itu harus jadi unit TERAKHIR seluruh jalur. Dulu unit C1
+// yang ditambahkan belakangan (u19-u23) berada sesudah ujian akhir,
+// sehingga alurnya terbalik. Id pelajaran tidak berubah dan isUnlocked
+// tidak pernah mengunci ulang progres yang sudah selesai.
+{
+  const finalIdx = UNITS.findIndex((u) => u.id === "u14");
+  if (finalIdx >= 0 && finalIdx !== UNITS.length - 1) {
+    const [finalUnit] = UNITS.splice(finalIdx, 1);
+    if (finalUnit) UNITS.push(finalUnit);
+  }
+}
 
 export type FlatLesson = Lesson & { unit: Unit; index: number };
 

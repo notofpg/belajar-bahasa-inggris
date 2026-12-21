@@ -120,11 +120,19 @@ export function lessonSentences(lesson: FlatLesson): Vocab[] {
   });
 }
 
+// Kolam pengecoh HANYA materi yang sudah diajarkan: pelajaran ini dan
+// pelajaran sebelumnya di unit yang sama. Dulu seluruh unit ikut, jadi
+// pemula di pelajaran 1 melihat pilihan kata/kalimat dari pelajaran 3
+// yang belum pernah diajarkan — alurnya terasa melompat.
+function taughtLessons(lesson: FlatLesson) {
+  const at = lesson.unit.lessons.findIndex((l) => l.id === lesson.id);
+  return lesson.unit.lessons.slice(0, at < 0 ? lesson.unit.lessons.length : at + 1);
+}
 function unitVocab(lesson: FlatLesson): Vocab[] {
-  return lesson.unit.lessons.flatMap((l) => l.vocab);
+  return taughtLessons(lesson).flatMap((l) => l.vocab);
 }
 function unitSentences(lesson: FlatLesson): Vocab[] {
-  return lesson.unit.lessons.flatMap((l) =>
+  return taughtLessons(lesson).flatMap((l) =>
     lessonSentences(ALL_LESSONS.find((x) => x.id === l.id) as FlatLesson),
   );
 }
@@ -402,28 +410,30 @@ function readingExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
   const used = new Set<string>();
-  // Urutan jenis soal berputar mengikuti posisi pelajaran, jadi pelajaran
-  // berikutnya tidak terasa urutan yang sama persis. Pembuka selalu ringan
-  // (kosakata), speaking selalu penutup untuk keberanian bicara.
-  const middle: Exercise[] = [
+  // Tangga kesulitan TETAP dan beralur (audit 2026-12-21: urutan lama
+  // berputar mengikuti posisi pelajaran, jadi soal ketik kalimat penuh —
+  // yang paling berat — bisa muncul sebagai soal kedua sebelum kata
+  // sempat dikenali). Sekarang selalu: kenali kata -> cocokkan ->
+  // dengarkan -> lengkapi kalimat -> grammar -> susun kalimat ->
+  // terjemahkan -> ketik sendiri -> bacaan/percakapan -> bicara.
+  // Variasinya dari isi soal, bukan dari mengacak tangga.
+  const list: Exercise[] = [
+    vocabExercise(lesson, rand, false, "e1", used),
     matchExercise(lesson, rand, "e2"),
     listeningExercise(lesson, rand, "e3", used),
-    builderExercise(lesson, rand, "e4", used),
+    fillExercise(lesson, rand, "e4", used),
     grammarExerciseFor(lesson, rand, "e5"),
-    fillExercise(lesson, rand, "e6", used),
+    builderExercise(lesson, rand, "e6", used),
     lesson.index % 2 === 0
       ? vocabExercise(lesson, rand, true, "e7", used)
       : sentenceTranslateExerciseFor(
           lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e7"),
-    lesson.index % 3 === 0
+    // Mengetik dari ingatan adalah anak tangga terberat sebelum bicara.
+    // Di A1 cukup satu kata (kalimat penuh belum adil untuk yang baru
+    // kenal kata lepas); A2 ke atas bergantian kata dan kalimat pendek.
+    lesson.unit.cefr === "A1" || lesson.index % 3 === 0
       ? vocabTypingExerciseFor(lesson, pickUnused(lesson.vocab, rand, used), "e8")
       : typingExercise(lesson, rand, "e8", used),
-  ];
-  const rotate = lesson.index % middle.length;
-  const rotated = [...middle.slice(rotate), ...middle.slice(0, rotate)];
-  const list: Exercise[] = [
-    vocabExercise(lesson, rand, false, "e1", used),
-    ...rotated,
   ];
   const reading = readingExerciseFor(lesson, rand, "e9");
   if (reading) list.push(reading);

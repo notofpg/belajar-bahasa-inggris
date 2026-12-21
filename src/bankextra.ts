@@ -675,3 +675,58 @@ export const BANK_EXTRA_DIALOGUES: Record<string, [BankDialogue, BankDialogue, B
     { line: "Will AI replace teachers?", answer: "No, AI can assist, but teachers give guidance and care.", wrong: ["Yes, tomorrow all teachers gone.", "AI is a robot only.", "Teachers are old."], why: "Jawaban bernuansa tentang peran manusia." },
   ],
 };
+
+// Dialog A2 tersendiri (audit alur 2026-12-21): dulu unit Bank Kata A2
+// memakai dialog A1 yang sama persis, jadi percakapannya tidak naik
+// tingkat. Fokus A2 = cerita kemarin (verb 2) dan rencana besok
+// (going to / will), dua dialog per tema (unit pertama dan kedua).
+export const BANK_A2_DIALOGUES: Record<string, [BankDialogue, BankDialogue]> = {
+  keluarga: [
+    { line: "What did your family do last Sunday?", answer: "We visited my grandmother and ate together.", wrong: ["We visit her tomorrow yesterday.", "My family is big.", "Yes, we did Sunday."], why: "Last Sunday = sudah lewat, jadi verb 2: visited, ate." },
+    { line: "Are you going to visit your sister this week?", answer: "Yes, I am going to visit her on Friday.", wrong: ["I visited her tomorrow.", "She is my sister.", "Yes, I go yesterday."], why: "Rencana yang sudah diputuskan: am going to + verb 1." },
+  ],
+  makanan: [
+    { line: "What did you eat for breakfast yesterday?", answer: "I ate fried rice and drank hot tea.", wrong: ["I eat rice yesterday morning.", "Breakfast is good.", "Yes, I ate tomorrow."], why: "Yesterday memakai verb 2: eat -> ate, drink -> drank." },
+    { line: "What are you going to cook tonight?", answer: "I am going to cook vegetable soup.", wrong: ["I cooked it tonight yesterday.", "Soup is hot.", "Yes, I cook."], why: "Rencana malam ini: am going to cook." },
+  ],
+  rumah: [
+    { line: "When did you clean your room?", answer: "I cleaned it yesterday afternoon.", wrong: ["I clean it yesterday.", "My room is small.", "Yes, I did clean tomorrow."], why: "Pertanyaan lampau (did) dijawab verb 2: cleaned." },
+    { line: "Will you help me paint the wall tomorrow?", answer: "Sure, I will come at nine.", wrong: ["I painted it tomorrow.", "The wall is white.", "Yes, I will yesterday."], why: "Janji memakai will + verb 1: I will come." },
+  ],
+  sekolah: [
+    { line: "Did you study English last night?", answer: "Yes, I studied for thirty minutes.", wrong: ["Yes, I study last night.", "English is fun.", "I will studied."], why: "Last night = lampau: studied." },
+    { line: "What are you going to learn next?", answer: "I am going to learn past tense verbs.", wrong: ["I learned it tomorrow.", "Verbs are words.", "Yes, I learn yesterday."], why: "Rencana berikutnya: am going to learn." },
+  ],
+  kerja: [
+    { line: "What time did you finish work yesterday?", answer: "I finished at five and went home.", wrong: ["I finish at five yesterday.", "Work is busy.", "Yes, I did finished."], why: "Yesterday: finished, dan go berubah jadi went." },
+    { line: "Are you going to work on Saturday?", answer: "No, I am going to rest at home.", wrong: ["I rested tomorrow.", "Saturday is a day.", "Yes, I work yesterday."], why: "Rencana Sabtu: am going to rest." },
+  ],
+  uang: [
+    { line: "How much did this bag cost?", answer: "It cost fifty thousand rupiah.", wrong: ["It costs yesterday fifty.", "The bag is blue.", "Yes, it did cost tomorrow."], why: "Sudah dibeli, jadi lampau: cost tetap cost (verb 2-nya sama)." },
+    { line: "Are you going to save money this month?", answer: "Yes, I am going to save a little every week.", wrong: ["I saved it next month.", "Money is paper.", "Yes, I save yesterday."], why: "Rencana menabung: am going to save." },
+  ],
+  perjalanan: [
+    { line: "How did you get to the city yesterday?", answer: "I took the bus early in the morning.", wrong: ["I take the bus yesterday.", "The city is big.", "Yes, I did took."], why: "Yesterday: take -> took." },
+    { line: "What time are you going to leave tomorrow?", answer: "I am going to leave at six.", wrong: ["I left tomorrow at six.", "The bus is fast.", "Yes, I leave yesterday."], why: "Rencana berangkat: am going to leave at six." },
+  ],
+  kesehatan: [
+    { line: "Were you sick last week?", answer: "Yes, I was sick, but I feel better now.", wrong: ["Yes, I am sick last week.", "Doctors are kind.", "I was sick tomorrow."], why: "Last week memakai was; sekarang feel better." },
+    { line: "Are you going to see the doctor?", answer: "Yes, I am going to go this afternoon.", wrong: ["I saw him tomorrow.", "The doctor is busy.", "Yes, I go yesterday."], why: "Rencana sore ini: am going to go." },
+  ],
+  waktu: [
+    { line: "Did it rain yesterday?", answer: "Yes, it rained all afternoon.", wrong: ["Yes, it rains yesterday.", "Rain is wet.", "It will rained."], why: "Yesterday: rain -> rained." },
+    { line: "Will it be hot tomorrow?", answer: "Probably. I will bring water with me.", wrong: ["It was hot tomorrow.", "The sun is big.", "Yes, I bring yesterday."], why: "Prediksi dan janji memakai will." },
+  ],
+  perasaan: [
+    { line: "Why were you tired yesterday?", answer: "Because I worked in the field all day.", wrong: ["Because I work yesterday all day.", "Tired is a feeling.", "I was tired tomorrow."], why: "Because memberi alasan; kemarin memakai worked." },
+    { line: "Are you going to rest this weekend?", answer: "Yes, I am going to sleep early and relax.", wrong: ["I rested next weekend.", "Weekends are nice.", "Yes, I rest yesterday."], why: "Rencana akhir pekan: am going to sleep early." },
+  ],
+  hobi: [
+    { line: "What did you watch last night?", answer: "I watched a funny video with my brother.", wrong: ["I watch it last night.", "Videos are fun.", "Yes, I did watched."], why: "Last night: watch -> watched." },
+    { line: "Are you going to play football on Sunday?", answer: "Yes, we are going to play at four.", wrong: ["We played next Sunday.", "Football is a sport.", "Yes, I play yesterday."], why: "Rencana Minggu: are going to play." },
+  ],
+  teknologi: [
+    { line: "Did you charge your phone last night?", answer: "Yes, I charged it before bed.", wrong: ["Yes, I charge it last night.", "My phone is old.", "I will charged it."], why: "Last night: charge -> charged." },
+    { line: "Are you going to call your mother tonight?", answer: "Yes, I am going to call her at seven.", wrong: ["I called her tonight tomorrow.", "Phones are useful.", "Yes, I call yesterday."], why: "Rencana malam ini: am going to call." },
+  ],
+};
