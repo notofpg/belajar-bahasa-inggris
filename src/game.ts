@@ -1,7 +1,7 @@
 import { ALL_LESSONS, type FlatLesson } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.21-r11";
+export const APP_VERSION = "2026.12.21-r12";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -55,6 +55,10 @@ export type GameState = {
   freeze: number;
   boost: boolean;
   dailyGoal: number;
+  /** Target menit belajar aktif per hari (5/10/15/30). Api streak hari
+   *  ini menyala saat target ini tercapai. Bawaan 30 sesuai permintaan,
+   *  bisa dikecilkan satu ketukan di Beranda/Profil. */
+  dailyMinutes: number;
   sound: boolean;
   /** Musik latar (backsound) orisinal; mulai setelah ketukan pertama. */
   music: boolean;
@@ -76,7 +80,7 @@ export type GameState = {
   /** Jadwal SRS semua materi (benar maupun salah). */
   srs: SrsItem[];
   weakness: Record<string, { right: number; wrong: number }>;
-  today: { date: string; xp: number; lessons: number; correct: number; claimed: string[]; tutorXp: number; speaking: number };
+  today: { date: string; xp: number; lessons: number; correct: number; claimed: string[]; tutorXp: number; speaking: number; /** Detik belajar AKTIF hari ini (pelajaran/latihan/Bicara/Verb/Bank Kata/video, layar menyala, bukan sekadar aplikasi dibuka). */ seconds: number };
   week: { key: string; xp: number };
   history: HistoryItem[];
   achievements: string[];
@@ -173,6 +177,7 @@ export function defaultState(): GameState {
     freeze: 0,
     boost: false,
     dailyGoal: 30,
+    dailyMinutes: 30,
     sound: true,
     music: true,
     musicVolume: 35,
@@ -184,7 +189,7 @@ export function defaultState(): GameState {
     mistakes: [],
     srs: [],
     weakness: {},
-    today: { date: todayKey(), xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0 },
+    today: { date: todayKey(), xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0, seconds: 0 },
     placement: null,
     levelChecked: false,
     difficulty: 0,
@@ -334,6 +339,10 @@ export function normalizeState(raw: unknown): GameState {
     freeze: clampInt(r.freeze, 0, 99, 0),
     boost: r.boost === true,
     dailyGoal: [15, 30, 50].includes(dailyGoalRaw) ? dailyGoalRaw : base.dailyGoal,
+    // Progres lama belum punya target menit: bawaan 30, streak lama utuh
+    // (hari yang sudah menyala di aturan lama tetap menyala).
+    dailyMinutes: [5, 10, 15, 30].includes(clampInt(r.dailyMinutes, 1, 600, 30))
+      ? clampInt(r.dailyMinutes, 1, 600, 30) : 30,
     sound: r.sound !== false,
     // Progres lama belum punya field musik: ikuti pengaturan suara yang
     // sudah ada (suara mati = musik ikut mati sampai dinyalakan sendiri).
@@ -362,6 +371,7 @@ export function normalizeState(raw: unknown): GameState {
         .filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 30)))],
       tutorXp: clampInt(todayRaw.tutorXp, 0, 1000, 0),
       speaking: clampInt(todayRaw.speaking, 0, 100000, 0),
+      seconds: clampInt(todayRaw.seconds, 0, 86400, 0),
     },
     week: {
       key: asString(weekRaw.key, 20) || weekKey(),
@@ -448,7 +458,7 @@ export function refreshDaily(s: GameState): GameState {
   const next = { ...s };
   const today = todayKey();
   if (next.today.date !== today) {
-    next.today = { date: today, xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0 };
+    next.today = { date: today, xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0, seconds: 0 };
   }
   const wk = weekKey();
   if (next.week.key !== wk) next.week = { key: wk, xp: 0 };
@@ -486,6 +496,38 @@ export function markStudied(s: GameState): GameState {
   const yesterday = todayKey(y);
   const streak = s.lastStudy === yesterday ? s.streak + 1 : 1;
   return { ...s, lastStudy: today, streak };
+}
+
+/** Pilihan target menit harian. */
+export const DAILY_MINUTE_CHOICES = [5, 10, 15, 30] as const;
+
+/** Target menit hari ini sudah tercapai? */
+export function dailyTargetReached(s: GameState): boolean {
+  return s.today.date === todayKey() && s.today.seconds >= s.dailyMinutes * 60;
+}
+
+/**
+ * Nyalakan streak hari ini HANYA bila target menit tercapai. Belum
+ * tercapai tidak menghukum apa pun: streak kemarin tetap tampil, tidak
+ * ada yang dikurangi, dan belajar tidak pernah diblokir.
+ */
+export function applyDailyTarget(s: GameState): GameState {
+  return dailyTargetReached(s) ? markStudied(s) : s;
+}
+
+/**
+ * Tambah waktu belajar aktif (dihitung App hanya saat layar belajar
+ * sungguhan terbuka, HP menyala, dan ada aktivitas — bukan sekadar
+ * aplikasi dibuka). Sekali target tercapai, api streak hari ini menyala.
+ */
+export function addStudySeconds(s: GameState, seconds: number): GameState {
+  const base = s.today.date === todayKey() ? s : refreshDaily(s);
+  const add = Math.max(0, Math.min(3600, Math.round(seconds)));
+  if (add === 0) return base;
+  return applyDailyTarget({
+    ...base,
+    today: { ...base.today, seconds: Math.min(86400, base.today.seconds + add) },
+  });
 }
 
 export function levelOf(xpRaw: number): { level: number; into: number; need: number; pct: number } {

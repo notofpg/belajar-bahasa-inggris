@@ -19,6 +19,7 @@ const SHARED = [
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
+  "VideoTutorial.tsx", "video-thumbs.ts",
 ];
 // Runtime adapter standalone: jangan ditimpa sinkronisasi.
 // music-data-*.ts: di Muse berisi URL file audio, di website berisi

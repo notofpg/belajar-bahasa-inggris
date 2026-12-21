@@ -19,6 +19,9 @@ function swCacheVersion(): Plugin {
       const swPath = join(dist, "sw.js");
       const assetFiles = readdirSync(join(dist, "assets"))
         .filter((name) => /\.(js|css)$/.test(name))
+        // Layar Video Tutorial tidak di-precache: videonya butuh internet,
+        // jadi thumbnail-nya tidak perlu diunduh di latar di HP pengguna.
+        .filter((name) => !name.startsWith("VideoTutorial-"))
         .sort()
         .map((name) => `./assets/${name}`);
       // Nama cache di public/sw.js adalah "belajar-bahasa-inggris-<versi>".

@@ -7,7 +7,7 @@ Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
 History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
 Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
-Briefcase, Music, Smartphone, Smile, X, type LucideIcon,
+Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
 import { ALL_LESSONS, UNITS, type FlatLesson } from "./curriculum";
 import {
@@ -21,7 +21,7 @@ import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 difficultyLabel, dueSrs, levelOf, makeProgressExport,
-markStudied, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
+addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState,
 } from "./game";
@@ -56,6 +56,8 @@ const WordBank = lazy(() =>
   import("./BankKata").then((m) => ({ default: m.WordBank })));
 const CustomMusicSettings = lazy(() =>
   import("./CustomMusicSettings").then((m) => ({ default: m.CustomMusicSettings })));
+const VideoTutorial = lazy(() =>
+  import("./VideoTutorial").then((m) => ({ default: m.VideoTutorial })));
 
 function ScreenLoading() {
   return (
@@ -196,6 +198,8 @@ export function App() {
   const [shopOpen, setShopOpen] = useState(false);
   const [verbOpen, setVerbOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
   const [messages, setMessages] = useState<TutorMessage[]>([]);
   const sessionRef = useRef<Session | null>(null);
@@ -282,6 +286,45 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+
+  // Target harian menit: waktu belajar AKTIF dihitung jujur. Hanya saat
+  // layar belajar sungguhan terbuka (pelajaran/latihan/ujian, pengantar
+  // pelajaran, Bicara, Belajar Verb, Bank Kata, Video Tutorial), HP
+  // menyala/terlihat, dan ada ketukan dalam 3 menit terakhir (video yang
+  // sedang berputar tetap dihitung tanpa ketukan). Sekadar membuka
+  // aplikasi, diam di Beranda/Profil, atau layar terkunci TIDAK dihitung.
+  // Satu ketukan jam tiap 20 detik, jadi ringan dan tidak lag.
+  const lastInteractionRef = useRef(Date.now());
+  useEffect(() => {
+    const touch = () => { lastInteractionRef.current = Date.now(); };
+    document.addEventListener("pointerdown", touch, { passive: true });
+    document.addEventListener("keydown", touch);
+    return () => {
+      document.removeEventListener("pointerdown", touch);
+      document.removeEventListener("keydown", touch);
+    };
+  }, []);
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen)
+    || tab === "speaking";
+  useEffect(() => {
+    if (!ready || !belajarAktif) return undefined;
+    const interval = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (!videoPlaying && Date.now() - lastInteractionRef.current > 180000) return;
+      const sebelum = stateRef.current;
+      update((st) => addStudySeconds(st, 20), { silentAchievements: true });
+      if (sebelum.lastStudy !== todayKey() && stateRef.current.lastStudy === todayKey()) {
+        pushToast(
+          "Target hari ini tercapai!",
+          `${stateRef.current.dailyMinutes} menit belajar sungguhan. Api streak hari ini menyala — ${stateRef.current.streak} hari.`,
+          "flame",
+        );
+      }
+    }, 20000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, belajarAktif, videoPlaying]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme;
@@ -775,7 +818,7 @@ export function App() {
     const current = stateRef.current;
     if (sess.kind === "placement") {
       const result = scorePlacement(records);
-      update((s) => markStudied({
+      update((s) => applyDailyTarget({
         ...s,
         placement: { level: result.level, score: result.score, date: todayKey() },
         levelChecked: true,
@@ -870,7 +913,7 @@ export function App() {
         for (const w of lesson.vocab) vocabSet.add(w.en.toLowerCase());
         next.vocabLearned = [...vocabSet];
       }
-      next = markStudied(next);
+      next = applyDailyTarget(next);
       return next;
     });
 
@@ -1054,7 +1097,7 @@ export function App() {
               aria-label={`Streak ${state.streak} hari, ${state.xp} XP level ${lvl.level}, koin unlimited`}
             >
               <span className="flex items-center gap-1 rounded-full bg-[#fff1e0] px-2 py-0.5 font-display text-[15px] font-bold text-[#e08600]">
-                <Flame size={19} fill={state.streak > 0 ? "currentColor" : "none"} />{state.streak}
+                <Flame size={19} fill={state.lastStudy === todayKey() ? "currentColor" : "none"} />{state.streak}
               </span>
               <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2 py-0.5 font-display text-[15px] font-bold text-[var(--blue-dark)]">
                 {state.xp}<span className="text-xs font-black">XP</span>
@@ -1105,6 +1148,8 @@ export function App() {
             onStartNext={() => setIntro(upcoming)}
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
+            onOpenVideo={() => setVideoOpen(true)}
+            onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
             onReview={() => startPractice("review")}
             onExam={(unitId) => startExam(unitId)}
           />
@@ -1114,6 +1159,7 @@ export function App() {
             state={state}
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
+            onOpenVideo={() => setVideoOpen(true)}
             onOpenLesson={(l) => setIntro(l)}
             onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
@@ -1143,7 +1189,7 @@ export function App() {
                 // Reward proses belajar: evaluasi speaking selesai = +10 XP,
                 // maksimal 30 XP/hari dari coach agar tidak bisa farming.
                 const gain = s.today.tutorXp < 30 ? 10 : 0;
-                return markStudied({
+                return applyDailyTarget({
                   ...s,
                   tutorChats: s.tutorChats + 1,
                   xp: s.xp + gain,
@@ -1168,7 +1214,7 @@ export function App() {
                 // Maksimal 25 XP/hari dari tutor agar ngobrol tidak bisa
                 // dipakai farming XP/quest tanpa belajar.
                 const gain = s.today.tutorXp < 25 ? 5 : 0;
-                return markStudied({
+                return applyDailyTarget({
                   ...s,
                   tutorChats: s.tutorChats + 1,
                   xp: s.xp + gain,
@@ -1386,6 +1432,25 @@ export function App() {
           <WordBank
             initialLevel={difficultyLabel(state.difficulty) as BankLevel}
             onClose={() => setBankOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Video Tutorial: video kreator sungguhan, diputar di dalam
+          aplikasi lewat embed resmi YouTube, sama seperti Belajar
+          Psikologi. Progres tidak disentuh; latihan sesudah nonton
+          membuka latihan asli yang sudah ada. */}
+      {videoOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <VideoTutorial
+            onClose={() => setVideoOpen(false)}
+            onPraktik={(id) => {
+              setVideoOpen(false);
+              startPractice(id);
+            }}
+            musicOn={state.music}
+            musicVolume={state.musicVolume}
+            onPlayingChange={setVideoPlaying}
           />
         </Suspense>
       )}
@@ -1655,7 +1720,7 @@ function SakaAvatar({ size = 64 }: { size?: number }) {
 // (quest, rencana, toko) ada di Profil.
 
 function HomeScreen({
-  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onReview, onExam,
+  state, upcoming, allDone, onStartNext, onOpenVerb, onOpenBank, onOpenVideo, onSetMinutes, onReview, onExam,
 }: {
   state: GameState;
   upcoming: FlatLesson;
@@ -1663,11 +1728,16 @@ function HomeScreen({
   onStartNext: () => void;
   onOpenVerb: () => void;
   onOpenBank: () => void;
+  onOpenVideo: () => void;
+  onSetMinutes: (minutes: number) => void;
   onReview: () => void;
   onExam: (unitId: string) => void;
 }) {
-  const goalPct = Math.min(100, Math.round((state.today.xp / state.dailyGoal) * 100));
   const goalReached = state.today.xp >= state.dailyGoal;
+  const menitHariIni = Math.floor(state.today.seconds / 60);
+  const menitTercapai = dailyTargetReached(state);
+  const menitPct = Math.min(100, Math.round((state.today.seconds / (state.dailyMinutes * 60)) * 100));
+  const apiMenyala = state.lastStudy === todayKey();
   const doneCount = Object.keys(state.completed).length;
   const unitIndex = UNITS.findIndex((u) => u.id === upcoming.unit.id);
   const unitLessons = ALL_LESSONS.filter((l) => l.unit.id === upcoming.unit.id);
@@ -1755,21 +1825,63 @@ function HomeScreen({
         </button>
       </section>
 
+      {/* Target menit harian: cincin + api streak. Api hari ini menyala
+          saat target tercapai; belum tercapai tidak menghukum apa pun. */}
       <section className="eq-card mt-3 p-3.5" aria-label="Target belajar hari ini">
-        <div className="flex items-center justify-between gap-2 font-display font-bold">
-          <span className="flex items-center gap-1.5">
-            <Target size={18} className="text-[var(--red)]" />
-            {goalReached ? `Target tercapai · ${state.today.xp} XP` : `Target hari ini · ${state.today.xp}/${state.dailyGoal} XP`}
-          </span>
-          {!goalReached && <span className="shrink-0 text-sm text-[var(--dim)]">kurang {state.dailyGoal - state.today.xp} XP</span>}
-          {goalReached && <Check size={20} className="shrink-0 text-[var(--accent-dark)]" strokeWidth={3} />}
+        <div className="flex items-center gap-3.5">
+          <div className="relative h-[76px] w-[76px] shrink-0" aria-hidden="true">
+            <svg viewBox="0 0 76 76" className="h-full w-full -rotate-90">
+              <circle cx="38" cy="38" r="32" fill="none" stroke="var(--border)" strokeWidth="8" />
+              <circle
+                cx="38" cy="38" r="32" fill="none"
+                stroke={menitTercapai ? "#ff9600" : "var(--accent)"}
+                strokeWidth="8" strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 32}
+                strokeDashoffset={2 * Math.PI * 32 * (1 - menitPct / 100)}
+              />
+            </svg>
+            <span className={`absolute inset-0 flex items-center justify-center ${apiMenyala ? "text-[#ff9600]" : "text-[var(--locked-icon)]"}`}>
+              <Flame size={34} fill={apiMenyala ? "currentColor" : "none"} />
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-lg font-bold leading-tight">
+              {menitTercapai
+                ? `Target tercapai · ${menitHariIni} menit`
+                : `Target hari ini · ${menitHariIni} dari ${state.dailyMinutes} menit`}
+            </p>
+            <p className="text-sm font-semibold leading-snug text-[var(--dim)]">
+              {apiMenyala
+                ? `Api streak hari ini menyala — ${state.streak} hari. Sisanya bonus, bukan kewajiban.`
+                : menitHariIni > 0
+                  ? `Kurang ${state.dailyMinutes - menitHariIni} menit lagi untuk menyalakan api hari ini. Pelan saja, tidak ada hukuman.`
+                  : "Belajar sungguhan yang dihitung — pelajaran, latihan, Bicara, video. Bukan sekadar membuka aplikasi."}
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+              {state.today.xp}/{state.dailyGoal} XP · {doneCount} dari {ALL_LESSONS.length} level · koin ∞
+            </p>
+          </div>
         </div>
-        <div className="mt-2">
-          <ProgressBar pct={goalPct} color={goalReached ? "var(--gold)" : "var(--accent)"} height={14} />
+        <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Atur target menit per hari">
+          <span className="text-sm font-bold text-[var(--dim)]">Targetku:</span>
+          {DAILY_MINUTE_CHOICES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={state.dailyMinutes === m}
+              aria-label={`Target ${m} menit per hari`}
+              onClick={() => onSetMinutes(m)}
+              className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
+                state.dailyMinutes === m
+                  ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+              }`}
+            >
+              {m} mnt
+            </button>
+          ))}
+          <span className="text-xs font-semibold text-[var(--dim)]">5 menit sungguhan lebih baik daripada 30 yang cuma niat.</span>
         </div>
-        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          {doneCount} dari {ALL_LESSONS.length} level selesai · koin ∞ tidak akan habis
-        </p>
       </section>
 
       {readyExam && (
@@ -1845,6 +1957,28 @@ function HomeScreen({
           <span className="block text-sm font-semibold text-[var(--info-text)]">{BANK_TOTAL} kata + bunyinya</span>
         </button>
       </div>
+
+      {/* Video Tutorial: guru sungguhan di YouTube, diputar di dalam
+          aplikasi. Di bawah tombol utama, jadi LANJUT MAIN tetap satu-
+          satunya tombol utama Beranda. */}
+      <button
+        type="button"
+        onClick={onOpenVideo}
+        aria-label="Buka Video Tutorial, 22 video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
+        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#ffe9e9] p-3.5 text-left"
+        style={{ borderBottomColor: "#d33131" }}
+      >
+        <span className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#ff4b4b] text-white" style={{ "--node-shadow": "#d33131" } as React.CSSProperties}>
+          <MonitorPlay size={24} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-lg font-bold leading-tight text-[#8c1d1d]">Video Tutorial</span>
+          <span className="block text-sm font-semibold text-[#8c1d1d]">
+            22 video guru sungguhan — verb, percakapan, listening — diputar di sini, tidak usah ke YouTube
+          </span>
+        </span>
+        <Play size={20} className="shrink-0 text-[#d33131]" fill="currentColor" />
+      </button>
 
       {/* Satu pintu masuk, dua aplikasi terpisah: kartu besar ke
           Belajar Public Speaking, di bawah tombol utama agar tidak
@@ -2116,11 +2250,12 @@ function TodayPanel({
 // checkpoint unit hanya label teks kecil, satu chip "Posisi saya".
 
 function LearnScreen({
-  state, onOpenVerb, onOpenBank, onOpenLesson, onExam, onLocked,
+  state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked,
 }: {
   state: GameState;
   onOpenVerb: () => void;
   onOpenBank: () => void;
+  onOpenVideo: () => void;
   onOpenLesson: (l: FlatLesson) => void;
   onExam: (unitId: string) => void;
   onLocked: (message?: string) => void;
@@ -2337,6 +2472,15 @@ function LearnScreen({
           <BookOpen size={20} className="shrink-0" /> Bank Kata · {BANK_TOTAL}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={onOpenVideo}
+        aria-label="Buka Video Tutorial, video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
+        className="eq-tile mt-2.5 flex w-full items-center gap-2 bg-[#ffe9e9] px-3.5 py-2.5 text-left font-display font-bold text-[#8c1d1d]"
+        style={{ borderBottomColor: "#d33131" }}
+      >
+        <MonitorPlay size={20} className="shrink-0" /> Video Tutorial · guru sungguhan, diputar di sini
+      </button>
 
       {/* Puncak perjalanan */}
       <div className="mt-5 flex flex-col items-center text-center">
@@ -3628,7 +3772,36 @@ function ProfileScreen({
           </span>
         </label>
 
-        <p className="mt-4 font-display font-bold">Target harian</p>
+        <p className="mt-4 font-display font-bold">Target menit per hari</p>
+        <p className="text-sm font-semibold text-[var(--dim)]">
+          Api streak hari ini menyala saat target ini tercapai. Yang dihitung waktu belajar aktif
+          (pelajaran, latihan, Bicara, Belajar Verb, Bank Kata, video) — bukan sekadar aplikasi dibuka,
+          dan berhenti sendiri saat layar terkunci atau kamu diam lama. Belum tercapai tidak menghukum apa pun.
+        </p>
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          {DAILY_MINUTE_CHOICES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={state.dailyMinutes === m}
+              aria-label={`Target ${m} menit per hari`}
+              onClick={() => onUpdate((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
+              className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
+                state.dailyMinutes === m
+                  ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                  : "border-[var(--border)] bg-[var(--surface)]"
+              }`}
+            >
+              {m} mnt
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+          Hari ini: {Math.floor(state.today.seconds / 60)} dari {state.dailyMinutes} menit
+          {state.lastStudy === todayKey() ? ` · api streak menyala (${state.streak} hari)` : " · api hari ini belum menyala, pelan saja"}
+        </p>
+
+        <p className="mt-4 font-display font-bold">Target XP harian</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {[15, 30, 50].map((g) => (
             <button
