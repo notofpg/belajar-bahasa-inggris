@@ -36,7 +36,7 @@ import {
 COSTUMES, CostumeContext, Mascot, NamedAvatar, PLAYER_CHARACTERS, PlayerAvatar,
 PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 } from "./Mascot";
-import { biboImg } from "./characters-data";
+import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
 import { listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
@@ -1631,6 +1631,24 @@ function BiboAvatar({ size = 64 }: { size?: number }) {
   );
 }
 
+// Saka: serigala guru Belajar Psikologi. Kartu pintu masuk ketiga di
+// Beranda: satu pintu masuk, tiga aplikasi terpisah.
+function SakaAvatar({ size = 64 }: { size?: number }) {
+  return (
+    <img
+      src={sakaImg}
+      width={size}
+      height={size}
+      alt="Saka, serigala guru Belajar Psikologi"
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className="char-tap shrink-0 select-none object-contain"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 // ============================ BERANDA ============================
 // Satu layar, satu tujuan: sapaan Qori satu baris, pelajaran berikutnya,
 // satu tombol LANJUT MAIN pas jempol, target satu baris. Sisanya
@@ -1855,6 +1873,32 @@ function HomeScreen({
           </span>
         </span>
         <Play size={24} className="shrink-0 text-[#4338ca]" fill="currentColor" />
+      </a>
+
+      <a
+        href="https://belajar-psikologi.vercel.app"
+        target="_blank"
+        rel="noreferrer"
+        aria-label="Buka Belajar Psikologi, aplikasi terpisah kuliah psikologi dan stoik bersama Saka si serigala"
+        className="eq-tile mt-2.5 flex w-full items-center gap-3 bg-[#f5f0ff] p-4 text-left"
+        style={{ borderBottomColor: "#7c3aed" }}
+      >
+        <span className="flex shrink-0 flex-col items-center">
+          <SakaAvatar size={64} />
+          <span className="text-xs font-black leading-tight text-[#7c3aed]">Saka</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[22px] font-bold leading-tight text-[#4c1d95]">
+            Belajar Psikologi
+          </span>
+          <span className="mt-0.5 block font-semibold leading-snug text-[#7c3aed]">
+            Kuliah psikologi dan stoik bareng Saka, belajar mengontrol emosi dan nafsu.
+          </span>
+          <span className="mt-1.5 inline-block rounded-full bg-[#7c3aed] px-3 py-1 font-display text-sm font-bold text-white">
+            Buka aplikasinya
+          </span>
+        </span>
+        <Play size={24} className="shrink-0 text-[#7c3aed]" fill="currentColor" />
       </a>
 
       {nextSteps.length > 1 && (
