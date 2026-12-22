@@ -3,7 +3,7 @@
 // Default DRY-RUN: hanya melaporkan. Pakai --apply untuk benar-benar menyalin.
 // File runtime adapter standalone TIDAK PERNAH ditimpa (progres per Chrome,
 // Gemini dari browser, lepas SDK Muse). Lihat WORKFLOW.md.
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,14 @@ const SHARED = [
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
-  "VideoTutorial.tsx", "video-thumbs.ts",
+  "VideoTutorial.tsx", "video-thumbs.ts", "video-types.ts",
+  // Detail per video (thumbnail + Rangkuman Qori) dimuat satu-satu saat
+  // kartu mendekati layar/diketuk; daftarnya dibaca dari sumber Muse
+  // supaya video baru tidak tertinggal sinkronisasi.
+  ...readdirSync(join(spaceSrc, "video-details"))
+    .filter((n) => /^video-detail-.+\.ts$/.test(n))
+    .sort()
+    .map((n) => `video-details/${n}`),
 ];
 // Runtime adapter standalone: jangan ditimpa sinkronisasi.
 // music-data-*.ts: di Muse berisi URL file audio, di website berisi
@@ -68,7 +75,7 @@ for (const name of SHARED) {
   if (dstBuf && hash(dstBuf) === hash(srcBuf)) { console.log(`SAMA            ${name}  ${hash(srcBuf)}`); same++; continue; }
   console.log(`BERUBAH         ${name}  ${dstBuf ? hash(dstBuf) : "(baru)"} -> ${hash(srcBuf)}`);
   changed++;
-  if (apply) writeFileSync(to, srcBuf);
+  if (apply) { mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, srcBuf); }
 }
 console.log("\nRuntime adapter standalone (tidak ditimpa):");
 for (const name of ADAPTERS) console.log(`  ADAPTER       ${name}${existsSync(join(standaloneSrc, name)) ? "" : "  (HILANG!)"}`);

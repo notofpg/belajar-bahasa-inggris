@@ -1608,6 +1608,7 @@ export function App() {
             musicVolume={state.musicVolume}
             onPlayingChange={setVideoPlaying}
             focusVideoId={teacherVideo?.videoId}
+            initialLevel={nextLesson(state).unit.cefr}
             onTeacherDone={teacherVideo ? () => {
               const id = teacherVideo.checkpointId;
               update((st) => ({ ...st, teacherDone: [...new Set([...(st.teacherDone ?? []), id])] }));
@@ -2708,7 +2709,7 @@ function LearnScreen({
       <button
         type="button"
         onClick={onOpenVideo}
-        aria-label="Buka Video Tutorial, video guru sungguhan untuk pemula yang diputar langsung di dalam aplikasi"
+        aria-label="Buka Video Tutorial, video guru sungguhan level A1 sampai C1 yang diputar langsung di dalam aplikasi"
         className="eq-tile mt-2.5 flex w-full items-center gap-2 bg-[#ffe9e9] px-3.5 py-2.5 text-left font-display font-bold text-[#8c1d1d]"
         style={{ borderBottomColor: "#d33131" }}
       >
