@@ -363,6 +363,7 @@ async function generateVoice(keys, text) {
 }
 
 export default async function handler(req, res) {
+  const handlerStarted = Date.now();
   const keys = ownerKeys();
   if (req.method === "GET") {
     // Hanya jumlah + nama slotnya — nilai key tidak pernah keluar server.
@@ -390,17 +391,18 @@ export default async function handler(req, res) {
     if (body.kind === "tutor") {
       if (!clip(body.message, 600).trim()) return res.status(400).json({ ok: false, note: "Pesan kosong." });
       const out = await generateText(keys, tutorPrompt(body), 512);
-      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs });
+      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs, serverMs: Date.now() - handlerStarted });
     }
     if (body.kind === "coach") {
       if (!clip(body.transcript, 2000).trim()) return res.status(400).json({ ok: false, note: "Transkrip kosong." });
       const out = await generateText(keys, coachPrompt(body), 1024, 26_000);
-      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs });
+      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs, serverMs: Date.now() - handlerStarted });
     }
     if (body.kind === "voice") {
       const text = clip(body.text, 1200).trim();
       if (!text) return res.status(400).json({ ok: false, note: "Teks kosong." });
-      return res.status(200).json(await generateVoice(keys, text));
+      const voice = await generateVoice(keys, text);
+      return res.status(200).json({ ...voice, serverMs: Date.now() - handlerStarted });
     }
     return res.status(400).json({ ok: false, note: "Tugas AI tidak dikenali." });
   } catch (err) {
