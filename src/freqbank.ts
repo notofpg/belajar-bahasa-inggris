@@ -1,12 +1,15 @@
-// Kata Frekuensi (r35): kata bahasa Inggris PALING sering dipakai yang
-// belum ada di Bank Kata lama. Audit r34: seluruh aplikasi hanya 1.288
-// kata unik dan bank lama miring ke frasa akademik, sementara kata
-// dasar seperti day, way, thing, world, life belum diajarkan sama
-// sekali. Kata di sini dipilih dari kosakata frekuensi tinggi yang
-// paling berguna untuk hidup, kerja, dan ngobrol (A1 dulu, naik
-// bertahap), ditulis original untuk aplikasi ini: arti Indonesia,
-// contoh kalimat nyata + terjemahannya, dan bentuk verb 2/3 untuk
-// kata kerja tidak beraturan.
+// Kata Frekuensi (r35 + r43): kata bahasa Inggris PALING sering
+// dipakai yang belum ada di Bank Kata lama. Audit r34: seluruh
+// aplikasi hanya 1.288 kata unik dan bank lama miring ke frasa
+// akademik, sementara kata dasar seperti day, way, thing, world,
+// life belum diajarkan sama sekali. Kata di sini dipilih dari
+// kosakata frekuensi tinggi yang paling berguna untuk hidup, kerja,
+// dan ngobrol (A1 dulu, naik bertahap), ditulis original untuk
+// aplikasi ini: arti Indonesia, contoh kalimat nyata +
+// terjemahannya, dan bentuk verb 2/3 untuk kata kerja.
+// r43: gelombang A1 digenapkan 320 kata (through penutupnya) dan
+// gelombang kedua 192 kata A2 ditambahkan; seluruh 512 kata kini
+// diajarkan berurutan lewat cerita kata satu pintu.
 //
 // Format baris: inggris|arti|contoh|contoh Indonesia[|verb2|verb3]
 // Baris ini digabung ke BANK_WORDS (wordbank.ts) sebagai tema
@@ -335,5 +338,204 @@ until|sampai (waktu)|Wait until tomorrow.|Tunggu sampai besok.
 and|dan|Rice and vegetables are healthy.|Nasi dan sayuran sehat.
 or|atau|Tea or coffee?|Teh atau kopi?
 as|sebagai / seperti|Work as a teacher.|Bekerjalah sebagai guru.
+through|melalui / lewat|Walk through the park to school.|Berjalanlah melalui taman ke sekolah.
+`,
+  // Gelombang frekuensi kedua (r43): 192 kata A2 paling berguna
+  // berikutnya yang belum ada sama sekali di aplikasi (kata kerja
+  // harian, sifat, makanan, benda, keterangan). Urutannya berkelompok
+  // makna supaya tiap 8 kata bisa hidup dalam satu cerita pendek.
+  A2: `
+wake|bangun (dari tidur)|I wake at five every day.|Saya bangun jam lima setiap hari.|woke|woken
+brush|menyikat|Brush your teeth before bed.|Sikat gigimu sebelum tidur.|brushed|brushed
+wash|mencuci|Wash your hands with soap.|Cuci tanganmu dengan sabun.|washed|washed
+tidy|merapikan|Tidy your room every morning.|Rapikan kamarmu setiap pagi.|tidied|tidied
+sweep|menyapu|Sweep the floor after lunch.|Sapulah lantai setelah makan siang.|swept|swept
+mop|mengepel|Mop the kitchen floor today.|Pel lantai dapur hari ini.|mopped|mopped
+fold|melipat|Fold your clothes neatly.|Lipat pakaianmu dengan rapi.|folded|folded
+hang|menggantung|Hang the towel near the window.|Gantung handuknya dekat jendela.|hung|hung
+lock|mengunci|Lock the door before you sleep.|Kunci pintunya sebelum kamu tidur.|locked|locked
+unlock|membuka kunci|Unlock the gate for your mother.|Buka kunci gerbang untuk ibumu.|unlocked|unlocked
+knock|mengetuk|Knock on the door, please.|Ketuk pintunya, ya.|knocked|knocked
+enter|masuk ke|Enter the classroom quietly.|Masuklah ke kelas dengan tenang.|entered|entered
+exit|keluar dari|Exit the bus at the market.|Keluarlah dari bus di pasar.|exited|exited
+cross|menyeberang|Cross the road carefully.|Seberangi jalan dengan hati-hati.|crossed|crossed
+stand|berdiri|Stand near the teacher.|Berdirilah dekat guru.|stood|stood
+sit|duduk|Sit on this chair, please.|Duduklah di kursi ini, ya.|sat|sat
+lie|berbaring|Lie down and rest a little.|Berbaringlah dan istirahat sebentar.|lay|lain
+open|membuka|Open the window for fresh air.|Buka jendelanya untuk udara segar.|opened|opened
+close|menutup|Close the book after reading.|Tutup bukunya setelah membaca.|closed|closed
+push|mendorong|Push the door slowly.|Dorong pintunya pelan-pelan.|pushed|pushed
+bring|membawa (ke sini)|Bring your book tomorrow.|Bawa bukumu besok.|brought|brought
+take|mengambil / membawa|Take one apple from the basket.|Ambil satu apel dari keranjang.|took|taken
+give|memberi|Give the key to your sister.|Berikan kuncinya ke kakakmu.|gave|given
+break|memecahkan / rusak|Do not break the glass.|Jangan memecahkan gelasnya.|broke|broken
+fix|memperbaiki|Fix the bicycle this afternoon.|Perbaiki sepedanya sore ini.|fixed|fixed
+tie|mengikat|Tie your shoes before running.|Ikat sepatumu sebelum berlari.|tied|tied
+untie|melepas ikatan|Untie the rope slowly.|Lepas ikatan talinya pelan-pelan.|untied|untied
+tell|memberi tahu / bercerita|Tell me a short story.|Ceritakan kisah pendek kepadaku.|told|told
+say|mengatakan|Say it again, please.|Katakan sekali lagi, ya.|said|said
+know|tahu / mengenal|I know the answer now.|Saya tahu jawabannya sekarang.|knew|known
+teach|mengajar|Teach me one new word.|Ajari saya satu kata baru.|taught|taught
+welcome|menyambut|Welcome to our village.|Selamat datang di desa kami.|welcomed|welcomed
+ask|bertanya / meminta|Ask the teacher for help.|Mintalah bantuan ke guru.|asked|asked
+shout|berteriak|Do not shout in the library.|Jangan berteriak di perpustakaan.|shouted|shouted
+whisper|berbisik|Whisper the answer to me.|Bisikkan jawabannya kepadaku.|whispered|whispered
+laugh|tertawa|Children laugh at the funny story.|Anak-anak tertawa mendengar cerita lucu itu.|laughed|laughed
+cry|menangis|Babies cry when hungry.|Bayi menangis saat lapar.|cried|cried
+worry|khawatir|Do not worry about the test.|Jangan khawatir soal tesnya.|worried|worried
+enjoy|menikmati|Enjoy your breakfast slowly.|Nikmati sarapanmu pelan-pelan.|enjoyed|enjoyed
+prefer|lebih suka|I prefer tea to coffee.|Saya lebih suka teh daripada kopi.|preferred|preferred
+wish|berharap / menginginkan|I wish you good health.|Saya berharap kamu sehat selalu.|wished|wished
+dream|bermimpi|I dream of speaking English well.|Saya bermimpi bisa bicara bahasa Inggris dengan baik.|dreamed|dreamed
+believe|percaya|Believe in yourself and practise.|Percayalah pada dirimu dan berlatihlah.|believed|believed
+forget|lupa|Do not forget your homework.|Jangan lupa pekerjaan rumahmu.|forgot|forgotten
+describe|menggambarkan / mendeskripsikan|Describe your house in English.|Gambarkan rumahmu dalam bahasa Inggris.|described|described
+repeat|mengulang|Repeat the sentence after me.|Ulangi kalimatnya setelah saya.|repeated|repeated
+translate|menerjemahkan|Translate this word into Indonesian.|Terjemahkan kata ini ke bahasa Indonesia.|translated|translated
+pronounce|mengucapkan (bunyi kata)|Pronounce the word slowly.|Ucapkan kata itu pelan-pelan.|pronounced|pronounced
+fail|gagal|You fail only when you stop trying.|Kamu gagal hanya saat berhenti mencoba.|failed|failed
+win|menang|Our team can win the game.|Tim kami bisa memenangkan pertandingan.|won|won
+lose|kalah / kehilangan|Do not lose your key.|Jangan kehilangan kuncimu.|lost|lost
+choose|memilih|Choose one book to read.|Pilih satu buku untuk dibaca.|chose|chosen
+refuse|menolak|Refuse the gift politely.|Tolak hadiahnya dengan sopan.|refused|refused
+ride|mengendarai / naik|Ride a bicycle to school.|Naiklah sepeda ke sekolah.|rode|ridden
+fly|terbang|Birds fly over the rice field.|Burung terbang di atas sawah.|flew|flown
+sail|berlayar|Boats sail on the calm sea.|Perahu berlayar di laut yang tenang.|sailed|sailed
+climb|memanjat / mendaki|Climb the hill slowly.|Daki bukitnya pelan-pelan.|climbed|climbed
+jump|melompat|Jump over the small stone.|Lompatilah batu kecil itu.|jumped|jumped
+dive|menyelam|Do not dive in shallow water.|Jangan menyelam di air dangkal.|dived|dived
+paint|melukis / mengecat|Paint the wall white.|Cat dindingnya putih.|painted|painted
+talk|berbicara / mengobrol|Talk with your friend every day.|Mengobrollah dengan temanmu setiap hari.|talked|talked
+chat|mengobrol santai|Chat with me after class.|Mengobrol santai denganku setelah kelas.|chatted|chatted
+discuss|mendiskusikan|Discuss the plan together.|Diskusikan rencananya bersama.|discussed|discussed
+complain|mengeluh|Do not complain about small things.|Jangan mengeluh soal hal kecil.|complained|complained
+apologize|meminta maaf|Apologize when you are wrong.|Mintalah maaf saat kamu salah.|apologized|apologized
+thank|berterima kasih|Thank your teacher today.|Berterima kasihlah ke gurumu hari ini.|thanked|thanked
+greet|menyapa|Greet your neighbours warmly.|Sapa tetanggamu dengan hangat.|greeted|greeted
+introduce|memperkenalkan|Introduce yourself to the class.|Perkenalkan dirimu ke kelas.|introduced|introduced
+spring|musim semi|Flowers open in spring.|Bunga mekar di musim semi.
+summer|musim panas|Summer days are long and bright.|Hari musim panas panjang dan terang.
+autumn|musim gugur|Leaves fall in autumn.|Daun berguguran di musim gugur.
+winter|musim dingin|Winter nights are cold.|Malam musim dingin itu dingin.
+vacation|liburan|We visit grandmother on vacation.|Kami mengunjungi nenek saat liburan.
+trip|perjalanan|The trip to the beach was fun.|Perjalanan ke pantai itu menyenangkan.
+tour|wisata / tur|The village tour starts at nine.|Wisata desanya mulai jam sembilan.
+picnic|piknik|We have a picnic under the tree.|Kami piknik di bawah pohon.
+camp|berkemah / perkemahan|We camp near the river.|Kami berkemah dekat sungai.|camped|camped
+museum|museum|The museum shows old photos.|Museum itu memamerkan foto lama.
+park|taman|Children play in the park.|Anak-anak bermain di taman.
+farm|ladang / peternakan|The farm grows rice and corn.|Ladang itu menanam padi dan jagung.
+balcony|balkon|Drink tea on the balcony.|Minumlah teh di balkon.
+camera|kamera|The camera takes clear photos.|Kamera itu mengambil foto yang jernih.
+sale|obral / penjualan|The sale starts on Monday.|Obralnya mulai hari Senin.
+store|toko|The store sells rice and soap.|Toko itu menjual beras dan sabun.
+bakery|toko roti|The bakery opens at dawn.|Toko roti itu buka saat fajar.
+pharmacy|apotek|Buy medicine at the pharmacy.|Belilah obat di apotek.
+guest|tamu|The guest drinks warm tea.|Tamunya minum teh hangat.
+visitor|pengunjung|Every visitor signs the book.|Setiap pengunjung menandatangani buku itu.
+stranger|orang asing|Do not follow a stranger.|Jangan mengikuti orang asing.
+twins|anak kembar|The twins wear the same shirt.|Anak kembar itu memakai baju yang sama.
+tall|tinggi (orang/bangunan)|The tall tree gives shade.|Pohon tinggi itu memberi keteduhan.
+loud|keras (suara)|The loud music hurts my ears.|Musik yang keras itu menyakiti telingaku.
+bright|terang / cerah|The bright morning wakes us.|Pagi yang cerah membangunkan kami.
+dark|gelap|The dark road needs a lamp.|Jalan yang gelap butuh lampu.
+ugly|jelek / buruk rupa|The ugly wall needs paint.|Dinding yang jelek itu butuh cat.
+careful|hati-hati / cermat|Be careful on the wet floor.|Hati-hati di lantai yang basah.
+quick|cepat / segera|Give a quick answer, please.|Berikan jawaban cepat, ya.
+full|penuh|The full basket is heavy.|Keranjang yang penuh itu berat.
+empty|kosong|The empty bottle is light.|Botol kosong itu ringan.
+heavy|berat|The heavy box needs two people.|Kotak berat itu butuh dua orang.
+light|ringan / cahaya|The light bag is easy to carry.|Tas ringan itu mudah dibawa.
+false|salah / palsu|That story is false.|Cerita itu palsu.
+polite|sopan|A polite word opens doors.|Kata yang sopan membuka pintu.
+friendly|ramah|The friendly seller smiles.|Penjual yang ramah itu tersenyum.
+funny|lucu|The funny film makes us laugh.|Film lucu itu membuat kami tertawa.
+serious|serius|This is a serious question.|Ini pertanyaan yang serius.
+interested|tertarik|I am interested in English.|Saya tertarik pada bahasa Inggris.
+sleepy|mengantuk|I feel sleepy after lunch.|Saya merasa mengantuk setelah makan siang.
+awake|terjaga / bangun|The baby is awake now.|Bayinya terjaga sekarang.
+alive|hidup|The old tree is still alive.|Pohon tua itu masih hidup.
+dead|mati|The dead leaf falls down.|Daun mati itu jatuh ke bawah.
+safe|aman|This road is safe at night.|Jalan ini aman di malam hari.
+dangerous|berbahaya|The dangerous river is deep.|Sungai yang berbahaya itu dalam.
+bake|memanggang|Bake the cake for thirty minutes.|Panggang kuenya selama tiga puluh menit.|baked|baked
+fry|menggoreng|Fry the egg in a little oil.|Goreng telurnya dengan sedikit minyak.|fried|fried
+smell|mencium bau / bau|Smell the fresh bread.|Cium bau roti segarnya.|smelled|smelled
+touch|menyentuh|Touch the soft cloth.|Sentuh kain yang lembut itu.|touched|touched
+see|melihat|I see a bird in the tree.|Saya melihat burung di pohon.|saw|seen
+look|melihat / tampak|Look at the board, please.|Lihat ke papan, ya.|looked|looked
+grape|anggur|The grape is sweet and purple.|Anggurnya manis dan ungu.
+melon|melon|The melon is fresh and sweet.|Melonnya segar dan manis.
+cabbage|kubis / kol|Cabbage grows in cool places.|Kubis tumbuh di tempat sejuk.
+spinach|bayam|Spinach is good for your blood.|Bayam baik untuk darahmu.
+bean|kacang (buncis/kacang-kacangan)|The bean plant climbs the fence.|Tanaman kacang itu memanjat pagar.
+pea|kacang polong|A pea is small and green.|Kacang polong itu kecil dan hijau.
+mushroom|jamur|The mushroom grows after rain.|Jamur tumbuh setelah hujan.
+cheese|keju|Cheese on warm bread tastes good.|Keju di roti hangat rasanya enak.
+butter|mentega|Butter melts on hot rice.|Mentega meleleh di nasi panas.
+salad|salad / lalapan|Fresh salad needs clean vegetables.|Salad segar butuh sayuran bersih.
+biscuit|biskuit|One biscuit with tea, please.|Satu biskuit dengan teh, ya.
+candy|permen|Too much candy hurts teeth.|Terlalu banyak permen merusak gigi.
+chocolate|cokelat (makanan)|Chocolate makes children smile.|Cokelat membuat anak-anak tersenyum.
+juice|jus|Orange juice is fresh.|Jus jeruk itu segar.
+pepper|lada / merica|Add pepper to the soup.|Tambahkan lada ke supnya.
+oil|minyak|Oil makes the pan hot and ready.|Minyak membuat wajan panas dan siap.
+sauce|saus|The sauce is spicy and sweet.|Sausnya pedas dan manis.
+beef|daging sapi|Beef soup is warm and rich.|Sup daging sapi itu hangat dan gurih.
+pork|daging babi|Pork is sold at that store.|Daging babi dijual di toko itu.
+shrimp|udang|Shrimp cooks quickly in hot oil.|Udang cepat matang di minyak panas.
+crab|kepiting|The crab walks sideways.|Kepiting berjalan menyamping.
+sheep|domba|The sheep eats grass on the hill.|Domba itu makan rumput di bukit.
+deer|rusa|The deer runs into the forest.|Rusa itu berlari ke hutan.
+fox|rubah|A fox hides behind the tree.|Seekor rubah bersembunyi di belakang pohon.
+wolf|serigala|The wolf howls at the moon.|Serigala melolong ke bulan.
+tongue|lidah|The tongue tastes sweet and salty.|Lidah mengecap manis dan asin.
+coat|mantel|Wear a coat in cold weather.|Pakai mantel di cuaca dingin.
+gloves|sarung tangan|Gloves keep hands warm.|Sarung tangan menjaga tangan tetap hangat.
+scarf|syal|The scarf is soft and red.|Syalnya lembut dan merah.
+belt|ikat pinggang|The belt is too long.|Ikat pinggangnya terlalu panjang.
+pocket|saku|Keep the key in your pocket.|Simpan kuncinya di sakumu.
+button|kancing / tombol|Press the button once.|Tekan tombolnya sekali.
+zipper|ritsleting|The zipper on my bag is broken.|Ritsleting tas saya rusak.
+toothpaste|pasta gigi|Put toothpaste on the brush.|Taruh pasta gigi di sikatnya.
+shampoo|sampo|Shampoo makes hair clean.|Sampo membuat rambut bersih.
+comb|sisir|Use a comb after washing hair.|Pakai sisir setelah keramas.
+storm|badai|The storm brings heavy rain.|Badai membawa hujan deras.
+animal|hewan|Every animal needs water.|Setiap hewan butuh air.
+plant|tanaman|The plant grows toward the sun.|Tanaman itu tumbuh ke arah matahari.
+lesson|pelajaran|The lesson starts with a story.|Pelajaran dimulai dengan cerita.
+sentence|kalimat|Write one sentence every day.|Tulis satu kalimat setiap hari.
+email|surel / email|Send the email tonight.|Kirim emailnya malam ini.
+address|alamat|Write your address clearly.|Tulis alamatmu dengan jelas.
+rarely|jarang|We rarely eat out.|Kami jarang makan di luar.
+later|nanti / kemudian|See you later today.|Sampai jumpa nanti hari ini.
+everywhere|di mana-mana|Books are everywhere in her room.|Buku ada di mana-mana di kamarnya.
+somewhere|di suatu tempat|The key is somewhere here.|Kuncinya di suatu tempat di sini.
+anywhere|di mana pun|You can study anywhere.|Kamu bisa belajar di mana pun.
+nowhere|tidak di mana pun|The cat is nowhere in the house.|Kucingnya tidak ada di mana pun di rumah.
+upstairs|di lantai atas|My room is upstairs.|Kamar saya di lantai atas.
+downstairs|di lantai bawah|Breakfast is downstairs.|Sarapan ada di lantai bawah.
+quickly|dengan cepat|Answer quickly, please.|Jawablah dengan cepat, ya.
+slowly|dengan pelan|Speak slowly for beginners.|Bicaralah dengan pelan untuk pemula.
+carefully|dengan hati-hati|Walk carefully on wet stones.|Berjalanlah dengan hati-hati di batu basah.
+quietly|dengan tenang / diam-diam|Read quietly in the library.|Bacalah dengan tenang di perpustakaan.
+loudly|dengan keras (suara)|Do not speak loudly at night.|Jangan bicara dengan keras di malam hari.
+happily|dengan gembira|Children play happily outside.|Anak-anak bermain dengan gembira di luar.
+easily|dengan mudah|You can learn easily, step by step.|Kamu bisa belajar dengan mudah, selangkah demi selangkah.
+even|bahkan|Even a small step counts.|Bahkan langkah kecil pun berarti.
+almost|hampir|It is almost time to sleep.|Sudah hampir waktunya tidur.
+quite|cukup / lumayan|The soup is quite hot.|Supnya cukup panas.
+rather|agak / lebih baik|I would rather walk than ride.|Saya lebih baik berjalan daripada naik kendaraan.
+pretty|cantik / cukup|The pretty garden smells sweet.|Kebun yang cantik itu baunya harum.
+fairly|cukup / lumayan|The test was fairly easy.|Tesnya lumayan mudah.
+enough|cukup|Five minutes is enough to start.|Lima menit cukup untuk mulai.
+nearly|hampir|We are nearly home now.|Kita hampir sampai rumah sekarang.
+hardly|hampir tidak|I can hardly hear you.|Saya hampir tidak bisa mendengarmu.
+barely|nyaris tidak|We barely caught the bus.|Kami nyaris tidak keburu busnya.
+second|kedua / detik|The second lesson is easier.|Pelajaran kedua lebih mudah.
+third|ketiga|The third word is difficult.|Kata ketiga itu sulit.
+fourth|keempat|The fourth day feels better.|Hari keempat terasa lebih baik.
+fifth|kelima|The fifth sentence is yours.|Kalimat kelima adalah milikmu.
+sixth|keenam|The sixth step is speaking.|Langkah keenam adalah berbicara.
 `,
 };

@@ -864,34 +864,36 @@ export type BankWord = {
 };
 
 /**
- * Gelombang Kata Frekuensi (r35): 319 kata paling sering dipakai yang
- * dulu belum ada sama sekali di aplikasi (day, way, thing, world,
- * life, become, show, hear, big, small, ...). Urutannya urutan
+ * Gelombang Kata Frekuensi (r35 + r43): 512 kata paling sering
+ * dipakai yang dulu belum ada sama sekali di aplikasi (day, way,
+ * thing, world, life, become, show, hear, big, small, ... lalu
+ * gelombang A2 wake, brush, know, say, see, ...). Urutannya urutan
  * kegunaan: checkpoint "Kata Paling Sering" mengajarkannya berurutan
- * 8 kata per sesi di satu pintu, sisanya antre gelombang berikutnya
- * sambil tetap bisa ditemui di Bank Kata dan Latihan.
+ * 8 kata per sesi cerita di satu pintu, dan kata yang sama bisa
+ * ditemui di Bank Kata dan Latihan.
  * Tema ini SENGAJA bukan BANK_THEMES: tema di sana otomatis jadi unit
  * peta, dan menambah unit menggeser indeks pelajaran lama.
  */
 export const FREQ_THEME_ID = "frekuensi";
-export const FREQ_BANK_WORDS: BankWord[] = (FREQ_RAW.A1 ?? "")
-  .trim()
-  .split("\n")
-  .filter(Boolean)
-  .map((line) => {
-    const p = line.split("|");
-    return {
-      en: p[0] ?? "",
-      id: p[1] ?? "",
-      example: p[2] ?? "",
-      exampleId: p[3] ?? "",
-      level: "A1" as BankLevel,
-      themeId: FREQ_THEME_ID,
-      themeTitle: "Kata Frekuensi",
-      v2: p[4],
-      v3: p[5],
-    };
-  });
+export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2"] as BankLevel[])
+  .flatMap((level) => (FREQ_RAW[level] ?? "")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const p = line.split("|");
+      return {
+        en: p[0] ?? "",
+        id: p[1] ?? "",
+        example: p[2] ?? "",
+        exampleId: p[3] ?? "",
+        level,
+        themeId: FREQ_THEME_ID,
+        themeTitle: "Kata Frekuensi",
+        v2: p[4],
+        v3: p[5],
+      };
+    }));
 
 export const BANK_WORDS: BankWord[] = [
   ...BANK_THEMES.flatMap((theme) =>
