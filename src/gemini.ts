@@ -121,9 +121,11 @@ export const AI_TOTAL_BUDGET_MS = 20_000;
 export const AI_USER_KEY_BUDGET_MS = 12_000;
 export const AI_COACH_TOTAL_BUDGET_MS = 30_000;
 export const AI_COACH_USER_KEY_BUDGET_MS = 18_000;
-/** r26: model pertama 3,5 detik belum menjawab → model kedua jalan
- *  bersamaan, yang selesai duluan dipakai, yang kalah dibatalkan. */
-export const AI_HEDGE_DELAY_MS = 3_500;
+/** r26/r33: model pertama 2,5 detik belum menjawab → model kedua jalan
+ *  bersamaan, yang selesai duluan dipakai, yang kalah dibatalkan.
+ *  Terukur live jawaban normal 0,7-2,7 detik; hedge 3,5 detik terlalu
+ *  sabar untuk ekor lambatnya. */
+export const AI_HEDGE_DELAY_MS = 2_500;
 
 export interface AiCallOptions {
   json?: boolean;
@@ -314,7 +316,7 @@ export async function generateWithGemini(
   const timeoutMs = Math.min(AI_ATTEMPT_TIMEOUT_MS, remaining);
   const thinking = noThinkingModels.has(model) ? undefined : fastThinkingConfig(model);
   const call = (withThinking: boolean, callTimeoutMs: number) => {
-    const generationConfig: Record<string, unknown> = {};
+    const generationConfig: Record<string, unknown> = { temperature: 0.2 };
     if (opts?.json) generationConfig.responseMimeType = "application/json";
     if (opts?.maxOutputTokens) generationConfig.maxOutputTokens = opts.maxOutputTokens;
     if (withThinking && thinking) generationConfig.thinkingConfig = thinking;
@@ -364,8 +366,8 @@ export async function generateWithGemini(
 }
 
 /**
- * Generate dengan fallback model terurut + hedge (r26): model terukur
- * tercepat duluan; 3,5 detik belum menjawab, model kedua ikut jalan
+ * Generate dengan fallback model terurut + hedge (r26/r33): model
+ * terukur tercepat duluan; 2,5 detik belum menjawab, model kedua jalan
  * dan yang selesai duluan dipakai (yang kalah dibatalkan). Error
  * auth/kuota berhenti di key ini. Satu tenggat untuk semuanya.
  */
@@ -502,12 +504,77 @@ export type AiVoiceResult =
   | { ok: true; audioBase64: string; sampleRate: number; model: string }
   | { ok: false; note: string };
 
-export async function synthesizeGeminiVoice(key: string, text: string): Promise<AiVoiceResult> {
+export const FAST_TTS_MODELS = [
+  "gemini-3.8-flash-lite-tts",
+  "gemini-2.5-flash-preview-tts",
+];
+
+/**
+ * r33: model suara tercepat yang terbukti menjawab dipanggil langsung,
+ * bukan ListModels di depan (sama seperti AI bawaan r29). ListModels
+ * hanya cadangan bila kandidat cepat 404 semua. Satu tenggat untuk
+ * seluruh rantai (bawaan 12 detik) supaya tidak menumpuk penantian.
+ */
+export async function synthesizeGeminiVoice(
+  key: string, text: string, opts?: { deadline?: number },
+): Promise<AiVoiceResult> {
+  const deadline = opts?.deadline ?? Date.now() + 12_000;
   const cacheId = key.trim().slice(-6);
-  let models = ttsModelCache.get(cacheId);
-  if (!models) {
+  let models = ttsModelCache.get(cacheId) ?? [...FAST_TTS_MODELS];
+  let discovered = ttsModelCache.has(cacheId);
+  let lastNote = "Suara AI belum berhasil dibuat.";
+  for (;;) {
+    let saw404 = false;
+    for (const model of models.slice(0, 2)) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 500) {
+        return {
+          ok: false,
+          note: "Suara AI lama dibuat, jadi aplikasi berhenti menunggu dan suara perangkat yang bicara. Coba lagi sebentar lagi.",
+        };
+      }
+      try {
+        const res = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST",
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
+            },
+          }),
+        }, Math.min(10_000, remaining));
+        if (!res.ok) {
+          const d = errorDiagnostic(res.status);
+          lastNote = `${d.title}. ${d.fix}`;
+          if (res.status === 404) saw404 = true;
+          if ([401, 403, 429].includes(res.status)) return { ok: false, note: lastNote };
+          continue;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[];
+        };
+        const inline = data.candidates?.[0]?.content?.parts
+          ?.find((part) => part.inlineData?.data)?.inlineData;
+        if (!inline?.data) {
+          lastNote = "Model suara AI menjawab tanpa audio. Coba lagi sebentar lagi.";
+          continue;
+        }
+        const rate = Number(inline.mimeType?.match(/rate=(\d+)/)?.[1] ?? 24000) || 24000;
+        return { ok: true, audioBase64: inline.data, sampleRate: rate, model };
+      } catch (err) {
+        lastNote = err instanceof GeminiTimeoutError
+          ? "Suara AI lama dibuat, jadi aplikasi berhenti menunggu dan suara perangkat yang bicara. Coba lagi sebentar lagi."
+          : "Tidak bisa menghubungi Google untuk suara AI. Periksa internetmu.";
+        if (err instanceof GeminiTimeoutError) return { ok: false, note: lastNote };
+      }
+    }
+    if (discovered || !saw404 || deadline - Date.now() <= 1_500) break;
+    discovered = true;
     try {
-      const res = await geminiFetch(key, "/models?pageSize=200");
+      const res = await geminiFetch(
+        key, "/models?pageSize=200", undefined,
+        Math.min(4_000, Math.max(500, deadline - Date.now() - 500)));
       if (!res.ok) {
         const d = errorDiagnostic(res.status);
         return { ok: false, note: `${d.title}. ${d.fix}` };
@@ -515,53 +582,17 @@ export async function synthesizeGeminiVoice(key: string, text: string): Promise<
       const data = (await res.json().catch(() => ({}))) as { models?: GeminiModel[] };
       models = rankTtsModels((data.models ?? [])
         .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
-        .map((m) => m.name.replace(/^models\//, "")));
+        .map((m) => m.name.replace(/^models\//, "")))
+        .filter((m) => !FAST_TTS_MODELS.includes(m));
       ttsModelCache.set(cacheId, models);
+      if (models.length === 0) {
+        return {
+          ok: false,
+          note: "Key Gemini-mu belum punya model suara AI (TTS) di daftar model Google, jadi materi dibacakan suara perangkat.",
+        };
+      }
     } catch {
       return { ok: false, note: "Tidak bisa menghubungi Google untuk suara AI. Periksa internetmu." };
-    }
-  }
-  if (models.length === 0) {
-    return {
-      ok: false,
-      note: "Key Gemini-mu belum punya model suara AI (TTS) di daftar model Google, jadi materi dibacakan suara perangkat.",
-    };
-  }
-  let lastNote = "Suara AI belum berhasil dibuat.";
-  for (const model of models.slice(0, 2)) {
-    try {
-      const res = await geminiFetch(key, `/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
-          },
-        }),
-      }, 10_000);
-      if (!res.ok) {
-        const d = errorDiagnostic(res.status);
-        lastNote = `${d.title}. ${d.fix}`;
-        if ([401, 403, 429].includes(res.status)) break;
-        continue;
-      }
-      const data = (await res.json().catch(() => ({}))) as {
-        candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[];
-      };
-      const inline = data.candidates?.[0]?.content?.parts
-        ?.find((part) => part.inlineData?.data)?.inlineData;
-      if (!inline?.data) {
-        lastNote = "Model suara AI menjawab tanpa audio. Coba lagi sebentar lagi.";
-        continue;
-      }
-      const rate = Number(inline.mimeType?.match(/rate=(\d+)/)?.[1] ?? 24000) || 24000;
-      return { ok: true, audioBase64: inline.data, sampleRate: rate, model };
-    } catch (err) {
-      lastNote = err instanceof GeminiTimeoutError
-        ? "Suara AI lama dibuat (lebih dari 10 detik), jadi aplikasi berhenti menunggu dan suara perangkat yang bicara."
-        : "Tidak bisa menghubungi Google untuk suara AI. Periksa internetmu.";
-      if (err instanceof GeminiTimeoutError) break;
     }
   }
   return { ok: false, note: lastNote };

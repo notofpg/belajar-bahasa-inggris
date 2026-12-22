@@ -229,6 +229,9 @@ export function rankChatModels(provider: Provider, ids: string[]): string[] {
     if (/mini|flash|haiku|lite|small|8b|instant/.test(s)) value += 40;
     if (/sonnet|gpt-4o|llama-3\.3|70b/.test(s)) value += 20;
     if (/opus|o1|o3|pro|405b|120b/.test(s)) value -= 15;
+    // r33: model reasoning berpikir lama; koreksi pemula butuh model
+    // chat kecil yang langsung menjawab.
+    if (/^(o1|o3|o4)(-|$)|gpt-oss|reasoning|thinking/.test(s)) value -= 30;
     if (/preview|exp|beta|alpha/.test(s)) value -= 25;
     if (provider === "openrouter" && /:free$/.test(s)) value += 10;
     const version = s.match(/(\d+(?:\.\d+)?)/);
@@ -276,6 +279,7 @@ async function chatOnce(
         body: JSON.stringify({
           model,
           max_tokens: maxTokens ?? 1024,
+          temperature: 0.2,
           messages: [{ role: "user", content: prompt }],
         }),
       }, timeoutMs);
@@ -286,6 +290,7 @@ async function chatOnce(
         body: JSON.stringify({
           model,
           messages: [{ role: "user", content: prompt }],
+          temperature: 0.2,
           ...(maxTokens ? { max_tokens: maxTokens } : {}),
         }),
       }, timeoutMs);

@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r32");
+  assert.equal(g.APP_VERSION, "2026.12.22-r33");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -484,7 +484,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r32");
+  assert.equal(g.APP_VERSION, "2026.12.22-r33");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -549,7 +549,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r33"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -597,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r33"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -677,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r32");
+  assert.equal(g.APP_VERSION, "2026.12.22-r33");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -692,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan soal:"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r33"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r32");
+  assert.equal(g.APP_VERSION, "2026.12.22-r33");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -725,5 +725,104 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r33"));
+});
+
+
+test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", async () => {
+  const { readFileSync } = await import("node:fs");
+  const {
+    offlinePatternCorrection, normalizeTutorReply, normalizeCoachEval,
+  } = await import("../src/api.ts");
+  const { AI_HEDGE_DELAY_MS } = await import("../src/gemini.ts");
+  assert.equal(AI_HEDGE_DELAY_MS, 2_500);
+
+  // Koreksi offline tidak lagi salah arah pada pola pemula umum.
+  assert.equal(
+    offlinePatternCorrection("I am go to market yesterday").correction,
+    "I went to market yesterday.");
+  assert.equal(
+    offlinePatternCorrection("She don't like rice because she is eat bread every day").correction,
+    "She doesn't like rice because she eats bread every day.");
+  assert.equal(
+    offlinePatternCorrection("I very happy today because I can buys medicine").correction,
+    "I am very happy today because I can buy medicine.");
+  assert.equal(
+    offlinePatternCorrection("Yesterday I go to school and I see my friend").correction,
+    "Yesterday I went to school and I saw my friend.");
+  assert.equal(offlinePatternCorrection("I did went home").correction, "I did go home.");
+  assert.equal(
+    offlinePatternCorrection("My name Budi and I from Indonesia").correction,
+    "My name is Budi and I am from Indonesia.");
+
+  // Normalisasi: natural kembar dibuang, drill kode jadi instruksi nyata.
+  const tutor = normalizeTutorReply({
+    reply: "Good try!", correction: "I went home yesterday.",
+    explanation_id: "Yesterday pakai verb 2.", natural: "I went home yesterday.",
+  }, "I go home yesterday");
+  assert.equal(tutor.natural, "");
+  assert.equal(normalizeTutorReply({ reply: "" }, "hi"), null);
+  const coach = normalizeCoachEval({
+    summary_id: "Jelas.", natural_version: "I live in a village.",
+    drill_id: "intro_01_review", grammar_label: "aneh",
+    mistakes: [{ wrong: "I am live", correct: "I live", why_id: "Tanpa am." }],
+  });
+  assert.equal(coach.grammar_label, "Cukup");
+  assert.ok(coach.drill_id.includes("Ucapkan kalimat ini"));
+  assert.equal(normalizeCoachEval({ summary_id: "x" }), null);
+
+  // Server AI bawaan: jawaban bentuk salah ditolak, model berikut menjawab.
+  process.env.GEMINI_API_KEY_1 = "fake-key-r33-333333";
+  delete process.env.GEMINI_API_KEY_2;
+  delete process.env.GEMINI_API_KEY_3;
+  delete process.env.GEMINI_API_KEY;
+  let textCalls = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const json = (status, obj) => ({ status, json: async () => obj });
+    const body = JSON.parse(opts.body ?? "{}");
+    assert.equal(body.generationConfig.temperature, 0.2);
+    textCalls += 1;
+    const payload = textCalls === 1
+      ? { reply: "", correction: "", explanation_id: "", natural: "" }
+      : {
+          reply: "Good try! What did you buy?",
+          correction: "I went to the market yesterday.",
+          explanation_id: "Yesterday pakai verb 2: went.",
+          natural: "I went to the market yesterday.",
+        };
+    return json(200, { candidates: [{ content: { parts: [
+      { text: JSON.stringify(payload) },
+    ] } }] });
+  };
+  try {
+    const handler = (await import("../api/ai.js?r33")).default;
+    const res = {
+      statusCode: 0, body: null,
+      status(c) { this.statusCode = c; return this; },
+      json(b) { this.body = b; return this; },
+    };
+    await handler({
+      method: "POST", headers: { "x-forwarded-for": "10.0.0.33" },
+      body: { kind: "tutor", message: "I am go to market yesterday", mode: "beginner" },
+    }, res);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.data.correction, "I went to the market yesterday.");
+    assert.equal(res.body.data.natural, "");
+    assert.equal(textCalls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY_1;
+  }
+
+  // Suara key pengguna tidak mengambil ListModels di depan.
+  const geminiSrc = readFileSync(new URL("../src/gemini.ts", import.meta.url), "utf8");
+  assert.ok(geminiSrc.includes("FAST_TTS_MODELS"));
+  assert.ok(geminiSrc.includes("gemini-3.8-flash-lite-tts"));
+  const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
+  assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2026.12.22-r33");
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r33"));
 });
