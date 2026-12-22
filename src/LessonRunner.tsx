@@ -1269,7 +1269,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         </div>
       ) : (
         <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
-          Suara AI natural hanya bila API key Gemini aktif di Profil. Tanpa key, yang bicara suara perangkat terbaik di HP ini.
+          Suara AI natural hanya bila API key Gemini aktif. Tanpa key, yang bicara suara perangkat terbaik di HP ini.
         </p>
       )}
       {phase === "membaca" && (

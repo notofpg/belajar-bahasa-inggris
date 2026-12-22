@@ -557,7 +557,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
     assert.ok(app.includes(label), label);
   }
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
-  assert.ok(runner.includes("Suara AI natural hanya bila API key Gemini aktif di Profil"));
+  assert.ok(runner.includes("Suara AI natural hanya bila API key Gemini aktif"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r28"));
