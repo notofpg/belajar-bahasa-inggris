@@ -770,6 +770,11 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   assert.equal(coach.grammar_label, "Cukup");
   assert.ok(coach.drill_id.includes("Ucapkan kalimat ini"));
   assert.equal(normalizeCoachEval({ summary_id: "x" }), null);
+  assert.equal(normalizeCoachEval({
+    summary_id: "Jelas.", natural_version: "I live in a village.",
+    clarity_note: "Pengucapan kata-katanya cukup jelas.",
+    fluency_note: "Lancar meskipun ada beberapa jeda.",
+  }), null);
 
   // Server AI bawaan: jawaban bentuk salah ditolak, model berikut menjawab.
   process.env.GEMINI_API_KEY_1 = "fake-key-r33-333333";
