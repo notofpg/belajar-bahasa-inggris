@@ -1202,32 +1202,59 @@ export function readingById(id: string): GradedReading | undefined {
   return READINGS.find((r) => r.id === id);
 }
 
+function focusWordIn(text: string, word: string): boolean {
+  const w = word.trim().toLowerCase();
+  if (!w) return false;
+  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stem = w.endsWith("y") ? `${esc.slice(0, -1)}(?:y|ies|ied)` : esc;
+  return new RegExp(`(^|[^a-z'])${stem}(?:s|es|d|ed|ing)?([^a-z']|$)`, "i")
+    .test(text);
+}
+
+/** Kata ulangan (SRS) yang benar-benar muncul di bacaan ini (r40). */
+export function readingFocusWords(
+  r: GradedReading, focusWords: readonly string[] = [],
+): string[] {
+  const text = [
+    ...r.paragraphs,
+    ...r.gloss.flatMap((g) => [g.en, g.example]),
+  ].join(" ");
+  return [...new Set(focusWords.filter((w) => focusWordIn(text, w)))];
+}
+
 /**
- * Bacaan berikutnya untuk satu pintu Reading Corner: teks pertama yang
- * belum selesai pada level pengguna; bila level itu tuntas, naik ke
- * level berikutnya; bila semua tuntas, kembali ke teks pertama level
- * pengguna untuk diulang. Tidak pernah mengunci: daftar lengkap tetap
- * bisa dipilih sendiri di bawah tombol utama.
+ * Bacaan berikutnya untuk satu pintu Reading Corner: teks belum
+ * selesai pada level pengguna; bila ada kata ulangan SRS, teks
+ * selevel yang memuat kata ulangan terbanyak dipilih lebih dulu
+ * (r40) supaya kata itu muncul lagi saat membaca sungguhan. Bila
+ * level itu tuntas, naik ke level berikutnya; bila semua tuntas,
+ * kembali ke level pengguna untuk diulang. Tidak pernah mengunci.
  */
 export function nextReading(
   doneIds: readonly string[],
   level: ReadingLevel,
+  focusWords: readonly string[] = [],
 ): GradedReading {
   const done = new Set(doneIds);
   const start = Math.max(0, READING_LEVELS.indexOf(level));
-  for (let i = start; i < READING_LEVELS.length; i += 1) {
-    const found = READINGS.find(
-      (r) => r.level === READING_LEVELS[i] && !done.has(r.id),
-    );
-    if (found) return found;
+  const order = [
+    ...READING_LEVELS.slice(start),
+    ...READING_LEVELS.slice(0, start),
+  ];
+  for (const lv of order) {
+    const candidates = READINGS.filter(
+      (r) => r.level === lv && !done.has(r.id));
+    if (candidates.length === 0) continue;
+    if (focusWords.length === 0) return candidates[0] as GradedReading;
+    return [...candidates].sort((a, b) =>
+      readingFocusWords(b, focusWords).length
+      - readingFocusWords(a, focusWords).length)[0] as GradedReading;
   }
-  for (let i = 0; i < start; i += 1) {
-    const found = READINGS.find(
-      (r) => r.level === READING_LEVELS[i] && !done.has(r.id),
-    );
-    if (found) return found;
+  const own = READINGS.filter((r) => r.level === level);
+  if (focusWords.length > 0 && own.length > 0) {
+    return [...own].sort((a, b) =>
+      readingFocusWords(b, focusWords).length
+      - readingFocusWords(a, focusWords).length)[0] as GradedReading;
   }
-  return (
-    READINGS.find((r) => r.level === level) ?? (READINGS[0] as GradedReading)
-  );
+  return own[0] ?? (READINGS[0] as GradedReading);
 }

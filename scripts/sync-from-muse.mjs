@@ -19,6 +19,7 @@ const SHARED = [
   "reading.ts", "WritingStudio.tsx", "writing.ts",
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
+  "vocabstories.ts",
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
   "VideoTutorial.tsx", "video-thumbs.ts", "video-types.ts",
   // Detail per video (thumbnail + Rangkuman Qori) dimuat satu-satu saat

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r39";
+export const APP_VERSION = "2026.12.22-r40";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -34,6 +34,11 @@ export type SrsItem = {
   seen: number;
   correct: number;
   wrong: number;
+  /** Jawaban terakhir (r40): mencegah salah-lalu-benar dalam sesi
+   *  yang sama dianggap ingatan berjeda dan melompat kotak. State
+   *  lama tanpa field ini tetap valid. */
+  lastAt?: number;
+  lastCorrect?: boolean;
 };
 
 export type HistoryItem = {
@@ -314,6 +319,12 @@ export function normalizeState(raw: unknown): GameState {
         seen: clampInt(v.seen, 0, 100000, 1),
         correct: clampInt(v.correct, 0, 100000, 0),
         wrong: clampInt(v.wrong, 0, 100000, 0),
+        ...(typeof v.lastAt === "number" && Number.isFinite(v.lastAt)
+          ? { lastAt: clampInt(v.lastAt, 0, Date.now() + 400 * 86400000, 0) }
+          : {}),
+        ...(typeof v.lastCorrect === "boolean"
+          ? { lastCorrect: v.lastCorrect }
+          : {}),
       };
     })
     .filter((m): m is SrsItem => m !== null);
@@ -1091,6 +1102,33 @@ export function dueSrs(s: GameState, now = Date.now()): SrsItem[] {
     .sort((a, b) => b.wrong - a.wrong || a.due - b.due);
 }
 
+/**
+ * Kata/frasa pendek yang sedang diulang (r40): jatuh tempo dulu,
+ * lalu yang paling dekat jadwalnya. Dipakai supaya kata yang sama
+ * muncul lagi di bicara, percakapan, bacaan, tulisan, dan tutor —
+ * bukan hanya di Review Ingatan. Kalimat utuh tidak ikut.
+ */
+export function srsFocusWords(
+  s: GameState, limit = 12, now = Date.now(),
+): string[] {
+  const seen = new Set<string>();
+  return [...(s.srs ?? [])]
+    .filter((m) => m.en.trim().split(/\s+/).length <= 3
+      && !/[.!?]$/.test(m.en.trim()))
+    .sort((a, b) =>
+      Number(b.due <= now) - Number(a.due <= now)
+      || b.wrong - a.wrong
+      || a.due - b.due)
+    .map((m) => m.en)
+    .filter((en) => {
+      const key = en.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, Math.max(0, limit));
+}
+
 /** Kompatibilitas lama: kesalahan jatuh tempo (untuk hearts/teks lama). */
 export function dueMistakes(s: GameState, now = Date.now()): Mistake[] {
   return s.mistakes
@@ -1126,6 +1164,7 @@ export function recordSrsAnswer(
       lessonId: item.lessonId ?? "", box: 0,
       due: correct ? now + SRS_INTERVAL_HOURS[0]! * 3600000 : now,
       seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
+      lastAt: now, lastCorrect: correct,
     };
     return [...srs, fresh].slice(-800);
   }
@@ -1137,14 +1176,41 @@ export function recordSrsAnswer(
       seen: m.seen + 1,
       correct: m.correct + (correct ? 1 : 0),
       wrong: m.wrong + (correct ? 0 : 1),
+      lastAt: now, lastCorrect: correct,
     };
     if (!correct) {
       return { ...base, box: 0, due: opts.isReview ? now + 3600000 : now };
+    }
+    // r40: benar sesudah salah terakhir BUKAN bukti ingatan berjeda,
+    // walaupun due sudah lewat (salah membuat due=sekarang/+1 jam).
+    // Jadwal mulai lagi dari 8 jam di kotak 0; kotak hanya naik bila
+    // jawaban sebelumnya juga benar dan jeda sungguhan sudah lewat.
+    if (m.lastCorrect === false) {
+      return { ...base, box: 0, due: now + SRS_INTERVAL_HOURS[0]! * 3600000 };
     }
     if (m.due > now) return base; // belum jatuh tempo: jadwal tidak berubah
     const box = Math.min(SRS_INTERVAL_HOURS.length - 1, m.box + 1);
     return { ...base, box, due: now + SRS_INTERVAL_HOURS[box]! * 3600000 };
   });
+}
+
+/**
+ * Kata yang baru DIAJARKAN (mis. muncul di cerita) tetapi belum terbukti
+ * diingat: masuk antrean ulangan sekarang, tanpa dicatat benar/salah dan
+ * tanpa menaikkan interval. Bukti ingatan datang dari review berikutnya.
+ */
+export function scheduleTaughtSrs(
+  srs: SrsItem[],
+  item: { en: string; id: string; type: string; lessonId?: string },
+  now = Date.now(),
+): SrsItem[] {
+  const key = item.en.toLowerCase();
+  if (srs.some((m) => m.key === key)) return srs;
+  return [...srs, {
+    key, en: item.en, id: item.id, type: item.type,
+    lessonId: item.lessonId ?? "", box: 0, due: now,
+    seen: 0, correct: 0, wrong: 0, lastAt: now, lastCorrect: false,
+  }].slice(-800);
 }
 
 // ============================ EXPORT / IMPORT PROGRES ============================

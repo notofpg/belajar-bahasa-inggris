@@ -8,13 +8,14 @@ import { api, type ApiResponse } from "./api";
 const FIELDS = {
   writingEvaluate: { text: { name: "text", maxLength: 2600, required: true } },
 };
-import { difficultyLabel, type GameState } from "./game";
+import { difficultyLabel, srsFocusWords, type GameState } from "./game";
 import { MateriDibacakan } from "./LessonRunner";
 import { SpeechRow } from "./Mascot";
 import { stopSpeaking } from "./speech";
 import {
   WRITING_GENRE_LABEL, WRITING_LEVELS, WRITING_STATS, WRITING_TASKS,
-  checkWriting, nextWriting, writingById, writingWordCount,
+  checkWriting, nextWriting, writingById, writingFocusWords,
+  writingUsesFocusWord, writingWordCount,
   type WritingCheckResult, type WritingLevel, type WritingTask,
 } from "./writing";
 
@@ -28,7 +29,7 @@ import {
 // permintaan jaringan sebelum tombol AI/dengar diketuk.
 
 type Step = "contoh" | "tulis" | "umpan" | "revisi" | "selesai";
-type HelpTab = "awalan" | "kata" | "penghubung";
+type HelpTab = "ulangan" | "awalan" | "kata" | "penghubung";
 type AiResult = ApiResponse<typeof api, "writingEvaluate">;
 
 export type WritingReviewItem = { en: string; id: string; correct: boolean };
@@ -97,7 +98,14 @@ export function WritingStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, current?.id, step]);
 
-  const next = nextWriting(doneIds, myLevel);
+  const focusWords = useMemo(() => srsFocusWords(state, 12), [state]);
+  const focusItems = useMemo(() => focusWords.flatMap((en) => {
+    const item = (state.srs ?? []).find(
+      (m) => m.en.toLowerCase() === en.toLowerCase());
+    return item ? [{ en: item.en, id: item.id }] : [];
+  }), [focusWords, state.srs]);
+  const next = nextWriting(doneIds, myLevel, focusWords);
+  const nextFocus = writingFocusWords(next, focusWords);
   const allDone = doneIds.length >= WRITING_TASKS.length;
   const live = current ? checkWriting(current, text) : null;
 
@@ -170,9 +178,15 @@ export function WritingStudio({
   }
 
   function buildReviewItems(task: WritingTask): WritingReviewItem[] {
-    const items: WritingReviewItem[] = task.review.map((r) => ({
-      en: r.en, id: r.id, correct: true,
-    }));
+    // Kata ulangan yang benar-benar dipakai di tulisan akhir dihitung
+    // sebagai ingatan yang terbukti, jadi jadwal SRS-nya diperbarui.
+    const usedFocus = focusItems
+      .filter((item) => writingUsesFocusWord(text, item.en))
+      .map((item) => ({ ...item, correct: true }));
+    const items: WritingReviewItem[] = [
+      ...usedFocus,
+      ...task.review.map((r) => ({ en: r.en, id: r.id, correct: true })),
+    ];
     const finalIds = new Set((finalResult?.issues ?? []).map((i) => i.id));
     for (const issue of firstResult?.issues ?? []) {
       if (!issue.wrong || !issue.correct) continue;
@@ -201,7 +215,7 @@ export function WritingStudio({
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).slice(0, 8);
+    }).slice(0, 10);
   }
 
   function finishTask() {
@@ -273,6 +287,11 @@ export function WritingStudio({
                 <span className="block text-sm font-semibold opacity-90">
                   target {next.minWords}–{next.maxWords} kata · ±{next.minutes} menit
                 </span>
+                {nextFocus.length > 0 && (
+                  <span className="mt-1 block text-sm font-bold leading-snug">
+                    Kata ulanganmu bisa dipakai lagi: {nextFocus.join(", ")}
+                  </span>
+                )}
               </span>
             </button>
 
@@ -356,6 +375,9 @@ export function WritingStudio({
   function helpPanel() {
     if (!current) return null;
     const tabs: { id: HelpTab; label: string }[] = [
+      ...(focusItems.length > 0
+        ? [{ id: "ulangan" as const, label: "Kata ulanganmu" }]
+        : []),
       { id: "awalan", label: "Awalan kalimat" },
       { id: "kata", label: "Kata bantu" },
       { id: "penghubung", label: "Penghubung" },
@@ -379,6 +401,40 @@ export function WritingStudio({
             </button>
           ))}
         </div>
+        {helpTab === "ulangan" && (
+          <div className="anim-slide-up mt-2.5">
+            <p className="text-sm font-semibold text-[var(--dim)]">
+              Pakai 1–3 kata ini di tulisanmu kalau cocok. Tidak wajib dan
+              tidak mengurangi skor; kalau dipakai, jadwal ulangannya
+              diperbarui.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {focusItems.map((h) => {
+                const used = writingUsesFocusWord(text, h.en);
+                return (
+                  <button
+                    key={h.en}
+                    type="button"
+                    onClick={() => insertHelp(h.en)}
+                    aria-label={`Sisipkan kata ulangan ${h.en}, artinya ${h.id}${used ? ", sudah dipakai" : ""}`}
+                    className={`rounded-2xl border-2 border-b-4 px-3 py-2 text-left ${
+                      used
+                        ? "border-[var(--accent)] bg-[var(--good-bg)] text-[var(--good-text)]"
+                        : "border-[var(--border)] bg-[var(--surface)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1 font-display font-bold leading-tight">
+                      {used && <Check size={16} />}{h.en}
+                    </span>
+                    <span className="block text-[13px] font-semibold text-[var(--dim)]">
+                      {h.id}{used ? " · sudah dipakai" : ""}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {helpTab === "awalan" && (
           <div className="anim-slide-up mt-2.5 grid gap-2">
             {current.starters.map((h) => (
@@ -844,7 +900,7 @@ export function WritingStudio({
                 <button
                   type="button"
                   onClick={() => openTask(nextWriting(
-                    [...doneIds, current.id], current.level,
+                    [...doneIds, current.id], current.level, focusWords,
                   ))}
                   className="btn3d mt-5 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
                 >

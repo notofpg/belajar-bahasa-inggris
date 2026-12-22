@@ -3,7 +3,7 @@
 // rencana belajar harian, dan rekomendasi latihan berdasarkan kelemahan.
 import { ALL_LESSONS, type SpeakerId } from "./curriculum";
 import type { Exercise } from "./exercises";
-import type { CefrLevel, GameState } from "./game";
+import { srsFocusWords, type CefrLevel, type GameState } from "./game";
 
 export const CEFR_ORDER: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
@@ -550,11 +550,15 @@ export function tutorContext(s: GameState): string {
   const weak = m.weakestSkill;
   const frequent = [...s.mistakes].sort((a, b) => b.count - a.count).slice(0, 3)
     .map((x) => x.en).join("; ");
+  const ulang = srsFocusWords(s, 6);
   return [
     `Estimasi level CEFR: ${cefrEstimate(s)}.`,
     `Pelajaran selesai: ${done.length} dari ${ALL_LESSONS.length}${recent ? `, terakhir: ${recent}` : ""}.`,
     `Kosakata dipelajari: ${s.vocabLearned.length}.`,
     weak ? `Kemampuan terlemah: ${weak.label} (${weak.pct}%).` : "",
     frequent ? `Materi yang sering salah: ${frequent}.` : "",
-  ].filter(Boolean).join(" ");
+    ulang.length > 0
+      ? `Kata ulangan: ${ulang.join(", ")}. Pakai 2-3 kata itu secara alami dalam percakapan/latihan kalimat, jangan beri daftar hafalan.`
+      : "",
+  ].filter(Boolean).join(" ").slice(0, 600);
 }

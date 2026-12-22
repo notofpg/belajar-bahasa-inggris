@@ -14,7 +14,7 @@ import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
-kataFrekuensiExercises, speakingSet, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
+kataFrekuensiExercises, kataFrekuensiWords, speakingSet, textContainsWord, vocabContextFor, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
 type Exercise, type SkillId,
 } from "./exercises";
 import {
@@ -22,7 +22,7 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, nextTeacherStep, recordExamResult, recordSrsAnswer, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, MateriDibacakan, type AnswerRecord } from "./LessonRunner";
@@ -89,6 +89,8 @@ type Session = {
   lesson?: FlatLesson;
   practiceId?: string;
   loseHearts: boolean;
+  /** Kata checkpoint cerita yang selesai: masuk kosakata dipelajari. */
+  vocabWords?: { en: string; id: string }[];
   /** Sesi Ujian Pengulangan unit ini (hasil + pembahasan di akhir). */
   examUnitId?: string;
 };
@@ -564,6 +566,7 @@ export function App() {
       recent: current.recentQuestions,
       difficulty: current.difficulty,
     };
+    const focusWords = srsFocusWords(current, 12);
     let exercises: Exercise[] = [];
     let title = "";
     if (id === "review") {
@@ -605,10 +608,10 @@ export function App() {
       exercises = listeningSet(pool, 8);
       title = "Listening Lab";
     } else if (id === "speaking") {
-      exercises = speakingSet(pool, 6);
+      exercises = speakingSet(pool, 6, focusWords);
       title = "Latihan Bicara";
     } else if (id === "conversation") {
-      exercises = conversationSet(pool);
+      exercises = conversationSet(pool, focusWords);
       title = "Simulasi Percakapan";
     } else if (id === "writing" || id === "daily-writing") {
       // r39: Writing satu pintu ke tugas menulis bebas bertingkat
@@ -646,12 +649,12 @@ export function App() {
       };
       const skill = skillFor[rec.practiceId] ?? "vocabulary";
       if (skill === "reading") { setReadingOpen({}); return; }
-      exercises = skillSet(skill, pool, 10);
+      exercises = skillSet(skill, pool, 10, focusWords);
       title = "Weakness Training";
     } else if (id.startsWith("daily-")) {
       const skill = id.slice(6) as SkillId;
       if (skill === "writing") { setWritingOpen({}); return; }
-      exercises = skillSet(skill, pool, 8);
+      exercises = skillSet(skill, pool, 8, focusWords);
       title = `Daily Training: ${skill}`;
     } else if (id.startsWith("skill-")) {
       // Free practice: skill-<skill>-<CEFR>, materi level pilihan pengguna.
@@ -667,7 +670,7 @@ export function App() {
         return;
       }
       const levelPool = ALL_LESSONS.filter((l) => l.unit.cefr === cefr);
-      exercises = skillSet(skill, levelPool.length > 0 ? levelPool : pool, 8);
+      exercises = skillSet(skill, levelPool.length > 0 ? levelPool : pool, 8, focusWords);
       title = `Free Practice ${cefr}: ${skill}`;
     } else if (id === "vocabulary") {
       exercises = vocabularySet(pool, 8);
@@ -771,13 +774,22 @@ export function App() {
     if (cp.kind === "kata") {
       setFinish(null);
       setExamResult(null);
-      setSession({
-        kind: "practice",
-        title: cp.title,
-        exercises: kataFrekuensiExercises(cp),
-        practiceId: `teacher:${cp.id}`,
-        loseHearts: false,
-      });
+      // Cerita kata dimuat lazy (r40): 32 cerita tidak masuk bundel
+      // awal. Bila chunk gagal, sesi tetap jalan dengan kalimat
+      // contoh kata, tidak pernah macet di tombol utama.
+      void import("./vocabstories")
+        .then(({ VOCAB_STORIES }) => VOCAB_STORIES[cp.id])
+        .catch(() => undefined)
+        .then((story) => {
+          setSession({
+            kind: "practice",
+            title: cp.title,
+            exercises: kataFrekuensiExercises(cp, story),
+            practiceId: `teacher:${cp.id}`,
+            loseHearts: false,
+            vocabWords: kataFrekuensiWords(cp).map((w) => ({ en: w.en, id: w.id })),
+          });
+        });
       return;
     }
     if (cp.kind === "writing" && cp.writingId) {
@@ -801,7 +813,7 @@ export function App() {
     setSession({
       kind: "practice",
       title: cp.title,
-      exercises: speakingSet(pool, 4),
+      exercises: speakingSet(pool, 4, srsFocusWords(stateRef.current, 12)),
       practiceId: `teacher:${cp.id}`,
       loseHearts: false,
     });
@@ -956,6 +968,19 @@ export function App() {
           );
         }
       }
+      // Kata yang berhasil dipakai di kalimat/cerita/percakapan
+      // tercatat sebagai kosakata dipelajari (r40), bukan hanya
+      // kosakata pelajaran. Kalimat utuh tidak ikut masuk daftar.
+      if (!rec.retry && rec.correct && !rec.skipped
+        && rec.exercise.mistakeEn
+        && rec.exercise.mistakeEn.trim().split(/\s+/).length <= 3
+        && ((rec.exercise.tag ?? "").startsWith("vocab-")
+          || rec.exercise.tag === "bank")) {
+        const key = rec.exercise.mistakeEn.toLowerCase();
+        if (!s.vocabLearned.includes(key)) {
+          next.vocabLearned = [...s.vocabLearned, key];
+        }
+      }
       return next;
     }, { silentAchievements: true });
   }
@@ -991,11 +1016,11 @@ export function App() {
       if (stepId) markPlanStep(stepId);
     }
     // Akurasi/bintang dari percobaan pertama; soal ulangan tidak dihitung.
-    const scored = records.filter((r) => !r.skipped && !r.retry);
     // r30: khusus ujian, soal yang dilewati ikut penyebut skor —
     // dilewati artinya belum bisa, jadi melewati 11 dari 12 soal
     // tidak lagi menghasilkan skor 100. Di belajar biasa lewati
     // (mis. mikrofon tidak tersedia) tetap tidak mengurangi apa-apa.
+    const scored = records.filter((r) => !r.skipped && !r.retry);
     const examScored = records.filter((r) => !r.retry);
     const correct = scored.filter((r) => r.correct).length;
     const total = Math.max(1, sess.examUnitId ? examScored.length : scored.length);
@@ -1028,9 +1053,19 @@ export function App() {
     if (boosted) xp *= 2;
     let coins = isLesson ? (firstTime ? 10 + stars * 5 : 5) : 5 + stars * 2;
     if (reduced) coins = Math.max(2, Math.floor(coins / (repeatsToday + 1)));
-    const newVocab = lesson
-      ? lesson.vocab.filter((w) => !current.vocabLearned.includes(w.en.toLowerCase())).length
-      : 0;
+    const sessionWords = lesson
+      ? lesson.vocab
+      : (sess.vocabWords ?? []);
+    // Kata cerita hanya dihitung "dipelajari" bila ditulis benar dari
+    // ingatan pada percobaan pertama. Yang dilewati/gagal tetap
+    // diajarkan dan masuk ulangan, tetapi belum terbukti diingat.
+    const provenVocab = new Set(records
+      .filter((r) => !r.retry && !r.skipped && r.correct
+        && r.exercise.tag === "vocab-write" && r.exercise.mistakeEn)
+      .map((r) => (r.exercise.mistakeEn as string).toLowerCase()));
+    const newVocab = (lesson ? sessionWords : sessionWords.filter(
+      (w) => provenVocab.has(w.en.toLowerCase()))).filter(
+      (w) => !current.vocabLearned.includes(w.en.toLowerCase())).length;
 
     update((s) => {
       let next: GameState = {
@@ -1075,6 +1110,25 @@ export function App() {
         const vocabSet = new Set(s.vocabLearned);
         for (const w of lesson.vocab) vocabSet.add(w.en.toLowerCase());
         next.vocabLearned = [...vocabSet];
+      }
+      if (sess.vocabWords && sess.vocabWords.length > 0) {
+        const vocabSet = new Set(next.vocabLearned ?? s.vocabLearned);
+        let srs = [...(next.srs ?? s.srs ?? [])];
+        for (const w of sess.vocabWords) {
+          if (provenVocab.has(w.en.toLowerCase())) {
+            vocabSet.add(w.en.toLowerCase());
+          }
+          // Semua kata cerita terjadwal, juga bila soal tulisnya
+          // dilewati/gagal: statusnya baru diajarkan, jatuh tempo
+          // sekarang, bukan dicatat benar dan bukan naik interval.
+          if (!srs.some((m) => m.key === w.en.toLowerCase())) {
+            srs = scheduleTaughtSrs(srs, {
+              en: w.en, id: w.id, type: "vocab", lessonId: "",
+            });
+          }
+        }
+        next.vocabLearned = [...vocabSet];
+        next.srs = srs;
       }
       next = applyDailyTarget(next);
       return next;
@@ -1625,6 +1679,19 @@ export function App() {
           <WordBank
             initialLevel={difficultyLabel(state.difficulty) as BankLevel}
             onClose={() => setBankOpen(false)}
+            onWordUsed={(word) => {
+              update((st) => {
+                const vocab = new Set(st.vocabLearned);
+                vocab.add(word.en.toLowerCase());
+                return {
+                  ...st,
+                  vocabLearned: [...vocab],
+                  srs: recordSrsAnswer([...(st.srs ?? [])], {
+                    en: word.en, id: word.id, type: "vocab", lessonId: "",
+                  }, true),
+                };
+              }, { silentAchievements: true });
+            }}
           />
         </Suspense>
       )}
@@ -2118,16 +2185,16 @@ function HomeScreen({
     : step.kind === "evaluasi" ? "Evaluasi tahap"
     : step.kind === "video" ? "Video langkah ini"
     : step.kind === "speaking" ? "Latihan bicara"
-    : step.kind === "kata" ? "Kata frekuensi"
+    : step.kind === "kata" ? "Cerita kata"
     : step.kind === "writing" ? "Menulis bebas"
     : "Pelajaran berikutnya";
   const flow = step.kind === "lesson"
-    ? "Penjelasan → tirukan → kuis → bicara"
-    : step.kind === "review" ? "Tanpa pilihan jawaban, supaya ingatan nempel"
+    ? "Penjelasan → cerita & kata → tulis → ucapkan"
+    : step.kind === "review" ? "Kata muncul lagi dalam kalimat, cerita, dan percakapan"
     : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
     : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
-    : step.kind === "kata" ? "Dengar contohnya → tulis dari ingatan → diulang berjarak"
+    : step.kind === "kata" ? "Baca cerita → dengar-tirukan → tulis & ucapkan dari ingatan → ngobrol"
     : step.kind === "writing" ? "Contoh & rumus → tulis sendiri → perbaiki → tulis ulang"
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
@@ -2562,7 +2629,7 @@ function CourseScreen({
                     : node.checkpoint.kind === "ulangan" ? "Ulangan · hanya materi yang sudah selesai"
                       : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
                         : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
-                          : node.checkpoint.kind === "kata" ? "Kata frekuensi · 8 kata baru"
+                          : node.checkpoint.kind === "kata" ? "Cerita kata · dengar, tulis, ucapkan"
                             : node.checkpoint.kind === "writing" ? "Menulis bebas · contoh, tulis, perbaiki"
                               : "Latihan bicara dari ingatan";
                   const Icon = done ? Check : locked ? Lock
@@ -3249,13 +3316,13 @@ function PracticeScreen({
         })}
         {row({
           id: "reading", title: "Reading Corner",
-          desc: "20 bacaan bertingkat A1–C1, kata sulit diajarkan dulu, baca sambil dengar",
+          desc: "20 bacaan bertingkat A1–C1, kata sulit dalam kalimat dulu, kata ulanganmu muncul lagi",
           meta: "satu tombol Lanjut · kata baru masuk Review Ingatan",
           color: "#1cb0f6", dark: "#1899d6", icon: Library,
         })}
         {row({
           id: "writing", title: "Writing Studio",
-          desc: "30 tugas menulis bebas A1–C1: kalimat sampai esai, contoh dan rumus dulu",
+          desc: "30 tugas menulis bebas A1–C1, contoh dan rumus dulu, kata ulanganmu bisa dipakai lagi",
           meta: "satu tombol Lanjut · perbaiki lalu tulis ulang · masuk Review Ingatan",
           color: "#ff86d0", dark: "#d95fb2", icon: PenLine,
         })}
@@ -3279,7 +3346,7 @@ function PracticeScreen({
         <span className="min-w-0 flex-1">
           <span className="block font-display text-base font-bold leading-tight">Bank Kata</span>
           <span className="block text-sm font-semibold text-[var(--dim)]">
-            {BANK_TOTAL} kata per tema, fondasi A1–A2 menuju B1 (B2/C1 pengenalan)
+            Kamus {BANK_TOTAL} kata per tema untuk mencari kata; belajar utamanya lewat tombol Lanjut
           </span>
         </span>
         <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
@@ -3287,16 +3354,16 @@ function PracticeScreen({
 
       {fold("Latihan per Kemampuan", "Kosakata, grammar, listening, bicara, menulis bebas, susun kalimat, review.", (
         <>
-          {row({ id: "daily-vocabulary", title: "Kosakata", desc: "Ingat kata dan artinya, dua arah", meta: "8 soal · ±5 menit", color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
+          {row({ id: "daily-vocabulary", title: "Kosakata", desc: "Kata dipakai dalam kalimat: dengar, lengkapi, tulis, ucapkan", meta: "8 soal · ±5 menit", color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
           {row({ id: "daily-grammar", title: "Grammar", desc: "Pola kalimat yang benar, dengan penjelasan", meta: "8 soal · ±5 menit", color: "#1cb0f6", dark: "#1899d6", icon: Library })}
-          {row({ id: "listening", title: "Listening", desc: "Dengarkan kata/kalimat, pilih artinya", meta: "8 soal · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
+          {row({ id: "listening", title: "Listening", desc: "Dengarkan kalimatnya, pilih artinya", meta: "8 soal · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
           {row({ id: "speaking", title: "Bicara", desc: "Ucapkan kalimat dengan mikrofon (atau ketik)", meta: "6 soal · ±5 menit", color: "#58cc02", dark: "#46a302", icon: Mic })}
           {row({ id: "daily-sentence", title: "Susun Kalimat", desc: "Susun kata acak menjadi kalimat yang benar", meta: "8 soal · ±5 menit", color: "#ff86d0", dark: "#d95fb2", icon: MessagesSquare })}
           {row({ id: "writing", title: "Menulis Bebas", desc: "Kalimat, pesan, email, cerita, pendapat, esai — dengan contoh dan rumus", meta: "satu tugas · ±5–20 menit", color: "#ff86d0", dark: "#d95fb2", icon: PenLine })}
           {row({
             id: "review", title: "Review Ingatan",
             desc: due > 0
-              ? `${due} materi jatuh tempo. Ketik/ucapkan tanpa pilihan.`
+              ? `${due} materi jatuh tempo: kata muncul lagi dalam kalimat, cerita, dan percakapan.`
               : (state.srs ?? []).length > 0
                 ? `${(state.srs ?? []).length} materi terjadwal (${SRS_SCHEDULE_LABEL}), belum ada yang jatuh tempo`
                 : `Semua materi yang kamu jawab dijadwalkan diulang ${SRS_SCHEDULE_LABEL}`,
@@ -4652,13 +4719,11 @@ function LessonIntro({
   onClose: () => void;
   onStart: () => void;
 }) {
-  // Alur jelas untuk pemula absolut, SATU langkah per layar, tanpa
-  // scroll panjang: 1 Tujuan -> 2 Kata baru -> 3 Contoh (dengarkan &
-  // tirukan, memakai kata yang baru dikenal) -> latihan (satu soal per
-  // layar, tangga kesulitan, umpan balik langsung). Audit 2026-12-21:
-  // dulu contoh sebelum kata, kata ketujuh dan contoh ketiga tidak
-  // pernah ditampilkan tapi tetap diujikan, dan catatan contoh
-  // (termasuk verb 1/2/3) tidak dirender sama sekali.
+  // Alur jelas untuk pemula absolut, SATU langkah per layar:
+  // Penjelasan -> (Rumus) -> Cerita & kata -> latihan. Kata baru
+  // tidak lagi grid daftar hafalan (r40): kata tampil sebagai
+  // penopang di bawah kalimat/dialog/bacaan tempat kata itu dipakai,
+  // didengar dan ditirukan di dalam kalimatnya.
   const [langkah, setLangkah] = useState(0);
   const vocab = lesson.vocab;
   const examples = lesson.examples;
@@ -4668,8 +4733,31 @@ function LessonIntro({
   // pilihan, masuk jadwal pengulangan, dan diuji di ulangan/evaluasi.
   const rumus = rumusOf(lesson.id);
   const namaLangkah = rumus
-    ? ["Penjelasan", "Rumus", "Kata baru", "Contoh"]
-    : ["Penjelasan", "Kata baru", "Contoh"];
+    ? ["Penjelasan", "Rumus", "Cerita & kata"]
+    : ["Penjelasan", "Cerita & kata"];
+  const konteksKalimat = [
+    ...examples.map((e) => ({ en: e.en, id: e.id, note: e.note })),
+    ...(lesson.dialogue
+      ? [{
+          en: lesson.dialogue.line,
+          id: `Balasan yang tepat: ${lesson.dialogue.answer}`,
+          note: lesson.dialogue.why,
+        }]
+      : []),
+    ...(lesson.reading
+      ? [{ en: lesson.reading.text, id: lesson.reading.q, note: undefined }]
+      : []),
+    ...lesson.sentences
+      .filter((c) => !examples.some((e) => e.en === c.en))
+      .map((c) => ({ en: c.en, id: c.id, note: undefined })),
+  ];
+  const kataDiKonteks = new Set(
+    vocab
+      .filter((w) => konteksKalimat.some((c) => textContainsWord(c.en, w.en)))
+      .map((w) => w.en.toLowerCase()),
+  );
+  const kataPendukung = vocab.filter(
+    (w) => !kataDiKonteks.has(w.en.toLowerCase()));
   const terakhir = namaLangkah.length - 1;
   const namaIni = namaLangkah[langkah];
   return (
@@ -4720,7 +4808,7 @@ function LessonIntro({
                 label="Qori bacakan penjelasannya"
               />
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Sesudah ini: kenali kata barunya, dengarkan contoh kalimatnya, baru latihan satu soal per layar.
+                Sesudah ini: baca cerita dan kalimatnya, kata baru hidup di dalamnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
                 {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
               </p>
@@ -4781,110 +4869,116 @@ function LessonIntro({
             />
           )}
 
-          {namaIni === "Contoh" && (
+          {namaIni === "Cerita & kata" && (
             <>
-              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Dengarkan &amp; tirukan</h3>
-              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">Ketuk tombol suara, dengarkan, lalu ucapkan keras-keras menirukannya.</p>
+              <h3 className="font-display text-lg font-bold">
+                Langkah {langkah + 1} · Cerita &amp; kata
+              </h3>
+              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+                Kata baru tidak dihafalkan sendirian. Baca kalimatnya,
+                dengarkan, tirukan keras-keras; arti kata ada di bawah
+                kalimat tempat kata itu dipakai.
+              </p>
               <MateriDibacakan
                 text={examples.map((e) => e.en).join(" ")}
                 lang="en"
-                label="Dengarkan semua contoh"
+                label="Dengarkan semua kalimat cerita"
                 segments={examples.flatMap((e) => [
                   { text: e.en, lang: "en" as const },
                   { text: `Artinya: ${e.id}`, lang: "id" as const },
                 ])}
               />
               <div className="mt-3 grid gap-3">
-                {examples.map((e, i) => (
-                  <SpeechRow
-                    key={e.en}
-                    guide={i % 2 === 0 ? "friend" : "you"}
-                    mood="happy"
-                    size={44}
-                    side={i % 2 === 0 ? "left" : "right"}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-display text-lg font-bold leading-snug">{e.en}</p>
-                      <button
-                        type="button"
-                        aria-label={`Dengarkan: ${e.en}`}
-                        onClick={() => speak(e.en, cefrRate(lesson.unit.cefr))}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                      >
-                        <Volume2 size={20} />
-                      </button>
-                    </div>
-                    <p className="text-sm font-semibold text-[var(--dim)]">{e.id}</p>
-                    {e.note && <p className="mt-0.5 text-xs font-bold text-[var(--blue-dark)]">{e.note}</p>}
-                  </SpeechRow>
-                ))}
-              </div>
-            </>
-          )}
-
-          {namaIni === "Contoh" && (
-            <div className="mt-4">
-              <h4 className="font-display font-bold">Semua kalimat pelajaran ini</h4>
-              <p className="text-sm font-semibold text-[var(--dim)]">
-                Latihannya hanya memakai kalimat dan kata di halaman ini. Tidak ada materi
-                yang ditanyakan sebelum diajarkan.
-              </p>
-              <div className="mt-2 grid gap-2">
-                {lesson.sentences.map((c) => (
-                  <div key={c.en} className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
-                    <div className="min-w-0">
-                      <p className="font-display text-[17px] font-bold leading-tight">{c.en}</p>
-                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Dengarkan: ${c.en}`}
-                      onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                {konteksKalimat.map((c, i) => {
+                  const chips = vocab.filter(
+                    (w) => textContainsWord(c.en, w.en));
+                  return (
+                    <SpeechRow
+                      key={`${c.en}-${i}`}
+                      guide={i % 2 === 0 ? "friend" : "you"}
+                      mood="happy"
+                      size={44}
+                      side={i % 2 === 0 ? "left" : "right"}
                     >
-                      <Volume2 size={20} />
-                    </button>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-display text-lg font-bold leading-snug">{c.en}</p>
+                        <button
+                          type="button"
+                          aria-label={`Dengarkan kalimat: ${c.en}`}
+                          onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                        >
+                          <Volume2 size={20} />
+                        </button>
+                      </div>
+                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
+                      {c.note && (
+                        <p className="mt-0.5 text-xs font-bold text-[var(--blue-dark)]">
+                          {c.note}
+                        </p>
+                      )}
+                      {chips.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {chips.map((w) => (
+                            <button
+                              key={w.en}
+                              type="button"
+                              aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar kata ini.`}
+                              onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
+                              className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
+                            >
+                              {w.en}
+                              <span className="font-semibold text-[var(--dim)]">
+                                {" "}{pronounceGuide(w.en)} = {w.id}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </SpeechRow>
+                  );
+                })}
+              </div>
+              {kataPendukung.length > 0 && (
+                <div className="mt-4">
+                  <h4 className="font-display font-bold">Kata pendukung di kalimatnya</h4>
+                  <div className="mt-2 grid gap-2">
+                    {kataPendukung.map((w) => {
+                      const ctx = vocabContextFor(lesson, w);
+                      return (
+                        <div
+                          key={w.en}
+                          className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                        >
+                          <p className="font-semibold leading-snug">
+                            {ctx?.example ?? w.en}
+                          </p>
+                          <p className="text-sm font-semibold text-[var(--dim)]">
+                            {ctx?.exampleId ?? w.id}
+                          </p>
+                          <button
+                            type="button"
+                            aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
+                            onClick={() => speak(
+                              ctx?.example ?? w.en, cefrRate(lesson.unit.cefr))}
+                            className="mt-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
+                          >
+                            {w.en}
+                            <span className="font-semibold text-[var(--dim)]">
+                              {" "}{pronounceGuide(w.en)} = {w.id}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {namaIni === "Kata baru" && (
-            <>
-              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Kata baru</h3>
-              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
-                Ketuk kata untuk mendengar bunyinya. Tulisan biru itu panduan bunyinya.
-              </p>
-              <MateriDibacakan
-                text={vocab.map((w) => `${w.en}, artinya ${w.id}.`).join(" ")}
-                lang="id"
-                label="Dengarkan semua kata baru"
-                segments={vocab.flatMap((w) => [
-                  { text: `${w.en}.`, lang: "en" as const },
-                  { text: `Artinya ${w.id}.`, lang: "id" as const },
-                ])}
-              />
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {vocab.map((w) => (
-                  <button
-                    key={w.en}
-                    type="button"
-                    aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
-                    onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
-                    className="min-h-[76px] rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-2.5 text-left"
-                  >
-                    <span className="flex items-center justify-between gap-1 font-display text-[17px] font-bold leading-tight">
-                      {w.en}
-                      <Volume2 size={16} className="shrink-0 text-[var(--blue)]" />
-                    </span>
-                    <span className="block text-xs font-bold text-[var(--blue-dark)]">{pronounceGuide(w.en)}</span>
-                    <span className="block text-sm font-semibold text-[var(--dim)]">{w.id}</span>
-                  </button>
-                ))}
-              </div>
+                </div>
+              )}
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Sesudah kata, dengarkan contoh kalimatnya. Latihannya satu soal per layar, dari yang paling mudah, dan tiap jawaban langsung dijelaskan.
+                Latihannya memakai kalimat dan kata di halaman ini:
+                dengar-tirukan, tulis kata di dalam kalimat, ucapkan dari
+                ingatan, lalu ngobrol. Tidak ada materi yang ditanyakan
+                sebelum diajarkan.
               </p>
             </>
           )}

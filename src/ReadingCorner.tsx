@@ -3,11 +3,12 @@ import {
   BookOpen, Check, ChevronDown, Clock, Play, Sparkles, Star, Volume2, X,
 } from "lucide-react";
 import {
-  READINGS, READING_LEVELS, READING_STATS, nextReading, readingWordCount,
+  READINGS, READING_LEVELS, READING_STATS, nextReading, readingFocusWords,
+  readingWordCount,
   type GradedReading, type ReadingGloss, type ReadingLevel,
   type ReadingQuestion,
 } from "./reading";
-import { difficultyLabel, type GameState } from "./game";
+import { difficultyLabel, srsFocusWords, type GameState } from "./game";
 import { cefrRate } from "./exercises";
 import { MateriDibacakan } from "./LessonRunner";
 import { SpeechRow } from "./Mascot";
@@ -78,7 +79,9 @@ export function ReadingCorner({
   }, [step, current?.id]);
   const finishedRef = useRef<Set<string>>(new Set());
 
-  const next = nextReading(doneIds, myLevel);
+  const focusWords = useMemo(() => srsFocusWords(state, 12), [state]);
+  const next = nextReading(doneIds, myLevel, focusWords);
+  const nextFocus = readingFocusWords(next, focusWords);
   const allDone = doneIds.length >= READINGS.length;
 
   function openReading(r: GradedReading) {
@@ -171,6 +174,11 @@ export function ReadingCorner({
                   {readingWordCount(next)} kata · ±{minutesOf(next)} menit ·{" "}
                   {next.gloss.length} kata baru masuk Review Ingatan
                 </span>
+                {nextFocus.length > 0 && (
+                  <span className="mt-1 block text-sm font-bold leading-snug">
+                    Kata ulanganmu muncul lagi di sini: {nextFocus.join(", ")}
+                  </span>
+                )}
               </span>
             </button>
 
@@ -240,7 +248,7 @@ export function ReadingCorner({
   // ---------- Satu bacaan ----------
   const totalQuestions = current.questions.length + 1;
   const stepLabel = step === "kata"
-    ? "Langkah 1 · Kata sulit dulu"
+    ? "Langkah 1 · Kata dalam kalimat dulu"
     : step === "baca"
       ? "Langkah 2 · Baca sambil dengar"
       : step === "soal"
@@ -330,19 +338,38 @@ export function ReadingCorner({
             <div className="mt-4">
               <SpeechRow guide="qori" mood="encourage" size={52}>
                 <p className="font-semibold leading-snug">
-                  Sebelum membaca, kenali dulu {current.gloss.length} kata sulit di
-                  teks ini. Ketuk tombol suara, dengarkan, lalu tirukan. Kata-kata
-                  ini masuk Review Ingatan supaya tidak cepat lupa.
+                  Sebelum membaca, lihat dulu {current.gloss.length} kata sulit
+                  hidup di dalam kalimatnya. Dengarkan kalimatnya, tirukan,
+                  baru lihat artinya. Kata-kata ini masuk Review Ingatan
+                  supaya tidak cepat lupa.
+                  {readingFocusWords(current, focusWords).length > 0
+                    ? ` Kata ulanganmu yang muncul lagi: ${readingFocusWords(current, focusWords).join(", ")}.`
+                    : ""}
                 </p>
               </SpeechRow>
               <div className="mt-4 grid gap-2.5">
                 {current.gloss.map((g) => (
                   <div key={g.en} className="eq-card px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <p className="min-w-0 flex-1 font-display text-xl font-bold leading-tight">
-                        {g.en}
-                        <span className="ml-2 text-base font-semibold text-[var(--dim)]">
-                          {pronounceGuide(g.en)}
+                    <button
+                      type="button"
+                      data-sound="none"
+                      onClick={() => speak(g.example, cefrRate(current.level))}
+                      aria-label={`Dengarkan kalimat contoh: ${g.example}`}
+                      className="flex w-full items-start gap-2 text-left"
+                    >
+                      <Volume2 size={20} className="mt-0.5 shrink-0 text-[var(--blue-dark)]" />
+                      <span className="text-[17px] font-bold leading-snug">
+                        {g.example}
+                        <span className="block text-sm font-semibold text-[var(--dim)]">
+                          {g.exampleId}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="mt-2 flex items-center gap-2">
+                      <p className="min-w-0 flex-1 font-semibold leading-snug">
+                        <span className="font-display text-lg font-bold">{g.en}</span>
+                        <span className="ml-2 text-[var(--dim)]">
+                          {pronounceGuide(g.en)} = {g.id}
                         </span>
                       </p>
                       <button
@@ -355,20 +382,6 @@ export function ReadingCorner({
                         <Volume2 size={20} />
                       </button>
                     </div>
-                    <p className="font-semibold text-[var(--dim)]">{g.id}</p>
-                    <button
-                      type="button"
-                      data-sound="none"
-                      onClick={() => speak(g.example, cefrRate(current.level))}
-                      aria-label={`Dengarkan contoh kalimat: ${g.example}`}
-                      className="mt-1.5 flex w-full items-start gap-2 text-left"
-                    >
-                      <Volume2 size={17} className="mt-0.5 shrink-0 text-[var(--blue-dark)]" />
-                      <span className="font-semibold leading-snug">
-                        {g.example}
-                        <span className="block text-sm text-[var(--dim)]">{g.exampleId}</span>
-                      </span>
-                    </button>
                   </div>
                 ))}
               </div>
@@ -526,7 +539,7 @@ export function ReadingCorner({
               <button
                 type="button"
                 onClick={() => openReading(nextReading(
-                  [...doneIds, current.id], current.level,
+                  [...doneIds, current.id], current.level, focusWords,
                 ))}
                 className="btn3d mt-5 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
               >

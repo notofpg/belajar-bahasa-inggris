@@ -1199,30 +1199,68 @@ export const WRITING_STATS = (() => {
   };
 })();
 
+function focusWordIn(text: string, word: string): boolean {
+  const w = word.trim().toLowerCase();
+  if (!w) return false;
+  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stem = w.endsWith("y") ? `${esc.slice(0, -1)}(?:y|ies|ied)` : esc;
+  return new RegExp(`(^|[^a-z'])${stem}(?:s|es|d|ed|ing)?([^a-z']|$)`, "i")
+    .test(text);
+}
+
+/** Kata ulangan (SRS) yang muncul di contoh/bantuan tugas ini (r40). */
+export function writingFocusWords(
+  t: WritingTask, focusWords: readonly string[] = [],
+): string[] {
+  const text = [
+    t.model, t.formula,
+    ...t.wordBank.map((w) => w.en),
+    ...t.starters.map((w) => w.en),
+    ...t.review.map((w) => w.en),
+  ].join(" ");
+  return [...new Set(focusWords.filter((w) => focusWordIn(text, w)))];
+}
+
+/** Apakah kata fokus benar-benar dipakai di tulisan pengguna. */
+export function writingUsesFocusWord(text: string, word: string): boolean {
+  return focusWordIn(text, word);
+}
+
 /**
- * Tugas berikutnya untuk satu pintu Writing Studio: tugas pertama
- * yang belum selesai pada level pengguna; bila tuntas, naik level;
- * bila semua tuntas, kembali ke tugas pertama level pengguna untuk
- * diulang. Daftar lengkap tetap bisa dipilih, tidak ada yang dikunci.
+ * Tugas berikutnya untuk satu pintu Writing Studio: tugas belum
+ * selesai pada level pengguna; bila ada kata ulangan SRS, tugas
+ * selevel yang contoh/bantuannya memuat kata ulangan terbanyak
+ * dipilih lebih dulu (r40) supaya kata itu dipakai lagi saat
+ * menulis. Bila tuntas, naik level; bila semua tuntas, kembali ke
+ * level pengguna. Daftar lengkap tetap bisa dipilih.
  */
 export function nextWriting(
   doneIds: readonly string[],
   level: WritingLevel,
+  focusWords: readonly string[] = [],
 ): WritingTask {
   const done = new Set(doneIds);
   const start = Math.max(0, WRITING_LEVELS.indexOf(level));
-  for (let i = start; i < WRITING_LEVELS.length; i += 1) {
-    const found = WRITING_TASKS.find(
-      (t) => t.level === WRITING_LEVELS[i] && !done.has(t.id));
-    if (found) return found;
+  const order = [
+    ...WRITING_LEVELS.slice(start),
+    ...WRITING_LEVELS.slice(0, start),
+  ];
+  for (const lv of order) {
+    const candidates = WRITING_TASKS.filter(
+      (t) => t.level === lv && !done.has(t.id));
+    if (candidates.length === 0) continue;
+    if (focusWords.length === 0) return candidates[0] as WritingTask;
+    return [...candidates].sort((a, b) =>
+      writingFocusWords(b, focusWords).length
+      - writingFocusWords(a, focusWords).length)[0] as WritingTask;
   }
-  for (let i = 0; i < start; i += 1) {
-    const found = WRITING_TASKS.find(
-      (t) => t.level === WRITING_LEVELS[i] && !done.has(t.id));
-    if (found) return found;
+  const own = WRITING_TASKS.filter((t) => t.level === level);
+  if (focusWords.length > 0 && own.length > 0) {
+    return [...own].sort((a, b) =>
+      writingFocusWords(b, focusWords).length
+      - writingFocusWords(a, focusWords).length)[0] as WritingTask;
   }
-  return WRITING_TASKS.find((t) => t.level === level)
-    ?? (WRITING_TASKS[0] as WritingTask);
+  return own[0] ?? (WRITING_TASKS[0] as WritingTask);
 }
 
 // ============================ CEK ATURAN (JUJUR) ============================

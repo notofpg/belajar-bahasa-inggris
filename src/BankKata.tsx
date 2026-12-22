@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, Search, Volume2 } from "lucide-react";
+import { Check, ChevronDown, Search, Volume2, X } from "lucide-react";
 import {
   BANK_LEVELS, BANK_THEMES, BANK_TOTAL, FREQ_THEME_ID, bankWords,
-  type BankLevel,
+  type BankLevel, type BankWord,
 } from "./wordbank";
-import { cefrRate } from "./exercises";
+import { blankWordInSentence, cefrRate, wordFormInSentence } from "./exercises";
 import { pronounceGuide } from "./pronounce";
 import { speak } from "./speech";
 import { SpeechRow } from "./Mascot";
 
-// Bank Kata: baris kata ramping per level (A1–C1) dan tema. Setiap kata
-// punya panduan bunyi sederhana dan tombol suara; contoh kalimat dan
-// verb 1/2/3 muncul saat baris diketuk.
+// Bank Kata adalah KAMUS untuk mencari kata (r40), bukan jalur
+// belajar utama: belajar hariannya lewat tombol Lanjut satu pintu,
+// kata diajarkan di dalam cerita/kalimat. Di sini kata yang dibuka
+// tetap bisa langsung dipakai lewat isian kalimat contohnya; benar
+// masuk SRS + kosakata, salah saat menjelajah tidak menghukum.
 
 const LEVEL_DESC: Record<BankLevel, string> = {
   A1: "A1 · Pemula: kata sehari-hari paling dasar.",
@@ -22,15 +24,19 @@ const LEVEL_DESC: Record<BankLevel, string> = {
 };
 
 export function WordBank({
-  initialLevel, onClose,
+  initialLevel, onClose, onWordUsed,
 }: {
   initialLevel: BankLevel;
   onClose: () => void;
+  /** Kata berhasil dipakai di kalimat contoh: catat SRS + kosakata. */
+  onWordUsed?: (word: BankWord) => void;
 }) {
   const [level, setLevel] = useState<BankLevel>(initialLevel);
   const [themeId, setThemeId] = useState<string>("keluarga");
   const [query, setQuery] = useState("");
   const [openWord, setOpenWord] = useState("");
+  const [practice, setPractice] = useState("");
+  const [practiceResult, setPracticeResult] = useState<boolean | null>(null);
   const theme = BANK_THEMES.find((t) => t.id === themeId)
     ?? (themeId === FREQ_THEME_ID
       ? { id: FREQ_THEME_ID, title: "Kata Frekuensi" }
@@ -67,8 +73,10 @@ export function WordBank({
           <div className="mt-3">
             <SpeechRow guide="qori" mood="encourage" size={48}>
               <p className="font-semibold leading-snug">
-                Mulai dari levelmu, satu tema dulu. Ketuk kata untuk contohnya,
-                ketuk tombol suara untuk mendengar bunyinya.
+                Ini kamus untuk mencari kata. Belajar utamanya tetap lewat
+                tombol Lanjut di Beranda, kata diajarkan di dalam cerita.
+                Di sini ketuk kata, dengarkan kalimatnya, lalu pakai kata
+                itu di kalimat contohnya.
               </p>
             </SpeechRow>
           </div>
@@ -158,7 +166,11 @@ export function WordBank({
                         type="button"
                         aria-expanded={open}
                         aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk contoh kalimat.`}
-                        onClick={() => setOpenWord(open ? "" : key)}
+                        onClick={() => {
+                          setOpenWord(open ? "" : key);
+                          setPractice("");
+                          setPracticeResult(null);
+                        }}
                         className="min-w-0 flex-1 text-left"
                       >
                         <span className="block font-display text-lg font-bold leading-tight">
@@ -196,8 +208,61 @@ export function WordBank({
                           onClick={() => speak(w.example, cefrRate(w.level))}
                           className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-[var(--blue)]"
                         >
-                          <Volume2 size={15} /> Dengarkan contohnya
+                          <Volume2 size={15} /> Dengarkan kalimatnya
                         </button>
+                        <div className="mt-3 border-t-2 border-[var(--border)] pt-3">
+                          <p className="font-display font-bold">Pakai kata ini</p>
+                          <p className="mt-0.5 font-semibold leading-snug">
+                            {blankWordInSentence(w.example, w.en)}
+                            <span className="block text-sm text-[var(--dim)]">
+                              {w.exampleId} Kata yang hilang artinya “{w.id}”.
+                            </span>
+                          </p>
+                          <div className="mt-2 flex gap-2">
+                            <input
+                              value={practice}
+                              onChange={(e) => {
+                                setPractice(e.target.value);
+                                setPracticeResult(null);
+                              }}
+                              aria-label={`Tulis kata yang hilang untuk ${w.id}`}
+                              placeholder="Tulis kata Inggrisnya"
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              className="min-w-0 flex-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 font-semibold outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = practice.trim().toLowerCase()
+                                  === wordFormInSentence(w.example, w.en).toLowerCase()
+                                  || practice.trim().toLowerCase() === w.en.toLowerCase();
+                                setPracticeResult(ok);
+                                if (ok) onWordUsed?.(w);
+                              }}
+                              className="btn3d shrink-0 rounded-2xl bg-[var(--accent)] px-4 py-2.5 font-display font-bold text-white"
+                            >
+                              Cek
+                            </button>
+                          </div>
+                          {practiceResult !== null && (
+                            <p
+                              role="status"
+                              className={`mt-2 flex items-start gap-1.5 rounded-2xl px-3 py-2 font-semibold leading-snug ${
+                                practiceResult
+                                  ? "bg-[var(--good-bg)] text-[var(--good-text)]"
+                                  : "bg-[var(--bad-bg)] text-[var(--bad-text)]"
+                              }`}
+                            >
+                              {practiceResult
+                                ? <Check size={18} className="mt-0.5 shrink-0" />
+                                : <X size={18} className="mt-0.5 shrink-0" />}
+                              {practiceResult
+                                ? `Benar. “${w.en}” sekarang masuk Review Ingatan dan akan muncul lagi berjeda.`
+                                : `Belum tepat. Kata yang hilang: “${wordFormInSentence(w.example, w.en)}” (${w.id}). Coba tulis lagi, tidak ada hukuman.`}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     )}
                   </article>
