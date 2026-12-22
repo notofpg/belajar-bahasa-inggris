@@ -3,7 +3,7 @@ import {
 Check, Loader2, Mic, Square, Turtle, Volume2, X,
 } from "lucide-react";
 import { answerMatches, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
-import { listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, speak, stopSpeaking, ttsSupported } from "./speech";
+import { bestDeviceVoice, chunkForSpeech, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
@@ -963,21 +963,28 @@ export function LessonRunner({
 }
 
 /**
- * Materi dibacakan (r21): dengar sambil baca, kata yang sedang dibaca
- * disorot. Suara AI natural Gemini dari key pengguna didahulukan; bila
- * belum ada key/model suara atau gagal, suara perangkat yang bicara dan
- * sebabnya ditulis jujur di layar — tidak pura-pura AI. Sorotan
- * mengikuti waktu audio sungguhan (suara AI) atau perkiraan tempo baca
- * (suara perangkat, yang tidak memberi tanda per kata di semua HP).
+ * Materi dibacakan (r21, diperbaiki r28): dengar sambil baca, kata
+ * yang sedang dibaca disorot. Batas jujurnya: suara AI natural hanya
+ * ada bila API key Gemini pengguna aktif (atau AI bawaan env / rekaman
+ * tertanam, yang belum ada di aplikasi ini) — tanpa itu yang bicara
+ * suara perangkat, dan itu ditulis apa adanya di layar, tidak
+ * pura-pura AI. r28 memperbaiki yang bisa sekarang: suara perangkat
+ * terbaik yang tersedia dipilih (bukan asal pertama), kutipan Inggris
+ * dalam penjelasan Indonesia dibaca suara Inggris dan sebaliknya,
+ * teks panjang diantre per potongan kalimat supaya tidak berhenti di
+ * tengah, dan sorotan mengikuti potongan yang sedang dibaca (tanda
+ * per kata dari perangkat dipakai bila HP memberikannya).
  * Suara HANYA bunyi karena tombol ini diketuk; soal pilihan jawaban
  * tidak pernah bersuara sendiri.
  */
 const aiVoiceCache = new Map<string, { audio: string; rate: number; model: string }>();
 
-export function MateriDibacakan({ text, lang, label }: {
+export function MateriDibacakan({ text, lang, label, segments: givenSegments }: {
   text: string;
   lang: "id" | "en";
   label: string;
+  /** Segmen bahasa eksplisit (kata baru, rumus, contoh+arti). */
+  segments?: SpeechSegment[];
 }) {
   const [phase, setPhase] = useState<"diam" | "menyiapkan" | "membaca">("diam");
   const [progress, setProgress] = useState(0);
@@ -985,9 +992,22 @@ export function MateriDibacakan({ text, lang, label }: {
   const [source, setSource] = useState("");
   const stopRef = useRef<(() => void) | null>(null);
   const tokenRef = useRef(0);
+  // Segmen akhir: kutipan Inggris di dalam segmen Indonesia tetap
+  // dipisah supaya dibaca suara Inggris.
+  const segments = useMemo<SpeechSegment[]>(() => {
+    const base = givenSegments && givenSegments.length > 0
+      ? givenSegments
+      : [{ text, lang }];
+    return base.flatMap((segment) =>
+      segmentMixedText(
+        segment.text.replace(/[→←↑↓*#>_]/g, " "),
+        segment.lang,
+      ),
+    );
+  }, [givenSegments, text, lang]);
   const clean = useMemo(
-    () => text.replace(/[·→←↑↓*#>_]/g, " ").replace(/\s+/g, " ").trim(),
-    [text],
+    () => segments.map((segment) => segment.text).join(" ").replace(/\s+/g, " ").trim(),
+    [segments],
   );
   const words = useMemo(() => clean.split(" ").filter(Boolean), [clean]);
   // Batas tiap kata dalam proporsi karakter: sorotan mengikuti panjang
@@ -1063,25 +1083,104 @@ export function MateriDibacakan({ text, lang, label }: {
     try {
       const synth = window.speechSynthesis;
       if (!synth) { setPhase("diam"); setNote("HP ini tidak punya suara baca perangkat."); return; }
+      // Antrean potongan pendek per bahasa: penjelasan Indonesia
+      // suara Indonesia terbaik, kutipan/kata Inggris suara Inggris
+      // terbaik. Satu ucapan sangat panjang di sebagian Chrome
+      // berhenti di tengah; potongan pendek tidak.
+      const queue: { text: string; lang: "id" | "en"; start: number }[] = [];
+      let charAt = 0;
+      for (const segment of segments) {
+        for (const chunk of chunkForSpeech(segment.text)) {
+          queue.push({ text: chunk, lang: segment.lang, start: charAt });
+          charAt += chunk.length + 1;
+        }
+      }
+      const totalChars = Math.max(1, charAt);
+      if (queue.length === 0) { setPhase("diam"); return; }
+      const voices = {
+        id: bestDeviceVoice(synth, "id"),
+        en: bestDeviceVoice(synth, "en"),
+      };
+      const mainVoice = voices[lang];
+      setSource(mainVoice
+        ? `Suara perangkat: ${mainVoice.name}`
+        : "Suara perangkat bawaan HP ini");
+      if (!mainVoice) {
+        setNote(lang === "id"
+          ? "HP ini tidak punya suara bahasa Indonesia, jadi dibacakan suara bawaan perangkat — bunyinya bisa kurang pas. Teksnya tetap bisa kamu baca sambil mendengar."
+          : "HP ini tidak punya suara bahasa Inggris, jadi dibacakan suara bawaan perangkat — bunyinya bisa kurang pas.");
+      }
       synth.cancel();
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = lang === "id" ? "id-ID" : "en-US";
-      utter.rate = lang === "id" ? 0.98 : 0.88;
-      const voice = synth.getVoices().find((v) => v.lang.startsWith(lang));
-      if (voice) utter.voice = voice;
-      notifySpeechStarted(clean, utter.rate);
+      notifySpeechStarted(clean, lang === "id" ? 0.98 : 0.88);
       setPhase("membaca");
-      // Perkiraan tempo baca; onend sungguhan yang mengakhiri.
-      const untrack = track((clean.length / 13) * 1000, token, () => undefined);
-      const finish = () => {
-        untrack();
+      setProgress(0);
+      let stopped = false;
+      let timer: ReturnType<typeof setInterval> | null = null;
+      let safety: ReturnType<typeof setTimeout> | null = null;
+      const clearTimers = () => {
+        if (timer) clearInterval(timer);
+        if (safety) clearTimeout(safety);
+        timer = null;
+        safety = null;
+      };
+      const finishAll = () => {
+        clearTimers();
         notifySpeechEnded();
         if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
       };
-      utter.onend = finish;
-      utter.onerror = finish;
-      stopRef.current = () => { untrack(); synth.cancel(); notifySpeechEnded(); };
-      synth.speak(utter);
+      stopRef.current = () => {
+        stopped = true;
+        clearTimers();
+        synth.cancel();
+        notifySpeechEnded();
+      };
+      const speakChunk = (index: number) => {
+        if (stopped || token !== tokenRef.current) return;
+        const chunk = queue[index];
+        if (!chunk) { finishAll(); return; }
+        const utter = new SpeechSynthesisUtterance(chunk.text);
+        utter.lang = chunk.lang === "id" ? "id-ID" : "en-US";
+        utter.rate = chunk.lang === "id" ? 0.98 : 0.88;
+        const voice = voices[chunk.lang];
+        if (voice) utter.voice = voice;
+        // Sorotan di dalam potongan: tanda per kata dari perangkat
+        // bila ada; bila tidak, perkiraan tempo baca bahasa itu.
+        const charsPerSecond = chunk.lang === "id" ? 14.5 : 11.5;
+        const estimatedMs = Math.max(700, (chunk.text.length / charsPerSecond) * 1000);
+        const startedAt = Date.now();
+        let boundaryChars = -1;
+        utter.onboundary = (event) => {
+          if (typeof event.charIndex === "number") boundaryChars = event.charIndex;
+        };
+        clearTimers();
+        timer = setInterval(() => {
+          if (stopped || token !== tokenRef.current) { clearTimers(); return; }
+          const within = boundaryChars >= 0
+            ? Math.min(chunk.text.length, boundaryChars)
+            : Math.min(chunk.text.length, ((Date.now() - startedAt) / estimatedMs) * chunk.text.length);
+          setProgress(Math.min(1, (chunk.start + within) / totalChars));
+        }, 100);
+        let advanced = false;
+        const advance = () => {
+          if (advanced) return;
+          advanced = true;
+          clearTimers();
+          setProgress(Math.min(1, (chunk.start + chunk.text.length) / totalChars));
+          speakChunk(index + 1);
+        };
+        utter.onend = advance;
+        utter.onerror = (event) => {
+          // Dibatalkan pengguna bukan kegagalan; token yang menjaga.
+          if (event.error === "canceled" || event.error === "interrupted") return;
+          advance();
+        };
+        // Pengaman: sebagian HP tidak pernah mengirim onend.
+        // Lewat jauh dari perkiraan, lanjut potongan berikutnya
+        // daripada sorotan dan suara macet selamanya.
+        safety = setTimeout(advance, estimatedMs * 2 + 2500);
+        synth.speak(utter);
+      };
+      speakChunk(0);
     } catch {
       setPhase("diam");
     }
@@ -1124,13 +1223,20 @@ export function MateriDibacakan({ text, lang, label }: {
       setNote("Suara AI lama atau tidak terhubung (batas 12 detik), jadi suara perangkat yang bicara sekarang. Periksa API key Gemini di Profil bila sering begini.");
     }
     if (token !== tokenRef.current) return;
-    setSource("Suara perangkat");
+    playDevice(token);
+  }
+
+  // Tidak mau menunggu suara AI dibuat: suara perangkat langsung
+  // bicara sekarang, hasil AI yang datang belakangan diabaikan.
+  function deviceNow() {
+    const token = ++tokenRef.current;
+    setNote("");
     playDevice(token);
   }
 
   return (
     <div className="mt-3 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-3.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           data-sound="none"
@@ -1144,10 +1250,28 @@ export function MateriDibacakan({ text, lang, label }: {
             : phase === "membaca" ? <Square size={17} /> : <Volume2 size={19} />}
           {phase === "menyiapkan" ? "Menyiapkan suara AI…" : phase === "membaca" ? "Berhenti" : label}
         </button>
-        {source && phase !== "diam" && (
-          <span className="min-w-0 text-xs font-black text-[var(--dim)]">{source}</span>
+        {source && (
+          <span className="min-w-[150px] flex-1 text-xs font-black text-[var(--dim)]">{source}</span>
         )}
       </div>
+      {phase === "menyiapkan" ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p className="text-sm font-semibold text-[var(--dim)]">
+            Suara AI sedang dibuat, bisa sampai sekitar 12 detik.
+          </p>
+          <button
+            type="button"
+            onClick={deviceNow}
+            className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 font-display text-sm font-bold text-[var(--blue-dark)]"
+          >
+            Pakai suara perangkat saja
+          </button>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
+          Suara AI natural hanya bila API key Gemini aktif di Profil. Tanpa key, yang bicara suara perangkat terbaik di HP ini.
+        </p>
+      )}
       {phase === "membaca" && (
         <p className="mt-2.5 text-[16px] font-semibold leading-relaxed" aria-live="off">
           {words.map((word, i) => (

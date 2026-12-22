@@ -32,7 +32,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { Mascot, SpeechRow } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
-import { setMusicEnabled, speak, stopSpeaking } from "./speech";
+import { bestDeviceVoice, setMusicEnabled, speak, stopSpeaking } from "./speech";
 import { VIDEO_THUMBS } from "./video-thumbs";
 
 export interface VideoTutorialItem {
@@ -792,7 +792,7 @@ function PemutarRangkuman({ v, onClose, onPraktik, onTontonAsli }: {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(a.narasi);
         u.lang = "id-ID"; u.rate = 0.98;
-        const id = (window.speechSynthesis.getVoices() ?? []).find((x) => /^id/i.test(x.lang));
+        const id = bestDeviceVoice(window.speechSynthesis, "id");
         if (id) u.voice = id;
         u.onend = next;
         window.speechSynthesis.speak(u);

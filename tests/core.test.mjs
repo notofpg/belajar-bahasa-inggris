@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r27");
+  assert.equal(g.APP_VERSION, "2026.12.22-r28");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -482,7 +482,7 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r27");
+  assert.equal(g.APP_VERSION, "2026.12.22-r28");
   // Bar status/navigasi: terang dan gelap mengikuti latar aplikasi.
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: light)" content="#f2f9ec"'));
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: dark)" content="#131f24"'));
@@ -529,8 +529,36 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
     assert.equal(png.readUInt32BE(20), size, `${name} tinggi`);
     assert.ok(sw.includes(`./icons/${name}.png`), `sw precache ${name}`);
   }
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r27"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r28"));
   assert.ok(sw.includes("./theme-init.js"));
   const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
   assert.match(iconHeader.headers[0].value, /immutable/);
+});
+
+test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async () => {
+  const { pickBestVoice, segmentMixedText, polaSegments, chunkForSpeech } =
+    await import("../src/speech.ts");
+  const voices = [
+    { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+    { name: "Google US English", lang: "en-US", localService: false, default: false },
+    { name: "Google Bahasa Indonesia", lang: "id-ID", localService: true, default: false },
+  ];
+  assert.equal(pickBestVoice(voices, "en").name, "Google US English");
+  assert.equal(pickBestVoice(voices, "id").name, "Google Bahasa Indonesia");
+  const segments = segmentMixedText('"My name is Andi" artinya "Nama saya Andi".', "id");
+  assert.deepEqual(segments[0], { text: "My name is Andi", lang: "en" });
+  assert.ok(segments.some((s) => s.text === "Nama saya Andi" && s.lang === "id"));
+  assert.ok(polaSegments("I am + nama").some((s) => s.text === "ditambah"));
+  assert.ok(chunkForSpeech("Satu. ".repeat(60)).every((c) => c.length <= 175));
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  for (const label of ["Qori bacakan penjelasannya", "Qori bacakan rumusnya",
+    "Dengarkan semua kata baru", "Dengarkan semua contoh"]) {
+    assert.ok(app.includes(label), label);
+  }
+  const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
+  assert.ok(runner.includes("Suara AI natural hanya bila API key Gemini aktif di Profil"));
+  assert.ok(runner.includes("Pakai suara perangkat saja"));
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r28"));
 });

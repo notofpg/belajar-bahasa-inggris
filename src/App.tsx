@@ -39,7 +39,7 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
-import { listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
+import { listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
 // Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
@@ -4512,9 +4512,20 @@ function LessonIntro({
 
           {namaIni === "Rumus" && rumus && (
             <MateriDibacakan
-              text={`Rumus ${rumus.judul}. ${rumus.arti} Contohnya: ${rumus.contoh.map((c) => `${c.en} Artinya ${c.id}`).join(" ")} Jebakannya: ${rumus.jebakan}`}
+              text={`Rumus ${rumus.judul}. ${rumus.pola}. ${rumus.arti}`}
               lang="id"
               label="Qori bacakan rumusnya"
+              segments={[
+                { text: `Rumus ${rumus.judul}. Polanya begini.`, lang: "id" },
+                ...polaSegments(rumus.pola),
+                { text: rumus.arti, lang: "id" },
+                { text: "Contohnya.", lang: "id" },
+                ...rumus.contoh.flatMap((c) => [
+                  { text: c.en, lang: "en" as const },
+                  { text: `Artinya ${c.id}`, lang: "id" as const },
+                ]),
+                { text: `Jebakannya: ${rumus.jebakan}`, lang: "id" },
+              ]}
             />
           )}
 
@@ -4526,6 +4537,10 @@ function LessonIntro({
                 text={examples.map((e) => e.en).join(" ")}
                 lang="en"
                 label="Dengarkan semua contoh"
+                segments={examples.flatMap((e) => [
+                  { text: e.en, lang: "en" as const },
+                  { text: `Artinya: ${e.id}`, lang: "id" as const },
+                ])}
               />
               <div className="mt-3 grid gap-3">
                 {examples.map((e, i) => (
@@ -4589,6 +4604,15 @@ function LessonIntro({
               <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
                 Ketuk kata untuk mendengar bunyinya. Tulisan biru itu panduan bunyinya.
               </p>
+              <MateriDibacakan
+                text={vocab.map((w) => `${w.en}, artinya ${w.id}.`).join(" ")}
+                lang="id"
+                label="Dengarkan semua kata baru"
+                segments={vocab.flatMap((w) => [
+                  { text: `${w.en}.`, lang: "en" as const },
+                  { text: `Artinya ${w.id}.`, lang: "id" as const },
+                ])}
+              />
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {vocab.map((w) => (
                   <button

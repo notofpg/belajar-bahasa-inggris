@@ -12,25 +12,205 @@ export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, notifySpeec
 // ducking musik di tengah ucapan baru (musik tiba-tiba keras menutupi
 // pengucapan) dan membatalkan timer pengaman ucapan baru.
 let speechToken = 0;
-// Suara Inggris pilihan di-cache: getVoices() + pencarian tiap ketuk
-// menambah latensi, dan suara jaringan (localService=false) bisa
-// menunggu unduhan sehingga pengucapan telat terdengar. Suara lokal
-// selalu didahulukan (r6).
-let cachedVoice: SpeechSynthesisVoice | null = null;
+
+// ===== r28: pilihan suara perangkat terbaik yang benar-benar ada =====
+// Jujur soal batasnya: tanpa API key pengguna / AI bawaan / rekaman
+// tertanam, yang bicara adalah suara perangkat (Web Speech API).
+// Yang bisa diperbaiki sekarang adalah memilih suara TERBAIK dari
+// yang tersedia di HP itu — dulu suara pertama yang cocok bahasa
+// langsung dipakai, padahal daftar suara sering menaruh suara robot
+// jelek di depan dan suara natural (Google/Natural/Neural) di
+// belakang. Skor di bawah murni dan teruji.
+export type VoiceLike = {
+  name: string;
+  lang: string;
+  localService: boolean;
+  default: boolean;
+};
+
+export function scoreVoice(voice: VoiceLike, lang: "id" | "en"): number {
+  const voiceLang = voice.lang.toLowerCase().replace("_", "-");
+  if (!voiceLang.startsWith(lang)) return -1;
+  const name = voice.name.toLowerCase();
+  let score = 0;
+  // Locale persis yang diajarkan: Indonesia dan Amerika.
+  if (voiceLang === (lang === "id" ? "id-id" : "en-us")) score += 30;
+  else if (lang === "en" && voiceLang === "en-gb") score += 18;
+  else score += 8;
+  // Kualitas bunyi: nama yang menandakan suara natural modern.
+  if (/natural|neural/.test(name)) score += 60;
+  if (/premium|enhanced/.test(name)) score += 45;
+  if (name.includes("google")) score += 45;
+  // Microsoft lama (David/Zira) kalah natural dari Google; yang
+  // Natural sudah menang lewat kata kuncinya di atas.
+  if (name.includes("microsoft")) score += 10;
+  if (/online/.test(name)) score += 15;
+  // Suara lokal: langsung bunyi tanpa menunggu jaringan, tetap
+  // dihargai — tapi tidak mengalahkan suara natural yang jelas
+  // lebih enak didengar untuk materi panjang.
+  if (voice.localService) score += 15;
+  if (voice.default) score += 10;
+  // Suara robot lama yang menyiksa telinga pemula.
+  if (/compact|espeak|festival|robot|eloquence/.test(name)) score -= 50;
+  return score;
+}
+
+export function pickBestVoice<T extends VoiceLike>(
+  voices: readonly T[],
+  lang: "id" | "en",
+): T | null {
+  let best: T | null = null;
+  let bestScore = -1;
+  for (const voice of voices) {
+    const score = scoreVoice(voice, lang);
+    if (score > bestScore) {
+      best = voice;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// Suara pilihan di-cache per bahasa: getVoices() + penilaian tiap
+// ketuk menambah latensi ketukan pertama.
+const voiceCache = new Map<"id" | "en", SpeechSynthesisVoice | null>();
 let voiceCacheReady = false;
 
-function englishVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
-  if (voiceCacheReady) return cachedVoice;
+export function bestDeviceVoice(
+  synth: SpeechSynthesis,
+  lang: "id" | "en",
+): SpeechSynthesisVoice | null {
+  if (voiceCacheReady && voiceCache.has(lang)) return voiceCache.get(lang) ?? null;
   const voices = synth.getVoices();
   if (voices.length === 0) return null; // belum dimuat; coba lagi nanti
-  cachedVoice =
-    voices.find((v) => v.lang.startsWith("en") && v.localService && v.default)
-    ?? voices.find((v) => v.lang.startsWith("en") && v.localService)
-    ?? voices.find((v) => v.lang.startsWith("en") && v.default)
-    ?? voices.find((v) => v.lang.startsWith("en"))
-    ?? null;
-  voiceCacheReady = true;
-  return cachedVoice;
+  const picked = pickBestVoice(voices, lang);
+  voiceCache.set(lang, picked);
+  if (voiceCache.size >= 2) voiceCacheReady = true;
+  return picked;
+}
+
+function englishVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+  return bestDeviceVoice(synth, "en");
+}
+
+// ===== r28: materi campuran Indonesia-Inggris dibaca dua suara =====
+// Penjelasan guru berbahasa Indonesia dengan kutipan Inggris di
+// dalamnya ("My name is Andi" artinya ...). Dibaca satu suara
+// Indonesia, kutipannya bunyi kacau; dibaca satu suara Inggris,
+// penjelasannya yang kacau. Segmen kutipan dibaca suara Inggris,
+// sisanya suara Indonesia.
+export type SpeechSegment = { text: string; lang: "id" | "en" };
+
+// Kutipan dalam penjelasan tidak selalu Inggris: terjemahannya pun
+// sering dikutip ("My name is Andi" artinya "Nama saya Andi").
+// Bahasa isi kutipan ditebak dari kata penandanya + konteks
+// sebelumnya ("artinya ..." berarti kutipan berikutnya Indonesia).
+const ID_MARKERS = new Set([
+  "saya", "kamu", "nama", "adalah", "ini", "itu", "dari", "yang", "dan",
+  "atau", "tidak", "bisa", "mau", "suka", "hari", "besok", "kemarin",
+  "pagi", "malam", "halo", "terima", "kasih", "selamat", "pelajar",
+  "guru", "teman", "rumah", "sekolah", "makan", "minum", "pergi",
+  "datang", "baik", "senang", "capek", "lapar", "haus", "besar",
+  "kecil", "baru", "sudah", "belum", "akan", "sedang", "untuk",
+  "dengan", "di", "ke", "pada", "juga", "sangat", "sekali", "apa",
+  "siapa", "mana", "kapan", "kenapa", "bagaimana", "berapa", "kabar",
+]);
+const EN_MARKERS = new Set([
+  "i", "you", "he", "she", "we", "they", "my", "your", "is", "are",
+  "am", "the", "a", "an", "to", "of", "in", "on", "at", "and", "or",
+  "not", "do", "does", "did", "can", "will", "would", "what", "where",
+  "when", "why", "how", "who", "this", "that", "it", "me", "please",
+  "thank", "thanks", "hello", "hi", "good", "morning", "name",
+]);
+
+export function guessQuotedLang(quoted: string, before: string): "id" | "en" {
+  if (/\b(artinya|berarti|maksudnya)\s*$/.test(before.toLowerCase())) return "id";
+  const words = quoted.toLowerCase().replace(/[^a-z\s']/g, " ").split(/\s+/).filter(Boolean);
+  let idScore = 0;
+  let enScore = 0;
+  for (const word of words) {
+    if (ID_MARKERS.has(word)) idScore += 1;
+    if (EN_MARKERS.has(word)) enScore += 1;
+  }
+  return idScore > enScore ? "id" : "en";
+}
+
+export function segmentMixedText(text: string, baseLang: "id" | "en"): SpeechSegment[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  if (baseLang === "en") return [{ text: clean, lang: "en" }];
+  const segments: SpeechSegment[] = [];
+  const quotePattern = /"([^"]+)"|“([^”]+)”/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = quotePattern.exec(clean)) !== null) {
+    const before = clean.slice(last, match.index).trim();
+    if (before) segments.push({ text: before, lang: "id" });
+    const quoted = (match[1] ?? match[2] ?? "").trim();
+    if (quoted) segments.push({ text: quoted, lang: guessQuotedLang(quoted, before) });
+    last = match.index + match[0].length;
+  }
+  const rest = clean.slice(last).trim();
+  if (rest) segments.push({ text: rest, lang: "id" });
+  return segments.length > 0 ? segments : [{ text: clean, lang: "id" }];
+}
+
+// Potong teks panjang jadi potongan pendek per kalimat. Sebagian
+// Chrome berhenti membunyikan satu ucapan sangat panjang di tengah
+// jalan; antrean potongan pendek jauh lebih tahan, dan sorotan bisa
+// mengikuti potongan yang sedang dibaca.
+export function chunkForSpeech(text: string, maxChars = 170): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const sentences = clean.match(/[^.!?]+[.!?]+["”)]?\s*|[^.!?]+$/g) ?? [clean];
+  const chunks: string[] = [];
+  for (const raw of sentences) {
+    let sentence = raw.trim();
+    while (sentence.length > maxChars) {
+      const cut = Math.max(
+        sentence.lastIndexOf(", ", maxChars),
+        sentence.lastIndexOf(" ", maxChars),
+      );
+      const at = cut > 40 ? cut + 1 : maxChars;
+      chunks.push(sentence.slice(0, at).trim());
+      sentence = sentence.slice(at).trim();
+    }
+    if (sentence) chunks.push(sentence);
+  }
+  return chunks.filter(Boolean);
+}
+
+// Pola rumus ("I am + nama/keterangan · My name is + nama") menjadi
+// segmen yang bisa dibacakan: bagian Inggris suara Inggris, bagian
+// Indonesia suara Indonesia, simbol dibaca kata penghubungnya.
+const POLA_ID_WORDS =
+  /\b(nama|keterangan|sifat|warna|benda|hari|jam|pesanan|subjek|tempat|kota|satu|banyak|orang|waktu|tempat|kerja|kalimat)\b/i;
+
+export function polaSegments(pola: string): SpeechSegment[] {
+  const segments: SpeechSegment[] = [];
+  const alternatives = pola.split("·").map((a) => a.trim()).filter(Boolean);
+  alternatives.forEach((alternative, altIndex) => {
+    if (altIndex > 0) segments.push({ text: "Pola berikutnya.", lang: "id" });
+    const parts = alternative.split("+").map((p) => p.trim()).filter(Boolean);
+    parts.forEach((part, partIndex) => {
+      if (partIndex > 0) segments.push({ text: "ditambah", lang: "id" });
+      const bare = part.replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+      if (!bare) return;
+      if (POLA_ID_WORDS.test(bare)) {
+        segments.push({ text: bare.replace(/\//g, " atau "), lang: "id" });
+      } else {
+        segments.push({
+          text: bare
+            .replace(/\//g, " or ")
+            .replace(/verb-ing/gi, "verb ing")
+            .replace(/verb-s/gi, "verb s")
+            .replace(/-ed\b/gi, " ed"),
+          lang: "en",
+        });
+      }
+    });
+  });
+  return segments;
 }
 
 export function speak(
@@ -105,10 +285,12 @@ if (typeof window !== "undefined" && "speechSynthesis" in window) {
     // Panaskan daftar suara + pilihan suara lokal sejak awal agar
     // ketukan dengar pertama tidak menunggu pemuatan suara.
     englishVoice(window.speechSynthesis);
+    bestDeviceVoice(window.speechSynthesis, "id");
     window.speechSynthesis.addEventListener?.("voiceschanged", () => {
       voiceCacheReady = false;
-      cachedVoice = null;
+      voiceCache.clear();
       englishVoice(window.speechSynthesis);
+      bestDeviceVoice(window.speechSynthesis, "id");
     });
   } catch {
     /* abaikan */
