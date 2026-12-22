@@ -333,6 +333,53 @@ test("r21 kecepatan Qori: thinking mati, batas token, tenggat total", async () =
   }
 });
 
+test("r26 kecepatan Qori: hedge model kedua, urutan pengukuran, tenggat", async () => {
+  const {
+    AI_TOTAL_BUDGET_MS, AI_USER_KEY_BUDGET_MS, generateWithFallback, orderGeminiModels,
+  } = await import("../src/gemini.ts");
+  assert.equal(AI_TOTAL_BUDGET_MS, 20_000);
+  assert.ok(AI_USER_KEY_BUDGET_MS < AI_TOTAL_BUDGET_MS);
+  // Pemenang pengukuran tetap di depan; Pro lama turun ke belakang.
+  assert.deepEqual(
+    orderGeminiModels("gemini-2.5-flash-lite",
+      ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]),
+    ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]);
+  assert.deepEqual(
+    orderGeminiModels("gemini-3.1-pro",
+      ["gemini-3.1-pro", "gemini-3.8-flash", "gemini-3.5-flash-lite"]),
+    ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-pro"]);
+  const realFetch = globalThis.fetch;
+  const aborted = [];
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    const delay = u.includes("2.5-flash-lite") ? 2_000 : 120;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, delay);
+      init.signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        aborted.push(u);
+        reject(new Error("aborted"));
+      });
+    });
+    return {
+      ok: true, status: 200,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: "OK" }] } }] }),
+    };
+  };
+  try {
+    const started = Date.now();
+    const out = await generateWithFallback(
+      "kunci-uji", "gemini-2.5-flash-lite",
+      ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"], "halo",
+      { hedgeDelayMs: 200 });
+    assert.equal(out.model, "gemini-3.5-flash-lite");
+    assert.ok(Date.now() - started < 1_000, "hedge menang, tidak menunggu model lambat");
+    assert.ok(aborted.some((u) => u.includes("2.5-flash-lite")), "yang kalah dibatalkan");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async () => {
   const { CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
   const g = await import("../src/game.ts");
@@ -390,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r25");
+  assert.equal(g.APP_VERSION, "2026.12.22-r26");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {

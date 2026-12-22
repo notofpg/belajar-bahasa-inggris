@@ -3270,7 +3270,7 @@ function PracticeScreen({
  * benar-benar berjalan + keterangan apa adanya. Tidak pura-pura streaming
  * (jawaban Qori berbentuk JSON utuh: balasan + koreksi + penjelasan,
  * jadi ditampilkan sekali saat lengkap), dan pengguna tahu aplikasi
- * berhenti menunggu paling lama sekitar 25 detik, bukan menggantung.
+ * berhenti menunggu paling lama sekitar 20 detik, bukan menggantung.
  */
 function QoriTyping() {
   const [seconds, setSeconds] = useState(0);
@@ -3280,11 +3280,11 @@ function QoriTyping() {
       () => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
     return () => clearInterval(timer);
   }, []);
-  const note = seconds < 6
+  const note = seconds < 5
     ? "Qori sedang menjawab…"
-    : seconds < 14
+    : seconds < 12
       ? "AI agak lambat kali ini, masih ditunggu…"
-      : "Lama sekali — aplikasi berhenti menunggu di sekitar 25 detik, lalu kamu bisa coba lagi tanpa mengetik ulang.";
+      : "Lama sekali — aplikasi berhenti menunggu di sekitar 20 detik, lalu kamu bisa coba lagi tanpa mengetik ulang.";
   return (
     <div className="flex items-start gap-2" role="status" aria-label="Qori sedang mengetik">
       <NamedAvatar guide="qori" mood="think" size={44} className="mt-0.5" />
@@ -3339,6 +3339,7 @@ function TutorScreen({
   const [confirmClear, setConfirmClear] = useState(false);
   const [failedText, setFailedText] = useState("");
   const [via, setVia] = useState<"gemini" | "builtin" | "server" | null>(null);
+  const [lastLatency, setLastLatency] = useState<{ ms: number; model: string | null } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const level = cefrEstimate(state);
   const canMic = useMemo(() => recognitionSupported(), []);
@@ -3355,6 +3356,8 @@ function TutorScreen({
       }),
     onSuccess: (data, message) => {
       setVia(data.via);
+      setLastLatency(data.ok && data.latency_ms
+        ? { ms: data.latency_ms, model: data.model } : null);
       setMessages((prev) => [...prev, data.message]);
       if (data.ok) {
         setFailedText("");
@@ -3426,6 +3429,7 @@ function TutorScreen({
           Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
           {via === "gemini" && " Memakai AI dari API key milikmu."}
           {via === "server" && " Memakai AI bawaan website (key pemilik di server, bukan di HP-mu)."}
+          {lastLatency && ` Jawaban terakhir ${(lastLatency.ms / 1000).toFixed(1).replace(".", ",")} detik${lastLatency.model ? ` (${lastLatency.model})` : ""}.`}
           {via === "builtin" && " Memakai koreksi pola offline di website ini — bukan AI (atur API key di Profil bila mau)."}
         </p>
         {messages.length > 0 && !confirmClear && (

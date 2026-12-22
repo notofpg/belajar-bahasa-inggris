@@ -13,7 +13,10 @@
 // kalimat umum di kode ini, bukan AI — dan mengatakannya terang-terangan.
 
 import { ALL_LESSONS } from "./curriculum";
-import { AI_TOTAL_BUDGET_MS, maskKey, synthesizeGeminiVoice, type AiCallOptions } from "./gemini";
+import {
+  AI_COACH_TOTAL_BUDGET_MS, AI_COACH_USER_KEY_BUDGET_MS, AI_TOTAL_BUDGET_MS,
+  AI_USER_KEY_BUDGET_MS, maskKey, synthesizeGeminiVoice, type AiCallOptions,
+} from "./gemini";
 import {
   PROVIDER_LABEL, detectProvider, extractProviderKey, generateWithProvider,
   testProviderKey, type Provider,
@@ -149,8 +152,12 @@ async function testStoredKey(
 function orderedAiKeys(): StoredGeminiKey[] {
   const keys = loadKeys().filter((k) => k.enabled && k.model);
   const active = keys.find((k) => k.is_active);
-  const others = keys.filter((k) => k.id !== active?.id && k.status === "connected");
-  return [...(active ? [active] : []), ...others];
+  const healthy = keys.filter((k) => k.id !== active?.id && k.status === "connected");
+  // r26: key aktif yang sudah error tidak membakar waktu di depan key sehat.
+  if (active && active.status !== "connected" && healthy.length > 0) {
+    return [...healthy, active];
+  }
+  return [...(active ? [active] : []), ...healthy];
 }
 /**
  * Minta JSON ke AI milik pengguna dengan fallback nyata: key aktif
@@ -161,7 +168,10 @@ function orderedAiKeys(): StoredGeminiKey[] {
  */
 async function aiJson<T>(
   prompt: string, opts?: AiCallOptions,
-): Promise<{ data: T | null; error: string | null; hadKeys: boolean }> {
+): Promise<{
+  data: T | null; error: string | null; hadKeys: boolean;
+  model: string | null; latencyMs: number | null;
+}> {
   // Satu tenggat untuk SELURUH rantai (semua key, semua model) — pengguna
   // tidak pernah digantung lebih dari batas total (r21).
   const deadline = opts?.deadline ?? Date.now() + AI_TOTAL_BUDGET_MS;
@@ -170,7 +180,7 @@ async function aiJson<T>(
   for (const candidate of candidates) {
     if (Date.now() >= deadline - 500) break;
     try {
-      const { text, model } = await generateWithProvider(
+      const { text, model, latencyMs } = await generateWithProvider(
         candidate.provider, candidate.key, candidate.model, candidate.models,
         `${prompt}\n\nJawab HANYA dengan JSON valid sesuai field yang diminta, tanpa markdown.`,
         { json: true, ...opts, deadline });
@@ -184,7 +194,10 @@ async function aiJson<T>(
       // memakai model itu; key aktif pilihan pengguna tidak diganti diam-diam.
       write(KEYS_KEY, loadKeys().map((k) => k.id === candidate.id
         ? { ...k, model, status: "connected" as const, error: null } : k));
-      return { data: parsed, error: null, hadKeys: true };
+      return {
+        data: parsed, error: null, hadKeys: true,
+        model, latencyMs: latencyMs ?? null,
+      };
     } catch (err) {
       // Sebabnya disimpan, bukan ditelan: kalau semua key gagal pengguna
       // membaca penyebab + cara memperbaikinya, bukan koreksi offline
@@ -192,7 +205,10 @@ async function aiJson<T>(
       lastError = err instanceof Error && err.message ? err.message : lastError;
     }
   }
-  return { data: null, error: lastError, hadKeys: candidates.length > 0 };
+  return {
+    data: null, error: lastError, hadKeys: candidates.length > 0,
+    model: null, latencyMs: null,
+  };
 }
 
 /**
@@ -201,11 +217,14 @@ async function aiJson<T>(
  * bila pengguna tidak punya key sendiri. Bila env belum diisi atau server
  * gagal, catatan jujurnya dikembalikan dan jalur offline mengambil alih.
  */
-async function serverAi<T>(payload: Record<string, unknown>): Promise<{
+async function serverAi<T>(
+  payload: Record<string, unknown>, timeoutMs = 15_000,
+): Promise<{
   data: T | null; note: string | null; raw?: Record<string, unknown>;
 }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 40_000);
+  // r26: fallback tunduk pada sisa tenggat total jawaban yang sama.
+  const timer = setTimeout(() => controller.abort(), Math.max(1_000, timeoutMs));
   try {
     const res = await fetch("/api/ai", {
       method: "POST",
@@ -307,7 +326,10 @@ export const api = {
   async tutorChat(args: {
     message: string; level?: string; name?: string; mode?: string; context?: string;
     history?: { role: "user" | "tutor"; text: string }[];
-  }): Promise<{ message: TutorMessage; ok: boolean; via: "gemini" | "builtin" | "server" }> {
+  }): Promise<{
+    message: TutorMessage; ok: boolean; via: "gemini" | "builtin" | "server";
+    latency_ms: number | null; model: string | null;
+  }> {
     const messages = read<TutorMessage[]>(TUTOR_KEY, []);
     const now = new Date().toISOString();
     const userMsg: TutorMessage = {
@@ -327,8 +349,13 @@ export const api = {
       `Field JSON wajib: reply, correction, explanation_id, natural (semua string, boleh kosong selain reply).`,
     ].filter(Boolean).join("\n\n");
     const aiStarted = Date.now();
+    const answerDeadline = aiStarted + AI_TOTAL_BUDGET_MS;
     const ai = await aiJson<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>(
-      prompt, { maxOutputTokens: 768 });
+      prompt, {
+        maxOutputTokens: 512,
+        deadline: aiStarted + AI_USER_KEY_BUDGET_MS,
+        budgetMs: AI_USER_KEY_BUDGET_MS,
+      });
     const reply = ai.data;
     if (reply?.reply?.trim()) {
       const tutorMsg: TutorMessage = {
@@ -339,7 +366,10 @@ export const api = {
         created_at: new Date().toISOString(),
       };
       write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
-      return { message: tutorMsg, ok: true, via: "gemini" };
+      return {
+        message: tutorMsg, ok: true, via: "gemini",
+        latency_ms: Date.now() - aiStarted, model: ai.model,
+      };
     }
     // r22: key pengguna gagal CEPAT (kuota/ditolak) -> AI bawaan env
     // langsung mengambil alih. Gagal karena lama tidak ditumpuk
@@ -348,7 +378,7 @@ export const api = {
       const server = await serverAi<{ reply: string; correction?: string; explanation_id?: string; natural?: string }>({
         kind: "tutor", message: args.message, level: args.level, mode: args.mode,
         context: args.context, history: (args.history ?? []).slice(-6),
-      });
+      }, answerDeadline - Date.now());
       if (server.data?.reply?.trim()) {
         const tutorMsg: TutorMessage = {
           id: Date.now() + 1, role: "tutor", text: server.data.reply.trim(),
@@ -358,7 +388,10 @@ export const api = {
           created_at: new Date().toISOString(),
         };
         write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
-        return { message: tutorMsg, ok: true, via: "server" as const };
+        return {
+          message: tutorMsg, ok: true, via: "server" as const,
+          latency_ms: Date.now() - aiStarted, model: null,
+        };
       }
     }
     if (ai.hadKeys) {
@@ -373,7 +406,7 @@ export const api = {
       natural: offline.natural, created_at: new Date().toISOString(),
     };
     write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
-    return { message: tutorMsg, ok: true, via: "builtin" };
+    return { message: tutorMsg, ok: true, via: "builtin", latency_ms: null, model: null };
   },
   async geminiList(_args: Record<string, never>): Promise<{ keys: GeminiKeyInfo[] }> {
     return { keys: publicKeys(loadKeys()) };
@@ -444,7 +477,10 @@ export const api = {
   },
   async coachEvaluate(args: {
     mode: string; topic: string; level?: string; transcript: string; target?: string; context?: string;
-  }): Promise<{ session: CoachSession; ok: boolean; via: "gemini" | "builtin" | "server" }> {
+  }): Promise<{
+    session: CoachSession; ok: boolean; via: "gemini" | "builtin" | "server";
+    latency_ms: number | null; model: string | null;
+  }> {
     const prompt = [
       `Kamu "Qori", pelatih speaking di aplikasi Belajar Bahasa Inggris. Pengguna Indonesia level ${args.level ?? "A1"} selesai latihan mode "${args.mode}", topik: ${args.topic}.`,
       args.target ? `Target latihan: "${args.target}".` : "",
@@ -452,8 +488,12 @@ export const api = {
       `Ringkas: tiap catatan maksimal 1 kalimat pendek, summary maksimal 2 kalimat. Evaluasi spesifik dari teks saja (jangan klaim menilai aksen/tempo). Label hanya "Bagus", "Cukup", atau "Perlu latihan". Maksimal 4 mistakes (wrong/correct/why_id).`,
       `Field JSON wajib: summary_id, grammar_label, grammar_note, vocab_label, vocab_note, structure_label, structure_note, clarity_label, clarity_note, fluency_note, mistakes, natural_version, drill_id, next_topic.`,
     ].filter(Boolean).join("\n\n");
+    const coachStartedAt = Date.now();
+    const coachDeadline = coachStartedAt + AI_COACH_TOTAL_BUDGET_MS;
     const ai = await aiJson<CoachEval>(prompt, {
-      maxOutputTokens: 1024, deadline: Date.now() + 35_000,
+      maxOutputTokens: 1024,
+      deadline: coachStartedAt + AI_COACH_USER_KEY_BUDGET_MS,
+      budgetMs: AI_COACH_USER_KEY_BUDGET_MS,
     });
     let evaluation = ai.data;
     let viaServer = false;
@@ -461,7 +501,7 @@ export const api = {
       const server = await serverAi<CoachEval>({
         kind: "coach", mode: args.mode, topic: args.topic, level: args.level,
         transcript: args.transcript, target: args.target,
-      });
+      }, coachDeadline - Date.now());
       evaluation = server.data;
       viaServer = Boolean(evaluation);
     }
@@ -472,7 +512,10 @@ export const api = {
         created_at: new Date().toISOString(),
       };
       write(SPEAKING_KEY, [session, ...read<CoachSession[]>(SPEAKING_KEY, [])].slice(0, 200));
-      return { session, ok: true, via: viaServer ? "server" as const : "gemini" as const };
+      return {
+        session, ok: true, via: viaServer ? "server" as const : "gemini" as const,
+        latency_ms: Date.now() - coachStartedAt, model: ai.model,
+      };
     }
     // Tanpa key / semua gagal: evaluasi pola offline jujur (bukan AI),
     // hanya dari pola kalimat umum + panjang ucapan.
@@ -505,7 +548,7 @@ export const api = {
       created_at: new Date().toISOString(),
     };
     write(SPEAKING_KEY, [session, ...read<CoachSession[]>(SPEAKING_KEY, [])].slice(0, 200));
-    return { session, ok: true, via: "builtin" };
+    return { session, ok: true, via: "builtin", latency_ms: null, model: null };
   },
   async speakingHistory(_args: Record<string, never>): Promise<{ sessions: CoachSession[] }> {
     return { sessions: read<CoachSession[]>(SPEAKING_KEY, []).slice(0, 20) };

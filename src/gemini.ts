@@ -115,12 +115,49 @@ export function fastThinkingConfig(
  *  dengan penjelasan + tombol coba lagi. */
 export const AI_ATTEMPT_TIMEOUT_MS = 9_000;
 export const AI_TOTAL_BUDGET_MS = 20_000;
+/** r26: satu tenggat total 20 detik per jawaban tutor — key pengguna
+ *  12 detik pertama, sisanya fallback, tidak ditumpuk. Sama dengan
+ *  server Muse. */
+export const AI_USER_KEY_BUDGET_MS = 12_000;
+export const AI_COACH_TOTAL_BUDGET_MS = 30_000;
+export const AI_COACH_USER_KEY_BUDGET_MS = 18_000;
+/** r26: model pertama 3,5 detik belum menjawab → model kedua jalan
+ *  bersamaan, yang selesai duluan dipakai, yang kalah dibatalkan. */
+export const AI_HEDGE_DELAY_MS = 3_500;
 
 export interface AiCallOptions {
   json?: boolean;
   maxOutputTokens?: number;
   deadline?: number;
   budgetMs?: number;
+  signal?: AbortSignal;
+  hedgeDelayMs?: number;
+}
+
+/**
+ * Urutan coba model (r26): daftar tersimpan dari tes koneksi sudah
+ * menaruh model terukur tercepat di depan — jangan dibuang dengan
+ * mengurut ulang menurut nama. Pengecualian daftar lama yang menaruh
+ * Pro/preview di depan: Flash/Flash-Lite non-preview jalan duluan.
+ */
+export function orderGeminiModels(
+  preferredModel: string | null,
+  knownModels: string[],
+): string[] {
+  const stored = [...new Set(
+    [preferredModel, ...knownModels].filter(Boolean) as string[])];
+  const first = stored[0];
+  if (!first || !/pro|preview|exp/i.test(first)) return stored;
+  const fast = rankGeminiModelNames(stored)
+    .find((m) => !/pro|preview|exp/i.test(m));
+  if (!fast || fast === first) return stored;
+  // Model lambat (Pro/preview) turun ke belakang semua, bukan cuma
+  // posisi pertama, supaya fallback tidak jatuh ke Pro sebelum Flash.
+  return [
+    fast,
+    ...stored.filter((m) => m !== fast && !/pro|preview|exp/i.test(m)),
+    ...stored.filter((m) => /pro|preview|exp/i.test(m)),
+  ];
 }
 
 export function errorDiagnostic(status: number | null): { title: string; fix: string } {
@@ -150,10 +187,16 @@ export function timeoutDiagnostic(seconds = 12): { title: string; fix: string } 
 
 async function geminiFetch(
   key: string, path: string, init?: RequestInit, timeoutMs = AI_ATTEMPT_TIMEOUT_MS,
+  externalSignal?: AbortSignal,
 ): Promise<Response> {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
   try {
     return await fetch(`${BASE}${path}`, {
       ...init,
@@ -167,6 +210,7 @@ async function geminiFetch(
     throw err;
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
@@ -269,7 +313,7 @@ export async function generateWithGemini(
   }
   const timeoutMs = Math.min(AI_ATTEMPT_TIMEOUT_MS, remaining);
   const thinking = noThinkingModels.has(model) ? undefined : fastThinkingConfig(model);
-  const call = (withThinking: boolean) => {
+  const call = (withThinking: boolean, callTimeoutMs: number) => {
     const generationConfig: Record<string, unknown> = {};
     if (opts?.json) generationConfig.responseMimeType = "application/json";
     if (opts?.maxOutputTokens) generationConfig.maxOutputTokens = opts.maxOutputTokens;
@@ -280,17 +324,22 @@ export async function generateWithGemini(
         contents: [{ parts: [{ text: prompt }] }],
         ...(Object.keys(generationConfig).length ? { generationConfig } : {}),
       }),
-    }, timeoutMs);
+    }, callTimeoutMs, opts?.signal);
   };
   const started = Date.now();
   let res: Response;
   try {
-    res = await call(true);
+    res = await call(true, timeoutMs);
     if (res.status === 400 && thinking) {
       // Sebagian model menolak level/budget thinking tertentu — bukan key
       // rusak. Ulangi sekali tanpa thinkingConfig dan ingat modelnya.
+      // Retry tidak dapat jatah waktu baru (r26).
       noThinkingModels.add(model);
-      res = await call(false);
+      const retryRemaining = opts?.deadline
+        ? opts.deadline - Date.now()
+        : AI_ATTEMPT_TIMEOUT_MS - (Date.now() - started);
+      if (retryRemaining <= 500) throw new GeminiTimeoutError();
+      res = await call(false, Math.min(AI_ATTEMPT_TIMEOUT_MS, retryRemaining));
     }
   } catch (err) {
     const d = err instanceof GeminiTimeoutError
@@ -315,10 +364,10 @@ export async function generateWithGemini(
 }
 
 /**
- * Generate dengan fallback model terurut pada satu key: model tersimpan
- * dulu, lalu model lain yang pernah ditemukan untuk key ini (maks. 4).
- * Error auth/kuota (400/401/403/429) berhenti di key ini — pemanggil
- * boleh mencoba key terhubung lain.
+ * Generate dengan fallback model terurut + hedge (r26): model terukur
+ * tercepat duluan; 3,5 detik belum menjawab, model kedua ikut jalan
+ * dan yang selesai duluan dipakai (yang kalah dibatalkan). Error
+ * auth/kuota berhenti di key ini. Satu tenggat untuk semuanya.
  */
 export async function generateWithFallback(
   key: string,
@@ -329,24 +378,70 @@ export async function generateWithFallback(
 ): Promise<{ text: string; model: string; latencyMs: number }> {
   const startedAt = Date.now();
   const deadline = opts?.deadline ?? startedAt + AI_TOTAL_BUDGET_MS;
-  // Urut ulang menurut kecepatan SETIAP panggilan (r21): model tersimpan
-  // dari tes lama bisa model lambat yang berpikir, dan dulu model itu
-  // selalu dicoba pertama selamanya.
-  const order = rankGeminiModelNames(
-    [preferredModel, ...knownModels].filter(Boolean) as string[]);
+  const order = orderGeminiModels(preferredModel, knownModels);
+  const callOpts = {
+    ...opts, deadline, budgetMs: opts?.budgetMs ?? deadline - startedAt,
+  };
+  const models = order.slice(0, 3);
   let lastError: unknown = new Error("Tidak ada model untuk key ini. Buka Profil > AI Connection, tekan Tes pada key-mu.");
-  for (const model of order.slice(0, 3)) {
+  const hardStatus = (err: unknown) => {
+    const status = err instanceof GeminiHttpError ? err.status : null;
+    return status !== null && [400, 401, 403, 429].includes(status);
+  };
+  const attempt = (model: string, controller: AbortController) =>
+    generateWithGemini(key, model, prompt, { ...callOpts, signal: controller.signal })
+      .then((r) => ({ ok: true as const, model, ...r }))
+      .catch((err: unknown) => ({ ok: false as const, model, err }));
+  let index = 0;
+  while (index < models.length) {
     if (Date.now() >= deadline - 500) break;
-    try {
-      const { text, latencyMs } = await generateWithGemini(key, model, prompt, {
-        ...opts, deadline, budgetMs: opts?.budgetMs ?? deadline - startedAt,
-      });
-      return { text, model, latencyMs };
-    } catch (err) {
-      lastError = err;
-      const status = err instanceof GeminiHttpError ? err.status : null;
-      if (status !== null && [400, 401, 403, 429].includes(status)) break;
+    const model = models[index] as string;
+    const nextModel = models[index + 1];
+    const firstController = new AbortController();
+    const firstPromise = attempt(model, firstController);
+    if (!nextModel) {
+      const result = await firstPromise;
+      if (result.ok) return result;
+      lastError = result.err;
+      break;
     }
+    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+    const firstSettled = await Promise.race([
+      firstPromise.then((result) => ({ kind: "first" as const, result })),
+      new Promise<{ kind: "hedge" }>((resolve) => {
+        hedgeTimer = setTimeout(
+          () => resolve({ kind: "hedge" }), opts?.hedgeDelayMs ?? AI_HEDGE_DELAY_MS);
+      }),
+    ]);
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    if (firstSettled.kind === "first") {
+      const result = firstSettled.result;
+      if (result.ok) return result;
+      lastError = result.err;
+      if (hardStatus(result.err)) break;
+      index += 1;
+      continue;
+    }
+    const secondController = new AbortController();
+    const secondPromise = attempt(nextModel, secondController);
+    const winner = await Promise.race([
+      firstPromise.then((result) => ({ which: "first" as const, result })),
+      secondPromise.then((result) => ({ which: "second" as const, result })),
+    ]);
+    if (winner.result.ok) {
+      (winner.which === "first" ? secondController : firstController).abort();
+      return winner.result;
+    }
+    lastError = winner.result.err;
+    if (hardStatus(winner.result.err)) {
+      (winner.which === "first" ? secondController : firstController).abort();
+      break;
+    }
+    const loser = await (winner.which === "first" ? secondPromise : firstPromise);
+    if (loser.ok) return loser;
+    lastError = loser.err;
+    if (hardStatus(loser.err)) break;
+    index += 2;
   }
   throw lastError;
 }

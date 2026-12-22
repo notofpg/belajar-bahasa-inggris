@@ -91,7 +91,7 @@ export function providerDiagnostic(
   if (status === null) {
     return {
       title: `Tidak bisa menghubungi ${name}`,
-      cause: "Internet terputus, provider lambat menjawab (lebih dari 12 detik), atau browser memblokir permintaan.",
+      cause: "Internet terputus, provider lambat menjawab (lebih dari 9 detik), atau browser memblokir permintaan.",
       fix: "Periksa internetmu, lalu tekan Tes lagi. Latihan biasa tetap bisa jalan offline.",
     };
   }
@@ -181,9 +181,10 @@ const OPENAI_COMPATIBLE: Record<string, string> = {
 async function providerFetch(
   url: string,
   init: RequestInit,
+  timeoutMs: number = AI_ATTEMPT_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), AI_ATTEMPT_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...init,
@@ -264,6 +265,7 @@ async function chatOnce(
   model: string,
   prompt: string,
   maxTokens?: number,
+  timeoutMs?: number,
 ): Promise<string> {
   let res: Response;
   try {
@@ -276,7 +278,7 @@ async function chatOnce(
           max_tokens: maxTokens ?? 1024,
           messages: [{ role: "user", content: prompt }],
         }),
-      });
+      }, timeoutMs);
     } else {
       res = await providerFetch(`${OPENAI_COMPATIBLE[provider]}/chat/completions`, {
         method: "POST",
@@ -286,7 +288,7 @@ async function chatOnce(
           messages: [{ role: "user", content: prompt }],
           ...(maxTokens ? { max_tokens: maxTokens } : {}),
         }),
-      });
+      }, timeoutMs);
     }
   } catch {
     throw new ProviderHttpError(provider, null);
@@ -409,7 +411,11 @@ export async function generateWithProvider(
     if (Date.now() >= deadline - 500) break;
     try {
       const started = Date.now();
-      const text = await chatOnce(provider, key, model, prompt, opts?.maxOutputTokens);
+      // r26: tunduk pada tenggat total yang sama, bukan ditumpuk.
+      const attemptTimeout = Math.min(
+        AI_ATTEMPT_TIMEOUT_MS, Math.max(500, deadline - Date.now()));
+      const text = await chatOnce(
+        provider, key, model, prompt, opts?.maxOutputTokens, attemptTimeout);
       return { text, model, latencyMs: Date.now() - started };
     } catch (err) {
       lastError = err;
