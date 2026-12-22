@@ -211,23 +211,61 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * Bentuk tidak beraturan dari data aplikasi sendiri (verb 2/3 Bank
+ * Kata + daftar Verb): steal -> stole/stolen, write down -> wrote
+ * down. Tanpa ini kata seperti itu tidak pernah terdeteksi di
+ * kalimat cerita/bacaan dan isian kalimatnya tidak bisa dikosongkan.
+ */
+const IRREGULAR_FORMS: Map<string, string[]> = (() => {
+  const map = new Map<string, string[]>();
+  const add = (base: string, v2?: string, v3?: string) => {
+    const key = base.toLowerCase().trim();
+    const forms = [v2, v3]
+      .filter((f): f is string => Boolean(f))
+      .map((f) => f.toLowerCase().trim());
+    if (forms.length) map.set(key, [...(map.get(key) ?? []), ...forms]);
+  };
+  for (const w of BANK_WORDS) add(w.en, w.v2, w.v3);
+  for (const v of VERBS) add(v.v1, v.v2, v.v3);
+  return map;
+})();
+
 /** Bentuk kata yang mungkin muncul di kalimat (drink -> drinks/drinking). */
 export function wordForms(en: string): string[] {
   const base = en.toLowerCase().trim();
+  const irregular = IRREGULAR_FORMS.get(base) ?? [];
   const parts = base.split(/\s+/);
   // Frasa: kata pertama yang berubah bentuk ("taste good" ->
   // "tastes good", "pay the bill" -> "pays the bill").
   if (parts.length > 1) {
     const rest = parts.slice(1).join(" ");
-    return wordForms(parts[0] as string).map((f) => `${f} ${rest}`);
+    return [...new Set([
+      base, ...irregular,
+      ...wordForms(parts[0] as string).map((f) => `${f} ${rest}`),
+    ])];
   }
   const forms = new Set([
     base, `${base}s`, `${base}es`, `${base}d`, `${base}ed`, `${base}ing`,
+    ...irregular,
   ]);
   if (base.endsWith("e")) forms.add(`${base.slice(0, -1)}ing`);
+  if (base.endsWith("ie")) forms.add(`${base.slice(0, -2)}ying`);
   if (base.endsWith("y")) {
     forms.add(`${base.slice(0, -1)}ies`);
     forms.add(`${base.slice(0, -1)}ied`);
+    forms.add(`${base.slice(0, -1)}ier`);
+    forms.add(`${base.slice(0, -1)}iest`);
+  }
+  // Konsonan akhir digandakan sebelum -ed/-ing (admit -> admitted,
+  // drop -> dropped, control -> controlled). Bentuk ekstra yang
+  // salah eja (visitted) tidak pernah muncul di teks, jadi aman.
+  if (/[^aeiou][aeiou][^aeiouwxy]$/.test(base)) {
+    const doubled = base + base.slice(-1);
+    forms.add(`${doubled}ed`);
+    forms.add(`${doubled}ing`);
+    forms.add(`${doubled}er`);
+    forms.add(`${doubled}est`);
   }
   return [...forms];
 }

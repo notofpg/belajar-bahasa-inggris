@@ -993,16 +993,65 @@ export const LISTENING_STATS = (() => {
   };
 })();
 
+/**
+ * Bentuk tidak beraturan kata fokus (r44): kata ulangan yang dipakai
+ * dalam bentuk kemarin/sudah (admitted, stole, went) tetap terhitung
+ * muncul lagi, bukan hanya bentuk dasarnya.
+ */
+const FOCUS_IRREGULAR: Record<string, string[]> = {
+  bend: ["bent"], deal: ["dealt"], forbid: ["forbade", "forbidden"],
+  prove: ["proven"], seek: ["sought"], shake: ["shook", "shaken"],
+  shoot: ["shot"], slide: ["slid"], spin: ["spun"],
+  steal: ["stole", "stolen"], stick: ["stuck"], strike: ["struck"],
+  wear: ["wore", "worn"], sew: ["sewn"],
+  go: ["went", "gone"], eat: ["ate", "eaten"], drink: ["drank", "drunk"],
+  see: ["saw", "seen"], buy: ["bought"], come: ["came"],
+  take: ["took", "taken"], write: ["wrote", "written"],
+  speak: ["spoke", "spoken"], break: ["broke", "broken"],
+  choose: ["chose", "chosen"], drive: ["drove", "driven"],
+  fall: ["fell", "fallen"], feel: ["felt"], find: ["found"],
+  fly: ["flew", "flown"], forget: ["forgot", "forgotten"], get: ["got"],
+  give: ["gave", "given"], grow: ["grew", "grown"], have: ["had"],
+  hear: ["heard"], keep: ["kept"], know: ["knew", "known"],
+  leave: ["left"], lose: ["lost"], make: ["made"], meet: ["met"],
+  pay: ["paid"], run: ["ran"], say: ["said"], sell: ["sold"],
+  send: ["sent"], sing: ["sang", "sung"], sit: ["sat"], sleep: ["slept"],
+  spend: ["spent"], stand: ["stood"], swim: ["swam", "swum"],
+  teach: ["taught"], tell: ["told"], think: ["thought"],
+  throw: ["threw", "thrown"], understand: ["understood"],
+  wake: ["woke", "woken"], win: ["won"], begin: ["began", "begun"],
+  bring: ["brought"], build: ["built"], catch: ["caught"],
+  draw: ["drew", "drawn"],
+};
+
+function focusWordIn(text: string, word: string): boolean {
+  const w = word.trim().toLowerCase();
+  if (!w) return false;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const irregular = (FOCUS_IRREGULAR[w] ?? []).map(esc);
+  // Bentuk beraturan: -s/-es/-d/-ed/-ing, y -> ies/ied, e hilang
+  // sebelum -ing (make -> making), konsonan akhir digandakan
+  // (admit -> admitted, drop -> dropped, control -> controlled).
+  const stem = w.endsWith("y") && !/[aeiou]y$/.test(w)
+    ? `${esc(w.slice(0, -1))}(?:y|ies|ied|ier|iest)`
+    : w.endsWith("e")
+      ? `(?:${esc(w)}(?:s|d)?|${esc(w.slice(0, -1))}ing)`
+      : /[^aeiou][aeiou][^aeiouwxy]$/.test(w)
+        ? `${esc(w)}(?:s|es|d|ed|ing|${esc(w.slice(-1))}(?:ed|ing|er|est))?`
+        : `${esc(w)}(?:s|es|d|ed|ing)?`;
+  const pattern = irregular.length
+    ? `(?:${stem}|${irregular.join("|")})`
+    : stem;
+  return new RegExp(`(^|[^a-z'])${pattern}([^a-z']|$)`, "i").test(text);
+}
+
 /** Kata ulangan (SRS) yang muncul lagi di transkrip audio ini. */
 export function listeningFocusWords(
   item: GradedListening,
   focusWords: readonly string[],
 ): string[] {
-  const text = item.lines.map((l) => l.en.toLowerCase()).join(" ");
-  return focusWords.filter((w) => {
-    const word = w.trim().toLowerCase();
-    return word.length > 1 && text.includes(word);
-  });
+  const text = item.lines.map((l) => l.en).join(" ");
+  return [...new Set(focusWords.filter((w) => focusWordIn(text, w)))];
 }
 
 /**

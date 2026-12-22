@@ -864,10 +864,12 @@ export type BankWord = {
 };
 
 /**
- * Gelombang Kata Frekuensi (r35 + r43): 512 kata paling sering
- * dipakai yang dulu belum ada sama sekali di aplikasi (day, way,
- * thing, world, life, become, show, hear, big, small, ... lalu
- * gelombang A2 wake, brush, know, say, see, ...). Urutannya urutan
+ * Gelombang Kata Frekuensi (r35 + r43 + r44): 832 kata paling
+ * sering dipakai yang dulu belum ada sama sekali di aplikasi (day,
+ * way, thing, world, life, become, show, hear, big, small, ...
+ * gelombang A2 wake, brush, know, say, see, ... lalu gelombang B1
+ * amount, cause, citizen, employee, acquire, adapt, ...).
+ * Urutannya urutan
  * kegunaan: checkpoint "Kata Paling Sering" mengajarkannya berurutan
  * 8 kata per sesi cerita di satu pintu, dan kata yang sama bisa
  * ditemui di Bank Kata dan Latihan.
@@ -875,7 +877,7 @@ export type BankWord = {
  * peta, dan menambah unit menggeser indeks pelajaran lama.
  */
 export const FREQ_THEME_ID = "frekuensi";
-export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2"] as BankLevel[])
+export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2", "B1"] as BankLevel[])
   .flatMap((level) => (FREQ_RAW[level] ?? "")
     .trim()
     .split("\n")
