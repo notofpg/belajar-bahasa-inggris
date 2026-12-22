@@ -53,3 +53,5 @@ temp/
 
 # --- Ikon PWA dibuat otomatis dari scripts/generate-icons.mjs ---
 public/icons/*.png
+public/favicon.ico
+public/apple-touch-icon.png

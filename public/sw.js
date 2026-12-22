@@ -2,17 +2,21 @@
 // install (ditemukan dari index.html), jadi offline tetap jalan setelah
 // kunjungan pertama. API Gemini tidak pernah di-cache (butuh internet, dan
 // key tidak boleh tersimpan di cache).
-const CACHE = "belajar-bahasa-inggris-2026.12.22-r31";
+const CACHE = "belajar-bahasa-inggris-2026.12.22-r32";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./theme-init.js",
-  "./icons/qori-r27-192.png",
-  "./icons/qori-r27-384.png",
-  "./icons/qori-r27-512.png",
-  "./icons/qori-r27-maskable-512.png",
-  "./icons/qori-r27-apple-180.png",
+  "./favicon.ico",
+  "./apple-touch-icon.png",
+  "./icons/qori-r32-32.png",
+  "./icons/qori-r32-192.png",
+  "./icons/qori-r32-384.png",
+  "./icons/qori-r32-512.png",
+  "./icons/qori-r32-maskable-192.png",
+  "./icons/qori-r32-maskable-512.png",
+  "./icons/qori-r32-apple-180.png",
 ];
 
 // Daftar aset JS/CSS hasil build (termasuk chunk layar lazy) disuntik
@@ -60,7 +64,13 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok) {
+        // Jangan cache HTML fallback SPA sebagai ikon/manifest/aset:
+        // respons seperti itu meracuni cache (ikon Qori bisa berubah
+        // jadi halaman HTML) dan menyembunyikan URL yang hilang.
+        const type = response.headers.get("content-type") || "";
+        const wantsHtml = event.request.mode === "navigate"
+          || event.request.destination === "document";
+        if (response.ok && (wantsHtml || !type.includes("text/html"))) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
         }

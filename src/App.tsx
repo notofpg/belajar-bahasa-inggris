@@ -4332,6 +4332,13 @@ function ProfileScreen({
         <p className="text-xs font-semibold text-[var(--dim)]">
           Cek versi ini sama di Muse dan website untuk memastikan isinya sama.
         </p>
+        <p className="mt-3 rounded-2xl bg-[var(--info-bg)] p-3 text-sm font-semibold text-[var(--info-text)]">
+          Ikon/bar PWA masih lama? Buka aplikasinya, tutup, lalu buka lagi
+          sambil HP dicas dan tersambung Wi-Fi. Kalau ikonnya masih huruf Q
+          atau barnya masih hijau, ketuk <strong>Export Progres</strong> dulu,
+          hapus PWA lama, buka website ini di Chrome, pasang lagi, lalu
+          Import Progres bila perlu.
+        </p>
       </section>
 
       {/* AI Connection (semua provider) */}

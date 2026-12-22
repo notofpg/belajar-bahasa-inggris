@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r31");
+  assert.equal(g.APP_VERSION, "2026.12.22-r32");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -471,7 +471,7 @@ test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => 
   assert.ok(runner.includes("Dengarkan pilihan"));
 });
 
-test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
+test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
   const index = read("../index.html");
@@ -479,23 +479,31 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
   const sw = read("../public/sw.js");
   const themeInit = read("../public/theme-init.js");
   const app = read("../src/App.tsx");
+  const main = read("../src/main.tsx");
+  const generateIcons = read("../scripts/generate-icons.mjs");
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r31");
-  // Bar status/navigasi: terang dan gelap mengikuti latar aplikasi.
+  assert.equal(g.APP_VERSION, "2026.12.22-r32");
+  // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
+  // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
+  // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: light)" content="#f2f9ec"'));
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: dark)" content="#131f24"'));
   assert.ok(index.includes("viewport-fit=cover"));
-  assert.equal(manifest.theme_color, "#f2f9ec");
-  assert.equal(manifest.background_color, "#f2f9ec");
+  assert.equal(manifest.theme_color, "#131f24");
+  assert.equal(manifest.background_color, "#131f24");
   assert.deepEqual(manifest.color_scheme_dark, {
     background_color: "#131f24",
     theme_color: "#131f24",
   });
   assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.id, ".");
+  assert.equal(manifest.scope, ".");
+  assert.equal(manifest.start_url, ".");
   for (const teks of [index, JSON.stringify(manifest), themeInit]) {
     assert.ok(!teks.toLowerCase().includes("#58cc02"), "hijau terang lama tidak boleh balik");
+    assert.ok(!teks.includes("qori-r27"), "URL ikon lama tidak boleh dirujuk lagi");
   }
   // Tema pilihan pengguna dibaca sebelum aplikasi tampil dan menang
   // atas media sistem sesudah aplikasi jalan.
@@ -503,36 +511,65 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
   assert.ok(themeInit.includes("belajar-bahasa-inggris-state-v1"));
   assert.ok(themeInit.includes('meta.removeAttribute("media")'));
   assert.ok(app.includes('m.removeAttribute("media")'));
-  // Ikon Qori: URL berversi baru (URL lama diperlakukan immutable oleh
-  // Chrome), ukuran nyata sesuai deklarasi, ada maskable terpisah.
-  const srcs = manifest.icons.map((i) => i.src);
-  assert.deepEqual(srcs, [
-    "icons/qori-r27-192.png",
-    "icons/qori-r27-384.png",
-    "icons/qori-r27-512.png",
-    "icons/qori-r27-maskable-512.png",
+  assert.ok(app.includes("Ikon/bar PWA masih lama?"));
+  assert.ok(app.includes("Export Progres</strong> dulu"));
+  // Ikon Qori r32: URL berversi baru semua ukuran (URL lama
+  // diperlakukan immutable oleh Chrome), dimensi nyata sesuai
+  // deklarasi, maskable terpisah, favicon + Apple lengkap.
+  const anySizes = [72, 96, 128, 144, 152, 192, 256, 384, 512];
+  const maskableSizes = [192, 384, 512];
+  assert.deepEqual(manifest.icons.map((i) => i.src), [
+    ...anySizes.map((s) => `icons/qori-r32-${s}.png`),
+    ...maskableSizes.map((s) => `icons/qori-r32-maskable-${s}.png`),
   ]);
-  assert.equal(manifest.icons.at(-1).purpose, "maskable");
-  assert.ok(index.includes('href="icons/qori-r27-apple-180.png"'));
-  const dims = {
-    "qori-r27-192": 192,
-    "qori-r27-384": 384,
-    "qori-r27-512": 512,
-    "qori-r27-maskable-512": 512,
-    "qori-r27-apple-180": 180,
-  };
+  assert.deepEqual(
+    manifest.icons.map((i) => i.purpose),
+    [...anySizes.map(() => "any"), ...maskableSizes.map(() => "maskable")],
+  );
+  for (const href of [
+    'href="favicon.ico"',
+    'href="icons/qori-r32-16.png"',
+    'href="icons/qori-r32-32.png"',
+    'href="icons/qori-r32-48.png"',
+    'href="icons/qori-r32-apple-120.png"',
+    'href="icons/qori-r32-apple-152.png"',
+    'href="icons/qori-r32-apple-167.png"',
+    'href="icons/qori-r32-apple-180.png"',
+  ]) assert.ok(index.includes(href), href);
+  const dims = {};
+  for (const s of [16, 32, 48, ...anySizes]) dims[`qori-r32-${s}`] = s;
+  for (const s of maskableSizes) dims[`qori-r32-maskable-${s}`] = s;
+  for (const s of [120, 152, 167, 180]) dims[`qori-r32-apple-${s}`] = s;
   assert.deepEqual(Object.keys(ICONS).sort(), Object.keys(dims).sort());
   for (const [name, size] of Object.entries(dims)) {
     const png = Buffer.from(ICONS[name], "base64");
     assert.equal(png.subarray(1, 4).toString(), "PNG", name);
     assert.equal(png.readUInt32BE(16), size, `${name} lebar`);
     assert.equal(png.readUInt32BE(20), size, `${name} tinggi`);
-    assert.ok(sw.includes(`./icons/${name}.png`), `sw precache ${name}`);
   }
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r31"));
-  assert.ok(sw.includes("./theme-init.js"));
+  // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
+  // fallback sebagai ikon, registrasi selalu cek jaringan.
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
+  for (const shell of [
+    "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
+    "./apple-touch-icon.png", "./icons/qori-r32-192.png",
+    "./icons/qori-r32-512.png", "./icons/qori-r32-maskable-512.png",
+    "./icons/qori-r32-apple-180.png",
+  ]) assert.ok(sw.includes(shell), `sw precache ${shell}`);
+  assert.ok(sw.includes('!type.includes("text/html")'));
+  assert.ok(main.includes('updateViaCache: "none"'));
+  assert.ok(generateIcons.includes('"qori-r27-512.png"'), "ikon lama dibersihkan saat build");
+  assert.ok(generateIcons.includes('"favicon.ico"'));
+  // Routing: file PWA yang hilang harus 404 jujur, bukan index.html
+  // 200 yang ikut ter-cache immutable sebagai ikon.
+  const rewrite = vercel.rewrites[0].source;
+  for (const excluded of ["icons/", "manifest", "sw", "favicon", "apple-touch-icon"]) {
+    assert.ok(rewrite.includes(excluded), `rewrite mengecualikan ${excluded}`);
+  }
   const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
   assert.match(iconHeader.headers[0].value, /immutable/);
+  const manifestHeader = vercel.headers.find((h) => h.source === "/manifest.webmanifest");
+  assert.ok(manifestHeader.headers.some((h) => h.value === "no-cache"));
 });
 
 test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async () => {
@@ -560,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r31"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -640,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r31");
+  assert.equal(g.APP_VERSION, "2026.12.22-r32");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -655,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan soal:"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r31"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r31");
+  assert.equal(g.APP_VERSION, "2026.12.22-r32");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -688,5 +725,5 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r31"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r32"));
 });

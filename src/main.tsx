@@ -29,11 +29,16 @@ if ("serviceWorker" in navigator) {
     window.location.reload();
   });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").then((reg) => {
-      reg.update().catch(() => {});
+    // updateViaCache "none": sw.js selalu dicek dari jaringan, tidak
+    // dari HTTP cache, supaya rilis baru cepat sampai ke PWA terpasang.
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      const cekUpdate = () => { reg.update().catch(() => {}); };
+      cekUpdate();
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") reg.update().catch(() => {});
+        if (document.visibilityState === "visible") cekUpdate();
       });
+      // PWA yang dibiarkan terbuka lama tetap mengecek rilis baru.
+      window.setInterval(cekUpdate, 60 * 60 * 1000);
     }).catch(() => {
       // Offline tidak tersedia (mis. bukan HTTPS) — aplikasi tetap jalan online.
     });
