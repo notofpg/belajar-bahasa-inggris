@@ -360,7 +360,7 @@ export function LessonRunner({
                 Ini materi yang sudah kamu pelajari. Hasil dan pembahasan lengkap muncul setelah semua soal selesai.
                 {ex.type === "listening"
                   ? " Ketuk tombol biru besar untuk mendengarnya; kalau suaranya tidak keluar, tulisannya bisa ditampilkan."
-                  : " Kalau benar-benar belum ingat, ketuk Lewati di bawah — jujur lebih baik daripada menebak, dan tidak mengunci belajar berikutnya."}
+                  : " Kalau benar-benar belum ingat, ketuk Lewati di bawah — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya dijadwalkan diulang, bukan hukuman, dan tidak mengunci belajar berikutnya."}
               </p>
             </div>
           )}
@@ -767,7 +767,7 @@ export function LessonRunner({
                         aria-pressed={matchLeft === p.en}
                         aria-label={exam ? `Kata ${p.en}` : `Kata ${p.en}, dibaca ${pronounceGuide(p.en)}`}
                         onClick={() => setMatchLeft(p.en)}
-                        className={`min-w-0 flex-1 rounded-l-2xl border-2 border-b-4 px-3 py-3.5 font-display font-bold ${
+                        className={`min-w-0 flex-1 ${exam ? "rounded-2xl" : "rounded-l-2xl"} border-2 border-b-4 px-3 py-3.5 font-display font-bold ${
                           done
                             ? "border-[var(--accent)] bg-[var(--good-bg)] text-[var(--good-text)] opacity-60"
                             : matchLeft === p.en
@@ -777,6 +777,11 @@ export function LessonRunner({
                       >
                         {p.en}
                       </button>
+                      {/* r30: di ujian tombol suara cocokkan ikut
+                          disembunyikan seperti panduan bunyi lain —
+                          dulu ini satu-satunya bantuan bunyi yang
+                          masih bocor di mode ujian. */}
+                      {!exam && (
                       <button
                         type="button"
                         aria-label={`Dengarkan kata ${p.en}`}
@@ -785,6 +790,7 @@ export function LessonRunner({
                       >
                         <Volume2 size={16} />
                       </button>
+                      )}
                     </span>
                   );
                 })}

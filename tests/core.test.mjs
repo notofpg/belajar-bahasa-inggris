@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r29");
+  assert.equal(g.APP_VERSION, "2026.12.22-r30");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -482,7 +482,7 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r29");
+  assert.equal(g.APP_VERSION, "2026.12.22-r30");
   // Bar status/navigasi: terang dan gelap mengikuti latar aplikasi.
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: light)" content="#f2f9ec"'));
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: dark)" content="#131f24"'));
@@ -529,7 +529,7 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
     assert.equal(png.readUInt32BE(20), size, `${name} tinggi`);
     assert.ok(sw.includes(`./icons/${name}.png`), `sw precache ${name}`);
   }
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r29"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r30"));
   assert.ok(sw.includes("./theme-init.js"));
   const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
   assert.match(iconHeader.headers[0].value, /immutable/);
@@ -560,7 +560,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r29"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r30"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -632,4 +632,28 @@ test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", as
     delete process.env.GEMINI_API_KEY_1;
     delete process.env.GEMINI_API_KEY_2;
   }
+});
+
+test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
+  const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2026.12.22-r30");
+  // Skor ujian memuat soal yang dilewati di penyebutnya.
+  assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
+  assert.ok(app.includes("total: examScored.length"));
+  // Soal ujian yang dilewati masuk bank kesalahan + SRS.
+  assert.ok(app.includes("const examSkip = Boolean(sess?.examUnitId) && Boolean(rec.skipped);"));
+  assert.ok(app.includes("(!rec.skipped || examSkip)"));
+  assert.ok(!app.includes("dilewati tidak dihitung salah"));
+  assert.ok(runner.includes("dihitung belum bisa untuk skor"));
+  const matchBlok = runner.slice(runner.indexOf("Mencocokkan kata"), runner.indexOf("Bar bawah"));
+  assert.ok(matchBlok.includes("{!exam && ("));
+  const efekSoal = runner.slice(runner.indexOf("useEffect(() => {"), runner.indexOf("Hentikan suara"));
+  assert.ok(!efekSoal.includes("speak("));
+  assert.ok(academy.includes("Dengarkan soal:"));
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r30"));
 });

@@ -76,7 +76,22 @@ export function Academy() {
                           <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">
                             {drill.direction === "id-en" ? "Indonesia → Inggris" : "Inggris → Indonesia"}
                           </p>
-                          <p className="mt-1 font-display text-lg font-bold leading-snug">“{drill.source}”</p>
+                          <div className="mt-1 flex items-start justify-between gap-2">
+                            <p className="min-w-0 font-display text-lg font-bold leading-snug">“{drill.source}”</p>
+                            {/* r30: sumber bahasa Inggris boleh didengar
+                                dulu (ketuk sendiri, tidak bunyi otomatis),
+                                sama seperti contoh di atasnya. */}
+                            {drill.direction === "en-id" && (
+                              <button
+                                type="button"
+                                aria-label={`Dengarkan soal: ${drill.source}`}
+                                onClick={() => speak(drill.source, cefrRate(mod.cefr))}
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                              >
+                                <Volume2 size={17} />
+                              </button>
+                            )}
+                          </div>
                           <label className="mt-2 block">
                             <span className="sr-only">Terjemahanmu untuk: {drill.source}</span>
                             <input

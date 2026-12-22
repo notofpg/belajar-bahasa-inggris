@@ -842,7 +842,14 @@ export function App() {
         }
       }
       const mistakeKey = rec.exercise.mistakeEn?.toLowerCase();
-      if (!rec.correct && !rec.skipped) {
+      // r30: soal ujian yang dilewati = jujur belum ingat, jadi
+      // materinya masuk bank kesalahan + jadwal pengulangan seperti
+      // jawaban salah. Dulu dilewati hilang begitu saja dan skor
+      // ujian bisa 100 hanya dengan melewati soal yang susah.
+      // Lewati di belajar biasa (mis. mikrofon tidak ada) tetap
+      // tidak dihukum.
+      const examSkip = Boolean(sess?.examUnitId) && Boolean(rec.skipped);
+      if (!rec.correct && (!rec.skipped || examSkip)) {
         // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
         if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakeKey) {
           // Salah di review: jeda 1 jam sebelum boleh diulang.
@@ -875,7 +882,7 @@ export function App() {
       // SRS SEMUA materi: benar maupun salah masuk jadwal pengulangan
       // 8 jam, 2, 4, 7, 14, 30, lalu 90 hari. Soal ulangan akhir sesi (retry)
       // tidak mengubah jadwal, agar tidak mengarang ingatan jangka panjang.
-      if (!rec.retry && !rec.skipped && rec.exercise.type === "match" && rec.exercise.pairs) {
+      if (!rec.retry && (!rec.skipped || examSkip) && rec.exercise.type === "match" && rec.exercise.pairs) {
         // Soal cocokkan memuat 4 kata: semuanya masuk jadwal, bukan hanya satu.
         for (const pair of rec.exercise.pairs) {
           next.srs = recordSrsAnswer(next.srs, {
@@ -885,7 +892,7 @@ export function App() {
             lessonId: sess?.lesson?.id ?? rec.exercise.lessonId ?? "",
           }, rec.correct, { isReview: sess?.practiceId === "review" });
         }
-      } else if (!rec.retry && !rec.skipped && rec.exercise.mistakeEn && rec.exercise.mistakeId) {
+      } else if (!rec.retry && (!rec.skipped || examSkip) && rec.exercise.mistakeEn && rec.exercise.mistakeId) {
         next.srs = recordSrsAnswer(next.srs, {
           en: rec.exercise.mistakeEn,
           id: rec.exercise.mistakeId,
@@ -936,8 +943,13 @@ export function App() {
     }
     // Akurasi/bintang dari percobaan pertama; soal ulangan tidak dihitung.
     const scored = records.filter((r) => !r.skipped && !r.retry);
+    // r30: khusus ujian, soal yang dilewati ikut penyebut skor —
+    // dilewati artinya belum bisa, jadi melewati 11 dari 12 soal
+    // tidak lagi menghasilkan skor 100. Di belajar biasa lewati
+    // (mis. mikrofon tidak tersedia) tetap tidak mengurangi apa-apa.
+    const examScored = records.filter((r) => !r.retry);
     const correct = scored.filter((r) => r.correct).length;
-    const total = Math.max(1, scored.length);
+    const total = Math.max(1, sess.examUnitId ? examScored.length : scored.length);
     const accuracy = Math.round((correct / total) * 100);
     const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     const lesson = sess.kind === "lesson" ? sess.lesson : undefined;
@@ -1038,7 +1050,7 @@ export function App() {
         cefr: status?.cefr ?? (cpHasil?.range ? CORE_PATH[cpHasil.range[0]]?.unit.cefr ?? "A1" : "A1"),
         score: accuracy,
         correct,
-        total: scored.length,
+        total: examScored.length,
         passed: accuracy >= EXAM_PASS_SCORE,
         best: record.best,
         attempts: record.attempts,
@@ -4922,7 +4934,7 @@ function ExamResultScreen({
               ? info.score >= 90
                 ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
                 : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
-              : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length} materi yang salah sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
+              : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
           </p>
 
           <div className="mt-6 grid w-full gap-2">
@@ -5029,7 +5041,7 @@ function ExamResultScreen({
             </ol>
             {skipped.length > 0 && (
               <p className="mt-3 text-center text-sm font-semibold text-[var(--dim)]">
-                {skipped.length} soal dilewati tidak dihitung salah — berani mencoba lagi di ujian berikutnya ya.
+                {skipped.length} soal dilewati dihitung belum bisa untuk skor dan materinya sudah masuk Review Ingatan — jujur itu bagus, bukan hukuman. Berani mencoba lagi di ujian berikutnya ya.
               </p>
             )}
           </section>
