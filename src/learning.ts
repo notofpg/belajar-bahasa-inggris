@@ -29,6 +29,9 @@ function pq(
     exercise: {
       explain: "Ini cek level, tidak apa-apa kalau belum bisa. Salah pun tidak mengurangi apa-apa.",
       ajar: "Ini cek level, bukan pelajaran, jadi memang tidak diajarkan dulu. Kalau belum tahu, pilih yang paling masuk akal saja. Salah tidak mengurangi apa-apa dan tidak mengunci belajar.",
+      // r25: tanpa tombol bantuan di cek level — bantuannya tidak
+      // mengajarkan jawaban, jadi tidak boleh mengubah estimasi.
+      tanpaBantuan: true,
       ...partial,
       id: `pl-${level}-${n}`,
     },
@@ -110,6 +113,8 @@ export const PLACEMENT_QUESTIONS: PlacementQ[] = [
       "Flexibility is not important",
       "Teams never need to talk",
     ],
+    // r25: tombol "Dengarkan teks" wajib benar-benar berbunyi.
+    speakText: "Although remote work offers flexibility, it can weaken team communication unless companies deliberately create regular moments for people to talk.",
     speakRate: 1,
   }),
   pq("C1", "Grammar", 1, {
@@ -134,6 +139,7 @@ export const PLACEMENT_QUESTIONS: PlacementQ[] = [
       "Ambition is always enough",
       "Investment does not matter",
     ],
+    speakText: "The policy was praised for its ambition, yet its funding told a different story: without sustained investment, even the boldest plans quietly expire.",
     speakRate: 1,
   }),
   pq("A2", "Speaking", 4, {

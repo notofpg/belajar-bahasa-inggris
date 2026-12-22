@@ -390,5 +390,36 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r24");
+  assert.equal(g.APP_VERSION, "2026.12.22-r25");
+});
+
+test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
+  const { CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
+  const ex = await import("../src/exercises.ts");
+  const { placementExercises } = await import("../src/learning.ts");
+  const { readFileSync } = await import("node:fs");
+  const semua = [
+    ...CORE_PATH.flatMap((l) => ex.lessonExercises(l, "-r25")),
+    ...ex.verbExercises(8, "bentuk"),
+    ...placementExercises(),
+  ];
+  for (const e of semua) {
+    assert.ok((e.ajar?.length ?? 0) > 30, e.instruction);
+    if (e.type !== "listening") assert.ok(e.prompt.trim().length > 0, e.instruction);
+    if (e.options) {
+      const kunci = e.options.map((o) => o.toLowerCase());
+      assert.equal(new Set(kunci).size, kunci.length, e.prompt);
+    }
+  }
+  for (const cp of TEACHER_CHECKPOINTS.filter((c) => c.range)) {
+    for (const e of ex.teacherTestExercises(cp, new Set(CORE_PATH.map((l) => l.id)))) {
+      if (e.type === "typing" && e.instruction.startsWith("Tulis satu kata")) {
+        assert.ok(!e.ajar.toLowerCase().includes(`"${e.answer.toLowerCase()}"`));
+      }
+    }
+  }
+  const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
+  assert.ok(runner.includes("const helped = dibantu && !skipped;"));
+  assert.ok(runner.includes("Ujian · jawab dari ingatanmu"));
+  assert.ok(runner.includes("Dengarkan pilihan"));
 });
