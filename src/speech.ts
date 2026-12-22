@@ -190,7 +190,7 @@ export function chunkForSpeech(text: string, maxChars = 170): string[] {
 // sebaliknya. Sekarang tiap potongan kecil (koma, garis miring,
 // kurung) dinilai sendiri-sendiri.
 const POLA_ID_WORDS =
-  /\b(nama|keterangan|sifat|warna|benda|hari|jam|pesanan|subjek|tempat|kota|satu|banyak|orang|waktu|kerja|kalimat|pendapat|alasan|poin|angka|langkah|mundur|tanpa|dulu|sekarang)\b/i;
+  /\b(nama|keterangan|sifat|warna|benda|hari|jam|pesanan|subjek|tempat|kota|satu|banyak|orang|waktu|kerja|kalimat|pendapat|alasan|poin|angka|langkah|mundur|tanpa|dulu|sekarang|uang|perasaan|makanan|keluhan|bagian|tubuh|titik|awal|tugas|tim|penekanan|kata|acara|masalah|sumber|klaim)\b/i;
 
 function pushPolaSegment(segments: SpeechSegment[], segment: SpeechSegment) {
   const text = segment.text.replace(/\s+/g, " ").trim();

@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r36");
+  assert.equal(g.APP_VERSION, "2026.12.22-r37");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -484,7 +484,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r36");
+  assert.equal(g.APP_VERSION, "2026.12.22-r37");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -549,7 +549,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r36"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -597,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r36"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -677,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r36");
+  assert.equal(g.APP_VERSION, "2026.12.22-r37");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -692,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan soal:"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r36"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r36");
+  assert.equal(g.APP_VERSION, "2026.12.22-r37");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -725,7 +725,7 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r36"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
 });
 
 
@@ -866,9 +866,9 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r36");
+  assert.equal(g.APP_VERSION, "2026.12.22-r37");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r36"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
 });
 
 test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat", async () => {
@@ -980,4 +980,39 @@ test("r36 video sesuai materi dan level A1-C1, ringan internet", async () => {
   assert.ok(app.includes("initialLevel={nextLesson(state).unit.cefr}"));
   assert.ok(vite.includes('!name.startsWith("video-detail-")'));
   assert.ok(vite.includes('!name.startsWith("VideoTutorial-")'));
+});
+
+test("r37 rumus lengkap 81 dari 81 pelajaran inti", async () => {
+  const { CORE_PATH, CORE_PATH_IDS, RUMUS, TEACHER_CHECKPOINTS, rumusOf } =
+    await import("../src/curriculum.ts");
+  const { lessonExercises, teacherTestExercises } =
+    await import("../src/exercises.ts");
+  assert.equal(RUMUS.length, 81);
+  assert.equal(new Set(RUMUS.map((r) => r.lessonId)).size, 81);
+  for (const lesson of CORE_PATH) {
+    const r = rumusOf(lesson.id);
+    assert.ok(r, lesson.id);
+    assert.equal(r.contoh.length, 2, lesson.id);
+    assert.equal(r.buat.length, 2, lesson.id);
+    assert.ok(r.isian.soal.includes("___"), lesson.id);
+    assert.ok(r.jebakan.length > 10, lesson.id);
+    const exs = lessonExercises(lesson).filter((e) => e.tag === "rumus");
+    assert.equal(exs.length, 2, lesson.id);
+    assert.ok(exs.every((e) => !e.options && e.recall && e.mistakeEn && e.mistakeId), lesson.id);
+  }
+  // Kolam rumus tiap ulangan/evaluasi seluas rentangnya (dulu
+  // ulangan-1c kolamnya 0, ulangan-2c hanya 1).
+  for (const cp of TEACHER_CHECKPOINTS.filter((c) => c.range)) {
+    const [a, b] = cp.range;
+    const kolam = RUMUS.filter((r) => {
+      const i = CORE_PATH_IDS.indexOf(r.lessonId);
+      return i >= a && i < b;
+    }).length;
+    assert.equal(kolam, b - a, cp.id);
+    assert.equal(
+      teacherTestExercises(cp).filter((e) => e.tag === "rumus").length,
+      cp.kind === "evaluasi" ? 6 : 4, cp.id);
+  }
+  assert.ok(rumusOf("u4l1").pola.includes("verb 1"));
+  assert.ok(rumusOf("u22l1").pola.includes("According to"));
 });
