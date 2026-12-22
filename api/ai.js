@@ -149,6 +149,7 @@ async function discover(key, timeoutMs) {
 function noteFor(status) {
   if (status === 429) return "Kuota AI bawaan sedang habis atau terlalu ramai (429). Tunggu sebentar, atau tempel API key Gemini milikmu sendiri di Profil > AI Connection supaya tidak antre.";
   if (status === 401 || status === 403) return `Key AI bawaan ditolak Google (${status}). Pemilik perlu memeriksa GEMINI_API_KEY_1/2/3 di Vercel. Kamu tetap bisa memakai key milikmu sendiri di Profil.`;
+  if (status === 404) return "Model AI bawaan sedang diganti Google (404) dan penggantinya belum menjawab. Tekan Coba lagi — biasanya langsung beres. Latihan biasa tetap jalan.";
   if (status >= 500) return `Server Google bermasalah (${status}). Tunggu beberapa menit lalu coba lagi.`;
   if (status) return `AI bawaan gagal (${status}). Coba lagi sebentar lagi.`;
   return "AI bawaan lama menjawab dan aplikasi berhenti menunggu supaya kamu tidak digantung. Tekan Coba lagi.";
@@ -349,6 +350,15 @@ async function generateText(keys, prompt, maxOutputTokens, budgetMs = TOTAL_MS, 
       } catch (err) {
         lastStatus = err?.status ?? lastStatus;
       }
+      // 404 bisa sementara saat Google mengganti model: coba sekali
+      // lagi model cepatnya sebelum menyerah (terbukti live r33 satu
+      // evaluasi gagal 404 lalu percobaan berikutnya langsung beres).
+      if (deadline - Date.now() > 3_000) {
+        result = await hedgedText(key, FAST_TEXT_MODELS, prompt, maxOutputTokens, deadline, validate);
+        if (result.ok) return result;
+        for (const f of result.failures ?? []) lastStatus = f.status || lastStatus;
+        if (result.keyDead) continue;
+      }
     }
   }
   throw Object.assign(new Error("generate"), { status: lastStatus });
@@ -501,6 +511,9 @@ export default async function handler(req, res) {
     }
     return res.status(400).json({ ok: false, note: "Tugas AI tidak dikenali." });
   } catch (err) {
-    return res.status(200).json({ ok: false, note: noteFor(err?.status ?? 0) });
+    return res.status(200).json({
+      ok: false, note: noteFor(err?.status ?? 0),
+      serverMs: Date.now() - handlerStarted,
+    });
   }
 }

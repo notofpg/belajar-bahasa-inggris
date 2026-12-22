@@ -820,6 +820,45 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
     delete process.env.GEMINI_API_KEY_1;
   }
 
+  // 404 sementara: model cepat dicoba ulang sekali sesudah discover.
+  process.env.GEMINI_API_KEY_1 = "fake-key-r33-444444";
+  let round = 0;
+  globalThis.fetch = async (url) => {
+    const json = (status, obj) => ({ status, json: async () => obj });
+    if (String(url).includes("/models?")) {
+      return json(200, { models: [{
+        name: "models/gemini-9-flash-lite",
+        supportedGenerationMethods: ["generateContent"],
+      }] });
+    }
+    round += 1;
+    // 3 model cepat 404 + 1 model discover 404, lalu coba ulang beres.
+    if (round <= 4) return json(404, {});
+    return json(200, { candidates: [{ content: { parts: [{
+      text: JSON.stringify({
+        reply: "Good try!", correction: "I went home yesterday.",
+        explanation_id: "Yesterday pakai verb 2.", natural: "",
+      }),
+    }] } }] });
+  };
+  try {
+    const handler = (await import("../api/ai.js?r33b")).default;
+    const res = {
+      statusCode: 0, body: null,
+      status(c) { this.statusCode = c; return this; },
+      json(b) { this.body = b; return this; },
+    };
+    await handler({
+      method: "POST", headers: { "x-forwarded-for": "10.0.0.34" },
+      body: { kind: "tutor", message: "I go home yesterday" },
+    }, res);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.data.correction, "I went home yesterday.");
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY_1;
+  }
+
   // Suara key pengguna tidak mengambil ListModels di depan.
   const geminiSrc = readFileSync(new URL("../src/gemini.ts", import.meta.url), "utf8");
   assert.ok(geminiSrc.includes("FAST_TTS_MODELS"));
