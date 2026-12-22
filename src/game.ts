@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r26";
+export const APP_VERSION = "2026.12.22-r27";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =

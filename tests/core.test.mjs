@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r26");
+  assert.equal(g.APP_VERSION, "2026.12.22-r27");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -469,4 +469,68 @@ test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => 
   assert.ok(runner.includes("const helped = dibantu && !skipped;"));
   assert.ok(runner.includes("Ujian · jawab dari ingatanmu"));
   assert.ok(runner.includes("Dengarkan pilihan"));
+});
+
+test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+  const index = read("../index.html");
+  const manifest = JSON.parse(read("../public/manifest.webmanifest"));
+  const sw = read("../public/sw.js");
+  const themeInit = read("../public/theme-init.js");
+  const app = read("../src/App.tsx");
+  const vercel = JSON.parse(read("../vercel.json"));
+  const { ICONS } = await import("../scripts/icon-data.mjs");
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2026.12.22-r27");
+  // Bar status/navigasi: terang dan gelap mengikuti latar aplikasi.
+  assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: light)" content="#f2f9ec"'));
+  assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: dark)" content="#131f24"'));
+  assert.ok(index.includes("viewport-fit=cover"));
+  assert.equal(manifest.theme_color, "#f2f9ec");
+  assert.equal(manifest.background_color, "#f2f9ec");
+  assert.deepEqual(manifest.color_scheme_dark, {
+    background_color: "#131f24",
+    theme_color: "#131f24",
+  });
+  assert.equal(manifest.display, "standalone");
+  for (const teks of [index, JSON.stringify(manifest), themeInit]) {
+    assert.ok(!teks.toLowerCase().includes("#58cc02"), "hijau terang lama tidak boleh balik");
+  }
+  // Tema pilihan pengguna dibaca sebelum aplikasi tampil dan menang
+  // atas media sistem sesudah aplikasi jalan.
+  assert.ok(index.includes('<script src="theme-init.js"></script>'));
+  assert.ok(themeInit.includes("belajar-bahasa-inggris-state-v1"));
+  assert.ok(themeInit.includes('meta.removeAttribute("media")'));
+  assert.ok(app.includes('m.removeAttribute("media")'));
+  // Ikon Qori: URL berversi baru (URL lama diperlakukan immutable oleh
+  // Chrome), ukuran nyata sesuai deklarasi, ada maskable terpisah.
+  const srcs = manifest.icons.map((i) => i.src);
+  assert.deepEqual(srcs, [
+    "icons/qori-r27-192.png",
+    "icons/qori-r27-384.png",
+    "icons/qori-r27-512.png",
+    "icons/qori-r27-maskable-512.png",
+  ]);
+  assert.equal(manifest.icons.at(-1).purpose, "maskable");
+  assert.ok(index.includes('href="icons/qori-r27-apple-180.png"'));
+  const dims = {
+    "qori-r27-192": 192,
+    "qori-r27-384": 384,
+    "qori-r27-512": 512,
+    "qori-r27-maskable-512": 512,
+    "qori-r27-apple-180": 180,
+  };
+  assert.deepEqual(Object.keys(ICONS).sort(), Object.keys(dims).sort());
+  for (const [name, size] of Object.entries(dims)) {
+    const png = Buffer.from(ICONS[name], "base64");
+    assert.equal(png.subarray(1, 4).toString(), "PNG", name);
+    assert.equal(png.readUInt32BE(16), size, `${name} lebar`);
+    assert.equal(png.readUInt32BE(20), size, `${name} tinggi`);
+    assert.ok(sw.includes(`./icons/${name}.png`), `sw precache ${name}`);
+  }
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r27"));
+  assert.ok(sw.includes("./theme-init.js"));
+  const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
+  assert.match(iconHeader.headers[0].value, /immutable/);
 });

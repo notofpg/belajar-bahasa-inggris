@@ -15,6 +15,17 @@ function swCacheVersion(): Plugin {
       const dist = join(process.cwd(), "dist");
       const hash = createHash("sha256");
       for (const name of readdirSync(join(dist, "assets")).sort()) hash.update(name);
+      // Shell PWA ikut di-hash: perubahan index/manifest/ikon/tema awal
+      // saja (tanpa perubahan JS/CSS) tetap mengganti nama cache, jadi
+      // HP tidak menyajikan shell lama dari cache service worker.
+      for (const name of ["index.html", "manifest.webmanifest", "theme-init.js", "sw.js"]) {
+        hash.update(name);
+        hash.update(readFileSync(join(dist, name)));
+      }
+      for (const name of readdirSync(join(dist, "icons")).sort()) {
+        hash.update(name);
+        hash.update(readFileSync(join(dist, "icons", name)));
+      }
       const version = hash.digest("hex").slice(0, 10);
       const swPath = join(dist, "sw.js");
       const assetFiles = readdirSync(join(dist, "assets"))

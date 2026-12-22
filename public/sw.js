@@ -2,8 +2,18 @@
 // install (ditemukan dari index.html), jadi offline tetap jalan setelah
 // kunjungan pertama. API Gemini tidak pernah di-cache (butuh internet, dan
 // key tidak boleh tersimpan di cache).
-const CACHE = "belajar-bahasa-inggris-2026.12.22-r26";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
+const CACHE = "belajar-bahasa-inggris-2026.12.22-r27";
+const SHELL = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./theme-init.js",
+  "./icons/qori-r27-192.png",
+  "./icons/qori-r27-384.png",
+  "./icons/qori-r27-512.png",
+  "./icons/qori-r27-maskable-512.png",
+  "./icons/qori-r27-apple-180.png",
+];
 
 // Daftar aset JS/CSS hasil build (termasuk chunk layar lazy) disuntik
 // plugin Vite saat build menggantikan penanda di bawah, supaya semua

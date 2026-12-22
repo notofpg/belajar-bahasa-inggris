@@ -346,8 +346,16 @@ export function App() {
         meta.name = "theme-color";
         document.head.appendChild(meta);
       }
-      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => { m.content = warna; });
+      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+        // Tema pilihan di aplikasi menang atas media sistem: tanpa ini,
+        // HP terang + aplikasi gelap (atau sebaliknya) bisa menyisakan
+        // bar status berwarna tema yang salah.
+        m.removeAttribute("media");
+        m.content = warna;
+      });
       document.documentElement.style.backgroundColor = warna;
+      document.documentElement.style.colorScheme = gelap ? "dark" : "light";
+      if (document.body) document.body.style.backgroundColor = warna;
     };
     terapkan();
     gelapSistem.addEventListener("change", terapkan);

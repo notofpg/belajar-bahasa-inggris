@@ -4,25 +4,35 @@
     "education",
     "games"
   ],
+  "color_scheme_dark": {
+    "background_color": "#131f24",
+    "theme_color": "#131f24"
+  },
   "description": "Belajar bahasa Inggris sambil main game, dari nol sampai mahir. Peta petualangan, Belajar Verb, Speaking Studio, dan guru AI Qori.",
   "display": "standalone",
   "icons": [
     {
       "purpose": "any",
       "sizes": "192x192",
-      "src": "icons/icon-192.png",
+      "src": "icons/qori-r27-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "384x384",
+      "src": "icons/qori-r27-384.png",
       "type": "image/png"
     },
     {
       "purpose": "any",
       "sizes": "512x512",
-      "src": "icons/icon-512.png",
+      "src": "icons/qori-r27-512.png",
       "type": "image/png"
     },
     {
       "purpose": "maskable",
       "sizes": "512x512",
-      "src": "icons/icon-maskable-512.png",
+      "src": "icons/qori-r27-maskable-512.png",
       "type": "image/png"
     }
   ],

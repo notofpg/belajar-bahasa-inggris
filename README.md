@@ -60,8 +60,9 @@ Yang diadaptasi HANYA lapisan penyimpanan/runtime (`src/api.ts`,
   Format lama `AIza…` dan baru `AQ.…` didukung, model dideteksi otomatis
   dan diuji nyata (daftar model + generateContent), boleh simpan banyak
   key, error 401/403/404/429/500/503 dijelaskan penyebab + perbaikannya.
-- **PWA**: bisa di-install di Chrome (manifest + ikon + service worker),
-  materi dan progres tetap jalan offline setelah dibuka sekali online; AI butuh internet.
+- **PWA**: bisa di-install di Chrome (manifest + ikon Qori + service worker);
+  bar status/navigasi menyatu dengan latar terang/gelap aplikasi, materi dan
+  progres tetap jalan offline setelah dibuka sekali online; AI butuh internet.
 - **Karakter Kamu cowok/cewek** (r10): dipilih di sambutan, bisa
   diganti kapan saja di Profil/Pengaturan, tersimpan bersama progres
   lokal, tampil di pelajaran, percakapan dua avatar, hasil, dan
