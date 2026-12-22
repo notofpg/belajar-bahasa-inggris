@@ -85,7 +85,7 @@
       ]
     },
     {
-      "source": "/icons/(.*)",
+      "source": "/icons/qori-r32-(.*)",
       "headers": [
         {
           "key": "Cache-Control",

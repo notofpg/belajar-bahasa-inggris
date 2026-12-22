@@ -566,7 +566,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   for (const excluded of ["icons/", "manifest", "sw", "favicon", "apple-touch-icon"]) {
     assert.ok(rewrite.includes(excluded), `rewrite mengecualikan ${excluded}`);
   }
-  const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
+  const iconHeader = vercel.headers.find((h) => h.source === "/icons/qori-r32-(.*)");
   assert.match(iconHeader.headers[0].value, /immutable/);
   const manifestHeader = vercel.headers.find((h) => h.source === "/manifest.webmanifest");
   assert.ok(manifestHeader.headers.some((h) => h.value === "no-cache"));
