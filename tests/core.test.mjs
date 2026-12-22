@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r37");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -484,7 +484,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r37");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -549,7 +549,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -597,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -677,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r37");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -692,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan soal:"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r37");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -725,7 +725,7 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
 });
 
 
@@ -866,9 +866,9 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r37");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r37"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
 });
 
 test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat", async () => {
@@ -1015,4 +1015,45 @@ test("r37 rumus lengkap 81 dari 81 pelajaran inti", async () => {
   }
   assert.ok(rumusOf("u4l1").pola.includes("verb 1"));
   assert.ok(rumusOf("u22l1").pola.includes("According to"));
+});
+
+test("r38 Reading Corner bacaan bertingkat A1-C1 satu pintu", async () => {
+  const { READINGS, READING_LEVELS, READING_STATS, nextReading, readingWordCount } =
+    await import("../src/reading.ts");
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2026.12.22-r38");
+  assert.equal(READINGS.length, 20);
+  assert.equal(READING_STATS.totalTexts, 20);
+  assert.equal(READING_STATS.totalWords, 3758);
+  assert.equal(READING_STATS.totalGloss, 138);
+  // 4 teks per level, panjang naik tegas antar level.
+  let prevMax = 0;
+  for (const level of READING_LEVELS) {
+    const texts = READINGS.filter((r) => r.level === level);
+    assert.equal(texts.length, 4, level);
+    const counts = texts.map(readingWordCount);
+    assert.ok(Math.min(...counts) > prevMax, level);
+    prevMax = Math.max(...counts);
+    for (const r of texts) {
+      assert.ok(r.gloss.length >= 5, r.id);
+      assert.ok(r.questions.length >= 3, r.id);
+      const body = r.paragraphs.join(" ").toLowerCase();
+      for (const w of r.gloss) assert.ok(body.includes(w.en.toLowerCase().slice(0, 4)), `${r.id}:${w.en}`);
+    }
+  }
+  // Satu pintu: bacaan berikutnya mengikuti progres, naik level bila tuntas.
+  const first = nextReading([], "A1");
+  assert.equal(first.level, "A1");
+  const doneA1 = READINGS.filter((r) => r.level === "A1").map((r) => r.id);
+  assert.equal(nextReading(doneA1, "A1").level, "A2");
+  // Progres lama tanpa field readings tetap aman dinormalisasi.
+  const old = g.normalizeState({ xp: 10 });
+  assert.deepEqual(old.readings, {});
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('import("./ReadingCorner")'));
+  assert.ok(app.includes('id === "reading" || id === "daily-reading"'));
+  assert.ok(app.includes('title: "Reading Corner"'));
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r38"));
 });

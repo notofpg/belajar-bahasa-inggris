@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r37";
+export const APP_VERSION = "2026.12.22-r38";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -131,6 +131,13 @@ export type GameState = {
   /** Pelajaran inti yang sudah dilewati posisi lama saat jalur guru lahir;
    *  pengguna lama tidak diseret mundur ke materi yang sudah dilewatinya. */
   teacherSkipped: string[];
+  /**
+   * Progres Reading Corner (r38): bacaan bertingkat yang sudah
+   * diselesaikan, kunci = id bacaan (r-a1-1 dst). Progres lama
+   * tanpa field ini mulai kosong; tidak ada progres lain yang
+   * disentuh.
+   */
+  readings: Record<string, { best: number; times: number }>;
 };
 
 export type ExamRecord = {
@@ -205,6 +212,7 @@ export function defaultState(): GameState {
     exams: {},
     teacherDone: [],
     teacherSkipped: [],
+    readings: {},
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -469,6 +477,21 @@ export function normalizeState(raw: unknown): GameState {
     // belum dilewati. Penanda itu dibuang: progres selesai tetap utuh,
     // posisi kembali ke pelajaran inti belum selesai PALING AWAL.
     teacherSkipped: [],
+    // r38: progres bacaan bertingkat. Id divalidasi pola saja di sini
+    // agar data bacaan (lazy) tidak masuk bundel awal; id asing/rusak
+    // dibuang, progres lain tidak disentuh.
+    readings: (() => {
+      const out: GameState["readings"] = {};
+      for (const [id, value] of Object.entries(asRecord(r.readings))) {
+        if (!/^r-(a1|a2|b1|b2|c1)-[1-9]$/.test(id)) continue;
+        const v = asRecord(value);
+        out[id] = {
+          best: clampInt(v.best, 0, 100, 0),
+          times: clampInt(v.times, 1, 100000, 1),
+        };
+      }
+      return out;
+    })(),
   };
 }
 

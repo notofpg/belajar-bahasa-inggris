@@ -58,6 +58,10 @@ const CustomMusicSettings = lazy(() =>
   import("./CustomMusicSettings").then((m) => ({ default: m.CustomMusicSettings })));
 const VideoTutorial = lazy(() =>
   import("./VideoTutorial").then((m) => ({ default: m.VideoTutorial })));
+// Reading Corner (r38): data 20 bacaan bertingkat hanya dimuat saat
+// dibuka, bundel awal tidak bertambah.
+const ReadingCorner = lazy(() =>
+  import("./ReadingCorner").then((m) => ({ default: m.ReadingCorner })));
 
 function ScreenLoading() {
   return (
@@ -200,6 +204,7 @@ export function App() {
   const [verbOpen, setVerbOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [readingOpen, setReadingOpen] = useState<{ level?: "A1" | "A2" | "B1" | "B2" | "C1" } | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [teacherVideo, setTeacherVideo] = useState<{ videoId: string; checkpointId: string } | null>(null);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
@@ -308,7 +313,7 @@ export function App() {
       document.removeEventListener("keydown", touch);
     };
   }, []);
-  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen)
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen)
     || tab === "speaking";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -595,9 +600,12 @@ export function App() {
     } else if (id === "conversation") {
       exercises = conversationSet(pool);
       title = "Simulasi Percakapan";
-    } else if (id === "reading") {
-      exercises = readingSet(pool);
-      title = "Reading Corner";
+    } else if (id === "reading" || id === "daily-reading") {
+      // r38: Reading satu pintu ke bacaan bertingkat A1-C1 (kata sulit
+      // diajarkan dulu, baca sambil dengar, soal, simpulkan, kata baru
+      // masuk SRS), bukan lagi teks pendek 31 kata dari pelajaran.
+      setReadingOpen({});
+      return;
     } else if (id.startsWith("quick-")) {
       const minutes = Number(id.slice(6)) || 5;
       const count = minutes <= 5 ? 6 : minutes <= 10 ? 12 : 18;
@@ -621,6 +629,7 @@ export function App() {
         conversation: "conversation", quick: "vocabulary",
       };
       const skill = skillFor[rec.practiceId] ?? "vocabulary";
+      if (skill === "reading") { setReadingOpen({}); return; }
       exercises = skillSet(skill, pool, 10);
       title = "Weakness Training";
     } else if (id.startsWith("daily-")) {
@@ -632,6 +641,10 @@ export function App() {
       const parts = id.split("-");
       const cefr = (parts[parts.length - 1] ?? "A1").toUpperCase();
       const skill = parts.slice(1, -1).join("-") as SkillId;
+      if (skill === "reading") {
+        setReadingOpen({ level: cefr as "A1" | "A2" | "B1" | "B2" | "C1" });
+        return;
+      }
       const levelPool = ALL_LESSONS.filter((l) => l.unit.cefr === cefr);
       exercises = skillSet(skill, levelPool.length > 0 ? levelPool : pool, 8);
       title = `Free Practice ${cefr}: ${skill}`;
@@ -1616,6 +1629,74 @@ export function App() {
               setVideoOpen(false);
               startTeacherStep();
             } : undefined}
+          />
+        </Suspense>
+      )}
+
+      {/* Reading Corner: bacaan bertingkat A1-C1 (r38) */}
+      {readingOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <ReadingCorner
+            state={state}
+            initialLevel={readingOpen.level}
+            onClose={() => setReadingOpen(null)}
+            onWordsTaught={(reading) => {
+              // Kata sulit yang baru diajarkan masuk SRS (Review
+              // Ingatan) + kosakata. Yang sudah terjadwal tidak
+              // diganggu jadwalnya.
+              update((st) => {
+                let srs = [...(st.srs ?? [])];
+                const vocab = new Set(st.vocabLearned);
+                for (const g of reading.gloss) {
+                  vocab.add(g.en.toLowerCase());
+                  if (!srs.some((m) => m.key === g.en.toLowerCase())) {
+                    srs = recordSrsAnswer(srs, {
+                      en: g.en, id: g.id, type: "vocab", lessonId: "",
+                    }, true);
+                  }
+                }
+                return { ...st, srs, vocabLearned: [...vocab] };
+              }, { silentAchievements: true });
+            }}
+            onFinish={(reading, correct, total) => {
+              const firstTime = !stateRef.current.readings?.[reading.id];
+              const xp = firstTime ? 20 + correct * 4 : 8 + correct * 2;
+              const coins = 5 + correct * 2;
+              const score = Math.round((correct / Math.max(1, total)) * 100);
+              update((st) => {
+                const prev = st.readings?.[reading.id];
+                const w = st.weakness.reading ?? { right: 0, wrong: 0 };
+                return applyDailyTarget({
+                  ...st,
+                  xp: st.xp + xp,
+                  coins: st.coins + coins,
+                  totalAnswered: st.totalAnswered + total,
+                  totalCorrect: st.totalCorrect + correct,
+                  weakness: {
+                    ...st.weakness,
+                    reading: {
+                      right: w.right + correct,
+                      wrong: w.wrong + (total - correct),
+                    },
+                  },
+                  readings: {
+                    ...(st.readings ?? {}),
+                    [reading.id]: {
+                      best: Math.max(prev?.best ?? 0, score),
+                      times: (prev?.times ?? 0) + 1,
+                    },
+                  },
+                  today: { ...st.today, xp: st.today.xp + xp },
+                  week: { ...st.week, xp: st.week.xp + xp },
+                  history: [
+                    { date: todayKey(), title: `Reading: ${reading.title}`, xp, accuracy: score, kind: "practice" },
+                    ...st.history,
+                  ].slice(0, 50),
+                });
+              });
+              playSound("finish", stateRef.current.sound);
+              return xp;
+            }}
           />
         </Suspense>
       )}
@@ -3042,6 +3123,12 @@ function PracticeScreen({
           desc: "Campuran materi terbuka, Bank Kata, dan verb",
           meta: `10 soal · ±6 menit · tingkat ${difficultyLabel(state.difficulty)}`,
           color: "#58cc02", dark: "#46a302", icon: Dumbbell,
+        })}
+        {row({
+          id: "reading", title: "Reading Corner",
+          desc: "20 bacaan bertingkat A1–C1, kata sulit diajarkan dulu, baca sambil dengar",
+          meta: "satu tombol Lanjut · kata baru masuk Review Ingatan",
+          color: "#1cb0f6", dark: "#1899d6", icon: Library,
         })}
         {row({
           id: "verb", title: "Kuis Verb",

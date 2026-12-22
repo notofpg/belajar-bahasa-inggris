@@ -15,7 +15,8 @@ const apply = process.argv.includes("--apply");
 
 // File bersama: sumbernya file asli Muse, disalin apa adanya.
 const SHARED = [
-  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx",
+  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx", "ReadingCorner.tsx",
+  "reading.ts",
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
