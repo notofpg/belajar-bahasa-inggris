@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Search, Volume2 } from "lucide-react";
 import {
-  BANK_LEVELS, BANK_THEMES, BANK_TOTAL, bankWords,
+  BANK_LEVELS, BANK_THEMES, BANK_TOTAL, FREQ_THEME_ID, bankWords,
   type BankLevel,
 } from "./wordbank";
 import { cefrRate } from "./exercises";
@@ -31,7 +31,10 @@ export function WordBank({
   const [themeId, setThemeId] = useState<string>("keluarga");
   const [query, setQuery] = useState("");
   const [openWord, setOpenWord] = useState("");
-  const theme = BANK_THEMES.find((t) => t.id === themeId) ?? BANK_THEMES[0];
+  const theme = BANK_THEMES.find((t) => t.id === themeId)
+    ?? (themeId === FREQ_THEME_ID
+      ? { id: FREQ_THEME_ID, title: "Kata Frekuensi" }
+      : BANK_THEMES[0]);
   const { words, totalMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const base = q
@@ -59,7 +62,7 @@ export function WordBank({
 
           <h2 className="mt-1 font-display text-[28px] font-bold leading-tight">Bank Kata</h2>
           <p className="font-semibold text-[var(--dim)]">
-            {BANK_TOTAL} kata &amp; frasa · 12 tema · fondasi A1–A2 menuju B1, B2/C1 pengenalan
+            {BANK_TOTAL} kata &amp; frasa · 12 tema + Kata Frekuensi · fondasi A1–A2 menuju B1, B2/C1 pengenalan
           </p>
           <div className="mt-3">
             <SpeechRow guide="qori" mood="encourage" size={48}>
@@ -103,6 +106,18 @@ export function WordBank({
 
           {!query.trim() && (
             <div className="chip-row mt-3" role="group" aria-label="Pilih tema bank kata">
+              <button
+                type="button"
+                aria-label="Tema Kata Frekuensi"
+                aria-pressed={themeId === FREQ_THEME_ID}
+                onClick={() => { setThemeId(FREQ_THEME_ID); setLevel("A1"); }}
+                className="rounded-full border-2 border-b-4 px-3.5 py-1.5 font-display text-sm font-bold"
+                style={themeId === FREQ_THEME_ID
+                  ? { background: "#58cc02", borderColor: "#46a302", color: "#fff" }
+                  : { borderColor: "var(--border)", background: "var(--surface)" }}
+              >
+                Kata Frekuensi
+              </button>
               {BANK_THEMES.map((t) => (
                 <button
                   key={t.id}
@@ -124,7 +139,7 @@ export function WordBank({
           <h3 className="mt-5 font-display text-xl font-bold">
             {query.trim()
               ? `Hasil cari di level ${level} (${totalMatches}${totalMatches > words.length ? `, ${words.length} pertama ditampilkan` : ""})`
-              : `${theme?.title} · ${level} · ${words.length} kata`}
+              : `${theme?.title} · ${level} · ${totalMatches} kata${totalMatches > words.length ? ` (${words.length} pertama ditampilkan, cari untuk sisanya)` : ""}`}
           </h3>
 
           {words.length === 0 ? (

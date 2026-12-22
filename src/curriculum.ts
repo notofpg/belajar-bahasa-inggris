@@ -1853,6 +1853,10 @@ export type TeacherCheckpoint = {
   kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata";
   /** Checkpoint kata frekuensi: level CEFR kata bank yang diajarkan. */
   level?: string;
+  /** Checkpoint Kata Paling Sering (r35): indeks kelompok 8 kata
+   *  gelombang frekuensi yang diajarkan, berurutan dari kata paling
+   *  berguna. Tanpa field ini checkpoint kata memakai kolam bank lama. */
+  freqIndex?: number;
   atLessonId: string;
   title: string;
   desc: string;
@@ -1980,6 +1984,50 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Kata Frekuensi C1 · 1", desc: "8 kata baru untuk diskusi bernuansa: dengar, lalu ingat." },
   { id: "kata-c1-2", kind: "kata", level: "C1", atLessonId: "u14l1", minutes: 6,
     title: "Kata Frekuensi C1 · 2", desc: "8 kata baru untuk diskusi bernuansa: dengar, lalu ingat." },
+  // ---- Kata Paling Sering (r35) ----
+  // Gelombang berikutnya lubang kosakata: 319 kata paling sering
+  // dipakai yang belum ada sama sekali di aplikasi (day, way, thing,
+  // world, life, become, show, hear, ...) masuk Bank Kata sebagai
+  // tema Kata Frekuensi. 16 checkpoint ini mengajarkan 128 kata
+  // pertamanya berurutan di titik gugus yang sama dengan checkpoint
+  // kata r34: dengar + cara baca + contoh, tirukan, lalu tulis/
+  // ucapkan dari ingatan, dan kata masuk SRS 8 jam -> 90 hari.
+  // Sisa 191 kata antre gelombang berikutnya; sementara itu tetap
+  // ditemui di Bank Kata dan Latihan. Checkpoint baru tidak
+  // menggeser urutan pelajaran dan tidak menagih progres lama:
+  // titik yang sudah lewat tetap terbuka di Peta Kursus.
+  { id: "kata-sering-1", kind: "kata", freqIndex: 0, atLessonId: "u3l3", minutes: 6,
+    title: "Kata Paling Sering · 1", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-2", kind: "kata", freqIndex: 1, atLessonId: "b-sekolah-a1-2l1", minutes: 6,
+    title: "Kata Paling Sering · 2", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-3", kind: "kata", freqIndex: 2, atLessonId: "b-waktu-a1-1l1", minutes: 6,
+    title: "Kata Paling Sering · 3", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-4", kind: "kata", freqIndex: 3, atLessonId: "u15l2", minutes: 6,
+    title: "Kata Paling Sering · 4", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-5", kind: "kata", freqIndex: 4, atLessonId: "u6l3", minutes: 6,
+    title: "Kata Paling Sering · 5", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-6", kind: "kata", freqIndex: 5, atLessonId: "u16l1", minutes: 6,
+    title: "Kata Paling Sering · 6", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-7", kind: "kata", freqIndex: 6, atLessonId: "b-waktu-a2-2l1", minutes: 6,
+    title: "Kata Paling Sering · 7", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-8", kind: "kata", freqIndex: 7, atLessonId: "b-teknologi-a2-2l1", minutes: 6,
+    title: "Kata Paling Sering · 8", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-9", kind: "kata", freqIndex: 8, atLessonId: "u9l3", minutes: 6,
+    title: "Kata Paling Sering · 9", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-10", kind: "kata", freqIndex: 9, atLessonId: "u17l2", minutes: 6,
+    title: "Kata Paling Sering · 10", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-11", kind: "kata", freqIndex: 10, atLessonId: "b-perasaan-b1-2l1", minutes: 6,
+    title: "Kata Paling Sering · 11", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-12", kind: "kata", freqIndex: 11, atLessonId: "b-teknologi-b1-1l1", minutes: 6,
+    title: "Kata Paling Sering · 12", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-13", kind: "kata", freqIndex: 12, atLessonId: "u12l3", minutes: 6,
+    title: "Kata Paling Sering · 13", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-14", kind: "kata", freqIndex: 13, atLessonId: "b-perasaan-b2-2l1", minutes: 6,
+    title: "Kata Paling Sering · 14", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-15", kind: "kata", freqIndex: 14, atLessonId: "u21l2", minutes: 6,
+    title: "Kata Paling Sering · 15", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  { id: "kata-sering-16", kind: "kata", freqIndex: 15, atLessonId: "u14l1", minutes: 6,
+    title: "Kata Paling Sering · 16", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
 ];
 
 // ============================ RUMUS POLA KALIMAT (r18) ============================

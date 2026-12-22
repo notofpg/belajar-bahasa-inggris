@@ -15,16 +15,16 @@ const apply = process.argv.includes("--apply");
 
 // File bersama: sumbernya file asli Muse, disalin apa adanya.
 const SHARED = [
-  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx", "Mascot.tsx",
+  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx",
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
-  "exercises.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
+  "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "speech.ts", "studio.ts", "verbs.ts", "wordbank.ts",
   "VideoTutorial.tsx", "video-thumbs.ts",
 ];
 // Runtime adapter standalone: jangan ditimpa sinkronisasi.
 // music-data-*.ts: di Muse berisi URL file audio, di website berisi
 // data URI teks lagu yang sama (push GitHub hanya menerima file teks).
-const ADAPTERS = ["App.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts", "music-data-opus.ts", "music-data-aac.ts", "characters-data.ts"];
+const ADAPTERS = ["App.tsx", "Mascot.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts", "music-data-opus.ts", "music-data-aac.ts", "characters-data.ts"];
 
 // Patch teks khusus website pada file bersama (visual/parity tidak berubah):
 // di Muse "AI bawaan" adalah inferensi platform, di website cadangan

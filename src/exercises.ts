@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, RUMUS, TEACHER_CHECKPOINTS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
 import type { SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
-import { BANK_WORDS, bankWords, type BankWord } from "./wordbank";
+import { BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords, type BankWord } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
 
 export type ExerciseType =
@@ -709,12 +709,22 @@ export function teacherTestExercises(
 export const KATA_PER_CHECKPOINT = 8;
 
 export function kataFrekuensiWords(cp: TeacherCheckpoint): BankWord[] {
+  // Kata Paling Sering (r35): gelombang frekuensi diajarkan berurutan
+  // dari kata paling berguna, 8 kata per checkpoint, tanpa acak.
+  if (cp.freqIndex !== undefined) {
+    return FREQ_BANK_WORDS.slice(
+      cp.freqIndex * KATA_PER_CHECKPOINT,
+      (cp.freqIndex + 1) * KATA_PER_CHECKPOINT);
+  }
   const level = cp.level ?? "A1";
   const coreVocab = new Set(
     CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const seen = new Set<string>();
   const pool = BANK_WORDS.filter((w) => {
     const key = w.en.toLowerCase();
+    // Kolam r34 tidak memasukkan gelombang r35: pilihan kata
+    // checkpoint lama tidak berubah, progres/SRS lama tetap pas.
+    if (w.themeId === FREQ_THEME_ID) return false;
     if (w.level !== level || coreVocab.has(key) || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -729,35 +739,50 @@ export function kataFrekuensiWords(cp: TeacherCheckpoint): BankWord[] {
 
 /**
  * Sesi Kata Frekuensi: tiap kata diajarkan dulu lewat dengar +
- * contoh kalimat nyata (pilih artinya), baru diuji tulis dari
- * ingatan tanpa pilihan. Kata yang salah/benar masuk SRS lewat
- * mistakeEn/mistakeId seperti soal lain, jadi kata baru ini
- * diulang 8 jam, 2, 4, 7, 14, 30, 90 hari — bukan sekali lewat.
+ * cara baca + contoh kalimat nyata (pilih artinya), baru diuji dari
+ * ingatan tanpa pilihan — bergantian tulis dan ucapkan, supaya
+ * ejaan dan mulut sama-sama dilatih. Kata yang salah/benar masuk
+ * SRS lewat mistakeEn/mistakeId seperti soal lain, jadi kata baru
+ * ini diulang 8 jam, 2, 4, 7, 14, 30, 90 hari — bukan sekali lewat.
  */
 export function kataFrekuensiExercises(cp: TeacherCheckpoint): Exercise[] {
   const words = kataFrekuensiWords(cp);
   const rand = rng(freshSeed(cp.id));
-  const dengar: Exercise[] = words.map((w, i) => ({
-    id: `k${i}`, type: "listening", lessonId: cp.atLessonId, cefr: w.level,
-    instruction: "Kata baru: dengarkan, lalu pilih artinya",
-    ajar: `Kata baru tema ${w.themeTitle}. Contoh: "${w.example}" artinya "${w.exampleId}". Ketuk tombol suara, tirukan keras-keras, lalu pilih arti kata yang kamu dengar.`,
-    prompt: "", sub: "Tekan tombol suara untuk mendengar kata barunya",
-    answer: w.id,
-    options: optionsFor(w.id, words.map((x) => x.id), rand),
-    speakText: w.en, speakRate: cefrRate(w.level),
-    explain: `"${w.en}" artinya "${w.id}". Contoh: "${w.example}" (${w.exampleId})${w.v2 ? ` Bentuknya: ${w.en} (sekarang) → ${w.v2} (kemarin) → ${w.v3} (sudah/pernah).` : ""}`,
-    mistakeEn: w.en, mistakeId: w.id,
-  }));
-  const ingat: Exercise[] = shuffle(words, rand).map((w, i) => ({
-    id: `k${words.length + i}`, type: "typing", lessonId: cp.atLessonId,
-    cefr: w.level, recall: true,
-    instruction: "Dari ingatan: tulis kata bahasa Inggrisnya",
-    ajar: `Kata baru yang barusan kamu dengar, sekarang dari ingatanmu. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
-    prompt: w.id, answer: w.en,
-    speakText: w.en, speakRate: cefrRate(w.level),
-    explain: `"${w.id}" dalam bahasa Inggris adalah "${w.en}". Contoh: "${w.example}" (${w.exampleId})`,
-    mistakeEn: w.en, mistakeId: w.id,
-  }));
+  const dengar: Exercise[] = words.map((w, i) => {
+    const bunyi = pronounceGuide(w.en);
+    const caraBaca = bunyi.toLowerCase() === w.en.toLowerCase()
+      ? "" : ` Dibaca: ${bunyi}.`;
+    return {
+      id: `k${i}`, type: "listening" as const, lessonId: cp.atLessonId, cefr: w.level,
+      instruction: "Kata baru: dengarkan, tirukan, lalu pilih artinya",
+      ajar: `Kata baru tema ${w.themeTitle}.${caraBaca} Contoh: "${w.example}" artinya "${w.exampleId}". Ketuk tombol suara, tirukan keras-keras, lalu pilih arti kata yang kamu dengar.`,
+      prompt: "", sub: "Tekan tombol suara untuk mendengar kata barunya",
+      answer: w.id,
+      options: optionsFor(w.id, words.map((x) => x.id), rand),
+      speakText: w.en, speakRate: cefrRate(w.level),
+      explain: `"${w.en}" artinya "${w.id}".${caraBaca} Contoh: "${w.example}" (${w.exampleId})${w.v2 ? ` Bentuknya: ${w.en} (sekarang) → ${w.v2} (kemarin) → ${w.v3} (sudah/pernah).` : ""}`,
+      mistakeEn: w.en, mistakeId: w.id,
+    };
+  });
+  const ingat: Exercise[] = shuffle(words, rand).map((w, i) => {
+    const ucapkan = i % 2 === 1;
+    return {
+      id: `k${words.length + i}`,
+      type: ucapkan ? "speaking" as const : "typing" as const,
+      lessonId: cp.atLessonId,
+      cefr: w.level, recall: true,
+      instruction: ucapkan
+        ? "Dari ingatan: ucapkan kata bahasa Inggrisnya"
+        : "Dari ingatan: tulis kata bahasa Inggrisnya",
+      ajar: `Kata baru yang barusan kamu dengar, sekarang dari ingatanmu. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
+      prompt: w.id,
+      sub: ucapkan ? "Artinya tertulis di atas. Ucapkan bahasa Inggrisnya." : undefined,
+      answer: w.en,
+      speakText: w.en, speakRate: cefrRate(w.level),
+      explain: `"${w.id}" dalam bahasa Inggris adalah "${w.en}". Contoh: "${w.example}" (${w.exampleId})`,
+      mistakeEn: w.en, mistakeId: w.id,
+    };
+  });
   return [...dengar, ...ingat];
 }
 
@@ -1245,7 +1270,10 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
       // Verb hanya sesekali di latihan cepat; rumahnya di Tantangan/Kuis Verb.
       if (c.tag === "verb") weight *= 0.35;
       // Bank kata jadi selingan pengulangan; fokus tetap materi terakhir.
-      if (c.tag === "bank") weight *= 0.55;
+      // Bobot per kandidat turun sesudah gelombang r35 (bank A1
+      // 225 -> 544 kata): tanpa ini jumlah kandidat bank yang besar
+      // menenggelamkan fokus materi terakhir di Latihan Cepat.
+      if (c.tag === "bank") weight *= 0.15;
     } else {
       // Tantangan: menyebar ke semua materi terbuka, sedikit condong terbaru.
       weight *= 1 + (maxIndex > 0 ? (c.lessonIndex / maxIndex) * 0.6 : 0);
@@ -1747,6 +1775,7 @@ const HOMOPHONES: Record<string, string> = {
   meat: "meet", son: "sun", won: "one", by: "buy", bye: "buy",
   no: "know", knew: "new", flower: "flour", piece: "peace",
   wait: "weight", ate: "eight", hour: "our", read: "red",
+  weigh: "way", dye: "die", plain: "plane", sail: "sale",
 };
 
 function speechTokens(s: string): string[] {

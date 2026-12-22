@@ -19,8 +19,8 @@ test("kurikulum sama dengan Space: 119 unit / 357 pelajaran berisi materi nyata"
     }
   }
   assert.ok(TOTAL_VOCAB > 500);
-  assert.equal(BANK_TOTAL, 1032);
-  assert.equal(new Set(BANK_WORDS.map((w) => w.en.toLowerCase())).size, 1012);
+  assert.equal(BANK_TOTAL, 1351);
+  assert.equal(new Set(BANK_WORDS.map((w) => w.en.toLowerCase())).size, 1331);
 });
 
 test("setiap pelajaran menghasilkan soal dengan jawaban valid", () => {
@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r34");
+  assert.equal(g.APP_VERSION, "2026.12.22-r35");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -484,7 +484,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r34");
+  assert.equal(g.APP_VERSION, "2026.12.22-r35");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -549,7 +549,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r34"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r35"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -597,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r34"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r35"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -677,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/Academy.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r34");
+  assert.equal(g.APP_VERSION, "2026.12.22-r35");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -692,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan soal:"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r34"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r35"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r34");
+  assert.equal(g.APP_VERSION, "2026.12.22-r35");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -725,7 +725,7 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r34"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r35"));
 });
 
 
@@ -866,15 +866,15 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r34");
+  assert.equal(g.APP_VERSION, "2026.12.22-r35");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r34"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r35"));
 });
 
 test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat", async () => {
   const { CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords } = await import("../src/exercises.ts");
-  const kata = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata");
+  const kata = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata" && c.freqIndex === undefined);
   assert.equal(kata.length, 16);
   const coreVocab = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const taught = [];
@@ -891,9 +891,48 @@ test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat
   const exs = kataFrekuensiExercises(kata[0]);
   assert.equal(exs.length, 16);
   assert.ok(exs.slice(0, 8).every((e) => e.type === "listening" && e.ajar.includes("Contoh:")));
-  assert.ok(exs.slice(8).every((e) => e.type === "typing" && e.recall && !e.options));
+  assert.equal(exs.slice(8).filter((e) => e.type === "typing").length, 4);
+  assert.equal(exs.slice(8).filter((e) => e.type === "speaking").length, 4);
+  assert.ok(exs.slice(8).every((e) => e.recall && !e.options));
   const { readFileSync } = await import("node:fs");
   const appSrc = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.ok(appSrc.includes("kataFrekuensiExercises(cp)"));
   assert.ok(appSrc.includes("Kata frekuensi · 8 kata baru"));
+});
+
+test("r35 Kata Paling Sering: 319 kata baru, 128 diajarkan satu pintu", async () => {
+  const { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
+  const { kataFrekuensiExercises, kataFrekuensiWords } = await import("../src/exercises.ts");
+  const { BANK_TOTAL, BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords } =
+    await import("../src/wordbank.ts");
+  assert.equal(FREQ_BANK_WORDS.length, 319);
+  assert.equal(bankWords("A1", FREQ_THEME_ID).length, 319);
+  assert.equal(BANK_TOTAL, 1351);
+  const pelajaran = new Set(ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+  const semua = new Set([...pelajaran, ...BANK_WORDS.map((w) => w.en.toLowerCase())]);
+  // Seluruh aplikasi 1.288 -> 1.607 kata unik; sisa ke ±3.000 = 1.393.
+  assert.equal(semua.size, 1607);
+  assert.equal(3000 - semua.size, 1393);
+  const baru = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata" && c.freqIndex !== undefined);
+  assert.equal(baru.length, 16);
+  const taught = baru.flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
+  assert.equal(new Set(taught).size, 128);
+  assert.deepEqual(taught, FREQ_BANK_WORDS.slice(0, 128).map((w) => w.en.toLowerCase()));
+  const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+  const lama = TEACHER_CHECKPOINTS
+    .filter((c) => c.kind === "kata" && c.freqIndex === undefined)
+    .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
+  // Diajarkan satu pintu: 574 -> 702 kata.
+  assert.equal(new Set([...core, ...lama, ...taught]).size, 702);
+  const exs = kataFrekuensiExercises(baru[0]);
+  assert.equal(exs.length, 16);
+  assert.ok(exs.slice(0, 8).every((e) =>
+    e.type === "listening" && e.instruction.includes("tirukan") && e.ajar.includes("Contoh:")));
+  assert.ok(exs.slice(0, 8).some((e) => e.ajar.includes("Dibaca:")));
+  assert.equal(exs.slice(8).filter((e) => e.type === "typing").length, 4);
+  assert.equal(exs.slice(8).filter((e) => e.type === "speaking").length, 4);
+  assert.ok(exs.every((e) => e.mistakeEn && e.mistakeId));
+  const { readFileSync } = await import("node:fs");
+  const bankSrc = readFileSync(new URL("../src/BankKata.tsx", import.meta.url), "utf8");
+  assert.ok(bankSrc.includes("Tema Kata Frekuensi"));
 });
