@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|icons/|manifest\\.webmanifest$|sw\\.js$|theme-init\\.js$|favicon\\.ico$|apple-touch-icon\\.png$|music-(aac|opus)\\.txt$).*)",
+      "source": "/((?!api/|assets/|icons/|manifest\\.webmanifest|sw\\.js|theme-init\\.js|favicon\\.ico|apple-touch-icon\\.png|music-aac\\.txt|music-opus\\.txt).*)",
       "destination": "/index.html"
     }
   ],
