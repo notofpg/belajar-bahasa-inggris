@@ -237,9 +237,15 @@ function clipAiParagraphs(value, max) {
 /** Evaluasi writing AI (r39): kesalahan wajib potongan persis tulisan. */
 export function normalizeWritingEval(value, userText) {
   if (!value || typeof value !== "object") return null;
-  const summary = clipAiText(value.summary_id, 360);
+  let summary = clipAiText(value.summary_id, 360);
   const revised = clipAiParagraphs(value.revised_version, 3600);
   if (!summary || !revised) return null;
+  if (!summary.includes(" ") || /^[a-z0-9_-]+$/i.test(summary)) {
+    summary = `Isi tugas ${coachLabel(value.task_label).toLowerCase()}, `
+      + `struktur ${coachLabel(value.organization_label).toLowerCase()}, `
+      + `bahasa ${coachLabel(value.language_label).toLowerCase()}. `
+      + "Lihat catatan dan perbaikan di bawah, lalu tulis ulang.";
+  }
   const lowerText = String(userText ?? "").toLowerCase();
   const mistakes = (Array.isArray(value.mistakes) ? value.mistakes : [])
     .slice(0, 5)

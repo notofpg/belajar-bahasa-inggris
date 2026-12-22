@@ -261,9 +261,15 @@ export function normalizeWritingEval(
 ): WritingEval | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  const summary = clipAiText(v.summary_id, 360);
+  let summary = clipAiText(v.summary_id, 360);
   const revised = clipAiParagraphs(v.revised_version, 3600);
   if (!summary || !revised) return null;
+  if (!summary.includes(" ") || /^[a-z0-9_-]+$/i.test(summary)) {
+    summary = `Isi tugas ${coachLabel(v.task_label).toLowerCase()}, `
+      + `struktur ${coachLabel(v.organization_label).toLowerCase()}, `
+      + `bahasa ${coachLabel(v.language_label).toLowerCase()}. `
+      + "Lihat catatan dan perbaikan di bawah, lalu tulis ulang.";
+  }
   const lowerText = userText.toLowerCase();
   const mistakes = (Array.isArray(v.mistakes) ? v.mistakes : [])
     .slice(0, 5)
