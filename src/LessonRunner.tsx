@@ -3,7 +3,7 @@ import {
 Check, Loader2, Mic, Square, Turtle, Volume2, X,
 } from "lucide-react";
 import { answerMatches, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
-import { bestDeviceVoice, chunkForSpeech, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
+import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
@@ -980,6 +980,12 @@ export function LessonRunner({
  * teks panjang diantre per potongan kalimat supaya tidak berhenti di
  * tengah, dan sorotan mengikuti potongan yang sedang dibaca (tanda
  * per kata dari perangkat dipakai bila HP memberikannya).
+ * r31: segmen Inggris dikutip untuk suara AI supaya pengucapannya
+ * Inggris, label sumber menyebut kedua suara perangkat yang dipakai
+ * (Indonesia + Inggris), kegagalan suara perangkat dikatakan jujur
+ * (tidak pura-pura membaca), dan mengetuk tombol dengar lain
+ * menghentikan bacaan ini — tidak tumpang tindih, tidak lanjut
+ * sendiri sesudah dibatalkan.
  * Suara HANYA bunyi karena tombol ini diketuk; soal pilihan jawaban
  * tidak pernah bersuara sendiri.
  */
@@ -1015,6 +1021,9 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     () => segments.map((segment) => segment.text).join(" ").replace(/\s+/g, " ").trim(),
     [segments],
   );
+  // Untuk suara AI segmen Inggrisnya dikutip (pengucapan Inggris);
+  // sorotan tetap teks bersih tanpa tanda kutip.
+  const aiText = useMemo(() => aiVoiceText(segments), [segments]);
   const words = useMemo(() => clean.split(" ").filter(Boolean), [clean]);
   // Batas tiap kata dalam proporsi karakter: sorotan mengikuti panjang
   // kata, bukan menganggap semua kata sama lama.
@@ -1037,10 +1046,20 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     setProgress(0);
   }
 
-  function track(durationMs: number, token: number, done: () => void) {
+  function track(
+    durationMs: number, token: number, claim: number,
+    done: () => void, onClaimLost: () => void,
+  ) {
     const started = Date.now();
     const timer = setInterval(() => {
       if (token !== tokenRef.current) { clearInterval(timer); return; }
+      // Tombol dengar lain diketuk: bacaan ini berhenti, tidak
+      // tumpang tindih dengan suara yang baru.
+      if (claim !== currentSpeechToken()) {
+        clearInterval(timer);
+        onClaimLost();
+        return;
+      }
       const p = Math.min(1, (Date.now() - started) / durationMs);
       setProgress(p);
       if (p >= 1) { clearInterval(timer); done(); }
@@ -1048,7 +1067,9 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     return () => clearInterval(timer);
   }
 
-  async function playAi(audio: string, rate: number, token: number): Promise<boolean> {
+  async function playAi(
+    audio: string, rate: number, token: number, expectedClaim?: number,
+  ): Promise<boolean> {
     try {
       const binary = atob(audio);
       const samples = Math.floor(binary.length / 2);
@@ -1066,12 +1087,38 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       src.connect(ctx.destination);
       await ctx.resume();
       if (token !== tokenRef.current) { void ctx.close(); return true; }
+      // Tombol dengar lain diketuk saat suara AI disiapkan/didecode:
+      // hasil lama ini tidak boleh menimpa suara yang baru.
+      if (expectedClaim !== undefined && expectedClaim !== currentSpeechToken()) {
+        void ctx.close().catch(() => undefined);
+        setPhase("diam"); setProgress(0); setSource("");
+        return true;
+      }
+      // Konteks audio masih tertahan browser = tidak akan ada bunyi.
+      // Jujur gagal supaya suara perangkat yang bicara, bukan sorotan
+      // berjalan dalam diam seolah-olah sedang dibacakan.
+      if (ctx.state !== "running") { void ctx.close().catch(() => undefined); return false; }
+      stopSpeaking();
+      const claim = claimSpeech();
       notifySpeechStarted(clean, 1);
       setPhase("membaca");
-      const untrack = track(buffer.duration * 1000, token, () => {
-        if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
-      });
-      src.onended = () => { notifySpeechEnded(); void ctx.close().catch(() => undefined); };
+      const untrack = track(
+        buffer.duration * 1000, token, claim,
+        () => {
+          if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
+        },
+        () => {
+          stopRef.current?.();
+          if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
+        },
+      );
+      src.onended = () => {
+        notifySpeechEnded();
+        if (token === tokenRef.current && claim === currentSpeechToken()) {
+          setPhase("diam"); setProgress(0);
+        }
+        void ctx.close().catch(() => undefined);
+      };
       stopRef.current = () => {
         untrack();
         try { src.stop(); } catch { /* sudah berhenti */ }
@@ -1088,7 +1135,11 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
   function playDevice(token: number) {
     try {
       const synth = window.speechSynthesis;
-      if (!synth) { setPhase("diam"); setNote("HP ini tidak punya suara baca perangkat."); return; }
+      if (!synth) {
+        setPhase("diam"); setSource("");
+        setNote("HP ini tidak punya suara baca perangkat, jadi materi tidak bisa dibacakan di sini. Teksnya tetap bisa kamu baca sendiri.");
+        return;
+      }
       // Antrean potongan pendek per bahasa: penjelasan Indonesia
       // suara Indonesia terbaik, kutipan/kata Inggris suara Inggris
       // terbaik. Satu ucapan sangat panjang di sebagian Chrome
@@ -1107,15 +1158,22 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         id: bestDeviceVoice(synth, "id"),
         en: bestDeviceVoice(synth, "en"),
       };
-      const mainVoice = voices[lang];
-      setSource(mainVoice
-        ? `Suara perangkat: ${mainVoice.name}`
+      // Label jujur: sebut SEMUA suara yang benar-benar dipakai
+      // (materi campuran memakai suara Indonesia + Inggris), dan
+      // bahasa yang suaranya tidak ada di HP ini dikatakan apa adanya.
+      const usedLangs = [...new Set(queue.map((chunk) => chunk.lang))];
+      const voiceNames = [...new Set(
+        usedLangs.map((l) => voices[l]?.name).filter(Boolean),
+      )];
+      setSource(voiceNames.length > 0
+        ? `Suara perangkat: ${voiceNames.join(" + ")}`
         : "Suara perangkat bawaan HP ini");
-      if (!mainVoice) {
-        setNote(lang === "id"
-          ? "HP ini tidak punya suara bahasa Indonesia, jadi dibacakan suara bawaan perangkat — bunyinya bisa kurang pas. Teksnya tetap bisa kamu baca sambil mendengar."
-          : "HP ini tidak punya suara bahasa Inggris, jadi dibacakan suara bawaan perangkat — bunyinya bisa kurang pas.");
+      const missing = usedLangs.filter((l) => !voices[l]);
+      if (missing.length > 0) {
+        const names = missing.map((l) => (l === "id" ? "Indonesia" : "Inggris")).join(" dan ");
+        setNote(`HP ini tidak punya suara bahasa ${names}, jadi bagian itu dibacakan suara bawaan perangkat — bunyinya bisa kurang pas. Teksnya tetap bisa kamu baca sambil mendengar.`);
       }
+      const claim = claimSpeech();
       synth.cancel();
       notifySpeechStarted(clean, lang === "id" ? 0.98 : 0.88);
       setPhase("membaca");
@@ -1134,14 +1192,37 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         notifySpeechEnded();
         if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
       };
+      // Tombol dengar lain mengambil alih suara: bacaan ini selesai
+      // di sini, tidak lanjut sendiri dan tidak membatalkan suara baru.
+      const finishExternal = () => {
+        stopped = true;
+        clearTimers();
+        if (token === tokenRef.current) { setPhase("diam"); setProgress(0); }
+      };
+      // Suara perangkat benar-benar gagal: berhenti dan katakan
+      // jujur, bukan sorotan berjalan dalam diam seolah membaca.
+      const failAll = (startedAny: boolean) => {
+        stopped = true;
+        clearTimers();
+        synth.cancel();
+        notifySpeechEnded();
+        if (token === tokenRef.current) {
+          setPhase("diam"); setProgress(0);
+          setNote(startedAny
+            ? "Suara perangkat berhenti di tengah di HP ini. Ketuk tombolnya lagi untuk mengulang, atau baca teksnya sambil menunggu suara AI tersedia."
+            : "Suara perangkat tidak keluar di HP ini. Coba ketuk lagi, periksa volume media, atau baca teksnya sendiri dulu.");
+        }
+      };
       stopRef.current = () => {
         stopped = true;
         clearTimers();
         synth.cancel();
         notifySpeechEnded();
       };
+      let startedAny = false;
       const speakChunk = (index: number) => {
         if (stopped || token !== tokenRef.current) return;
+        if (claim !== currentSpeechToken()) { finishExternal(); return; }
         const chunk = queue[index];
         if (!chunk) { finishAll(); return; }
         const utter = new SpeechSynthesisUtterance(chunk.text);
@@ -1155,12 +1236,14 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         const estimatedMs = Math.max(700, (chunk.text.length / charsPerSecond) * 1000);
         const startedAt = Date.now();
         let boundaryChars = -1;
+        utter.onstart = () => { startedAny = true; };
         utter.onboundary = (event) => {
           if (typeof event.charIndex === "number") boundaryChars = event.charIndex;
         };
         clearTimers();
         timer = setInterval(() => {
           if (stopped || token !== tokenRef.current) { clearTimers(); return; }
+          if (claim !== currentSpeechToken()) { finishExternal(); return; }
           const within = boundaryChars >= 0
             ? Math.min(chunk.text.length, boundaryChars)
             : Math.min(chunk.text.length, ((Date.now() - startedAt) / estimatedMs) * chunk.text.length);
@@ -1171,14 +1254,20 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
           if (advanced) return;
           advanced = true;
           clearTimers();
+          if (claim !== currentSpeechToken()) { finishExternal(); return; }
           setProgress(Math.min(1, (chunk.start + chunk.text.length) / totalChars));
           speakChunk(index + 1);
         };
         utter.onend = advance;
         utter.onerror = (event) => {
-          // Dibatalkan pengguna bukan kegagalan; token yang menjaga.
-          if (event.error === "canceled" || event.error === "interrupted") return;
-          advance();
+          // Dibatalkan pengguna/tombol dengar lain bukan kegagalan.
+          if (event.error === "canceled" || event.error === "interrupted") {
+            if (claim !== currentSpeechToken()) finishExternal();
+            return;
+          }
+          // Kegagalan nyata (suara/bahasa tidak tersedia, sintesis
+          // gagal): berhenti jujur, jangan lewati potongan diam-diam.
+          if (!advanced) { advanced = true; failAll(startedAny); }
         };
         // Pengaman: sebagian HP tidak pernah mengirim onend.
         // Lewat jauh dari perkiraan, lanjut potongan berikutnya
@@ -1189,17 +1278,30 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       speakChunk(0);
     } catch {
       setPhase("diam");
+      setSource("");
+      setNote("Suara perangkat tidak bisa dimulai di HP ini. Teksnya tetap bisa kamu baca sendiri.");
     }
   }
 
   async function start() {
     const token = ++tokenRef.current;
+    stopSpeaking();
+    // Klaim giliran suara sejak tombol diketuk, bukan saat audio
+    // tiba: tombol dengar lain yang diketuk selama menunggu AI
+    // membatalkan hasil lama ini.
+    const startClaim = claimSpeech();
+    const superseded = () => startClaim !== currentSpeechToken();
     setNote("");
+    setSource("");
     setProgress(0);
-    const cached = aiVoiceCache.get(`${lang}:${clean}`);
+    const cached = aiVoiceCache.get(`${lang}:${aiText}`);
     if (cached) {
       setSource(`Suara AI natural (${cached.model})`);
-      if (await playAi(cached.audio, cached.rate, token)) return;
+      if (await playAi(cached.audio, cached.rate, token, startClaim)) return;
+      if (token !== tokenRef.current || superseded()) return;
+      setNote("Audio AI tidak bisa diputar di browser ini, jadi suara perangkat yang bicara.");
+      playDevice(token);
+      return;
     }
     setPhase("menyiapkan");
     try {
@@ -1208,27 +1310,34 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       // jadi di HP terasa "tidak ada suara". Lewat 12 detik, suara
       // perangkat langsung bicara dan sebabnya ditulis jujur.
       const result = await Promise.race([
-        api.aiVoice({ text: clean.slice(0, 1200), lang }),
+        api.aiVoice({ text: aiText.slice(0, 1200), lang }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("suara-ai-lama")), 12000)),
       ]);
       if (token !== tokenRef.current) return;
       if (result.audio_base64) {
-        aiVoiceCache.set(`${lang}:${clean}`, {
+        aiVoiceCache.set(`${lang}:${aiText}`, {
           audio: result.audio_base64, rate: result.sample_rate,
           model: result.model ?? "Gemini",
         });
+        if (superseded()) { setPhase("diam"); setSource(""); return; }
         setSource(`Suara AI natural (${result.model ?? "Gemini"})`);
-        if (await playAi(result.audio_base64, result.sample_rate, token)) return;
+        if (await playAi(result.audio_base64, result.sample_rate, token, startClaim)) return;
+        if (superseded()) return;
         setNote("Audio AI tidak bisa diputar di browser ini, jadi suara perangkat yang bicara.");
       } else if (result.note) {
+        if (superseded()) { setPhase("diam"); setSource(""); return; }
         setNote(result.note);
       }
     } catch {
       if (token !== tokenRef.current) return;
+      if (superseded()) { setPhase("diam"); setSource(""); return; }
       setNote("Suara AI lama atau tidak terhubung (batas 12 detik), jadi suara perangkat yang bicara sekarang. Periksa API key Gemini di Profil bila sering begini.");
     }
-    if (token !== tokenRef.current) return;
+    if (token !== tokenRef.current || superseded()) {
+      if (token === tokenRef.current) { setPhase("diam"); setSource(""); }
+      return;
+    }
     playDevice(token);
   }
 
@@ -1237,6 +1346,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
   function deviceNow() {
     const token = ++tokenRef.current;
     setNote("");
+    setSource("");
     playDevice(token);
   }
 

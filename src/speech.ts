@@ -183,8 +183,86 @@ export function chunkForSpeech(text: string, maxChars = 170): string[] {
 // Pola rumus ("I am + nama/keterangan · My name is + nama") menjadi
 // segmen yang bisa dibacakan: bagian Inggris suara Inggris, bagian
 // Indonesia suara Indonesia, simbol dibaca kata penghubungnya.
+// r31: satu bagian pola bisa campuran ("verb 1, subjek",
+// "benda / verb-ing", "verb 1 (dulu begitu, sekarang tidak)",
+// "pendapat", "angka"). Dulu seluruh bagian ditebak satu bahasa dari
+// satu kata penanda, jadi kata Indonesianya dibaca suara Inggris dan
+// sebaliknya. Sekarang tiap potongan kecil (koma, garis miring,
+// kurung) dinilai sendiri-sendiri.
 const POLA_ID_WORDS =
-  /\b(nama|keterangan|sifat|warna|benda|hari|jam|pesanan|subjek|tempat|kota|satu|banyak|orang|waktu|tempat|kerja|kalimat)\b/i;
+  /\b(nama|keterangan|sifat|warna|benda|hari|jam|pesanan|subjek|tempat|kota|satu|banyak|orang|waktu|kerja|kalimat|pendapat|alasan|poin|angka|langkah|mundur|tanpa|dulu|sekarang)\b/i;
+
+function pushPolaSegment(segments: SpeechSegment[], segment: SpeechSegment) {
+  const text = segment.text.replace(/\s+/g, " ").trim();
+  if (!text) return;
+  const last = segments[segments.length - 1];
+  if (last && last.lang === segment.lang) last.text = `${last.text} ${text}`;
+  else segments.push({ text, lang: segment.lang });
+}
+
+function polaPieceSegments(piece: string): SpeechSegment[] {
+  const clean = piece.replace(/…/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  // Kurung dinilai sendiri: "(yesterday, last night)" Inggris,
+  // "(dulu begitu, sekarang tidak)" Indonesia.
+  const paren = clean.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
+  if (paren) {
+    const segments: SpeechSegment[] = [];
+    for (const segment of [
+      ...polaPieceSegments(paren[1] ?? ""),
+      ...polaPieceSegments(paren[2] ?? ""),
+      ...polaPieceSegments(paren[3] ?? ""),
+    ]) pushPolaSegment(segments, segment);
+    return segments;
+  }
+  // Koma memisahkan potongan yang bahasanya bisa beda.
+  if (/[,;]/.test(clean)) {
+    const segments: SpeechSegment[] = [];
+    for (const part of clean.split(/[,;]/)) {
+      for (const segment of polaPieceSegments(part)) {
+        pushPolaSegment(segments, segment);
+      }
+    }
+    return segments;
+  }
+  // Garis miring = pilihan; tiap pilihan dinilai sendiri, kata
+  // penghubung mengikuti bahasa pilihan sebelumnya ("benda atau
+  // verb ing", "am or is or are", "nama atau keterangan").
+  if (clean.includes("/")) {
+    const segments: SpeechSegment[] = [];
+    clean.split("/").map((p) => p.trim()).filter(Boolean).forEach((part, index) => {
+      const partSegments = polaPieceSegments(part);
+      if (index > 0 && partSegments.length > 0) {
+        const prevLang = segments[segments.length - 1]?.lang ?? "id";
+        pushPolaSegment(segments, {
+          text: prevLang === "id" ? "atau" : "or",
+          lang: prevLang,
+        });
+      }
+      for (const segment of partSegments) pushPolaSegment(segments, segment);
+    });
+    return segments;
+  }
+  // "sifat-er" / "sifat-est": kata Indonesianya suara Indonesia,
+  // akhiran Inggrisnya suara Inggris.
+  const sifat = clean.match(/^sifat-(er|est)([?.!]?)$/i);
+  if (sifat) {
+    return [
+      { text: "sifat", lang: "id" },
+      { text: `${(sifat[1] ?? "").toLowerCase()}${sifat[2] ?? ""}`, lang: "en" },
+    ];
+  }
+  if (POLA_ID_WORDS.test(clean) && !/\bverb\b/i.test(clean)) {
+    return [{ text: clean, lang: "id" }];
+  }
+  return [{
+    text: clean
+      .replace(/verb-ing/gi, "verb ing")
+      .replace(/verb-s/gi, "verb s")
+      .replace(/-ed\b/gi, " ed"),
+    lang: "en",
+  }];
+}
 
 export function polaSegments(pola: string): SpeechSegment[] {
   const segments: SpeechSegment[] = [];
@@ -194,23 +272,47 @@ export function polaSegments(pola: string): SpeechSegment[] {
     const parts = alternative.split("+").map((p) => p.trim()).filter(Boolean);
     parts.forEach((part, partIndex) => {
       if (partIndex > 0) segments.push({ text: "ditambah", lang: "id" });
-      const bare = part.replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
-      if (!bare) return;
-      if (POLA_ID_WORDS.test(bare)) {
-        segments.push({ text: bare.replace(/\//g, " atau "), lang: "id" });
-      } else {
-        segments.push({
-          text: bare
-            .replace(/\//g, " or ")
-            .replace(/verb-ing/gi, "verb ing")
-            .replace(/verb-s/gi, "verb s")
-            .replace(/-ed\b/gi, " ed"),
-          lang: "en",
-        });
+      for (const segment of polaPieceSegments(part)) {
+        // Jangan gabung melewati "ditambah"/"Pola berikutnya.":
+        // segmen baru selalu mulai sendiri, penggabungan hanya di
+        // dalam satu potongan pola.
+        segments.push(segment);
       }
     });
   });
   return segments;
+}
+
+/**
+ * Teks untuk suara AI natural (r31). Segmen Inggris dikutip supaya
+ * model suara tahu bagian itu dibaca pengucapan Inggris, bukan
+ * dieja/dibaca ala Indonesia; segmen Indonesia dibiarkan polos.
+ * Sorotan di layar tetap memakai teks tanpa tanda kutip.
+ */
+export function aiVoiceText(segments: readonly SpeechSegment[]): string {
+  return segments
+    .map((segment) => {
+      const text = segment.text.replace(/"/g, "").replace(/\s+/g, " ").trim();
+      if (!text) return "";
+      return segment.lang === "en" ? `"${text}"` : text;
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Klaim giliran suara (r31): bacaan materi (AI/perangkat) dan tombol
+ * dengar kata/kalimat memakai token yang sama, jadi mengetuk tombol
+ * dengar lain menghentikan bacaan materi — tidak tumpang tindih dan
+ * tidak lanjut sendiri sesudah dibatalkan.
+ */
+export function claimSpeech(): number {
+  speechToken += 1;
+  return speechToken;
+}
+
+export function currentSpeechToken(): number {
+  return speechToken;
 }
 
 export function speak(
