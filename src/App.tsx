@@ -14,7 +14,7 @@ import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
-speakingSet, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
+kataFrekuensiExercises, speakingSet, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
 writingSet, type Exercise, type SkillId,
 } from "./exercises";
 import {
@@ -735,6 +735,18 @@ export function App() {
   function startCheckpoint(cp: TeacherCheckpoint, lesson: FlatLesson) {
     if (cp.kind === "ulangan" || cp.kind === "evaluasi") {
       startTeacherTest(cp);
+      return;
+    }
+    if (cp.kind === "kata") {
+      setFinish(null);
+      setExamResult(null);
+      setSession({
+        kind: "practice",
+        title: cp.title,
+        exercises: kataFrekuensiExercises(cp),
+        practiceId: `teacher:${cp.id}`,
+        loseHearts: false,
+      });
       return;
     }
     if (cp.kind === "video" && cp.videoId) {
@@ -1905,6 +1917,7 @@ function HomeScreen({
     : step.kind === "evaluasi" ? "Evaluasi tahap"
     : step.kind === "video" ? "Video langkah ini"
     : step.kind === "speaking" ? "Latihan bicara"
+    : step.kind === "kata" ? "Kata frekuensi"
     : "Pelajaran berikutnya";
   const flow = step.kind === "lesson"
     ? "Penjelasan → tirukan → kuis → bicara"
@@ -1912,6 +1925,7 @@ function HomeScreen({
     : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
     : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
+    : step.kind === "kata" ? "Dengar contohnya → tulis dari ingatan → diulang berjarak"
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
   return (
@@ -2345,7 +2359,8 @@ function CourseScreen({
                     : node.checkpoint.kind === "ulangan" ? "Ulangan · hanya materi yang sudah selesai"
                       : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
                         : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
-                          : "Latihan bicara dari ingatan";
+                          : node.checkpoint.kind === "kata" ? "Kata frekuensi · 8 kata baru"
+                            : "Latihan bicara dari ingatan";
                   const Icon = done ? Check : locked ? Lock
                     : node.kind === "checkpoint"
                       ? node.checkpoint.kind === "video" ? MonitorPlay

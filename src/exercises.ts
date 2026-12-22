@@ -1,4 +1,4 @@
-import { ALL_LESSONS, CORE_PATH, RUMUS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, RUMUS, TEACHER_CHECKPOINTS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
 import type { SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
 import { BANK_WORDS, bankWords, type BankWord } from "./wordbank";
@@ -180,7 +180,12 @@ function kataBantu(lesson: FlatLesson, text = ""): string {
 }
 function petunjukKata(en: string): string {
   const bersih = en.replace(/[^A-Za-z ]/g, "");
-  return `Petunjuk: diawali huruf "${bersih.charAt(0).toLowerCase()}", ${bersih.replace(/ /g, "").length} huruf, dibaca ${pronounceGuide(en)}.`;
+  const bunyi = pronounceGuide(en);
+  // Panduan bunyi yang sama persis dengan ejaannya (desk -> desk)
+  // adalah jawaban tertulis, bukan petunjuk (r25/r34).
+  const bunyiTeks = bunyi.toLowerCase() === en.toLowerCase()
+    ? "" : `, dibaca ${bunyi}`;
+  return `Petunjuk: diawali huruf "${bersih.charAt(0).toLowerCase()}", ${bersih.replace(/ /g, "").length} huruf${bunyiTeks}.`;
 }
 function petunjukKalimat(en: string): string {
   const kata = en.split(" ").filter(Boolean);
@@ -693,6 +698,67 @@ export function teacherTestExercises(
     out.splice(Math.max(0, out.length - bicaraMasuk), 0, kalimatIngatan(x, l));
   }
   return out.slice(0, target).map((ex, i) => ({ ...ex, id: `t${i}` }));
+}
+
+/**
+ * Kata Frekuensi (r34): kata Bank Kata selevel yang BELUM diajarkan
+ * kosakata 81 pelajaran inti. Urutannya deterministik (seed level),
+ * tiap checkpoint kata mengambil 8 kata berikutnya, jadi tidak ada
+ * kata yang diajarkan dua kali dan urutannya sama di Muse/website.
+ */
+export const KATA_PER_CHECKPOINT = 8;
+
+export function kataFrekuensiWords(cp: TeacherCheckpoint): BankWord[] {
+  const level = cp.level ?? "A1";
+  const coreVocab = new Set(
+    CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+  const seen = new Set<string>();
+  const pool = BANK_WORDS.filter((w) => {
+    const key = w.en.toLowerCase();
+    if (w.level !== level || coreVocab.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const urut = shuffle(pool, rng(`kata-frekuensi-${level}`));
+  const siblings = TEACHER_CHECKPOINTS.filter(
+    (c) => c.kind === "kata" && c.level === level);
+  const idx = Math.max(0, siblings.findIndex((c) => c.id === cp.id));
+  return urut.slice(
+    idx * KATA_PER_CHECKPOINT, (idx + 1) * KATA_PER_CHECKPOINT);
+}
+
+/**
+ * Sesi Kata Frekuensi: tiap kata diajarkan dulu lewat dengar +
+ * contoh kalimat nyata (pilih artinya), baru diuji tulis dari
+ * ingatan tanpa pilihan. Kata yang salah/benar masuk SRS lewat
+ * mistakeEn/mistakeId seperti soal lain, jadi kata baru ini
+ * diulang 8 jam, 2, 4, 7, 14, 30, 90 hari — bukan sekali lewat.
+ */
+export function kataFrekuensiExercises(cp: TeacherCheckpoint): Exercise[] {
+  const words = kataFrekuensiWords(cp);
+  const rand = rng(freshSeed(cp.id));
+  const dengar: Exercise[] = words.map((w, i) => ({
+    id: `k${i}`, type: "listening", lessonId: cp.atLessonId, cefr: w.level,
+    instruction: "Kata baru: dengarkan, lalu pilih artinya",
+    ajar: `Kata baru tema ${w.themeTitle}. Contoh: "${w.example}" artinya "${w.exampleId}". Ketuk tombol suara, tirukan keras-keras, lalu pilih arti kata yang kamu dengar.`,
+    prompt: "", sub: "Tekan tombol suara untuk mendengar kata barunya",
+    answer: w.id,
+    options: optionsFor(w.id, words.map((x) => x.id), rand),
+    speakText: w.en, speakRate: cefrRate(w.level),
+    explain: `"${w.en}" artinya "${w.id}". Contoh: "${w.example}" (${w.exampleId})${w.v2 ? ` Bentuknya: ${w.en} (sekarang) → ${w.v2} (kemarin) → ${w.v3} (sudah/pernah).` : ""}`,
+    mistakeEn: w.en, mistakeId: w.id,
+  }));
+  const ingat: Exercise[] = shuffle(words, rand).map((w, i) => ({
+    id: `k${words.length + i}`, type: "typing", lessonId: cp.atLessonId,
+    cefr: w.level, recall: true,
+    instruction: "Dari ingatan: tulis kata bahasa Inggrisnya",
+    ajar: `Kata baru yang barusan kamu dengar, sekarang dari ingatanmu. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
+    prompt: w.id, answer: w.en,
+    speakText: w.en, speakRate: cefrRate(w.level),
+    explain: `"${w.id}" dalam bahasa Inggris adalah "${w.en}". Contoh: "${w.example}" (${w.exampleId})`,
+    mistakeEn: w.en, mistakeId: w.id,
+  }));
+  return [...dengar, ...ingat];
 }
 
 /**

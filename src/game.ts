@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r33";
+export const APP_VERSION = "2026.12.22-r34";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -723,7 +723,7 @@ export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): st
 export type TeacherStep =
   | { kind: "review"; title: string; desc: string; minutes: number; count: number; stage: string }
   | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
-  | { kind: "video" | "speaking" | "ulangan" | "evaluasi"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
+  | { kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
 /**
  * Satu-satunya keputusan "belajar apa sekarang?": review materi yang

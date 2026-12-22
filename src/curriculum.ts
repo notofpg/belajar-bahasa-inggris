@@ -1850,7 +1850,9 @@ export function coreStageOf(lessonId: string): string {
  */
 export type TeacherCheckpoint = {
   id: string;
-  kind: "video" | "speaking" | "ulangan" | "evaluasi";
+  kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata";
+  /** Checkpoint kata frekuensi: level CEFR kata bank yang diajarkan. */
+  level?: string;
   atLessonId: string;
   title: string;
   desc: string;
@@ -1937,6 +1939,47 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   // (tidak ada pelajaran berikutnya, jadi atLessonId hanya penanda).
   { id: "evaluasi-5", kind: "evaluasi", atLessonId: "u14l3", range: [71, 81], minutes: 10,
     title: "Evaluasi Akhir: Master", desc: "14 soal tanpa pilihan dari Tahap 5, hasil dan pembahasan di akhir. Lulus 70." },
+  // ---- Kata Frekuensi (r34) ----
+  // Audit kurikulum 2026-12-22: 81 pelajaran inti hanya mengajarkan
+  // 446 kata unik, padahal B1 butuh sekitar 2.750-3.250 kata yang
+  // dikenali (Milton). Bank Kata punya 782 kata yang TIDAK pernah
+  // ditemui jalur satu pintu. Checkpoint ini mengajarkan 8 kata bank
+  // selevel yang belum ada di kosakata inti, tiap gugus pelajaran:
+  // dengar + contoh kalimat dulu, lalu tulis dari ingatan, dan kata
+  // itu masuk jadwal pengulangan SRS. 16 checkpoint = 128 kata baru
+  // di dalam satu pintu, tanpa menu baru dan tanpa mengacak urutan.
+  { id: "kata-a1-1", kind: "kata", level: "A1", atLessonId: "u3l3", minutes: 6,
+    title: "Kata Frekuensi A1 · 1", desc: "8 kata sehari-hari baru: dengar contohnya, lalu tulis dari ingatan." },
+  { id: "kata-a1-2", kind: "kata", level: "A1", atLessonId: "b-sekolah-a1-2l1", minutes: 6,
+    title: "Kata Frekuensi A1 · 2", desc: "8 kata sehari-hari baru: dengar contohnya, lalu tulis dari ingatan." },
+  { id: "kata-a1-3", kind: "kata", level: "A1", atLessonId: "b-waktu-a1-1l1", minutes: 6,
+    title: "Kata Frekuensi A1 · 3", desc: "8 kata sehari-hari baru: dengar contohnya, lalu tulis dari ingatan." },
+  { id: "kata-a1-4", kind: "kata", level: "A1", atLessonId: "u15l2", minutes: 6,
+    title: "Kata Frekuensi A1 · 4", desc: "8 kata sehari-hari baru: dengar contohnya, lalu tulis dari ingatan." },
+  { id: "kata-a2-1", kind: "kata", level: "A2", atLessonId: "u6l3", minutes: 6,
+    title: "Kata Frekuensi A2 · 1", desc: "8 kata baru untuk cerita dan rencana: dengar, lalu ingat." },
+  { id: "kata-a2-2", kind: "kata", level: "A2", atLessonId: "u16l1", minutes: 6,
+    title: "Kata Frekuensi A2 · 2", desc: "8 kata baru untuk cerita dan rencana: dengar, lalu ingat." },
+  { id: "kata-a2-3", kind: "kata", level: "A2", atLessonId: "b-waktu-a2-2l1", minutes: 6,
+    title: "Kata Frekuensi A2 · 3", desc: "8 kata baru untuk cerita dan rencana: dengar, lalu ingat." },
+  { id: "kata-a2-4", kind: "kata", level: "A2", atLessonId: "b-teknologi-a2-2l1", minutes: 6,
+    title: "Kata Frekuensi A2 · 4", desc: "8 kata baru untuk cerita dan rencana: dengar, lalu ingat." },
+  { id: "kata-b1-1", kind: "kata", level: "B1", atLessonId: "u9l3", minutes: 6,
+    title: "Kata Frekuensi B1 · 1", desc: "8 kata baru untuk ngobrol sungguhan: dengar, lalu ingat." },
+  { id: "kata-b1-2", kind: "kata", level: "B1", atLessonId: "u17l2", minutes: 6,
+    title: "Kata Frekuensi B1 · 2", desc: "8 kata baru untuk ngobrol sungguhan: dengar, lalu ingat." },
+  { id: "kata-b1-3", kind: "kata", level: "B1", atLessonId: "b-perasaan-b1-2l1", minutes: 6,
+    title: "Kata Frekuensi B1 · 3", desc: "8 kata baru untuk ngobrol sungguhan: dengar, lalu ingat." },
+  { id: "kata-b1-4", kind: "kata", level: "B1", atLessonId: "b-teknologi-b1-1l1", minutes: 6,
+    title: "Kata Frekuensi B1 · 4", desc: "8 kata baru untuk ngobrol sungguhan: dengar, lalu ingat." },
+  { id: "kata-b2-1", kind: "kata", level: "B2", atLessonId: "u12l3", minutes: 6,
+    title: "Kata Frekuensi B2 · 1", desc: "8 kata baru untuk kerja dan presentasi: dengar, lalu ingat." },
+  { id: "kata-b2-2", kind: "kata", level: "B2", atLessonId: "b-perasaan-b2-2l1", minutes: 6,
+    title: "Kata Frekuensi B2 · 2", desc: "8 kata baru untuk kerja dan presentasi: dengar, lalu ingat." },
+  { id: "kata-c1-1", kind: "kata", level: "C1", atLessonId: "u21l2", minutes: 6,
+    title: "Kata Frekuensi C1 · 1", desc: "8 kata baru untuk diskusi bernuansa: dengar, lalu ingat." },
+  { id: "kata-c1-2", kind: "kata", level: "C1", atLessonId: "u14l1", minutes: 6,
+    title: "Kata Frekuensi C1 · 2", desc: "8 kata baru untuk diskusi bernuansa: dengar, lalu ingat." },
 ];
 
 // ============================ RUMUS POLA KALIMAT (r18) ============================
