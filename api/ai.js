@@ -1,26 +1,50 @@
-// AI bawaan website Belajar Bahasa Inggris (r21) — HANYA di server Vercel.
+// AI bawaan website Belajar Bahasa Inggris (r29) — HANYA di server Vercel.
 //
 // Pemilik memasang GEMINI_API_KEY_1/2/3 di Environment Variables Vercel
-// (GEMINI_API_KEY tunggal juga diterima) supaya
-// pengguna tanpa API key sendiri tetap bisa memakai Qori. Key itu tidak
-// pernah dikirim ke browser, tidak masuk kode/GitHub/log, dan endpoint ini
-// BUKAN proxy Gemini bebas: hanya tiga tugas aplikasi (tutor, evaluasi
-// bicara, suara materi), prompt dibangun di server, panjang masukan
-// dibatasi, dan ada rate limit per alamat. Key pengguna sendiri tetap
-// didahulukan di browser; endpoint ini hanya dipakai bila pengguna tidak
-// punya key. Bila env belum diisi, jawabannya jujur "belum dipasang" dan
-// aplikasi memakai koreksi pola offline / suara perangkat.
+// (GEMINI_API_KEY tunggal juga diterima) supaya pengguna tanpa API key
+// sendiri tetap bisa memakai Qori. Key itu tidak pernah dikirim ke
+// browser, tidak masuk kode/GitHub/log, dan endpoint ini BUKAN proxy
+// Gemini bebas: hanya tiga tugas aplikasi (tutor, evaluasi bicara, suara
+// materi), prompt dibangun di server, panjang masukan dibatasi, dan ada
+// rate limit longgar per alamat. Key pengguna sendiri tetap didahulukan
+// di browser; endpoint ini cadangan bila key pengguna tidak ada/gagal.
 //
 // Tiga key dipakai BERGANTIAN (round-robin) dan pindah key saat 429 atau
-// key gagal, supaya satu key tidak menanggung semua beban. Catatan jujur:
-// kuota Gemini berlaku per proyek Google, jadi tiga key dari proyek yang
-// sama berbagi kuota yang sama — rotasi membantu keandalan, bukan melipat
-// gandakan kuota proyek itu. Rate limit sengaja longgar (pemakai belum
-// banyak): hanya rem ledakan singkat per alamat, bukan batas belajar.
+// key ditolak (401/403). Catatan jujur: kuota Gemini berlaku per proyek
+// Google, jadi tiga key dari proyek yang sama berbagi kuota yang sama —
+// rotasi membantu keandalan, bukan melipatgandakan kuota proyek itu.
+//
+// r29 kecepatan: terukur live, mengambil daftar model (ListModels) di
+// depan tiap permintaan menambah sekitar 5-12 detik pada instance
+// dingin (tutor total 7,7-13,6 detik padahal panggilan modelnya sendiri
+// 0,7-4,9 detik; evaluasi bicara 18,9 detik). Sekarang model Flash-Lite
+// tercepat yang terbukti menjawab dipanggil langsung, model kedua jalan
+// bersamaan bila yang pertama lewat 3,5 detik (hedge, yang kalah
+// dibatalkan), dan ListModels hanya dipakai bila semua kandidat cepat
+// menjawab 404 (model sudah diganti Google) — jadi tetap adaptif tanpa
+// membayar biaya daftar model di setiap jawaban.
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
-const ATTEMPT_MS = 9_000;
-const TOTAL_MS = 20_000;
+const ATTEMPT_MS = 8_000;
+const TOTAL_MS = 18_000;
+const HEDGE_MS = 3_500;
+
+// Kandidat cepat terverifikasi live 2026-12-22 (tutor dijawab
+// gemini-3.5-flash-lite, evaluasi gemini-3.1-flash-lite, suara
+// gemini-3.8-flash-lite-tts). Bila Google menggantinya (404 semua),
+// discover() mencari pengganti dari daftar model key itu sendiri.
+export const FAST_TEXT_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash-lite",
+];
+export const FAST_VOICE_MODELS = [
+  "gemini-3.8-flash-lite-tts",
+  "gemini-2.5-flash-preview-tts",
+];
+export const OWNER_KEY_SLOTS = [
+  "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3",
+];
 
 // --- Perlindungan dasar saja: maks. 30 permintaan/menit per alamat ---
 const hits = new Map();
@@ -34,11 +58,20 @@ function rateLimited(ip) {
   return false;
 }
 
+/** Slot env yang terisi (hanya NAMA, nilai tidak pernah keluar). */
+export function ownerKeySlots(env = process.env) {
+  const present = OWNER_KEY_SLOTS.filter((name) => (env[name] ?? "").trim());
+  if ((env.GEMINI_API_KEY ?? "").trim()) present.push("GEMINI_API_KEY");
+  return {
+    slots: present,
+    missing: OWNER_KEY_SLOTS.filter((name) => !(env[name] ?? "").trim()),
+  };
+}
+
 /** Key pemilik dari env: 1/2/3 bergantian, atau GEMINI_API_KEY tunggal. */
-function ownerKeys() {
-  const keys = [process.env.GEMINI_API_KEY_1, process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3, process.env.GEMINI_API_KEY]
-    .map((k) => (k ?? "").trim()).filter(Boolean);
+function ownerKeys(env = process.env) {
+  const keys = [...OWNER_KEY_SLOTS, "GEMINI_API_KEY"]
+    .map((name) => (env[name] ?? "").trim()).filter(Boolean);
   return [...new Set(keys)];
 }
 let rotation = 0;
@@ -70,9 +103,14 @@ function fastThinking(model) {
 }
 
 const modelCache = new Map();
-async function gemini(key, path, body, timeoutMs = ATTEMPT_MS) {
+async function gemini(key, path, body, timeoutMs = ATTEMPT_MS, signal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: body ? "POST" : "GET",
@@ -83,13 +121,15 @@ async function gemini(key, path, body, timeoutMs = ATTEMPT_MS) {
     return { status: res.status, json: await res.json().catch(() => ({})) };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener?.("abort", onAbort);
   }
 }
 
-async function discover(key) {
+/** Cadangan adaptif: daftar model key ini, hanya bila kandidat cepat 404. */
+async function discover(key, timeoutMs) {
   const cacheId = key.slice(-6);
   if (modelCache.has(cacheId)) return modelCache.get(cacheId);
-  const { status, json } = await gemini(key, "/models?pageSize=200");
+  const { status, json } = await gemini(key, "/models?pageSize=200", null, timeoutMs);
   if (status < 200 || status >= 300) throw Object.assign(new Error("list"), { status });
   const all = (json.models ?? [])
     .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
@@ -106,11 +146,105 @@ async function discover(key) {
 }
 
 function noteFor(status) {
-  if (status === 429) return "Kuota AI bawaan hari ini sedang habis atau terlalu ramai (429). Tunggu sebentar, atau tempel API key Gemini milikmu sendiri di Profil > AI Connection supaya tidak antre.";
-  if (status === 401 || status === 403) return `Key AI bawaan ditolak Google (${status}). Pemilik perlu memeriksa GEMINI_API_KEY di Vercel. Kamu tetap bisa memakai key milikmu sendiri di Profil.`;
+  if (status === 429) return "Kuota AI bawaan sedang habis atau terlalu ramai (429). Tunggu sebentar, atau tempel API key Gemini milikmu sendiri di Profil > AI Connection supaya tidak antre.";
+  if (status === 401 || status === 403) return `Key AI bawaan ditolak Google (${status}). Pemilik perlu memeriksa GEMINI_API_KEY_1/2/3 di Vercel. Kamu tetap bisa memakai key milikmu sendiri di Profil.`;
   if (status >= 500) return `Server Google bermasalah (${status}). Tunggu beberapa menit lalu coba lagi.`;
   if (status) return `AI bawaan gagal (${status}). Coba lagi sebentar lagi.`;
   return "AI bawaan lama menjawab dan aplikasi berhenti menunggu supaya kamu tidak digantung. Tekan Coba lagi.";
+}
+
+const KEY_DEAD = [401, 403, 429];
+
+/** Satu percobaan model teks; tidak pernah melempar. */
+async function attemptText(key, model, prompt, maxOutputTokens, deadline, signal) {
+  const thinking = fastThinking(model);
+  const call = (withThinking) => gemini(
+    key, `/models/${encodeURIComponent(model)}:generateContent`, {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        maxOutputTokens,
+        ...(withThinking && thinking ? { thinkingConfig: thinking } : {}),
+      },
+    }, Math.max(500, Math.min(ATTEMPT_MS, deadline - Date.now())), signal);
+  const started = Date.now();
+  try {
+    let { status, json } = await call(true);
+    if (status === 400 && thinking && deadline - Date.now() > 500) {
+      ({ status, json } = await call(false));
+    }
+    if (status >= 200 && status < 300) {
+      const text = (json.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => p.thought !== true).map((p) => p.text ?? "").join("").trim();
+      const match = text.match(/\{[\s\S]*\}/);
+      if (match) {
+        return { ok: true, data: JSON.parse(match[0]), model, latencyMs: Date.now() - started };
+      }
+      return { ok: false, status: 503, model };
+    }
+    return { ok: false, status, model };
+  } catch {
+    return { ok: false, status: 0, model };
+  }
+}
+
+/**
+ * Coba model berurutan dengan hedge: model pertama lewat HEDGE_MS belum
+ * menjawab, model berikutnya jalan bersamaan; yang selesai duluan
+ * dipakai dan yang kalah dibatalkan. Model pertama cepat = satu
+ * panggilan saja, kuota tidak dobel.
+ */
+function hedgedText(key, models, prompt, maxOutputTokens, deadline) {
+  return new Promise((resolve) => {
+    let idx = 0;
+    let settled = false;
+    const failures = [];
+    const running = new Map();
+    let hedgeTimer = null;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedgeTimer);
+      for (const ctl of running.values()) ctl.abort();
+      resolve(result);
+    };
+    const armHedge = () => {
+      clearTimeout(hedgeTimer);
+      hedgeTimer = setTimeout(() => {
+        if (!settled && idx < models.length && deadline - Date.now() > 500) {
+          launch();
+          armHedge();
+        }
+      }, HEDGE_MS);
+    };
+    const launch = () => {
+      if (settled || idx >= models.length) return;
+      const model = models[idx];
+      idx += 1;
+      const ctl = new AbortController();
+      running.set(model, ctl);
+      attemptText(key, model, prompt, maxOutputTokens, deadline, ctl.signal)
+        .then((result) => {
+          running.delete(model);
+          if (settled) return;
+          if (result.ok) return finish(result);
+          failures.push(result);
+          // Key habis kuota/ditolak: model lain di key ini tidak menolong.
+          if (KEY_DEAD.includes(result.status)) {
+            return finish({ ok: false, failures, keyDead: true });
+          }
+          clearTimeout(hedgeTimer);
+          if (idx < models.length && deadline - Date.now() > 500) {
+            launch();
+            armHedge();
+          } else if (running.size === 0) {
+            finish({ ok: false, failures });
+          }
+        });
+    };
+    launch();
+    armHedge();
+  });
 }
 
 async function generateText(keys, prompt, maxOutputTokens, budgetMs = TOTAL_MS) {
@@ -118,39 +252,27 @@ async function generateText(keys, prompt, maxOutputTokens, budgetMs = TOTAL_MS) 
   let lastStatus = 0;
   for (const key of rotatedKeys(keys)) {
     if (deadline - Date.now() <= 500) break;
-    let models;
-    try { models = (await discover(key)).text; }
-    catch (err) { lastStatus = err?.status ?? 0; continue; }
-    for (const model of models.slice(0, 3)) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 500) break;
-    const thinking = fastThinking(model);
-    const call = (withThinking) => gemini(key, `/models/${encodeURIComponent(model)}:generateContent`, {
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        maxOutputTokens,
-        ...(withThinking && thinking ? { thinkingConfig: thinking } : {}),
-      },
-    }, Math.min(ATTEMPT_MS, remaining));
-    const started = Date.now();
-    try {
-      let { status, json } = await call(true);
-      if (status === 400 && thinking) ({ status, json } = await call(false));
-      if (status >= 200 && status < 300) {
-        const text = (json.candidates?.[0]?.content?.parts ?? [])
-          .filter((p) => p.thought !== true).map((p) => p.text ?? "").join("").trim();
-        const match = text.match(/\{[\s\S]*\}/);
-        if (match) return { data: JSON.parse(match[0]), model, latencyMs: Date.now() - started };
-        lastStatus = 503;
-        continue;
+    let result = await hedgedText(key, FAST_TEXT_MODELS, prompt, maxOutputTokens, deadline);
+    if (result.ok) return result;
+    for (const f of result.failures ?? []) lastStatus = f.status || lastStatus;
+    if (result.keyDead) continue; // pindah key berikutnya
+    // Semua kandidat cepat 404 = Google mengganti modelnya; baru sekarang
+    // daftar model diambil untuk mencari pengganti yang tersedia.
+    const all404 = (result.failures ?? []).length > 0
+      && result.failures.every((f) => f.status === 404);
+    if (all404 && deadline - Date.now() > 1500) {
+      try {
+        const discovered = (await discover(
+          key, Math.min(6_000, deadline - Date.now() - 500))).text
+          .filter((m) => !FAST_TEXT_MODELS.includes(m)).slice(0, 3);
+        if (discovered.length) {
+          result = await hedgedText(key, discovered, prompt, maxOutputTokens, deadline);
+          if (result.ok) return result;
+          for (const f of result.failures ?? []) lastStatus = f.status || lastStatus;
+        }
+      } catch (err) {
+        lastStatus = err?.status ?? lastStatus;
       }
-      lastStatus = status;
-      // 429/key ditolak: berhenti di key ini, pindah key berikutnya.
-      if ([400, 401, 403, 429].includes(status)) break;
-    } catch {
-      lastStatus = 0;
-    }
     }
   }
   throw Object.assign(new Error("generate"), { status: lastStatus });
@@ -182,11 +304,72 @@ function coachPrompt(b) {
   ].filter(Boolean).join("\n\n");
 }
 
+async function generateVoice(keys, text) {
+  let lastStatus = 0;
+  let adaModelSuara = false;
+  const deadline = Date.now() + 13_000;
+  for (const key of rotatedKeys(keys)) {
+    if (deadline - Date.now() <= 500) break;
+    let models = [...FAST_VOICE_MODELS];
+    let discovered = false;
+    for (;;) {
+      let saw404 = false;
+      let keyDead = false;
+      for (const model of models) {
+        if (deadline - Date.now() <= 500) break;
+        try {
+          const { status, json } = await gemini(
+            key, `/models/${encodeURIComponent(model)}:generateContent`, {
+              contents: [{ parts: [{ text }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
+              },
+            }, Math.max(500, Math.min(11_000, deadline - Date.now())));
+          if (status >= 200 && status < 300) {
+            const inline = (json.candidates?.[0]?.content?.parts ?? [])
+              .find((p) => p.inlineData?.data)?.inlineData;
+            if (inline?.data) {
+              return {
+                ok: true, audio_base64: inline.data,
+                sample_rate: Number(inline.mimeType?.match(/rate=(\d+)/)?.[1] ?? 24000) || 24000,
+                model,
+              };
+            }
+            lastStatus = 503;
+            continue;
+          }
+          lastStatus = status;
+          if (status === 404) saw404 = true;
+          if (KEY_DEAD.includes(status)) { keyDead = true; break; }
+        } catch { lastStatus = 0; }
+      }
+      // Kandidat suara cepat sudah diganti Google: cari dari daftar model.
+      if (!discovered && saw404 && !keyDead && deadline - Date.now() > 2000) {
+        discovered = true;
+        try {
+          models = (await discover(key, Math.min(5_000, deadline - Date.now() - 500))).voice
+            .filter((m) => !FAST_VOICE_MODELS.includes(m)).slice(0, 2);
+          if (models.length) { adaModelSuara = true; continue; }
+        } catch (err) { lastStatus = err?.status ?? lastStatus; }
+      }
+      break;
+    }
+    if (lastStatus !== 404) adaModelSuara = true;
+  }
+  return { ok: false, note: adaModelSuara
+    ? noteFor(lastStatus)
+    : "Key AI bawaan belum punya model suara (TTS) di daftar Google, jadi suara perangkat yang bicara." };
+}
+
 export default async function handler(req, res) {
   const keys = ownerKeys();
   if (req.method === "GET") {
-    // Hanya jumlahnya — nilai key tidak pernah keluar dari server.
-    return res.status(200).json({ configured: keys.length > 0, keys: keys.length });
+    // Hanya jumlah + nama slotnya — nilai key tidak pernah keluar server.
+    const { slots, missing } = ownerKeySlots();
+    return res.status(200).json({
+      configured: keys.length > 0, keys: keys.length, slots, missing,
+    });
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false, note: "Metode tidak didukung." });
   if (keys.length === 0) {
@@ -206,55 +389,18 @@ export default async function handler(req, res) {
   try {
     if (body.kind === "tutor") {
       if (!clip(body.message, 600).trim()) return res.status(400).json({ ok: false, note: "Pesan kosong." });
-      const out = await generateText(keys, tutorPrompt(body), 768);
-      return res.status(200).json({ ok: true, ...out });
+      const out = await generateText(keys, tutorPrompt(body), 512);
+      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs });
     }
     if (body.kind === "coach") {
       if (!clip(body.transcript, 2000).trim()) return res.status(400).json({ ok: false, note: "Transkrip kosong." });
-      const out = await generateText(keys, coachPrompt(body), 1024, 35_000);
-      return res.status(200).json({ ok: true, ...out });
+      const out = await generateText(keys, coachPrompt(body), 1024, 26_000);
+      return res.status(200).json({ ok: true, data: out.data, model: out.model, latencyMs: out.latencyMs });
     }
     if (body.kind === "voice") {
       const text = clip(body.text, 1200).trim();
       if (!text) return res.status(400).json({ ok: false, note: "Teks kosong." });
-      let lastStatus = 0;
-      let adaModelSuara = false;
-      const voiceDeadline = Date.now() + 12_000;
-      for (const key of rotatedKeys(keys)) {
-      if (voiceDeadline - Date.now() <= 500) break;
-      let models = [];
-      try { models = (await discover(key)).voice; } catch (err) { lastStatus = err?.status ?? 0; continue; }
-      if (models.length) adaModelSuara = true;
-      for (const model of models.slice(0, 2)) {
-        try {
-          const { status, json } = await gemini(key, `/models/${encodeURIComponent(model)}:generateContent`, {
-            contents: [{ parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
-            },
-          }, Math.max(500, Math.min(10_000, voiceDeadline - Date.now())));
-          if (status >= 200 && status < 300) {
-            const inline = (json.candidates?.[0]?.content?.parts ?? [])
-              .find((p) => p.inlineData?.data)?.inlineData;
-            if (inline?.data) {
-              return res.status(200).json({
-                ok: true, audio_base64: inline.data,
-                sample_rate: Number(inline.mimeType?.match(/rate=(\d+)/)?.[1] ?? 24000) || 24000,
-                model,
-              });
-            }
-            lastStatus = 503;
-            continue;
-          }
-          lastStatus = status;
-          if ([401, 403, 429].includes(status)) break;
-        } catch { lastStatus = 0; }
-      }
-      }
-      return res.status(200).json({ ok: false, note: adaModelSuara
-        ? noteFor(lastStatus)
-        : "Key AI bawaan belum punya model suara (TTS) di daftar Google, jadi suara perangkat yang bicara." });
+      return res.status(200).json(await generateVoice(keys, text));
     }
     return res.status(400).json({ ok: false, note: "Tugas AI tidak dikenali." });
   } catch (err) {

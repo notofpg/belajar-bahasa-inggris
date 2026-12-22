@@ -8,9 +8,11 @@
 // (progres per HP/browser, tidak dicampur antar pengguna) dan panggilan
 // AI berjalan langsung dari browser memakai key pengguna sendiri
 // (Gemini/OpenAI/Anthropic/OpenRouter/Groq, terdeteksi dari pola key).
-// Website ini TIDAK punya AI bawaan. Tanpa API key (atau semua key/model
-// gagal), tutor/coach memakai koreksi pola offline yang jujur — aturan pola
-// kalimat umum di kode ini, bukan AI — dan mengatakannya terang-terangan.
+// AI bawaan website hidup di server Vercel (api/ai.js, key pemilik di env
+// GEMINI_API_KEY_1/2/3, tidak pernah sampai browser): key pengguna sendiri
+// didahulukan, AI bawaan jadi cadangan, dan bila keduanya belum menjawab
+// tutor/coach memakai koreksi pola offline yang jujur — aturan pola kalimat
+// umum di kode ini, bukan AI — dan mengatakannya terang-terangan.
 
 import { ALL_LESSONS } from "./curriculum";
 import {
@@ -390,7 +392,8 @@ export const api = {
         write(TUTOR_KEY, [...messages, userMsg, tutorMsg].slice(-500));
         return {
           message: tutorMsg, ok: true, via: "server" as const,
-          latency_ms: Date.now() - aiStarted, model: null,
+          latency_ms: Date.now() - aiStarted,
+          model: typeof server.raw?.model === "string" ? server.raw.model : null,
         };
       }
     }
@@ -497,13 +500,18 @@ export const api = {
     });
     let evaluation = ai.data;
     let viaServer = false;
-    if (!evaluation && !ai.hadKeys) {
+    let serverModel: string | null = null;
+    // r29: key pengguna didahulukan, bukan satu-satunya jalan — bila
+    // key-nya gagal (kuota/ditolak) dan sisa tenggat masih cukup, AI
+    // bawaan website mengambil alih seperti pada tutor.
+    if (!evaluation && coachDeadline - Date.now() > 4_000) {
       const server = await serverAi<CoachEval>({
         kind: "coach", mode: args.mode, topic: args.topic, level: args.level,
         transcript: args.transcript, target: args.target,
       }, coachDeadline - Date.now());
       evaluation = server.data;
       viaServer = Boolean(evaluation);
+      serverModel = typeof server.raw?.model === "string" ? server.raw.model : null;
     }
     if (evaluation) {
       const session: CoachSession = {
@@ -514,7 +522,8 @@ export const api = {
       write(SPEAKING_KEY, [session, ...read<CoachSession[]>(SPEAKING_KEY, [])].slice(0, 200));
       return {
         session, ok: true, via: viaServer ? "server" as const : "gemini" as const,
-        latency_ms: Date.now() - coachStartedAt, model: ai.model,
+        latency_ms: Date.now() - coachStartedAt,
+        model: viaServer ? serverModel : ai.model,
       };
     }
     // Tanpa key / semua gagal: evaluasi pola offline jujur (bukan AI),
@@ -589,7 +598,22 @@ export const api = {
       }
       note = result.note;
     }
-    return { audio_base64: null, sample_rate: 24000, model: null, note };
+    // r29: suara key pengguna gagal -> suara AI bawaan website cadangan,
+    // baru sesudah itu suara perangkat (dengan catatan jujurnya).
+    const server = await serverAi<never>({ kind: "voice", text: args.text.slice(0, 1200) });
+    if (typeof server.raw?.audio_base64 === "string") {
+      return {
+        audio_base64: server.raw.audio_base64,
+        sample_rate: Number(server.raw.sample_rate ?? 24000) || 24000,
+        model: typeof server.raw.model === "string" ? `${server.raw.model} · AI bawaan` : "AI bawaan",
+        note: null,
+      };
+    }
+    return {
+      audio_base64: null, sample_rate: 24000, model: null,
+      note: note ?? server.note
+        ?? "Suara AI belum menjawab, jadi materi dibacakan suara perangkat.",
+    };
   },
   async clearSpeaking(_args: Record<string, never>): Promise<{ ok: boolean }> {
     try { localStorage.removeItem(SPEAKING_KEY); } catch { /* abaikan */ }

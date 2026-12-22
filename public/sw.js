@@ -2,7 +2,7 @@
 // install (ditemukan dari index.html), jadi offline tetap jalan setelah
 // kunjungan pertama. API Gemini tidak pernah di-cache (butuh internet, dan
 // key tidak boleh tersimpan di cache).
-const CACHE = "belajar-bahasa-inggris-2026.12.22-r28";
+const CACHE = "belajar-bahasa-inggris-2026.12.22-r29";
 const SHELL = [
   "./",
   "./index.html",

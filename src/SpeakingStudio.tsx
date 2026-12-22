@@ -82,7 +82,7 @@ export function EvaluationCard({ session }: { session: CoachSession }) {
           <h4 className="font-display text-lg font-bold leading-tight">Evaluasi Qori</h4>
           <p className="font-semibold text-[var(--dim)]">{ev.summary_id}</p>
           <p className="mt-0.5 text-xs font-bold text-[var(--dim)]">
-            Dinilai dari teks hasil pengenalan suara{session.via === "gemini" ? " oleh AI dari API key milikmu" : " oleh koreksi pola offline website ini (bukan AI)"}.
+            Dinilai dari teks hasil pengenalan suara{session.via === "gemini" ? " oleh AI dari API key milikmu" : session.via === "server" ? " oleh AI bawaan website" : " oleh koreksi pola offline website ini (bukan AI)"}.
             Pengucapan per bunyi (fonetik) dan aksen tidak dinilai dari teks.
           </p>
         </div>

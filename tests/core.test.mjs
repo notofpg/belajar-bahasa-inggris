@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r28");
+  assert.equal(g.APP_VERSION, "2026.12.22-r29");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -482,7 +482,7 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r28");
+  assert.equal(g.APP_VERSION, "2026.12.22-r29");
   // Bar status/navigasi: terang dan gelap mengikuti latar aplikasi.
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: light)" content="#f2f9ec"'));
   assert.ok(index.includes('name="theme-color" media="(prefers-color-scheme: dark)" content="#131f24"'));
@@ -529,7 +529,7 @@ test("r27 PWA: tema menyatu terang/gelap, ikon Qori URL berversi", async () => {
     assert.equal(png.readUInt32BE(20), size, `${name} tinggi`);
     assert.ok(sw.includes(`./icons/${name}.png`), `sw precache ${name}`);
   }
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r28"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r29"));
   assert.ok(sw.includes("./theme-init.js"));
   const iconHeader = vercel.headers.find((h) => h.source === "/icons/(.*)");
   assert.match(iconHeader.headers[0].value, /immutable/);
@@ -557,8 +557,79 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
     assert.ok(app.includes(label), label);
   }
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
-  assert.ok(runner.includes("Suara AI natural hanya bila API key Gemini aktif"));
+  assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r28"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r29"));
+});
+
+test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
+  const { readFileSync } = await import("node:fs");
+  const api = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
+  // Key pengguna didahulukan, AI bawaan cadangan di tutor/coach/suara.
+  assert.ok(api.includes("mengambil alih seperti pada tutor"));
+  assert.ok(api.includes("suara AI bawaan website cadangan"));
+  assert.ok(!api.includes("Website ini TIDAK punya AI bawaan"));
+
+  process.env.GEMINI_API_KEY_1 = "fake-key-one-111111";
+  process.env.GEMINI_API_KEY_2 = "fake-key-two-222222";
+  delete process.env.GEMINI_API_KEY_3;
+  delete process.env.GEMINI_API_KEY;
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const key = opts.headers["x-goog-api-key"];
+    calls.push({ url: String(url), key });
+    const json = (status, obj) => ({ status, json: async () => obj });
+    if (String(url).includes("/models?")) {
+      return json(200, { models: [{
+        name: "models/gemini-9-flash-lite",
+        supportedGenerationMethods: ["generateContent"],
+      }] });
+    }
+    if (key.endsWith("111111")) return json(429, {});
+    return json(200, { candidates: [{ content: { parts: [{
+      text: JSON.stringify({ reply: "Halo!", correction: "", explanation_id: "", natural: "" }),
+    }] } }] });
+  };
+  try {
+    const handler = (await import("../api/ai.js")).default;
+    const mockRes = () => ({
+      statusCode: 0, body: null,
+      status(c) { this.statusCode = c; return this; },
+      json(b) { this.body = b; return this; },
+    });
+    // GET hanya jumlah + nama slot; nilai key tidak pernah keluar.
+    let res = mockRes();
+    await handler({ method: "GET", headers: {} }, res);
+    assert.deepEqual(res.body, {
+      configured: true, keys: 2,
+      slots: ["GEMINI_API_KEY_1", "GEMINI_API_KEY_2"],
+      missing: ["GEMINI_API_KEY_3"],
+    });
+    // Key pertama 429 -> pindah key kedua, model cepat langsung,
+    // ListModels tidak dipanggil di depan.
+    res = mockRes();
+    await handler({
+      method: "POST", headers: { "x-forwarded-for": "10.0.0.1" },
+      body: { kind: "tutor", message: "Hello" },
+    }, res);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.model, "gemini-3.5-flash-lite");
+    assert.deepEqual(calls.map((c) => c.key.slice(-6)), ["111111", "222222"]);
+    assert.ok(calls.every((c) => !c.url.includes("/models?")));
+    // Permintaan berikut mulai dari key berikutnya (round-robin).
+    calls.length = 0;
+    res = mockRes();
+    await handler({
+      method: "POST", headers: { "x-forwarded-for": "10.0.0.2" },
+      body: { kind: "tutor", message: "Hello again" },
+    }, res);
+    assert.equal(res.body.ok, true);
+    assert.equal(calls[0].key.slice(-6), "222222");
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY_1;
+    delete process.env.GEMINI_API_KEY_2;
+  }
 });

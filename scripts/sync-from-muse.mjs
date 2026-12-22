@@ -27,12 +27,13 @@ const SHARED = [
 const ADAPTERS = ["App.tsx", "GeminiSettings.tsx", "api.ts", "main.tsx", "theme.css", "gemini.ts", "vite-env.d.ts", "music-data-opus.ts", "music-data-aac.ts", "characters-data.ts"];
 
 // Patch teks khusus website pada file bersama (visual/parity tidak berubah):
-// website TIDAK punya AI bawaan dan key disimpan di localStorage Chrome,
-// jadi klaim Muse itu diganti teks jujur setiap sinkronisasi.
+// di Muse "AI bawaan" adalah inferensi platform, di website cadangan
+// terakhirnya koreksi pola offline (AI bawaan website sendiri berlabel
+// via "server"), jadi labelnya diganti teks jujur setiap sinkronisasi.
 const WEBSITE_TEXT_PATCHES = {
   "SpeakingStudio.tsx": [[
-    '" oleh AI bawaan"',
-    '" oleh koreksi pola offline website ini (bukan AI)"',
+    ': " oleh AI bawaan"',
+    ': " oleh koreksi pola offline website ini (bukan AI)"',
   ]],
 };
 
