@@ -1850,13 +1850,15 @@ export function coreStageOf(lessonId: string): string {
  */
 export type TeacherCheckpoint = {
   id: string;
-  kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata";
+  kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata" | "writing";
   /** Checkpoint kata frekuensi: level CEFR kata bank yang diajarkan. */
   level?: string;
   /** Checkpoint Kata Paling Sering (r35): indeks kelompok 8 kata
    *  gelombang frekuensi yang diajarkan, berurutan dari kata paling
    *  berguna. Tanpa field ini checkpoint kata memakai kolam bank lama. */
   freqIndex?: number;
+  /** Checkpoint Writing Studio (r39): id tugas menulis bebas. */
+  writingId?: string;
   atLessonId: string;
   title: string;
   desc: string;
@@ -2050,6 +2052,35 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Kata Paling Sering · 15", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
   { id: "kata-sering-16", kind: "kata", freqIndex: 15, atLessonId: "u14l1", minutes: 6,
     title: "Kata Paling Sering · 16", desc: "8 kata yang paling sering dipakai: dengar, tirukan, lalu ingat." },
+  // ---- Writing Studio (r39) ----
+  // Lubang writing bebas: dulu "writing" hanya mengetik terjemahan.
+  // Sepuluh gerbang menulis di titik tahap yang materinya sudah
+  // diajarkan: contoh+rumus dulu, tulis sendiri, umpan balik,
+  // perbaiki, tulis ulang, pola masuk Review Ingatan. Checkpoint
+  // baru tidak menggeser urutan pelajaran dan tidak menarik
+  // pengguna yang titiknya sudah lewat; tugasnya tetap terbuka di
+  // Peta Kursus dan Latihan > Writing Studio (30 tugas A1-C1).
+  { id: "tulis-a1-kalimat", kind: "writing", writingId: "w-a1-1", atLessonId: "u3l3", minutes: 6,
+    title: "Menulis: perkenalkan dirimu", desc: "Lima kalimat tentang dirimu, dengan contoh dan rumus dulu." },
+  { id: "tulis-a1-paragraf", kind: "writing", writingId: "w-a1-4", atLessonId: "u5l1", minutes: 8,
+    title: "Menulis: hariku", desc: "Satu paragraf urutan harimu: first, then, finally." },
+  { id: "tulis-a2-cerita", kind: "writing", writingId: "w-a2-4", atLessonId: "u7l1", minutes: 11,
+    title: "Menulis: kemarin yang berkesan", desc: "Cerita kemarin dengan verb 2, dari awal sampai perasaan akhir." },
+  { id: "tulis-a2-pendapat", kind: "writing", writingId: "w-a2-5", atLessonId: "u8l1", minutes: 10,
+    title: "Menulis: kota atau desa?", desc: "Pendapat dua alasan, satu kekurangan, kesimpulan." },
+  { id: "tulis-b1-pendapat", kind: "writing", writingId: "w-b1-4", atLessonId: "u10l1", minutes: 12,
+    title: "Menulis: telepon di kelas", desc: "Pendapat, contoh, sisi sebaliknya, kesimpulan." },
+  { id: "tulis-b1-esai", kind: "writing", writingId: "w-b1-5", atLessonId: "u11l1", minutes: 15,
+    title: "Menulis: esai belajar online", desc: "Esai pendek tiga paragraf: pembuka, isi, kesimpulan." },
+  { id: "tulis-b2-email", kind: "writing", writingId: "w-b2-1", atLessonId: "u12l3", minutes: 15,
+    title: "Menulis: email lamaran magang", desc: "Email resmi dengan bukti kemampuan dan penutup sopan." },
+  { id: "tulis-b2-esai", kind: "writing", writingId: "w-b2-5", atLessonId: "u20l1", minutes: 17,
+    title: "Menulis: esai transportasi publik", desc: "Argumen, keberatan, jawaban, rekomendasi." },
+  { id: "tulis-c1-pendapat", kind: "writing", writingId: "w-c1-1", atLessonId: "u21l2", minutes: 17,
+    title: "Menulis: teknologi dan perhatian", desc: "Pendapat bernuansa, tidak hitam-putih." },
+  { id: "tulis-c1-esai", kind: "writing", writingId: "w-c1-2", atLessonId: "u14l1", minutes: 21,
+    title: "Menulis: esai pendidikan", desc: "Tesis, bukti, keberatan terkuat, kesimpulan." },
+
 ];
 
 // ============================ RUMUS POLA KALIMAT (r18) ============================

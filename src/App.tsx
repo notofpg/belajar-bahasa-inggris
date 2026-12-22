@@ -5,7 +5,7 @@ import {
 Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
 Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
 History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
-Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
+PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
@@ -15,7 +15,7 @@ cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
 kataFrekuensiExercises, speakingSet, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
-writingSet, type Exercise, type SkillId,
+type Exercise, type SkillId,
 } from "./exercises";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
@@ -62,6 +62,11 @@ const VideoTutorial = lazy(() =>
 // dibuka, bundel awal tidak bertambah.
 const ReadingCorner = lazy(() =>
   import("./ReadingCorner").then((m) => ({ default: m.ReadingCorner })));
+
+// Writing Studio (r39): data 30 tugas menulis bebas hanya dimuat
+// saat dibuka, bundel awal tidak bertambah.
+const WritingStudio = lazy(() =>
+  import("./WritingStudio").then((m) => ({ default: m.WritingStudio })));
 
 function ScreenLoading() {
   return (
@@ -205,6 +210,11 @@ export function App() {
   const [bankOpen, setBankOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   const [readingOpen, setReadingOpen] = useState<{ level?: "A1" | "A2" | "B1" | "B2" | "C1" } | null>(null);
+  const [writingOpen, setWritingOpen] = useState<{
+    level?: "A1" | "A2" | "B1" | "B2" | "C1";
+    taskId?: string;
+    checkpointId?: string;
+  } | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [teacherVideo, setTeacherVideo] = useState<{ videoId: string; checkpointId: string } | null>(null);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
@@ -313,7 +323,7 @@ export function App() {
       document.removeEventListener("keydown", touch);
     };
   }, []);
-  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen)
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen)
     || tab === "speaking";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -600,6 +610,12 @@ export function App() {
     } else if (id === "conversation") {
       exercises = conversationSet(pool);
       title = "Simulasi Percakapan";
+    } else if (id === "writing" || id === "daily-writing") {
+      // r39: Writing satu pintu ke tugas menulis bebas bertingkat
+      // (contoh+rumus, tulis sendiri, umpan balik, revisi), bukan
+      // lagi mengetik terjemahan kalimat yang sudah ditentukan.
+      setWritingOpen({});
+      return;
     } else if (id === "reading" || id === "daily-reading") {
       // r38: Reading satu pintu ke bacaan bertingkat A1-C1 (kata sulit
       // diajarkan dulu, baca sambil dengar, soal, simpulkan, kata baru
@@ -634,6 +650,7 @@ export function App() {
       title = "Weakness Training";
     } else if (id.startsWith("daily-")) {
       const skill = id.slice(6) as SkillId;
+      if (skill === "writing") { setWritingOpen({}); return; }
       exercises = skillSet(skill, pool, 8);
       title = `Daily Training: ${skill}`;
     } else if (id.startsWith("skill-")) {
@@ -643,6 +660,10 @@ export function App() {
       const skill = parts.slice(1, -1).join("-") as SkillId;
       if (skill === "reading") {
         setReadingOpen({ level: cefr as "A1" | "A2" | "B1" | "B2" | "C1" });
+        return;
+      }
+      if (skill === "writing") {
+        setWritingOpen({ level: cefr as "A1" | "A2" | "B1" | "B2" | "C1" });
         return;
       }
       const levelPool = ALL_LESSONS.filter((l) => l.unit.cefr === cefr);
@@ -657,9 +678,6 @@ export function App() {
     } else if (id === "sentence") {
       exercises = sentenceSet(pool, 8);
       title = "Sentence Construction";
-    } else if (id === "writing") {
-      exercises = writingSet(pool, 6);
-      title = "Writing Practice";
     } else if (id === "translation") {
       exercises = translationSet(pool, 8);
       title = "Translation Practice";
@@ -760,6 +778,12 @@ export function App() {
         practiceId: `teacher:${cp.id}`,
         loseHearts: false,
       });
+      return;
+    }
+    if (cp.kind === "writing" && cp.writingId) {
+      setFinish(null);
+      setExamResult(null);
+      setWritingOpen({ taskId: cp.writingId, checkpointId: cp.id });
       return;
     }
     if (cp.kind === "video" && cp.videoId) {
@@ -1701,6 +1725,101 @@ export function App() {
         </Suspense>
       )}
 
+      {/* Writing Studio: menulis bebas bertingkat A1-C1 (r39) */}
+      {writingOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <WritingStudio
+            state={state}
+            initialLevel={writingOpen.level}
+            initialTaskId={writingOpen.taskId}
+            checkpointId={writingOpen.checkpointId}
+            onClose={() => setWritingOpen(null)}
+            onDraft={(task, text) => {
+              update((st) => {
+                const prev = st.writings?.[task.id];
+                if ((prev?.draft ?? "") === text) return st;
+                return {
+                  ...st,
+                  writings: {
+                    ...(st.writings ?? {}),
+                    [task.id]: {
+                      best: prev?.best ?? 0,
+                      last: prev?.last ?? 0,
+                      times: prev?.times ?? 0,
+                      draft: text.slice(0, 2600),
+                      lastAt: prev?.lastAt ?? "",
+                    },
+                  },
+                };
+              }, { silentAchievements: true });
+            }}
+            onFinish={({ task, text, finalScore, checkpointId, reviewItems }) => {
+              const firstTime = !(stateRef.current.writings?.[task.id]?.times);
+              const levelIdx = ["A1", "A2", "B1", "B2", "C1"].indexOf(task.level);
+              const xp = firstTime
+                ? 18 + levelIdx * 4 + Math.round(finalScore / 5)
+                : 8 + Math.round(finalScore / 10);
+              const coins = 5 + Math.round(finalScore / 10);
+              update((st) => {
+                const prev = st.writings?.[task.id];
+                const w = st.weakness.writing ?? { right: 0, wrong: 0 };
+                let srs = [...(st.srs ?? [])];
+                for (const item of reviewItems) {
+                  srs = recordSrsAnswer(srs, {
+                    en: item.en, id: item.id, type: "typing", lessonId: "",
+                  }, item.correct);
+                }
+                const gateIds = TEACHER_CHECKPOINTS
+                  .filter((c) => c.writingId === task.id)
+                  .map((c) => c.id);
+                return applyDailyTarget({
+                  ...st,
+                  xp: st.xp + xp,
+                  coins: st.coins + coins,
+                  totalAnswered: st.totalAnswered + 1,
+                  totalCorrect: st.totalCorrect + (finalScore >= 70 ? 1 : 0),
+                  weakness: {
+                    ...st.weakness,
+                    writing: {
+                      right: w.right + (finalScore >= 70 ? 1 : 0),
+                      wrong: w.wrong + (finalScore >= 70 ? 0 : 1),
+                    },
+                  },
+                  writings: {
+                    ...(st.writings ?? {}),
+                    [task.id]: {
+                      best: Math.max(prev?.best ?? 0, finalScore),
+                      last: finalScore,
+                      times: (prev?.times ?? 0) + 1,
+                      draft: text.slice(0, 2600),
+                      lastAt: todayKey(),
+                    },
+                  },
+                  teacherDone: [...new Set([
+                    ...(st.teacherDone ?? []),
+                    ...(checkpointId ? [checkpointId] : []),
+                    ...gateIds,
+                  ])],
+                  srs,
+                  today: { ...st.today, xp: st.today.xp + xp },
+                  week: { ...st.week, xp: st.week.xp + xp },
+                  history: [
+                    { date: todayKey(), title: `Writing: ${task.titleId}`, xp, accuracy: finalScore, kind: "practice" },
+                    ...st.history,
+                  ].slice(0, 50),
+                });
+              });
+              playSound("finish", stateRef.current.sound);
+              return { xp, reviewCount: reviewItems.length };
+            }}
+            onNextStep={writingOpen.checkpointId ? () => {
+              setWritingOpen(null);
+              startTeacherStep();
+            } : undefined}
+          />
+        </Suspense>
+      )}
+
       {/* Toko */}
       {shopOpen && (
         <ShopSheet
@@ -2000,6 +2119,7 @@ function HomeScreen({
     : step.kind === "video" ? "Video langkah ini"
     : step.kind === "speaking" ? "Latihan bicara"
     : step.kind === "kata" ? "Kata frekuensi"
+    : step.kind === "writing" ? "Menulis bebas"
     : "Pelajaran berikutnya";
   const flow = step.kind === "lesson"
     ? "Penjelasan → tirukan → kuis → bicara"
@@ -2008,6 +2128,7 @@ function HomeScreen({
     : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
     : step.kind === "kata" ? "Dengar contohnya → tulis dari ingatan → diulang berjarak"
+    : step.kind === "writing" ? "Contoh & rumus → tulis sendiri → perbaiki → tulis ulang"
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
   return (
@@ -2442,11 +2563,13 @@ function CourseScreen({
                       : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
                         : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
                           : node.checkpoint.kind === "kata" ? "Kata frekuensi · 8 kata baru"
-                            : "Latihan bicara dari ingatan";
+                            : node.checkpoint.kind === "writing" ? "Menulis bebas · contoh, tulis, perbaiki"
+                              : "Latihan bicara dari ingatan";
                   const Icon = done ? Check : locked ? Lock
                     : node.kind === "checkpoint"
                       ? node.checkpoint.kind === "video" ? MonitorPlay
-                        : node.checkpoint.kind === "speaking" ? Mic : GraduationCap
+                        : node.checkpoint.kind === "speaking" ? Mic
+                          : node.checkpoint.kind === "writing" ? PenLine : GraduationCap
                       : Star;
                   return (
                     <div key={node.id} ref={isCurrent ? currentRef : undefined} className="relative">
@@ -3131,6 +3254,12 @@ function PracticeScreen({
           color: "#1cb0f6", dark: "#1899d6", icon: Library,
         })}
         {row({
+          id: "writing", title: "Writing Studio",
+          desc: "30 tugas menulis bebas A1–C1: kalimat sampai esai, contoh dan rumus dulu",
+          meta: "satu tombol Lanjut · perbaiki lalu tulis ulang · masuk Review Ingatan",
+          color: "#ff86d0", dark: "#d95fb2", icon: PenLine,
+        })}
+        {row({
           id: "verb", title: "Kuis Verb",
           desc: "Kata kerja verb 1, 2, 3: go → went → gone",
           meta: "8 soal · ±5 menit",
@@ -3156,13 +3285,14 @@ function PracticeScreen({
         <Play size={20} className="shrink-0 text-[var(--dim)]" fill="currentColor" />
       </button>
 
-      {fold("Latihan per Kemampuan", "Kosakata, grammar, listening, bicara, susun kalimat, review.", (
+      {fold("Latihan per Kemampuan", "Kosakata, grammar, listening, bicara, menulis bebas, susun kalimat, review.", (
         <>
           {row({ id: "daily-vocabulary", title: "Kosakata", desc: "Ingat kata dan artinya, dua arah", meta: "8 soal · ±5 menit", color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
           {row({ id: "daily-grammar", title: "Grammar", desc: "Pola kalimat yang benar, dengan penjelasan", meta: "8 soal · ±5 menit", color: "#1cb0f6", dark: "#1899d6", icon: Library })}
           {row({ id: "listening", title: "Listening", desc: "Dengarkan kata/kalimat, pilih artinya", meta: "8 soal · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
           {row({ id: "speaking", title: "Bicara", desc: "Ucapkan kalimat dengan mikrofon (atau ketik)", meta: "6 soal · ±5 menit", color: "#58cc02", dark: "#46a302", icon: Mic })}
           {row({ id: "daily-sentence", title: "Susun Kalimat", desc: "Susun kata acak menjadi kalimat yang benar", meta: "8 soal · ±5 menit", color: "#ff86d0", dark: "#d95fb2", icon: MessagesSquare })}
+          {row({ id: "writing", title: "Menulis Bebas", desc: "Kalimat, pesan, email, cerita, pendapat, esai — dengan contoh dan rumus", meta: "satu tugas · ±5–20 menit", color: "#ff86d0", dark: "#d95fb2", icon: PenLine })}
           {row({
             id: "review", title: "Review Ingatan",
             desc: due > 0

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r38";
+export const APP_VERSION = "2026.12.22-r39";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -138,6 +138,15 @@ export type GameState = {
    * disentuh.
    */
   readings: Record<string, { best: number; times: number }>;
+  /**
+   * Progres Writing Studio (r39): tugas menulis bebas yang sudah
+   * diselesaikan, kunci = id tugas (w-a1-1 dst). Draf terakhir ikut
+   * tersimpan agar tulisan yang belum selesai tidak hilang saat
+   * aplikasi ditutup. State lama tanpa field ini mulai kosong.
+   */
+  writings: Record<string, {
+    best: number; last: number; times: number; draft: string; lastAt: string;
+  }>;
 };
 
 export type ExamRecord = {
@@ -213,6 +222,7 @@ export function defaultState(): GameState {
     teacherDone: [],
     teacherSkipped: [],
     readings: {},
+    writings: {},
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -492,6 +502,26 @@ export function normalizeState(raw: unknown): GameState {
       }
       return out;
     })(),
+    // r39: progres + draf Writing Studio. Id divalidasi pola saja
+    // agar data tugas (lazy) tidak masuk bundel awal; draf dibatasi
+    // 2.600 karakter, id rusak dibuang, progres lain tidak disentuh.
+    writings: (() => {
+      const out: GameState["writings"] = {};
+      for (const [id, value] of Object.entries(asRecord(r.writings))) {
+        if (!/^w-(a1|a2|b1|b2|c1)-[1-6]$/.test(id)) continue;
+        const v = asRecord(value);
+        const best = clampInt(v.best, 0, 100, 0);
+        out[id] = {
+          best,
+          last: clampInt(v.last, 0, 100, best),
+          times: clampInt(v.times, 0, 100000, 0),
+          draft: asString(v.draft, 2600),
+          lastAt: /^\d{4}-\d{2}-\d{2}$/.test(asString(v.lastAt, 10))
+            ? asString(v.lastAt, 10) : "",
+        };
+      }
+      return out;
+    })(),
   };
 }
 
@@ -683,6 +713,10 @@ export function nextLesson(s: GameState): FlatLesson {
 export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
   const pos = coursePosition(s);
   return dueSrs(s, now).filter((m) => {
+    // Materi Reading/Writing diajarkan di layarnya sendiri dan sudah
+    // selesai dikerjakan pengguna, jadi boleh diulang walau tidak
+    // menempel ke pelajaran inti (lessonId kosong).
+    if (!m.lessonId) return true;
     const i = CORE_PATH_IDS.indexOf(m.lessonId);
     if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
     return pos.finished && Boolean(s.completed[m.lessonId]);
@@ -746,7 +780,7 @@ export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): st
 export type TeacherStep =
   | { kind: "review"; title: string; desc: string; minutes: number; count: number; stage: string }
   | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
-  | { kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
+  | { kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata" | "writing"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
 /**
  * Satu-satunya keputusan "belajar apa sekarang?": review materi yang
@@ -1022,6 +1056,7 @@ export const TYPE_LABELS: Record<string, string> = {
   reading: "Membaca",
   match: "Mencocokkan Kata",
   typing: "Menulis Terjemahan",
+  writing: "Menulis Bebas",
 };
 
 export function weakestType(s: GameState): { type: string; label: string; wrong: number } | null {
