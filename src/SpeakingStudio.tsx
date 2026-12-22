@@ -12,7 +12,6 @@ import {
   MessagesSquare, Mic, Presentation, Repeat, Scale, Sparkles, Square,
   Trash2, Volume2,
 } from "lucide-react";
-import { Academy } from "./Academy";
 import type { Exercise } from "./exercises";
 import { api, type ApiResponse } from "./api";
 import { SOUND_DRILLS, answerMatches, cefrRate, speechBreakdown } from "./exercises";
@@ -294,11 +293,11 @@ function SpeakBox({
 }
 
 export function SpeakingStudio({
-  state, onScenario, onScenarioExercises, onCoachDone, freeTalk, initialMode,
+  state, onScenario, onScenarioExercises, onCoachDone, freeTalk, onOpenTranslator,
 }: {
   state: GameState;
-  /** Dibuka langsung dari Tahap 6 Peta Kursus. */
-  initialMode?: "academy";
+  /** Satu pintu Translator Academy bertingkat (r42). */
+  onOpenTranslator: () => void;
   onScenario: (scenario: SpeakingScenario) => void;
   onScenarioExercises: (title: string, exercises: Exercise[], practiceId: string) => void;
   onCoachDone: () => void;
@@ -306,7 +305,7 @@ export function SpeakingStudio({
 }) {
   void onScenarioExercises;
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<ModeId>(initialMode ?? "conversation");
+  const [mode, setMode] = useState<ModeId>("conversation");
   const [level, setLevel] = useState<StudioLevel>(() => cefrEstimate(state));
   const [openModule, setOpenModule] = useState<string>("");
   const [transcript, setTranscript] = useState("");
@@ -663,7 +662,27 @@ export function SpeakingStudio({
 
           <div className="mt-3">
             {mode === "free" && freeTalk}
-            {mode === "academy" && <Academy />}
+            {mode === "academy" && (
+              <div className="eq-card px-4 py-4">
+                <SpeechRow guide="teacher" mood="encourage" size={52}>
+                  <p className="font-semibold leading-snug">
+                    Jalur penerjemah sekarang bertingkat: 36 tugas kalimat,
+                    pesan, paragraf, email, idiom, dan artikel, bolak-balik
+                    Indonesia ⇄ Inggris. Contoh dan alasan pilihan kata
+                    dulu, lalu terjemahkan, perbaiki, tulis ulang.
+                  </p>
+                </SpeechRow>
+                <button
+                  type="button"
+                  onClick={onOpenTranslator}
+                  aria-label="Buka Translator Academy bertingkat"
+                  className="btn3d mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0b4a6b] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+                  style={{ "--btn-shadow": "#07344d" } as React.CSSProperties}
+                >
+                  <Languages size={22} /> Buka Translator Academy
+                </button>
+              </div>
+            )}
 
             {mode === "pronunciation" && (
               <section className="mb-2 border-b-2 border-[var(--border)] pb-4" aria-label="Latihan bunyi sulit">

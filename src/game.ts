@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r41";
+export const APP_VERSION = "2026.12.22-r42";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -158,6 +158,16 @@ export type GameState = {
    * field ini mulai kosong; progres lain tidak disentuh.
    */
   listenings: Record<string, { best: number; times: number }>;
+  /**
+   * Progres Translator Academy (r42): tugas terjemahan bertingkat
+   * yang sudah diselesaikan, kunci = id tugas (t1-1 … t6-6). Draf
+   * terakhir ikut tersimpan agar terjemahan belum selesai tidak
+   * hilang. State lama tanpa field ini mulai kosong; progres lain
+   * tidak disentuh.
+   */
+  translations: Record<string, {
+    best: number; last: number; times: number; draft: string; lastAt: string;
+  }>;
 };
 
 export type ExamRecord = {
@@ -235,6 +245,7 @@ export function defaultState(): GameState {
     readings: {},
     writings: {},
     listenings: {},
+    translations: {},
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -551,6 +562,27 @@ export function normalizeState(raw: unknown): GameState {
         out[id] = {
           best: clampInt(v.best, 0, 100, 0),
           times: clampInt(v.times, 1, 100000, 1),
+        };
+      }
+      return out;
+    })(),
+    // r42: progres + draf Translator Academy. Id divalidasi pola
+    // saja agar data tugas (lazy) tidak masuk bundel awal; draf
+    // dibatasi 2.600 karakter, id rusak dibuang, progres lain
+    // tidak disentuh.
+    translations: (() => {
+      const out: GameState["translations"] = {};
+      for (const [id, value] of Object.entries(asRecord(r.translations))) {
+        if (!/^t[1-6]-[1-6]$/.test(id)) continue;
+        const v = asRecord(value);
+        const best = clampInt(v.best, 0, 100, 0);
+        out[id] = {
+          best,
+          last: clampInt(v.last, 0, 100, best),
+          times: clampInt(v.times, 0, 100000, 0),
+          draft: asString(v.draft, 2600),
+          lastAt: /^\d{4}-\d{2}-\d{2}$/.test(asString(v.lastAt, 10))
+            ? asString(v.lastAt, 10) : "",
         };
       }
       return out;

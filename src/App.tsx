@@ -74,6 +74,11 @@ const WritingStudio = lazy(() =>
 const ListeningStudio = lazy(() =>
   import("./ListeningStudio").then((m) => ({ default: m.ListeningStudio })));
 
+// Translator Academy (r42): data 36 tugas terjemahan bertingkat
+// hanya dimuat saat dibuka, bundel awal tidak bertambah.
+const TranslatorStudio = lazy(() =>
+  import("./TranslatorStudio").then((m) => ({ default: m.TranslatorStudio })));
+
 function ScreenLoading() {
   return (
     <div className="eq-card p-6 text-center" role="status" aria-label="Memuat layar">
@@ -332,7 +337,7 @@ export function App() {
       document.removeEventListener("keydown", touch);
     };
   }, []);
-  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen)
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen || translatorOpen)
     || tab === "speaking";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -1415,7 +1420,7 @@ export function App() {
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
             onTeacherStep={startTeacherStep}
             onCheckpoint={startCheckpoint}
-            onOpenTranslator={() => { setTranslatorOpen(true); setTab("speaking"); }}
+            onOpenTranslator={() => setTranslatorOpen(true)}
           />
         )}
         {tab === "practice" && (
@@ -1430,8 +1435,7 @@ export function App() {
         {tab === "speaking" && (
           <Suspense fallback={<ScreenLoading />}>
           <SpeakingStudio
-            key={translatorOpen ? "academy" : "studio"}
-            initialMode={translatorOpen ? "academy" : undefined}
+            onOpenTranslator={() => setTranslatorOpen(true)}
             state={state}
             onScenario={startScenario}
             onScenarioExercises={(title, exercises, practiceId) => {
@@ -1974,6 +1978,85 @@ export function App() {
               });
               playSound("finish", stateRef.current.sound);
               return xp;
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Translator Academy: terjemahan bertingkat 6 tahap (r42) */}
+      {translatorOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <TranslatorStudio
+            state={state}
+            onClose={() => setTranslatorOpen(false)}
+            onDraft={(task, text) => {
+              update((st) => {
+                const prev = st.translations?.[task.id];
+                if ((prev?.draft ?? "") === text) return st;
+                return {
+                  ...st,
+                  translations: {
+                    ...(st.translations ?? {}),
+                    [task.id]: {
+                      best: prev?.best ?? 0,
+                      last: prev?.last ?? 0,
+                      times: prev?.times ?? 0,
+                      draft: text.slice(0, 2600),
+                      lastAt: prev?.lastAt ?? "",
+                    },
+                  },
+                };
+              }, { silentAchievements: true });
+            }}
+            onFinish={({ task, text, finalScore, reviewItems }) => {
+              const firstTime = !(stateRef.current.translations?.[task.id]?.times);
+              const xp = firstTime
+                ? 16 + task.stage * 3 + Math.round(finalScore / 5)
+                : 8 + Math.round(finalScore / 10);
+              const coins = 5 + Math.round(finalScore / 10);
+              update((st) => {
+                const prev = st.translations?.[task.id];
+                const w = st.weakness.translation ?? { right: 0, wrong: 0 };
+                let srs = [...(st.srs ?? [])];
+                for (const item of reviewItems) {
+                  srs = recordSrsAnswer(srs, {
+                    en: item.en, id: item.id, type: "typing", lessonId: "",
+                  }, item.correct);
+                }
+                return applyDailyTarget({
+                  ...st,
+                  xp: st.xp + xp,
+                  coins: st.coins + coins,
+                  totalAnswered: st.totalAnswered + 1,
+                  totalCorrect: st.totalCorrect + (finalScore >= 70 ? 1 : 0),
+                  weakness: {
+                    ...st.weakness,
+                    translation: {
+                      right: w.right + (finalScore >= 70 ? 1 : 0),
+                      wrong: w.wrong + (finalScore >= 70 ? 0 : 1),
+                    },
+                  },
+                  translations: {
+                    ...(st.translations ?? {}),
+                    [task.id]: {
+                      best: Math.max(prev?.best ?? 0, finalScore),
+                      last: finalScore,
+                      times: (prev?.times ?? 0) + 1,
+                      draft: text.slice(0, 2600),
+                      lastAt: todayKey(),
+                    },
+                  },
+                  srs,
+                  today: { ...st.today, xp: st.today.xp + xp },
+                  week: { ...st.week, xp: st.week.xp + xp },
+                  history: [
+                    { date: todayKey(), title: `Translator: ${task.titleId}`, xp, accuracy: finalScore, kind: "practice" },
+                    ...st.history,
+                  ].slice(0, 50),
+                });
+              });
+              playSound("finish", stateRef.current.sound);
+              return { xp, reviewCount: reviewItems.length };
             }}
           />
         </Suspense>
@@ -2800,8 +2883,9 @@ function CourseScreen({
       <section aria-label="Tahap 6 · Translator" className="mt-6 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-4">
         <h3 className="font-display text-lg font-bold leading-tight">Tahap 6 · Translator &amp; Interpreter</h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Sesudah lancar: menerjemahkan makna dan konteks, idiom, bahasa resmi dan santai,
-          email dan dokumen, lalu interpreter Indonesia ⇄ Inggris. Ini jalur latihan
+          36 tugas bertingkat: kalimat, pesan, paragraf, email, idiom &amp; makna
+          tersirat, artikel — bolak-balik Indonesia ⇄ Inggris, contoh dan alasan
+          pilihan kata, umpan balik, revisi, ulangan berjeda. Ini jalur latihan
           penerjemah di aplikasi, bukan sertifikat profesi.
         </p>
         <button

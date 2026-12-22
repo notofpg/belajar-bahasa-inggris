@@ -15,9 +15,10 @@ const apply = process.argv.includes("--apply");
 
 // File bersama: sumbernya file asli Muse, disalin apa adanya.
 const SHARED = [
-  "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx", "ReadingCorner.tsx",
+  "BankKata.tsx", "LessonRunner.tsx", "ReadingCorner.tsx",
   "reading.ts", "WritingStudio.tsx", "writing.ts",
   "ListeningStudio.tsx", "listening.ts",
+  "TranslatorStudio.tsx", "translator.ts",
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "vocabstories.ts",
@@ -57,6 +58,20 @@ const FIELDS = actionFields<typeof Actions>();`,
 
 const FIELDS = {
   writingEvaluate: { text: { name: "text", maxLength: 2600, required: true } },
+};`,
+  ]],
+  // Sama seperti WritingStudio: batas textarea translator (2600)
+  // ditulis lokal di website, bukan dari macro SDK Muse.
+  "TranslatorStudio.tsx": [[
+    `import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import { api, type ApiResponse } from "./api";
+
+const FIELDS = actionFields<typeof Actions>();`,
+    `import { api, type ApiResponse } from "./api";
+
+const FIELDS = {
+  translatorEvaluate: { text: { name: "text", maxLength: 2600, required: true } },
 };`,
   ]],
 };

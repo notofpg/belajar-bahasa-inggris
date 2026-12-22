@@ -263,6 +263,9 @@ export const INTERPRETER_ITEMS: InterpreterItem[] = [
 ];
 
 // ============================ TRANSLATOR & INTERPRETER ACADEMY ============================
+// Teori penerjemah A-F (penjelasan + contoh). Latihannya sejak r42
+// adalah 36 tugas bertingkat di translator.ts (kalimat, pesan,
+// paragraf, email, idiom, artikel), bukan lagi 15 drill kalimat.
 
 export type AcademyModule = {
   id: string;
@@ -271,8 +274,6 @@ export type AcademyModule = {
   goal: string;
   explain: string;
   examples: { en: string; id: string; note: string }[];
-  /** Latihan terjemahan: sumber -> jawaban acuan + kata kunci. */
-  drills: { source: string; direction: "id-en" | "en-id"; reference: string; keywords: string[]; note: string }[];
 };
 
 export const ACADEMY_MODULES: AcademyModule[] = [
@@ -285,11 +286,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
       { en: "She is a teacher.", id: "Dia seorang guru.", note: "Inggris butuh is; Indonesia tidak." },
       { en: "I went home yesterday.", id: "Saya pulang kemarin.", note: "Kemarin mengubah go menjadi went." },
     ],
-    drills: [
-      { source: "Saya punya rumah kecil.", direction: "id-en", reference: "I have a small house.", keywords: ["small house"], note: "Kecil sebelum rumah: small house." },
-      { source: "My sister is a nurse.", direction: "en-id", reference: "Kakak/adik perempuan saya seorang perawat.", keywords: ["perawat"], note: "Sister bisa kakak atau adik perempuan; konteks menentukan." },
-      { source: "Kami makan nasi setiap hari.", direction: "id-en", reference: "We eat rice every day.", keywords: ["eat rice", "every day"], note: "Kebiasaan: verb 1 tanpa -s untuk we." },
-    ],
   },
   {
     id: "ac-context", title: "B. Contextual Translation", cefr: "B1",
@@ -299,11 +295,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
       { en: "It is a piece of cake.", id: "Itu sangat mudah.", note: "Idiom: piece of cake = gampang sekali." },
       { en: "Break a leg!", id: "Semoga sukses! (untuk pertunjukan)", note: "Idiom penyemangat, bukan menyuruh patah kaki." },
       { en: "Could you help me, please?", id: "Bisakah Anda membantu saya?", note: "Formal/sopan untuk orang yang belum dikenal." },
-    ],
-    drills: [
-      { source: "The test was a piece of cake.", direction: "en-id", reference: "Tesnya sangat mudah.", keywords: ["mudah"], note: "Idiom, jangan terjemahkan jadi kue." },
-      { source: "Jangan menyerah, kamu pasti bisa!", direction: "id-en", reference: "Don't give up, you can do it!", keywords: ["give up"], note: "Menyerah = give up (phrasal verb)." },
-      { source: "I am feeling under the weather today.", direction: "en-id", reference: "Saya merasa kurang enak badan hari ini.", keywords: ["kurang enak badan"], note: "Under the weather = tidak enak badan." },
     ],
   },
   {
@@ -315,11 +306,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
       { en: "I look forward to hearing from you.", id: "Saya menantikan kabar dari Anda.", note: "Penutup email profesional." },
       { en: "The meeting has been postponed until Monday.", id: "Rapat ditunda sampai hari Senin.", note: "Postponed = ditunda (formal), bukan delayed saja." },
     ],
-    drills: [
-      { source: "Terima kasih atas waktu dan perhatian Anda.", direction: "id-en", reference: "Thank you for your time and attention.", keywords: ["thank you", "time", "attention"], note: "Penutup presentasi/email formal." },
-      { source: "We apologize for any inconvenience caused.", direction: "en-id", reference: "Kami mohon maaf atas ketidaknyamanan yang ditimbulkan.", keywords: ["mohon maaf", "ketidaknyamanan"], note: "Frasa baku layanan pelanggan." },
-      { source: "Mohon konfirmasi kehadiran Anda sebelum hari Jumat.", direction: "id-en", reference: "Please confirm your attendance before Friday.", keywords: ["confirm", "attendance", "friday"], note: "Kehadiran = attendance dalam konteks acara/rapat." },
-    ],
   },
   {
     id: "ac-consecutive", title: "D. Consecutive Interpretation", cefr: "B1",
@@ -328,10 +314,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
     examples: [
       { en: "Our village has three schools and one health center.", id: "Desa kami punya tiga sekolah dan satu puskesmas.", note: "Angka wajib tepat: three, one." },
       { en: "The price went up because of the long dry season.", id: "Harga naik karena musim kemarau yang panjang.", note: "Sebab-akibat harus utuh." },
-    ],
-    drills: [
-      { source: "There are twenty students in my class, and most of them walk to school.", direction: "en-id", reference: "Ada dua puluh siswa di kelas saya, dan kebanyakan dari mereka berjalan kaki ke sekolah.", keywords: ["dua puluh", "siswa", "berjalan"], note: "Tangkap angka dan ide kedua sebelum menerjemahkan." },
-      { source: "Besok kami akan memanen padi, jadi kami mulai bekerja jam lima pagi.", direction: "id-en", reference: "Tomorrow we will harvest the rice, so we start working at five in the morning.", keywords: ["tomorrow", "harvest", "five"], note: "Jam dan rencana masa depan harus tepat." },
     ],
   },
   {
@@ -342,10 +324,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
       { en: "Welcome to our village / we are happy / to see you today.", id: "Selamat datang di desa kami / kami senang / bertemu Anda hari ini.", note: "Potong per makna, bukan per kata." },
       { en: "This program helps farmers / learn new skills / and earn more income.", id: "Program ini membantu petani / belajar keterampilan baru / dan mendapat penghasilan lebih.", note: "Jaga urutan ide agar tidak tertinggal." },
     ],
-    drills: [
-      { source: "Thank you for coming today, we hope you enjoy your visit.", direction: "en-id", reference: "Terima kasih sudah datang hari ini, semoga Anda menikmati kunjungan Anda.", keywords: ["terima kasih", "datang", "kunjungan"], note: "Ucapkan segera setelah mendengar, jangan tunggu sempurna." },
-      { source: "Kami belajar bahasa Inggris agar bisa bekerja dan bepergian ke luar negeri.", direction: "id-en", reference: "We learn English so we can work and travel abroad.", keywords: ["learn english", "work", "travel"], note: "Agar bisa = so we can." },
-    ],
   },
   {
     id: "ac-eval", title: "F. Translation Evaluation", cefr: "B2",
@@ -354,10 +332,6 @@ export const ACADEMY_MODULES: AcademyModule[] = [
     examples: [
       { en: "She made a decision.", id: "Dia mengambil keputusan.", note: "Make a decision = mengambil keputusan, bukan membuat keputusan secara harfiah dalam semua konteks." },
       { en: "The medicine should be taken twice a day.", id: "Obat ini harus diminum dua kali sehari.", note: "Taken untuk obat = diminum/dikonsumsi." },
-    ],
-    drills: [
-      { source: "Keputusan itu dibuat setelah diskusi yang panjang.", direction: "id-en", reference: "The decision was made after a long discussion.", keywords: ["decision", "long discussion"], note: "Pasif: was made. Nilai akurasi dan naturalness versimu." },
-      { source: "Regular exercise improves both physical and mental health.", direction: "en-id", reference: "Olahraga teratur meningkatkan kesehatan fisik dan mental.", keywords: ["olahraga", "kesehatan fisik", "mental"], note: "Both... and... = baik... maupun...; boleh diringkas bila makna utuh." },
     ],
   },
 ];
