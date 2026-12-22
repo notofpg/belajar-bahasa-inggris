@@ -17,6 +17,7 @@ const apply = process.argv.includes("--apply");
 const SHARED = [
   "Academy.tsx", "BankKata.tsx", "LessonRunner.tsx", "ReadingCorner.tsx",
   "reading.ts", "WritingStudio.tsx", "writing.ts",
+  "ListeningStudio.tsx", "listening.ts",
   "SpeakingStudio.tsx", "VerbLab.tsx", "bankextra.ts", "curriculum.ts",
   "exercises.ts", "freqbank.ts", "game.ts", "learning.ts", "pronounce.ts", "sound.ts",
   "vocabstories.ts",

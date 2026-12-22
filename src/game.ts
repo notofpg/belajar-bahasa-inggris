@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.22-r40";
+export const APP_VERSION = "2026.12.22-r41";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -152,6 +152,12 @@ export type GameState = {
   writings: Record<string, {
     best: number; last: number; times: number; draft: string; lastAt: string;
   }>;
+  /**
+   * Progres Listening Studio (r41): audio bertingkat yang sudah
+   * diselesaikan, kunci = id audio (l-a1-1 dst). State lama tanpa
+   * field ini mulai kosong; progres lain tidak disentuh.
+   */
+  listenings: Record<string, { best: number; times: number }>;
 };
 
 export type ExamRecord = {
@@ -228,6 +234,7 @@ export function defaultState(): GameState {
     teacherSkipped: [],
     readings: {},
     writings: {},
+    listenings: {},
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -529,6 +536,21 @@ export function normalizeState(raw: unknown): GameState {
           draft: asString(v.draft, 2600),
           lastAt: /^\d{4}-\d{2}-\d{2}$/.test(asString(v.lastAt, 10))
             ? asString(v.lastAt, 10) : "",
+        };
+      }
+      return out;
+    })(),
+    // r41: progres listening bertingkat. Id divalidasi pola saja
+    // agar data audio (lazy) tidak masuk bundel awal; id asing/rusak
+    // dibuang, progres lain tidak disentuh.
+    listenings: (() => {
+      const out: GameState["listenings"] = {};
+      for (const [id, value] of Object.entries(asRecord(r.listenings))) {
+        if (!/^l-(a1|a2|b1|b2|c1)-[1-4]$/.test(id)) continue;
+        const v = asRecord(value);
+        out[id] = {
+          best: clampInt(v.best, 0, 100, 0),
+          times: clampInt(v.times, 1, 100000, 1),
         };
       }
       return out;

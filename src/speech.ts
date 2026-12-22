@@ -320,6 +320,9 @@ export function speak(
   rate = 0.88,
   onEnd?: () => void,
   onStart?: () => void,
+  // r41: nada suara, untuk membedakan dua pembicara percakapan
+  // listening (suara perangkat yang sama, nada digeser sedikit).
+  pitch = 1,
 ): boolean {
   const token = ++speechToken;
   try {
@@ -328,6 +331,7 @@ export function speak(
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "en-US";
     utter.rate = rate;
+    utter.pitch = Math.min(2, Math.max(0.5, pitch));
     const en = englishVoice(synth);
     if (en) utter.voice = en;
     const finish = () => {

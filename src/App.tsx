@@ -68,6 +68,12 @@ const ReadingCorner = lazy(() =>
 const WritingStudio = lazy(() =>
   import("./WritingStudio").then((m) => ({ default: m.WritingStudio })));
 
+// Listening Studio (r41): data 20 audio bertingkat hanya dimuat saat
+// dibuka, bundel awal tidak bertambah; suara hanya diminta saat
+// tombol dengar diketuk.
+const ListeningStudio = lazy(() =>
+  import("./ListeningStudio").then((m) => ({ default: m.ListeningStudio })));
+
 function ScreenLoading() {
   return (
     <div className="eq-card p-6 text-center" role="status" aria-label="Memuat layar">
@@ -217,6 +223,7 @@ export function App() {
     taskId?: string;
     checkpointId?: string;
   } | null>(null);
+  const [listeningOpen, setListeningOpen] = useState<{ level?: "A1" | "A2" | "B1" | "B2" | "C1" } | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [teacherVideo, setTeacherVideo] = useState<{ videoId: string; checkpointId: string } | null>(null);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
@@ -325,7 +332,7 @@ export function App() {
       document.removeEventListener("keydown", touch);
     };
   }, []);
-  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen)
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen)
     || tab === "speaking";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -604,9 +611,12 @@ export function App() {
       // Tantangan Campuran: 10 soal luas dari semua materi terbuka + verb.
       exercises = practiceExercises({ ...practiceOpts, mode: "challenge", count: 10 });
       title = "Tantangan Campuran";
-    } else if (id === "listening") {
-      exercises = listeningSet(pool, 8);
-      title = "Listening Lab";
+    } else if (id === "listening" || id === "daily-listening") {
+      // r41: Listening satu pintu ke audio bertingkat A1-C1 (dengar
+      // tanpa teks, jawab, dikte, baru transkrip, kata sulit masuk
+      // SRS), bukan lagi 8 kalimat lepas pilih arti.
+      setListeningOpen({});
+      return;
     } else if (id === "speaking") {
       exercises = speakingSet(pool, 6, focusWords);
       title = "Latihan Bicara";
@@ -649,11 +659,14 @@ export function App() {
       };
       const skill = skillFor[rec.practiceId] ?? "vocabulary";
       if (skill === "reading") { setReadingOpen({}); return; }
+      if (skill === "listening") { setListeningOpen({}); return; }
       exercises = skillSet(skill, pool, 10, focusWords);
       title = "Weakness Training";
     } else if (id.startsWith("daily-")) {
       const skill = id.slice(6) as SkillId;
       if (skill === "writing") { setWritingOpen({}); return; }
+      if (skill === "listening") { setListeningOpen({}); return; }
+      if (skill === "reading") { setReadingOpen({}); return; }
       exercises = skillSet(skill, pool, 8, focusWords);
       title = `Daily Training: ${skill}`;
     } else if (id.startsWith("skill-")) {
@@ -667,6 +680,10 @@ export function App() {
       }
       if (skill === "writing") {
         setWritingOpen({ level: cefr as "A1" | "A2" | "B1" | "B2" | "C1" });
+        return;
+      }
+      if (skill === "listening") {
+        setListeningOpen({ level: cefr as "A1" | "A2" | "B1" | "B2" | "C1" });
         return;
       }
       const levelPool = ALL_LESSONS.filter((l) => l.unit.cefr === cefr);
@@ -1883,6 +1900,81 @@ export function App() {
               setWritingOpen(null);
               startTeacherStep();
             } : undefined}
+          />
+        </Suspense>
+      )}
+
+      {/* Listening Studio: audio bertingkat A1-C1 (r41) */}
+      {listeningOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <ListeningStudio
+            state={state}
+            initialLevel={listeningOpen.level}
+            onClose={() => setListeningOpen(null)}
+            onWordsTaught={(item) => {
+              // Kata sulit yang baru diajarkan di transkrip masuk SRS
+              // sebagai materi diajarkan (belum terbukti diingat):
+              // jatuh tempo sekarang, tanpa dicatat benar. Yang sudah
+              // terjadwal tidak diganggu jadwalnya.
+              update((st) => {
+                let srs = [...(st.srs ?? [])];
+                for (const g of item.gloss) {
+                  srs = scheduleTaughtSrs(srs, {
+                    en: g.en, id: g.id, type: "vocab", lessonId: "",
+                  });
+                }
+                return { ...st, srs };
+              }, { silentAchievements: true });
+            }}
+            onHardWord={(_item, gloss) => {
+              // Kata yang ditandai belum tertangkap dicatat salah:
+              // kembali kotak 0 dan jatuh tempo sekarang.
+              update((st) => ({
+                ...st,
+                srs: recordSrsAnswer([...(st.srs ?? [])], {
+                  en: gloss.en, id: gloss.id, type: "vocab", lessonId: "",
+                }, false),
+              }), { silentAchievements: true });
+            }}
+            onFinish={(item, correct, total) => {
+              const firstTime = !stateRef.current.listenings?.[item.id];
+              const xp = firstTime ? 20 + correct * 4 : 8 + correct * 2;
+              const coins = 5 + correct * 2;
+              const score = Math.round((correct / Math.max(1, total)) * 100);
+              update((st) => {
+                const prev = st.listenings?.[item.id];
+                const w = st.weakness.listening ?? { right: 0, wrong: 0 };
+                return applyDailyTarget({
+                  ...st,
+                  xp: st.xp + xp,
+                  coins: st.coins + coins,
+                  totalAnswered: st.totalAnswered + total,
+                  totalCorrect: st.totalCorrect + correct,
+                  weakness: {
+                    ...st.weakness,
+                    listening: {
+                      right: w.right + correct,
+                      wrong: w.wrong + (total - correct),
+                    },
+                  },
+                  listenings: {
+                    ...(st.listenings ?? {}),
+                    [item.id]: {
+                      best: Math.max(prev?.best ?? 0, score),
+                      times: (prev?.times ?? 0) + 1,
+                    },
+                  },
+                  today: { ...st.today, xp: st.today.xp + xp },
+                  week: { ...st.week, xp: st.week.xp + xp },
+                  history: [
+                    { date: todayKey(), title: `Listening: ${item.title}`, xp, accuracy: score, kind: "practice" },
+                    ...st.history,
+                  ].slice(0, 50),
+                });
+              });
+              playSound("finish", stateRef.current.sound);
+              return xp;
+            }}
           />
         </Suspense>
       )}
@@ -3356,7 +3448,7 @@ function PracticeScreen({
         <>
           {row({ id: "daily-vocabulary", title: "Kosakata", desc: "Kata dipakai dalam kalimat: dengar, lengkapi, tulis, ucapkan", meta: "8 soal · ±5 menit", color: "#ce82ff", dark: "#a560d8", icon: BookOpen })}
           {row({ id: "daily-grammar", title: "Grammar", desc: "Pola kalimat yang benar, dengan penjelasan", meta: "8 soal · ±5 menit", color: "#1cb0f6", dark: "#1899d6", icon: Library })}
-          {row({ id: "listening", title: "Listening", desc: "Dengarkan kalimatnya, pilih artinya", meta: "8 soal · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
+          {row({ id: "listening", title: "Listening", desc: "Dengar tanpa teks dulu: kalimat & percakapan A1–C1, jawab, dikte, baru transkrip", meta: "satu audio · ±5 menit", color: "#00c2a8", dark: "#009e88", icon: Headphones })}
           {row({ id: "speaking", title: "Bicara", desc: "Ucapkan kalimat dengan mikrofon (atau ketik)", meta: "6 soal · ±5 menit", color: "#58cc02", dark: "#46a302", icon: Mic })}
           {row({ id: "daily-sentence", title: "Susun Kalimat", desc: "Susun kata acak menjadi kalimat yang benar", meta: "8 soal · ±5 menit", color: "#ff86d0", dark: "#d95fb2", icon: MessagesSquare })}
           {row({ id: "writing", title: "Menulis Bebas", desc: "Kalimat, pesan, email, cerita, pendapat, esai — dengan contoh dan rumus", meta: "satu tugas · ±5–20 menit", color: "#ff86d0", dark: "#d95fb2", icon: PenLine })}
