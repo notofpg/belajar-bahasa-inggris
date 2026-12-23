@@ -51,6 +51,23 @@ export type Exercise = {
    * estimasi level pengguna (r25).
    */
   tanpaBantuan?: boolean;
+  /**
+   * r54 urutan soal Unit 1 (spesifikasi unit-1-perbaikan-spec.md):
+   * langkah 1-10 tiap pelajaran Unit 1, selalu naik berurutan dan
+   * bicara (9-10) selalu terakhir. Pelajaran lain tidak memakai ini.
+   */
+  langkah?: number;
+  /**
+   * Jawaban lain yang sama benarnya (mis. kabar sendiri: I am fine /
+   * happy / tired ...). Dipakai soal ketik dan bicara.
+   */
+  answerAlternatives?: string[];
+  /**
+   * Awalan pola jawaban terbuka dengan data sendiri (mis. "my name
+   * is" + nama pengguna, "i live in" + tempat tinggalnya). Benar
+   * bila ucapannya diawali pola itu dan ada isian datanya sesudahnya.
+   */
+  openAnswerPrefixes?: string[];
 };
 
 /**
@@ -120,6 +137,10 @@ export function kunciAjar(ex: Exercise): string {
     || ajar.startsWith("Baca teks dari pelajaran")
   ) {
     return `cara:${ex.type}`;
+  }
+  // Bicara dengan data sendiri (r54): bukan kata baru, cukup petunjuk.
+  if (ex.openAnswerPrefixes || ex.answerAlternatives) {
+    return `ajar:${normalAjar(ajar)}`;
   }
   // Kata yang sama: contoh kata pertama kali diajarkan, latihan kata
   // itu berikutnya (isi, dengar, tulis, ucap) cukup petunjuk.
@@ -1368,8 +1389,197 @@ export function kataFrekuensiExercises(
  * yang sudah pernah dipelajari (Review Ingatan, ulangan, ujian),
  * bukan di sesi pelajaran pertama ini.
  */
+/**
+ * r54 tahap 2 spesifikasi Unit 1: urutan soal tiap pelajaran Unit 1
+ * selalu 1 dengar-pilih arti -> 2 pilih pola benar (Pelajari dulu
+ * tidak berisi jawaban) -> 3 dialog -> 4 susun kata -> 5 ketik satu
+ * kata hilang -> 6 ketik terjemahan pendek -> 7 baca teks pendek ->
+ * 8 dengar tanpa teks -> 9 bicara membaca kalimat diajarkan ->
+ * 10 bicara menjawab dengan data sendiri. Bicara selalu terakhir;
+ * dulu soal pertama justru dengar-tirukan (bicara) dan urutannya
+ * campur. Hanya Unit 1 yang memakai urutan ini di tahap ini;
+ * pelajaran lain tetap urutan umumnya, fitur/kemajuan tidak berubah.
+ */
+const UNIT1_POLA_AJAR: Record<string, string> = {
+  u1l1: "Aturannya: pola memperkenalkan diri: kata milik dulu, lalu kata nama, lalu kata be, lalu namamu. Pilih kata milik untuk bagian kosongnya.",
+  u1l2: "Aturannya: untuk saya, pasangan kata be-nya khusus dan tetap, bukan pasangan untuk dia atau mereka. Pilih pasangan untuk saya.",
+  u1l3: "Aturannya: sebelum nama kota pakai kata depan tempat. Kata asal dipakai untuk menjawab dari mana, bukan untuk tempat tinggal.",
+};
+
+function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[] {
+  const used = new Set<string>();
+  const sentences = lessonSentences(lesson);
+  const out: Exercise[] = [];
+  const tambah = (langkah: number, ex: Exercise) => {
+    ex.langkah = langkah;
+    ex.lessonId = lesson.id;
+    out.push(ex);
+    return ex;
+  };
+
+  // 1. Dengar, pilih arti.
+  const dengar = listeningExerciseFor(
+    lesson, pickUnused(sentences, rand, used), true, rand, "u1-1-dengar");
+  dengar.instruction = "Dengar, lalu pilih artinya";
+  tambah(1, dengar);
+
+  // 2. Pilih pola benar; ajaran tidak berisi jawaban soal itu.
+  const pola = grammarExerciseFor(lesson, rand, "u1-2-pola");
+  pola.instruction = "Pilih pola yang benar untuk bagian kosong";
+  pola.ajar = UNIT1_POLA_AJAR[lesson.id] ?? pola.ajar;
+  tambah(2, pola);
+  const koreksi = indonesianErrorExercise(lesson, rand, "u1-2-koreksi");
+  if (koreksi) {
+    koreksi.instruction = "Pilih pola yang benar: mana perbaikan kalimat ini?";
+    koreksi.ajar = "Bahasa Indonesia boleh tanpa kata kerja, bahasa Inggris tidak: untuk saya wajib ada kata be sebelum kata sifat. Pilih perbaikan yang memakai pola itu.";
+    tambah(2, koreksi);
+  }
+
+  // 3. Dialog pilih jawaban; pengecoh hanya materi diajarkan.
+  const dialog = dialogueExerciseFor(lesson, rand, "u1-3-dialog");
+  if (dialog) {
+    dialog.instruction = "Dialog: pilih balasan yang paling tepat";
+    dialog.tag = "vocab-conversation";
+    tambah(3, dialog);
+  }
+
+  // 4. Susun kata.
+  const susun = builderExerciseFor(
+    lesson, pickUnused(sentences, rand, used), rand, "u1-4-susun");
+  susun.instruction = "Susun kata menjadi kalimat yang benar";
+  tambah(4, susun);
+
+  // 5. Ketik satu kata hilang, label jelas. Kata dari kalimat yang
+  // benar-benar diajarkan di pelajaran ini, bukan konteks Bank Kata.
+  const rumus = rumusOf(lesson.id);
+  if (rumus) {
+    const isian = rumusIsianExercise(rumus, lesson, "u1-5-rumus");
+    isian.instruction = `Ketik satu kata yang hilang (rumus ${rumus.judul})`;
+    isian.ajar = `${isian.ajar} Ketik satu kata itu saja — kalimat penuh yang benar juga diterima.`;
+    used.add(rumus.isian.en.toLowerCase());
+    tambah(5, isian);
+  }
+  const teksDiajarkan = new Set([
+    ...sentences.map((s) => s.en.toLowerCase()),
+    ...lesson.examples.map((e) => e.en.replace(/[.!?]+$/, "").toLowerCase()),
+    ...(lesson.dialogue
+      ? [lesson.dialogue.line.replace(/[.!?]+$/, "").toLowerCase(),
+        lesson.dialogue.answer.replace(/[.!?]+$/, "").toLowerCase()]
+      : []),
+    ...(lesson.reading
+      ? lesson.reading.text.split(/(?<=[.!?])\s+/).filter(Boolean)
+        .map((s) => s.replace(/[.!?]+$/, "").toLowerCase())
+      : []),
+  ]);
+  const kataKonteks = lesson.vocab.filter((w) => {
+    const ctx = vocabContextFor(lesson, w);
+    return ctx && ctx.exampleId
+      && teksDiajarkan.has(ctx.example.replace(/[.!?]+$/, "").toLowerCase())
+      && blankWordInSentence(ctx.example, w.en) !== ctx.example;
+  });
+  const kata = pickUnused(
+    kataKonteks.length > 0 ? kataKonteks : lesson.vocab, rand, used);
+  const ketikKata = vocabTypingExerciseFor(lesson, kata, "u1-5-kata");
+  ketikKata.instruction = "Ketik satu kata yang hilang di kalimat ini";
+  ketikKata.ajar = `Bagian ____ artinya "${kata.id}". Ketik satu kata Inggrisnya saja — kalimat penuh yang benar juga diterima. ${petunjukKata(kata.en)}`;
+  tambah(5, ketikKata);
+
+  // 6. Ketik terjemahan pendek; kalimat penuh, toleran huruf
+  // besar/tanda baca (answerMatches menormalkan keduanya).
+  if (rumus) {
+    const buat = rumusBuatExercise(
+      rumus, lesson, "u1-6-terjemah", lesson.index % 2);
+    buat.instruction = "Ketik terjemahan pendeknya dalam bahasa Inggris";
+    used.add(buat.answer.toLowerCase());
+    tambah(6, buat);
+  }
+
+  // 7. Baca teks pendek hanya materi diajarkan.
+  const baca = readingExerciseFor(lesson, rand, "u1-7-baca");
+  if (baca) {
+    baca.instruction = "Baca teks pendek ini, lalu jawab";
+    baca.tag = "bacaan-unit1";
+    tambah(7, baca);
+  }
+
+  // 8. Dengar tanpa teks; tulisan hanya setelah menjawab atau
+  // lewat tombol "Lihat tulisannya" (sudah ada di LessonRunner).
+  const dengarKalimat = pickUnused(sentences, rand, used);
+  tambah(8, {
+    id: "u1-8-dengar-tanpa-teks", type: "listening",
+    instruction: "Dengar tanpa teks: pilih kalimat yang kamu dengar",
+    ajar: "Tulisannya tidak ditampilkan. Ketuk tombol biru besar untuk dengar, boleh berkali-kali. Kalau suaranya tidak keluar, ketuk Lihat tulisannya.",
+    prompt: "",
+    sub: "Tekan tombol suara untuk mendengar kalimatnya",
+    answer: dengarKalimat.en,
+    options: optionsFor(
+      dengarKalimat.en, unitSentences(lesson).map((s) => s.en), rand),
+    speakText: dengarKalimat.en, speakRate: cefrRate(lesson.unit.cefr),
+    explain: `Yang kamu dengar: "${dengarKalimat.en}" artinya "${dengarKalimat.id}".`,
+    mistakeEn: dengarKalimat.en, mistakeId: dengarKalimat.id,
+  });
+
+  // 9. Bicara membaca kalimat diajarkan, dengan contoh suara.
+  const bacaKalimat = pickUnused(sentences, rand, used);
+  const ucapBaca = speakingExerciseFor(lesson, bacaKalimat, "u1-9-bicara-baca");
+  ucapBaca.instruction = "Bicara: baca kalimat ini dengan lantang";
+  ucapBaca.tag = "vocab-shadow";
+  tambah(9, ucapBaca);
+
+  // 10. Bicara menjawab dengan data sendiri, selalu terakhir.
+  // Contoh suara memakai nama/kabar/tempat contoh; yang dinilai pola
+  // jawabannya, bukan menyalin data contoh itu.
+  const rate = cefrRate(lesson.unit.cefr);
+  if (lesson.id === "u1l1") {
+    tambah(10, {
+      id: "u1-10-bicara-sendiri", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: perkenalkan dirimu dengan namamu sendiri",
+      ajar: "Petunjuk: jawab pertanyaan di bawah pakai namamu sendiri, bukan nama contoh. Ketuk Dengarkan contoh untuk dengar polanya dulu.",
+      prompt: "What is your name?",
+      sub: "Jawab: My name is ___ (pakai namamu sendiri).",
+      answer: "My name is Andi",
+      openAnswerPrefixes: ["my name is", "i am"],
+      speakText: "My name is Andi", speakRate: rate,
+      explain: "Contoh: \"My name is Andi\" = nama saya Andi. Kamu memakai namamu sendiri sesudah pola itu.",
+      mistakeEn: "My name is Andi", mistakeId: "Nama saya Andi",
+    });
+  } else if (lesson.id === "u1l2") {
+    const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+    tambah(10, {
+      id: "u1-10-bicara-sendiri", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: jawab kabarmu sendiri",
+      ajar: "Petunjuk: jawab sesuai keadaanmu sendiri. Ketuk Dengarkan contoh untuk dengar polanya dulu.",
+      prompt: "How are you today?",
+      sub: "Jawab: I am ___ (fine, happy, tired, hungry, thirsty, atau sick).",
+      answer: "I am fine",
+      answerAlternatives: kabar.flatMap((k) => [
+        `I am ${k}`, `I am ${k} today`,
+        ...(k === "fine" ? [] : [`I am very ${k}`, `I am very ${k} today`]),
+      ]),
+      speakText: "I am fine today", speakRate: rate,
+      explain: "Contoh: \"I am fine\" = saya baik-baik saja. Kabar lain yang diajarkan juga benar: happy, tired, hungry, thirsty, sick.",
+      mistakeEn: "I am fine today", mistakeId: "Saya baik-baik saja hari ini",
+    });
+  } else {
+    tambah(10, {
+      id: "u1-10-bicara-sendiri", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: bilang asal atau tempat tinggalmu sendiri",
+      ajar: "Petunjuk: jawab pakai asal atau tempat tinggalmu sendiri, bukan tempat contoh. Ketuk Dengarkan contoh untuk dengar polanya dulu.",
+      prompt: "Where are you from? Where do you live?",
+      sub: "Jawab: I am from ___ atau I live in ___ (pakai tempatmu sendiri).",
+      answer: "I am from Indonesia",
+      openAnswerPrefixes: ["i am from", "i live in"],
+      speakText: "I am from Indonesia", speakRate: rate,
+      explain: "Contoh: \"I am from Indonesia\" = saya dari Indonesia. Kamu memakai tempatmu sendiri sesudah pola itu.",
+      mistakeEn: "I am from Indonesia", mistakeId: "Saya dari Indonesia",
+    });
+  }
+  return out;
+}
+
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
+  if (lesson.unit.id === "u1") return unit1LessonExercises(lesson, rand);
   const used = new Set<string>();
   const shadow = speakingExercise(lesson, rand, "e1", used);
   shadow.instruction = "Dengar, lalu tirukan keras-keras";
@@ -2536,6 +2746,39 @@ export function normalizeAnswer(s: string): string {
 
 export function answerMatches(given: string, expected: string): boolean {
   return normalizeAnswer(given) === normalizeAnswer(expected);
+}
+
+/**
+ * r54: jawaban terbuka dengan data sendiri. Benar bila diawali pola
+ * yang diajarkan dan ada datanya sesudah pola itu ("My name is
+ * Budi", "I live in Jakarta"). Pola saja tanpa data ("My name is")
+ * belum benar, dan huruf besar/tanda baca tidak dihukum.
+ */
+export function openAnswerMatches(given: string, prefixes: string[]): boolean {
+  const g = normalizeAnswer(given);
+  return prefixes.some((p) => {
+    const pola = normalizeAnswer(p);
+    return g.startsWith(`${pola} `) && g.slice(pola.length).trim().length > 0;
+  });
+}
+
+/**
+ * r54: soal ketik satu kata hilang menerima kata hilang itu SAJA
+ * maupun kalimat penuh yang benar (spesifikasi Unit 1 langkah 5-6:
+ * "kalimat penuh benar diterima, toleran huruf besar/tanda baca").
+ * Kalimat penuhnya adalah speakText soal isian itu sendiri.
+ */
+export function typingAnswerMatches(ex: Exercise, given: string): boolean {
+  if (answerMatches(given, ex.answer)) return true;
+  if ((ex.answerAlternatives ?? []).some((a) => answerMatches(given, a))) {
+    return true;
+  }
+  if (ex.openAnswerPrefixes && openAnswerMatches(given, ex.openAnswerPrefixes)) {
+    return true;
+  }
+  const penuh = ex.speakText ?? "";
+  return penuh.trim().split(/\s+/).length > ex.answer.trim().split(/\s+/).length
+    && answerMatches(given, penuh);
 }
 
 // Kata yang bunyinya sama: pengenal suara boleh memilih ejaan mana pun.

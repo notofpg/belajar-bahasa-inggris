@@ -76,6 +76,9 @@ export const UNITS: Unit[] = [
         // ("My friend sits next to me") dan pemula nol disuruh
         // mengucapkan kata sits/next/me yang belum pernah diajarkan.
         dialogue: { line: "Hello! My name is Emma. What is your name?", lineId: "Halo! Nama saya Emma. Siapa namamu?", speaker: "tourist", options: ["My name is Andi.", "Hello, my friend.", "Goodbye, Emma.", "Thank you very much."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
+        // r54 (urutan soal Unit 1 langkah 7): bacaan pendek hanya
+        // materi Pelajaran 1 yang sudah diajarkan.
+        reading: { text: "Hello! My name is Emma. Nice to meet you. Thank you very much. Goodbye, my friend.", q: "Pilih kalimat yang ada di teks:", options: ["My name is Emma.", "My name is Andi.", "Hello, my friend.", "Goodbye, Emma."], answer: "My name is Emma." },
       },
       {
         id: "u1l2", title: "Apa Kabar?", goal: "Bertanya dan menjawab kabar",
@@ -94,6 +97,8 @@ export const UNITS: Unit[] = [
         ]),
         grammar: { q: "I ___ happy.", options: ["am", "is", "are", "my"], answer: "am", why: "Untuk \"I\" (saya) pasangannya selalu \"am\": I am." },
         dialogue: { line: "Hi! How are you?", lineId: "Hai! Apa kabarmu?", speaker: "friend", options: ["I am fine, thank you.", "My name is fine.", "Hello, my friend.", "Goodbye, my friend."], answer: "I am fine, thank you.", why: "\"How are you?\" menanyakan kabar, jawab dengan kondisi kamu." },
+        // r54 langkah 7: bacaan pendek hanya materi Pelajaran 1-2.
+        reading: { text: "Hi! My name is Nara. How are you today? I am very happy today. Andi is tired today.", q: "Pilih kalimat yang benar tentang Nara:", options: ["I am very happy today.", "I am tired today.", "She is sick today.", "How are you today?"], answer: "I am very happy today." },
       },
       {
         id: "u1l3", title: "Dari Mana Kamu?", goal: "Bilang asal dan tempat tinggal",
@@ -112,6 +117,9 @@ export const UNITS: Unit[] = [
         ]),
         grammar: { q: "I live ___ Surabaya.", options: ["in", "from", "is", "my"], answer: "in", why: "Sebelum nama kota pakai \"in\": in Surabaya, in Jakarta." },
         reading: { text: "Hello! My name is Dewi. I am from Indonesia. I live in a small village. I live near a big city. I am happy today.", q: "Pilih kalimat yang benar tentang Dewi:", options: ["I live in a small village.", "I live in a big city.", "I am from a small village.", "My house is big."], answer: "I live in a small village." },
+        // r54 langkah 3: dialog tempat tinggal, pengecoh hanya
+        // materi yang sudah diajarkan sampai Pelajaran 3.
+        dialogue: { line: "Hello! Where do you live?", lineId: "Halo! Kamu tinggal di mana?", speaker: "friend", options: ["I live in a small village.", "I am from Indonesia.", "My house is small.", "Hello, my friend."], answer: "I live in a small village.", why: "\"Where do you live?\" menanyakan tempat tinggal, jawab dengan \"I live in ...\"." },
       },
     ],
   },

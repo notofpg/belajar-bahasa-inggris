@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
 Check, ChevronDown, Lightbulb, Loader2, Mic, Square, Turtle, Volume2, X,
 } from "lucide-react";
-import { ajarTampilTerbuka, answerMatches, kunciAjar, ringkasAjar, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
+import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, ringkasAjar, speechBreakdown, typingAnswerMatches, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
@@ -170,15 +170,18 @@ export function LessonRunner({
     }
     // Dibantu bukan kesalahan: bunyi netral, tanpa guncangan.
     if (!skipped) playSound(helped ? "select" : correct ? "correct" : "wrong", sound);
-    // Soal yang salah ATAU dibantu muncul sekali lagi di akhir sesi:
-    // sesudah melihat penjelasannya, coba ingat sendiri.
-    if ((!correct || helped) && !skipped) {
-      if (!helped) {
+    // Soal yang salah, dibantu, ATAU dilewati muncul sekali lagi di
+    // akhir sesi dengan soal yang sama persis (r54 spesifikasi Unit
+    // 1): sesudah melihat penjelasannya, coba ingat sendiri. Melewati
+    // bicara tetap boleh dan tidak dihukum — ulangan itu pun boleh
+    // dilewati lagi, hasilnya jujur tidak disebut sempurna. Ujian
+    // tidak mengulang soal di dalam ujian yang sama.
+    if (!correct || helped || skipped) {
+      if (!helped && !skipped) {
         setShake(true);
         setTimeout(() => setShake(false), 450);
       }
-      // Ulangi soal yang salah sekali di akhir sesi (tanpa mengurangi heart lagi).
-      if (!noRetry && !isRetry && ex.type !== "match") {
+      if (!exam && !noRetry && !isRetry && ex.type !== "match") {
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-retry`, instruction: `Coba lagi: ${ex.instruction}` }]);
       }
     }
@@ -187,12 +190,27 @@ export function LessonRunner({
   function check() {
     if (!ex || feedback) return;
     if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer), false, builtSentence);
-    else if (ex.type === "typing") record(answerMatches(typed, ex.answer), false, typed.trim());
+    // r54: isian satu kata menerima kalimat penuh yang benar juga.
+    else if (ex.type === "typing") record(typingAnswerMatches(ex, typed), false, typed.trim());
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
-      const breakdown = speechBreakdown(spoken, ex.answer);
-      setLastScore(breakdown);
-      record(breakdown.recognized >= 60, false, spoken);
+      if (ex.openAnswerPrefixes) {
+        // Bicara dengan data sendiri (nama/kabar/tempat pengguna):
+        // yang dinilai pola jawabannya, bukan data contohnya, jadi
+        // tidak ada persen kata-dikenali yang menyesatkan di sini.
+        setLastScore(null);
+        record(openAnswerMatches(spoken, ex.openAnswerPrefixes), false, spoken);
+      } else if (ex.answerAlternatives) {
+        const breakdown = [ex.answer, ...ex.answerAlternatives]
+          .map((a) => speechBreakdown(spoken, a))
+          .sort((a, b) => b.recognized - a.recognized)[0] as SpeechBreakdown;
+        setLastScore(breakdown);
+        record(breakdown.recognized >= 60, false, spoken);
+      } else {
+        const breakdown = speechBreakdown(spoken, ex.answer);
+        setLastScore(breakdown);
+        record(breakdown.recognized >= 60, false, spoken);
+      }
     } else record(selected === ex.answer, false, selected);
   }
 
@@ -577,7 +595,7 @@ export function LessonRunner({
                   ? speechStarted
                     ? "Sedang berbunyi — dengarkan baik-baik ya."
                     : "Menyiapkan suara…"
-                  : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, pilih artinya.`}
+                  : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, ${ex.langkah === 8 ? "pilih kalimat yang kamu dengar" : "pilih artinya"}.`}
               </p>
               )}
               {(teksSuara || !hasTts) && ex.speakText ? (
@@ -821,11 +839,13 @@ export function LessonRunner({
             <div className="mt-3 grid gap-2">
               <SpeechRow guide={ex.speaker ?? "qori"} mood="encourage" size={46}>
                 <p className="font-display text-lg font-bold leading-snug">
-                  {ex.recall
-                    ? "Ingat-ingat dulu, lalu ucapkan jawabannya dari ingatan:"
-                    : ex.speaker
-                      ? `Ayo ngobrol bareng ${GUIDE_INFO[ex.speaker].name}. Ucapkan kalimat ini:`
-                      : "Ayo ucapkan kalimat ini dengan lantang:"}
+                  {ex.openAnswerPrefixes || ex.answerAlternatives
+                    ? "Jawab pertanyaan ini dengan datamu sendiri:"
+                    : ex.recall
+                      ? "Ingat-ingat dulu, lalu ucapkan jawabannya dari ingatan:"
+                      : ex.speaker
+                        ? `Ayo ngobrol bareng ${GUIDE_INFO[ex.speaker].name}. Ucapkan kalimat ini:`
+                        : "Ayo ucapkan kalimat ini dengan lantang:"}
                 </p>
               </SpeechRow>
               <SpeechRow guide="you" mood="think" size={46} side="right">
@@ -862,7 +882,7 @@ export function LessonRunner({
                     <Mic size={36} />
                   </button>
                   <p className="text-center font-semibold text-[var(--dim)]">
-                    {listening ? "Mendengarkan… ucapkan jawabannya" : ex.recall ? "Ketuk mikrofon lalu ucapkan dari ingatanmu" : "Ketuk mikrofon lalu ucapkan kalimat di atas"}
+                    {listening ? "Mendengarkan… ucapkan jawabannya" : ex.openAnswerPrefixes || ex.answerAlternatives ? "Ketuk mikrofon lalu jawab dengan datamu sendiri" : ex.recall ? "Ketuk mikrofon lalu ucapkan dari ingatanmu" : "Ketuk mikrofon lalu ucapkan kalimat di atas"}
                   </p>
                   {transcript && (
                     <p className="rounded-2xl bg-[var(--surface2)] px-4 py-2 text-center font-bold">
@@ -1046,8 +1066,8 @@ export function LessonRunner({
                     <p className="text-sm">Ini dari kata yang dikenali mikrofon, bukan nilai pengucapan per bunyi.</p>
                   </div>
                 )}
-                {!exam && !feedback.correct && !feedback.skipped && !noRetry && !isRetry && ex.type !== "match" && (
-                  <p className="font-semibold text-[var(--warn-text)]">Soal ini akan muncul sekali lagi di akhir sesi.</p>
+                {!exam && !feedback.correct && !noRetry && !isRetry && ex.type !== "match" && (
+                  <p className="font-semibold text-[var(--warn-text)]">Soal ini akan muncul sekali lagi di akhir sesi{feedback.skipped ? " — boleh dilewati lagi, tidak apa-apa" : ""}.</p>
                 )}
                 {!exam && ex.speakText && (
                   <button
