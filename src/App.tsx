@@ -1705,6 +1705,13 @@ export function App() {
           onAnswer={handleAnswer}
           onFinish={handleFinish}
           onQuit={() => setSession(null)}
+          musicOn={state.music}
+          onToggleMusic={() => {
+            const next = !state.music;
+            musicStarted.current = true;
+            setMusicEnabled(next, state.musicVolume);
+            update((st) => ({ ...st, music: next }));
+          }}
         />
       )}
 
