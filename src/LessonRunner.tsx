@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
 import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, speechBreakdown, typingAnswerMatches, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
-import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
+import { GUIDE_INFO, GuideAvatar, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
 
 export type AnswerRecord = {
@@ -44,6 +44,41 @@ type Props = {
   musicOn?: boolean;
   onToggleMusic?: () => void;
 };
+
+/**
+ * r59 satu baris percakapan ringkas: avatar di kolomnya sendiri
+ * (tidak menutupi teks), nama pembicara tertulis kecil di dalam
+ * gelembung, Kamu di kanan dengan gelembung hijau putus-putus.
+ * `kecil` untuk baris contoh supaya contoh + soal + 4 pilihan +
+ * Periksa pas satu layar HP tanpa scroll.
+ */
+function BarisBicara({
+  guide, side = "left", kecil = false, children,
+}: {
+  guide: GuideId;
+  side?: "left" | "right";
+  kecil?: boolean;
+  children: React.ReactNode;
+}) {
+  const kanan = side === "right";
+  return (
+    <div className={`flex items-center gap-2 ${kanan ? "flex-row-reverse" : ""}`}>
+      <GuideAvatar guide={guide} mood={kanan ? "think" : "happy"} size={kecil ? 30 : 38} />
+      <div
+        className={`min-w-0 flex-1 px-3 ${kecil ? "py-1.5" : "py-2"} ${
+          kanan
+            ? "rounded-2xl rounded-tr-md border-2 border-dashed border-[var(--accent)] bg-[var(--good-bg)]"
+            : "rounded-2xl rounded-tl-md border-2 border-[var(--border)] bg-[var(--surface)]"
+        }`}
+      >
+        <p className={`font-display text-[11px] font-black uppercase leading-tight tracking-wide ${kanan ? "text-[var(--good-text)]" : "text-[var(--blue-dark)]"}`}>
+          {GUIDE_INFO[guide].name}
+        </p>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function LessonRunner({
   title, exercises, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic,
@@ -93,7 +128,13 @@ export function LessonRunner({
   const canSpeak = useMemo(() => recognitionSupported(), []);
   const hasTts = useMemo(() => ttsSupported(), []);
 
-  useEffect(() => {
+  // r59: reset soal baru SEBELUM layar tergambar (useLayoutEffect),
+  // bukan sesudahnya. Dulu useEffect biasa: soal baru sempat
+  // tergambar satu frame di posisi scroll soal sebelumnya — keluhan
+  // pengguna "pas baru masuk soal malah dari bawah padahal mulai
+  // dari atas" — dan umpan balik soal lama ikut berkedip. Sekarang
+  // frame pertama soal baru sudah bersih dan mulai dari atas.
+  useLayoutEffect(() => {
     setSelected("");
     setTyped("");
     setBuilt([]);
@@ -108,9 +149,6 @@ export function LessonRunner({
     setSpeechStarted(false);
     setDibantu(false);
     setAjarTerbuka(false);
-    // r51: soal baru selalu mulai dari atas. Dulu posisi scroll soal
-    // sebelumnya terbawa, jadi judul soal berikutnya kepotong di
-    // atas layar ("diri: lengkapi kata yang hilang").
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setTeksSuara(false);
     setSuaraGagal(false);
@@ -409,7 +447,10 @@ export function LessonRunner({
       </div>
 
       {/* Isi soal */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* overflow-anchor none: browser tidak menggeser isi sendiri
+          saat bar umpan balik membesar/mengecil (penyebab lain soal
+          baru terlihat mulai dari bawah). */}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
         <div className={`mx-auto w-full max-w-xl px-4 py-2 lg:max-w-[720px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
             <div className="flex items-start gap-2.5">
@@ -426,7 +467,10 @@ export function LessonRunner({
               konteks ujian = strip bantuan satu baris 36px. Ketuk
               membuka lembar bawah; menutup kembali ke soal yang sama
               dan pilihan tidak pernah terdorong. Bantuan teks saja. */}
-          {((!exam && ex.ajar) || exam) && (
+          {/* r59: dialog Unit 1 contohnya terbuka di layar (di
+              bawah), jadi strip Pelajari dulu tidak ditampilkan
+              lagi — satu maksud, tidak ada dua pintu bantuan. */}
+          {((!exam && ex.ajar && !ex.contohDialog) || exam) && (
             <div className="mt-2 flex items-center gap-2">
               <button
                 type="button"
@@ -527,27 +571,62 @@ export function LessonRunner({
           )}
 
           {ex.type === "conversation" && (
-            <div className="mt-2.5 grid gap-2">
-              {/* Pembicara sesuai isi dialog di kiri, Kamu di kanan:
-                  dua avatar bergantian, jelas siapa bicara apa. */}
-              <SpeechRow guide={speaker} mood="happy" size={40}>
-                <p className="text-base font-bold leading-snug">{ex.prompt}</p>
-                {!exam && (
-                <button
-                  type="button"
-                  aria-label={`Dengarkan kalimat ${GUIDE_INFO[speaker].name}`}
-                  onClick={() => speak(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
-                  className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-[var(--blue)]"
-                >
-                  <Volume2 size={16} /> Dengarkan
-                </button>
-                )}
-              </SpeechRow>
-              <SpeechRow guide="you" mood="think" size={40} side="right">
-                <p className="font-display font-bold text-[var(--good-text)]">
-                  Giliranmu — pilih balasan di bawah
+            <div className="mt-2 grid gap-1.5">
+              {/* r59 percakapan berurutan dari atas, satu maksud:
+                  1 contoh dulu (tanya-jawab utuh, dua avatar, ada
+                  arti), 2 giliranmu (pertanyaan + arti, lalu pilih
+                  jawaban di bawah). Nama pembicara tertulis di
+                  gelembungnya, avatar di kolomnya sendiri tidak
+                  menutupi teks. Pilihan ganda tanpa tombol suara. */}
+              {ex.contohDialog && (
+                <>
+                  <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--dim)]">
+                    1 · Contoh dulu
+                  </p>
+                  <BarisBicara guide={speaker} kecil>
+                    <p className="text-[14px] font-bold leading-snug">
+                      {ex.contohDialog.tanya}{" "}
+                      <span className="font-semibold text-[var(--dim)]">({ex.contohDialog.tanyaId})</span>
+                    </p>
+                  </BarisBicara>
+                  <BarisBicara guide="you" side="right" kecil>
+                    <p className="text-[14px] font-bold leading-snug">
+                      {ex.contohDialog.jawab}{" "}
+                      <span className="font-semibold text-[var(--dim)]">({ex.contohDialog.jawabId})</span>
+                    </p>
+                  </BarisBicara>
+                  <p className="mt-0.5 font-display text-[12px] font-black uppercase tracking-wide text-[var(--dim)]">
+                    2 · Sekarang giliranmu
+                  </p>
+                </>
+              )}
+              <BarisBicara guide={speaker}>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-bold leading-snug">{ex.prompt}</p>
+                    {ex.sub && (
+                      <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
+                        Artinya: {ex.sub}
+                      </p>
+                    )}
+                  </div>
+                  {!exam && (
+                    <button
+                      type="button"
+                      aria-label={`Dengarkan kalimat ${GUIDE_INFO[speaker].name}`}
+                      onClick={() => speak(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                    >
+                      <Volume2 size={17} />
+                    </button>
+                  )}
+                </div>
+              </BarisBicara>
+              <BarisBicara guide="you" side="right">
+                <p className="font-display text-[15px] font-bold leading-snug text-[var(--good-text)]">
+                  Pilih jawabanmu di bawah ini
                 </p>
-              </SpeechRow>
+              </BarisBicara>
             </div>
           )}
 
@@ -691,7 +770,7 @@ export function LessonRunner({
                     disabled={feedback !== null}
                     aria-pressed={isSel}
                     onClick={() => setSelected(opt)}
-                    className={`flex min-h-[56px] min-w-0 w-full items-center gap-2.5 rounded-2xl border-2 border-b-4 px-3 py-2 text-left text-[15px] font-bold leading-snug transition ${cls}`}
+                    className={`flex min-w-0 w-full items-center gap-2.5 rounded-2xl border-2 border-b-4 px-3 text-left text-[15px] font-bold leading-snug transition ${ex.type === "conversation" && ex.contohDialog ? "min-h-[48px] py-1.5" : "min-h-[56px] py-2"} ${cls}`}
                   >
                     <span
                       aria-hidden="true"

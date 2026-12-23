@@ -83,6 +83,15 @@ export type Exercise = {
   contohSuara?: boolean;
   /** r56: arah ulangan bila tugas ujian ini belum bisa. */
   simpulLemah?: string;
+  /**
+   * r59 dialog Unit 1: contoh percakapan sederhana yang tampil
+   * TERBUKA di layar soal, sebelum soalnya — tanya-jawab utuh dua
+   * avatar dengan arti, jawabannya beda data dari jawaban soal
+   * (mengajarkan pola, bukan memberi jawaban). Menggantikan strip
+   * Pelajari dulu yang harus diketuk dulu (keluhan HP pengguna:
+   * contoh dan soal membingungkan).
+   */
+  contohDialog?: { tanya: string; tanyaId: string; jawab: string; jawabId: string };
 };
 
 /**
@@ -857,6 +866,10 @@ function dialogueExerciseFor(lesson: FlatLesson, rand: () => number, id: string)
     instruction: "Pilih balasan yang paling tepat",
     ajar: `Petunjuk situasinya: ${lesson.dialogue.why} ${kataBantu(lesson, lesson.dialogue.line)} Ketuk "Dengarkan" untuk mendengar kalimatnya.`,
     prompt: lesson.dialogue.line,
+    // r59: arti kalimat dialog ikut ke layar soal. Dulu lineId
+    // hanya tampil di pengantar pelajaran, jadi di soal pemula
+    // menebak arti pertanyaan Inggrisnya sendiri.
+    sub: lesson.dialogue.lineId,
     speaker: lesson.dialogue.speaker,
     answer: lesson.dialogue.answer,
     options: shuffle(lesson.dialogue.options, rand),
@@ -1453,7 +1466,15 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
   // 3. Dialog pilih jawaban; pengecoh hanya materi diajarkan.
   const dialog = dialogueExerciseFor(lesson, rand, "u1-3-dialog");
   if (dialog) {
-    dialog.instruction = "Dialog: pilih balasan yang paling tepat";
+    // r59: satu maksud, contoh sederhana dulu baru soal. Contohnya
+    // tanya-jawab utuh dengan data lain (Sari/happy/Jakarta), jadi
+    // polanya jelas tanpa jawaban soal ikut terbaca.
+    dialog.instruction = "Lihat contohnya, lalu pilih jawabanmu";
+    dialog.contohDialog = lesson.id === "u1l1"
+      ? { tanya: "Hello! What is your name?", tanyaId: "Halo! Siapa namamu?", jawab: "My name is Sari.", jawabId: "Nama saya Sari." }
+      : lesson.id === "u1l2"
+        ? { tanya: "Hi! How are you?", tanyaId: "Hai! Apa kabarmu?", jawab: "I am happy, thank you.", jawabId: "Saya senang, terima kasih." }
+        : { tanya: "Hello! Where do you live?", tanyaId: "Halo! Kamu tinggal di mana?", jawab: "I live in Jakarta.", jawabId: "Saya tinggal di Jakarta." };
     dialog.tag = "vocab-conversation";
     // r56 keluhan HP pengguna: petunjuk tidak memberi jawaban.
     // Ajar dialog umum memuat pola jawabannya ("My name is ..."),
