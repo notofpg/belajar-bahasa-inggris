@@ -1577,6 +1577,113 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
   return out;
 }
 
+/**
+ * r55 simpul Dengar Unit 1: sesudah video penutur asli, dengar
+ * perkenalan tokoh yang sudah dikenal (Emma) tanpa teks, lalu pilih
+ * nama, kabar, dan tempat tinggalnya. Hanya materi Pelajaran 1-3
+ * yang sudah diajarkan; tulisan hanya lewat tombol Lihat tulisannya
+ * atau sesudah menjawab (LessonRunner).
+ */
+export function unit1ListeningExercises(): Exercise[] {
+  const intro = "Hello! My name is Emma. I am very happy today. I am from Indonesia. I live in a big city.";
+  const base = {
+    type: "listening" as const,
+    ajar: "Dengar perkenalan Emma tanpa teks. Ketuk tombol biru besar untuk dengar, boleh berkali-kali. Kalau suaranya tidak keluar, ketuk Lihat tulisannya.",
+    speakText: intro, speakRate: cefrRate("A1"),
+    lessonId: "u1l3",
+  };
+  return [
+    {
+      ...base, id: "u1-dengar-nama",
+      instruction: "Dengar perkenalan Emma: siapa namanya?",
+      prompt: "Siapa nama tokoh yang berkenalan?",
+      sub: "Tekan tombol suara untuk mendengar perkenalannya",
+      answer: "Emma", options: ["Emma", "Nara", "Dewi", "Andi"],
+      explain: `Emma bilang: "My name is Emma" = nama saya Emma.`,
+      mistakeEn: "My name is Emma", mistakeId: "Nama saya Emma",
+    },
+    {
+      ...base, id: "u1-dengar-kabar",
+      instruction: "Dengar perkenalan Emma: bagaimana kabarnya hari ini?",
+      prompt: "Bagaimana kabar Emma hari ini?",
+      sub: "Tekan tombol suara untuk mendengar perkenalannya lagi",
+      answer: "very happy", options: ["very happy", "tired", "hungry", "sick"],
+      explain: `Emma bilang: "I am very happy today" = saya sangat senang hari ini.`,
+      mistakeEn: "I am very happy today", mistakeId: "Saya sangat senang hari ini",
+    },
+    {
+      ...base, id: "u1-dengar-tempat",
+      instruction: "Dengar perkenalan Emma: di mana dia tinggal?",
+      prompt: "Di mana Emma tinggal?",
+      sub: "Tekan tombol suara untuk mendengar perkenalannya lagi",
+      answer: "I live in a big city",
+      options: [
+        "I live in a big city", "I live in a small village",
+        "My house is small", "I am from a small village",
+      ],
+      explain: `Emma bilang: "I live in a big city" = saya tinggal di kota besar.`,
+      mistakeEn: "I live in a big city", mistakeId: "Saya tinggal di kota besar",
+    },
+  ];
+}
+
+/**
+ * r55 simpul Bicara Unit 1: contoh Qori dulu (tombol Dengarkan
+ * contoh), lalu ucapkan nama sendiri, jawab kabar sendiri, dan
+ * bilang asal/tempat tinggal sendiri. Yang dinilai pola jawabannya,
+ * bukan menyalin data contoh Qori. Melewati boleh dan hasil tidak
+ * disebut sempurna (r53).
+ */
+export function unit1SpeakingExercises(): Exercise[] {
+  const rate = cefrRate("A1");
+  const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+  return [
+    {
+      id: "u1-bicara-nama", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: ucapkan namamu sendiri",
+      ajar: "Contoh Qori: ketuk Dengarkan contoh untuk dengar Qori memperkenalkan diri, lalu ucapkan namamu sendiri, bukan nama Qori.",
+      prompt: "What is your name?",
+      sub: "Jawab: My name is ___ (pakai namamu sendiri).",
+      answer: "My name is Qori",
+      openAnswerPrefixes: ["my name is", "i am"],
+      speakText: "Hello! My name is Qori.", speakRate: rate,
+      explain: "Contoh Qori: \"My name is Qori\" = nama saya Qori. Kamu memakai namamu sendiri sesudah pola itu.",
+      mistakeEn: "My name is Qori", mistakeId: "Nama saya Qori",
+      lessonId: "u1l1",
+    },
+    {
+      id: "u1-bicara-kabar", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: jawab kabarmu sendiri",
+      ajar: "Contoh Qori: ketuk Dengarkan contoh untuk dengar kabar Qori, lalu jawab sesuai keadaanmu sendiri.",
+      prompt: "How are you today?",
+      sub: "Jawab: I am ___ (fine, happy, tired, hungry, thirsty, atau sick).",
+      answer: "I am fine",
+      answerAlternatives: kabar.flatMap((k) => [
+        `I am ${k}`, `I am ${k} today`,
+        ...(k === "fine" ? [] : [`I am very ${k}`, `I am very ${k} today`]),
+      ]),
+      speakText: "I am fine today.", speakRate: rate,
+      explain: "Contoh Qori: \"I am fine today\" = saya baik-baik saja hari ini. Kabar lain yang diajarkan juga benar.",
+      mistakeEn: "I am fine today", mistakeId: "Saya baik-baik saja hari ini",
+      lessonId: "u1l2",
+    },
+    {
+      id: "u1-bicara-asal", type: "speaking", tag: "vocab-speak",
+      instruction: "Bicara: bilang asal atau tempat tinggalmu sendiri",
+      ajar: "Contoh Qori: ketuk Dengarkan contoh untuk dengar asal Qori, lalu jawab pakai asal atau tempat tinggalmu sendiri.",
+      prompt: "Where are you from? Where do you live?",
+      sub: "Jawab: I am from ___ atau I live in ___ (pakai tempatmu sendiri).",
+      answer: "I am from Indonesia",
+      openAnswerPrefixes: ["i am from", "i live in"],
+      speakText: "I am from Indonesia. I live in a small village.",
+      speakRate: rate,
+      explain: "Contoh Qori: \"I am from Indonesia\" = saya dari Indonesia. Kamu memakai tempatmu sendiri sesudah pola itu.",
+      mistakeEn: "I am from Indonesia", mistakeId: "Saya dari Indonesia",
+      lessonId: "u1l3",
+    },
+  ];
+}
+
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
   if (lesson.unit.id === "u1") return unit1LessonExercises(lesson, rand);

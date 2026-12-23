@@ -14,7 +14,7 @@ import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
 reviewExercises, sentenceSet, skillSet,
-kataFrekuensiExercises, kataFrekuensiWords, speakingSet, textContainsWord, vocabContextFor, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
+kataFrekuensiExercises, kataFrekuensiWords, speakingSet, textContainsWord, unit1ListeningExercises, unit1SpeakingExercises, vocabContextFor, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
 type Exercise, type SkillId,
 } from "./exercises";
 import {
@@ -873,6 +873,19 @@ export function App() {
       setVideoOpen(true);
       return;
     }
+    // r55 simpul Bicara Unit 1: contoh Qori, lalu nama/kabar/asal
+    // sendiri (bukan kalimat acak pelajaran selesai).
+    if (cp.id === "bicara-kenalan") {
+      setFinish(null);
+      setSession({
+        kind: "practice",
+        title: cp.title,
+        exercises: unit1SpeakingExercises(),
+        practiceId: `teacher:${cp.id}`,
+        loseHearts: false,
+      });
+      return;
+    }
     // Bicara: hanya kalimat pelajaran inti yang sudah selesai di
     // belakang posisi, diucapkan dari ingatan.
     const pos = coursePosition(stateRef.current);
@@ -1505,6 +1518,7 @@ export function App() {
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
             onTeacherStep={startTeacherStep}
             onCheckpoint={startCheckpoint}
+            onReview={() => startPractice("review")}
             onOpenTranslator={openTranslator}
           />
         )}
@@ -1843,9 +1857,24 @@ export function App() {
             initialLevel={nextLesson(state).unit.cefr}
             onTeacherDone={teacherVideo ? () => {
               const id = teacherVideo.checkpointId;
-              update((st) => ({ ...st, teacherDone: [...new Set([...(st.teacherDone ?? []), id])] }));
               setTeacherVideo(null);
               setVideoOpen(false);
+              // r55 simpul Dengar Unit 1 membuka isi dengar: video
+              // penutur asli dilanjutkan dengar perkenalan Emma dan
+              // pilih nama/kabar/tempat tinggalnya. Simpul tercatat
+              // selesai sesudah sesi dengar itu, bukan antrean ulangan.
+              if (id === "video-bbc-kenalan") {
+                setFinish(null);
+                setSession({
+                  kind: "practice",
+                  title: "Dengar penutur asli berkenalan",
+                  exercises: unit1ListeningExercises(),
+                  practiceId: `teacher:${id}`,
+                  loseHearts: false,
+                });
+                return;
+              }
+              update((st) => ({ ...st, teacherDone: [...new Set([...(st.teacherDone ?? []), id])] }));
               startTeacherStep();
             } : undefined}
           />
@@ -2839,7 +2868,7 @@ const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string 
 ];
 
 function CourseScreen({
-  state, onOpenLesson, onLocked, onTeacherStep, onCheckpoint,
+  state, onOpenLesson, onLocked, onTeacherStep, onCheckpoint, onReview,
   onOpenTranslator, onOpenLibrary,
 }: {
   state: GameState;
@@ -2847,6 +2876,8 @@ function CourseScreen({
   onLocked: (message?: string) => void;
   onTeacherStep: () => void;
   onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
+  /** r55: Ingat lagi dulu simpul/tombol tersendiri berlabel jujur. */
+  onReview: () => void;
   onOpenTranslator: () => void;
   onOpenLibrary: () => void;
 }) {
@@ -2910,6 +2941,31 @@ function CourseScreen({
           </p>
         </SpeechRow>
       </div>
+
+      {/* r55: Ingat lagi dulu tombol tersendiri berlabel jujur, bukan
+          menumpang simpul berikutnya. Mengetuk simpul Dengar/Bicara/
+          pelajaran membuka isi simpul itu sendiri, bukan antrean
+          ulangan ini. */}
+      {step.kind === "review" && (
+        <button
+          type="button"
+          onClick={onReview}
+          aria-label={`Ingat lagi dulu: ${step.count} materi yang sudah kamu selesaikan waktunya diulang`}
+          className="btn3d mt-2.5 flex w-full items-center gap-2.5 rounded-2xl bg-[var(--blue)] px-3.5 py-3 text-left text-white"
+          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+        >
+          <RotateCcw size={22} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-[15px] font-bold leading-tight">
+              Ingat lagi dulu · {step.count} materi
+            </span>
+            <span className="block text-[12.5px] font-semibold leading-snug opacity-95">
+              Ulangan materi yang sudah kamu selesaikan, tanpa pilihan jawaban.
+            </span>
+          </span>
+          <Play size={18} fill="currentColor" className="shrink-0" aria-hidden="true" />
+        </button>
+      )}
 
       {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
       <section
@@ -3020,7 +3076,7 @@ function CourseScreen({
                     <button
                       type="button"
                       aria-label={isCurrent
-                        ? `Kamu di sini: ${step.title}. Ketuk untuk mulai langkah yang sama dengan tombol Lanjut Beranda.`
+                        ? `Kamu di sini: ${title}. Ketuk untuk membuka ${title}.`
                         : locked
                           ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
                           : done
@@ -3029,7 +3085,9 @@ function CourseScreen({
                               ? `Bintang berikutnya: ${title}, sudah terbuka. Ketuk untuk mulai pelajaran ini.`
                               : `${title}. Ketuk untuk membuka.`}
                       onClick={() => {
-                        if (isCurrent) { onTeacherStep(); return; }
+                        // r55: simpul membuka isinya sendiri (simpul
+                        // Dengar membuka dengar), bukan antrean
+                        // ulangan yang kebetulan jatuh tempo.
                         if (locked) {
                           const pending = pendingStageExam(state);
                           onLocked(pending && node.coreIndex >= pos.coreIndex
@@ -3201,7 +3259,7 @@ const LIBRARY_LEVELS: { cefr: string; label: string }[] = [
 
 function LearnScreen({
   state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
-  onCheckpoint, onOpenTranslator,
+  onCheckpoint, onReview, onOpenTranslator,
 }: {
   state: GameState;
   onOpenVerb: () => void;
@@ -3213,6 +3271,7 @@ function LearnScreen({
   /** Langkah satu pintu yang sama persis dengan tombol Lanjut Beranda. */
   onTeacherStep: () => void;
   onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
+  onReview: () => void;
   onOpenTranslator: () => void;
 }) {
   const [mode, setMode] = useState<"kursus" | "perpustakaan">("kursus");
@@ -3286,6 +3345,7 @@ function LearnScreen({
         onLocked={onLocked}
         onTeacherStep={onTeacherStep}
         onCheckpoint={onCheckpoint}
+        onReview={onReview}
         onOpenTranslator={onOpenTranslator}
         onOpenLibrary={() => {
           setMode("perpustakaan");

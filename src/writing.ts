@@ -64,39 +64,42 @@ export type WritingTask = {
 export const WRITING_TASKS: WritingTask[] = [
   // ============================ A1 ============================
   {
+    // r55 simpul Menulis Unit 1: tiga baris perkenalan sendiri,
+    // hanya materi Pelajaran 1-3 (dulu lima kalimat dengan student/
+    // river/like/because yang belum diajarkan di titik ini, karena
+    // simpulnya sesudah Di Warung; sekarang sebelum Makan & Minum).
+    // Id tugas tidak berubah, draf/kemajuan lama tetap terbaca.
     id: "w-a1-1", level: "A1", genre: "kalimat",
     title: "Introduce Yourself", titleId: "Perkenalkan diriku",
-    promptId: "Tulis 5 kalimat tentang dirimu: nama, asal, tempat tinggal, pekerjaan atau kegiatanmu, dan satu hal yang kamu sukai beserta alasannya.",
-    minWords: 30, maxWords: 50, minSentences: 4, minParagraphs: 1, minutes: 5,
-    formula: "Hello, my name is … . I am from … . I live in … . I am a … / I work … . I like … because … .",
-    formulaId: "Sapa, sebut nama, asal, tempat tinggal, kegiatan, lalu kesukaan + because (karena).",
-    steps: ["Sapa dan sebut namamu", "Asal dan tempat tinggal", "Kegiatanmu sehari-hari", "Kesukaan + alasan dengan because"],
-    model: "Hello, my name is Sari. I am from Indonesia. I live in a small village near the river. I am a student, and I learn English every day. I like music because it makes me happy.",
-    modelId: "Halo, nama saya Sari. Saya dari Indonesia. Saya tinggal di desa kecil dekat sungai. Saya pelajar dan belajar bahasa Inggris setiap hari. Saya suka musik karena membuat saya senang.",
+    promptId: "Tulis tiga baris perkenalanmu sendiri: namamu, asalmu, dan tempat tinggalmu. Pakai namamu dan tempatmu sendiri, bukan nama contoh.",
+    minWords: 12, maxWords: 25, minSentences: 3, minParagraphs: 1, minutes: 4,
+    formula: "Hello, my name is … .\nI am from … .\nI live in … .",
+    formulaId: "Tiga baris: sapa + namamu, asalmu, lalu tempat tinggalmu.",
+    steps: ["Baris 1: sapa dan sebut namamu", "Baris 2: asalmu", "Baris 3: tempat tinggalmu", "Baca lagi tiga barismu keras-keras"],
+    model: "Hello, my name is Sari. I am from Indonesia. I live in a small village.",
+    modelId: "Halo, nama saya Sari. Saya dari Indonesia. Saya tinggal di desa kecil.",
     checklist: [
-      { label: "Menyebut nama", anyOf: ["my name is", "i am called"] },
-      { label: "Menyebut asal", anyOf: ["i am from", "i'm from", "i come from"] },
-      { label: "Menyebut tempat tinggal", anyOf: ["i live in", "i live near", "i live with"] },
-      { label: "Menyebut kesukaan", anyOf: ["i like", "i love", "i enjoy"] },
-      { label: "Memberi alasan (because)", anyOf: ["because"] },
+      { label: "Menyebut nama", anyOf: ["my name is"] },
+      { label: "Menyebut asal", anyOf: ["i am from"] },
+      { label: "Menyebut tempat tinggal", anyOf: ["i live in", "i live near"] },
     ],
     starters: [
       { en: "Hello, my name is", id: "Halo, nama saya" },
       { en: "I am from", id: "Saya berasal dari" },
       { en: "I live in", id: "Saya tinggal di" },
-      { en: "I like … because", id: "Saya suka … karena" },
+      { en: "I live in a small village", id: "Saya tinggal di desa kecil" },
     ],
     wordBank: [
-      { en: "village", id: "desa" }, { en: "student", id: "pelajar" },
-      { en: "every day", id: "setiap hari" }, { en: "happy", id: "senang" },
-      { en: "near", id: "dekat" }, { en: "learn", id: "belajar" },
+      { en: "village", id: "desa" }, { en: "city", id: "kota" },
+      { en: "small", id: "kecil" }, { en: "big", id: "besar" },
+      { en: "near", id: "dekat" }, { en: "house", id: "rumah" },
     ],
-    connectors: ["and", "because", "but"],
-    requiredConnectors: 2,
+    connectors: ["and"],
+    requiredConnectors: 0,
     review: [
       { en: "My name is", id: "Nama saya" },
+      { en: "I am from", id: "Saya berasal dari" },
       { en: "I live in", id: "Saya tinggal di" },
-      { en: "I like it because", id: "Saya suka itu karena" },
     ],
   },
   {
@@ -1507,13 +1510,13 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
   if (checklist.every((c) => c.ok)) {
     strengths.push("Semua isi wajib tugas sudah ada.");
   }
-  if (connectorsUsed.length < task.requiredConnectors) {
+  if (task.requiredConnectors > 0 && connectorsUsed.length < task.requiredConnectors) {
     issues.push({
       id: "few-connectors", wrong: "",
       correct: task.connectors.slice(0, 4).join(", "),
       whyId: `Kata penghubung baru ${connectorsUsed.length}, target ${task.requiredConnectors}. Penghubung membuat tulisan mengalir, bukan daftar kalimat lepas.`,
     });
-  } else {
+  } else if (task.requiredConnectors > 0) {
     strengths.push(`Kata penghubung dipakai: ${connectorsUsed.join(", ")}.`);
   }
 
@@ -1581,7 +1584,13 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
   const modelWords = new Set(norm(task.model));
   const overlap = [...mine].filter((w) => modelWords.has(w)).length;
   const similarity = mine.size > 0 ? overlap / mine.size : 0;
-  const copiedModel = wordCount >= task.minWords * 0.7 && similarity > 0.86;
+  // r55: tugas rumus pendek (tiga baris perkenalan) memang mirip
+  // contoh walau isinya data sendiri — yang ditandai menyalin hanya
+  // teks yang persis sama dengan contoh, bukan perkenalan sah yang
+  // hanya beda nama/tempat.
+  const persisContoh = norm(text).join(" ") === norm(task.model).join(" ");
+  const copiedModel = persisContoh
+    || (task.minWords >= 25 && wordCount >= task.minWords * 0.7 && similarity > 0.86);
   if (copiedModel) {
     issues.push({
       id: "copied-model", wrong: "", correct: "isi pengalamanmu sendiri",
@@ -1597,7 +1606,8 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
   const sentenceRatio = Math.min(1, sentences / task.minSentences);
   const paragraphRatio = Math.min(1, paragraphs / task.minParagraphs);
   const formScore = (lengthRatio * 0.5 + sentenceRatio * 0.3 + paragraphRatio * 0.2) * 25;
-  const connectorScore = Math.min(1, connectorsUsed.length / task.requiredConnectors) * 20;
+  const connectorScore = task.requiredConnectors > 0
+    ? Math.min(1, connectorsUsed.length / task.requiredConnectors) * 20 : 20;
   const mechanicIssues = issues.filter((i) =>
     !i.id.startsWith("missing-") && i.id !== "too-short" && i.id !== "too-long"
     && i.id !== "few-sentences" && i.id !== "few-paragraphs"

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r54";
+export const APP_VERSION = "2026.12.23-r55";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -881,8 +881,9 @@ export function courseSequence(): CourseNode[] {
 export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): string {
   if (step.kind === "lesson") return step.lesson.id;
   if (step.kind === "review") {
-    // Review menumpang node langkah berikutnya yang sebenarnya
-    // (gerbang atau pelajaran), bukan membuat posisi kedua.
+    // r55: Ingat lagi dulu tombol tersendiri di peta; penanda
+    // "Kamu di sini" tetap di simpul kursus berikutnya yang
+    // sebenarnya, dan mengetuk simpul itu membuka isinya sendiri.
     return currentCourseNodeId(s, nextTeacherStep({ ...s, srs: [] }));
   }
   return step.checkpoint.id;

@@ -77,6 +77,9 @@ export function WritingStudio({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiNote, setAiNote] = useState("");
   const [helpTab, setHelpTab] = useState<HelpTab | null>(null);
+  // r55: contoh bisa disembunyikan (simpul Menulis Unit 1), supaya
+  // menulis tiga baris sendiri tanpa membaca contoh terus.
+  const [showModel, setShowModel] = useState(true);
   const [xpGained, setXpGained] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
   const [rechecked, setRechecked] = useState(false);
@@ -120,6 +123,7 @@ export function WritingStudio({
     setAi(null);
     setAiNote("");
     setHelpTab(null);
+    setShowModel(true);
     setRechecked(false);
     setXpGained(0);
     setReviewCount(0);
@@ -637,24 +641,44 @@ export function WritingStudio({
               </section>
 
               <section className="eq-card mt-3 px-4 py-3.5" aria-label="Contoh tulisan">
-                <h3 className="flex items-center gap-2 font-display text-lg font-bold">
-                  <Sparkles size={20} className="text-[var(--gold-dark)]" /> Contohnya
-                </h3>
-                <p className="mt-1.5 whitespace-pre-line text-[16px] font-semibold leading-relaxed">
-                  {current.model}
-                </p>
-                <MateriDibacakan
-                  text={current.model}
-                  lang="en"
-                  label="Dengarkan contoh tulisan"
-                />
-                <p className="mt-2 rounded-2xl bg-[var(--surface2)] px-3.5 py-2.5 text-sm font-semibold leading-snug text-[var(--dim)]">
-                  {current.modelId}
-                </p>
-                <p className="mt-2 text-sm font-bold text-[var(--dim)]">
-                  Contoh ini kerangka, bukan jawaban. Tulisanmu harus berisi
-                  orang, tempat, dan kejadianmu sendiri.
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 font-display text-lg font-bold">
+                    <Sparkles size={20} className="text-[var(--gold-dark)]" /> Contohnya
+                  </h3>
+                  <button
+                    type="button"
+                    aria-pressed={!showModel}
+                    aria-label={showModel ? "Sembunyikan contoh tulisan" : "Tampilkan contoh tulisan"}
+                    onClick={() => setShowModel(!showModel)}
+                    className="shrink-0 rounded-full border-2 border-b-[3px] border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-[13px] font-bold text-[var(--dim)]"
+                  >
+                    {showModel ? "Sembunyikan contoh" : "Lihat contoh lagi"}
+                  </button>
+                </div>
+                {showModel ? (
+                  <>
+                    <p className="mt-1.5 whitespace-pre-line text-[16px] font-semibold leading-relaxed">
+                      {current.model}
+                    </p>
+                    <MateriDibacakan
+                      text={current.model}
+                      lang="en"
+                      label="Dengarkan contoh tulisan"
+                    />
+                    <p className="mt-2 rounded-2xl bg-[var(--surface2)] px-3.5 py-2.5 text-sm font-semibold leading-snug text-[var(--dim)]">
+                      {current.modelId}
+                    </p>
+                    <p className="mt-2 text-sm font-bold text-[var(--dim)]">
+                      Contoh ini kerangka, bukan jawaban. Tulisanmu harus berisi
+                      orang, tempat, dan kejadianmu sendiri.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1.5 text-sm font-semibold leading-snug text-[var(--dim)]">
+                    Contoh disembunyikan. Coba tulis dari ingatanmu; kalau
+                    macet, ketuk Lihat contoh lagi.
+                  </p>
+                )}
               </section>
 
               <button
