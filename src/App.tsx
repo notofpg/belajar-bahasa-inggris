@@ -3218,7 +3218,13 @@ function LearnScreen({
         onTeacherStep={onTeacherStep}
         onCheckpoint={onCheckpoint}
         onOpenTranslator={onOpenTranslator}
-        onOpenLibrary={() => setMode("perpustakaan")}
+        onOpenLibrary={() => {
+          setMode("perpustakaan");
+          // Perpustakaan daftar dari atas: jangan warisi posisi
+          // scroll Peta Kursus yang di bawah (terlihat seperti bug
+          // Puncak + garis kosong).
+          window.scrollTo(0, 0);
+        }}
       />
     );
   }

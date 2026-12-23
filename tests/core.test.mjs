@@ -1834,6 +1834,7 @@ test("r49 Peta Kursus dari bawah ke atas naik tingkatan, seru & pas HP", async (
   assert.ok(app.includes("useLayoutEffect"));
   assert.ok(app.includes('pos.done === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"'));
   assert.ok(app.includes("Ke posisi saya di Peta Kursus"));
+  assert.ok(app.includes("window.scrollTo(0, 0)"));
   assert.ok(app.includes('"h-16"'));
   assert.ok(app.includes("h-[46px] w-[46px]"));
   assert.ok(app.includes("h-[56px] w-[56px]"));
