@@ -385,18 +385,18 @@ export const BANK_WORDS_RAW: Record<string, Partial<Record<BankLevel, BankRow[]>
   },
   kerja: {
     A1: [
-      ["work", "bekerja / pekerjaan", "I work every day except Sunday.", "Saya bekerja setiap hari kecuali Minggu.", "worked", "worked"],
+      ["work", "bekerja / pekerjaan", "I work every day.", "Saya bekerja setiap hari.", "worked", "worked"],
       ["farmer", "petani", "My father is a farmer.", "Ayah saya seorang petani."],
       ["chef", "koki", "The chef cooks for many guests.", "Koki memasak untuk banyak tamu."],
       ["seller", "penjual", "The seller is friendly.", "Penjualnya ramah."],
       ["driver", "sopir / pengemudi", "The driver stops near the market.", "Sopirnya berhenti dekat pasar."],
       ["office", "kantor", "Her office is in the city.", "Kantornya di kota."],
-      ["earn", "menghasilkan (uang)", "Farmers earn money from the harvest.", "Petani menghasilkan uang dari panen.", "earned", "earned"],
-      ["busy", "sibuk", "I am busy this morning.", "Saya sibuk pagi ini."],
+      ["earn", "menghasilkan (uang)", "I earn money from my work.", "Saya menghasilkan uang dari pekerjaan saya.", "earned", "earned"],
+      ["busy", "sibuk (kata sifat)", "I am busy this morning.", "Saya sibuk pagi ini."],
       ["help", "membantu", "Can you help me, please?", "Bisakah kamu membantu saya?", "helped", "helped"],
       ["start", "mulai", "Work starts at eight.", "Kerja mulai jam delapan.", "started", "started"],
       ["finish", "selesai / menyelesaikan", "I finish work at five.", "Saya selesai kerja jam lima.", "finished", "finished"],
-      ["job", "pekerjaan", "She found a new job.", "Dia mendapat pekerjaan baru."],
+      ["job", "pekerjaan (kata benda)", "This is my job.", "Ini pekerjaan saya."],
     ],
     A2: [
       ["boss", "atasan / bos", "My boss is fair and calm.", "Atasan saya adil dan tenang."],

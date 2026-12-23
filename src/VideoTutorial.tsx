@@ -192,7 +192,7 @@ function KartuVideo({
                 className="absolute inset-0 h-full w-full object-cover"
               />
             ) : (
-              <span aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center text-white">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 flex flex-col items-center gap-0.5 px-6 pt-3 text-center text-white">
                 <span className="font-display text-2xl font-bold">{v.level}</span>
                 <span className="text-sm font-bold text-white/85">{v.topik}</span>
                 <span className="text-xs font-bold text-white/70">
@@ -319,6 +319,11 @@ export function VideoTutorial({
   const [details, setDetails] = useState<Record<string, VideoDetail>>({});
   const [detailGagal, setDetailGagal] = useState<Record<string, boolean>>({});
   const [rangkumanMemuat, setRangkumanMemuat] = useState<string | null>(null);
+  const [pernahDiputar, setPernahDiputar] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (focusVideoId) void muatDetail(focusVideoId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusVideoId]);
   const detailJanjiRef = useRef<Record<string, Promise<VideoDetail | null>>>({});
   const musikRef = useRef({ musicOn, musicVolume });
   musikRef.current = { musicOn, musicVolume };
@@ -479,10 +484,18 @@ export function VideoTutorial({
                     detailGagal={detailGagal[v.id]}
                     rangkumanMemuat={rangkumanMemuat === v.id}
                     onButuhDetail={() => { void muatDetail(v.id); }}
-                    onPutar={() => setDiputar(v.id)}
+                    onPutar={() => {
+                      setDiputar(v.id);
+                      setPernahDiputar((d) => ({ ...d, [v.id]: true }));
+                    }}
                     onTutup={() => setDiputar(null)}
                     onPraktik={onPraktik}
-                    onRangkuman={() => bukaRangkuman(v.id)}
+                    onRangkuman={() => {
+                      // r62: membuka rangkuman saja belum berarti
+                      // menonton; tombol selesai hanya aktif
+                      // sesudah video aslinya diputar.
+                      bukaRangkuman(v.id);
+                    }}
                   />
                 ))}
               </div>
@@ -492,10 +505,13 @@ export function VideoTutorial({
             <button
               type="button"
               data-sound="primary"
+              disabled={!focusVideoId || !pernahDiputar[focusVideoId]}
               onClick={onTeacherDone}
-              className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold text-white"
+              className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold text-white disabled:opacity-50"
             >
-              Sudah kutirukan · Lanjut
+              {focusVideoId && pernahDiputar[focusVideoId]
+                ? "Sudah kutonton & kutirukan · Lanjut"
+                : "Putar videonya dulu, baru lanjut"}
             </button>
           )}
         </div>

@@ -291,6 +291,10 @@ export function App() {
     stateRef.current = loaded;
     setState(loaded);
     setMessages(remote.data.messages);
+    if (loaded.activeIntro && !loaded.activeSession) {
+      const lesson = ALL_LESSONS.find((l) => l.id === loaded.activeIntro?.lessonId);
+      if (lesson) setIntro(lesson);
+    }
     setReady(true);
   }, [remote.data, ready]);
 
@@ -578,9 +582,19 @@ export function App() {
     setSession({ ...sess, key, initialProgress: null });
   }
 
+  function openIntro(lesson: FlatLesson) {
+    setIntro(lesson);
+    update((st) => ({
+      ...st,
+      activeIntro: st.activeIntro?.lessonId === lesson.id
+        ? st.activeIntro : { lessonId: lesson.id, phase: 0 },
+    }), { silentAchievements: true });
+  }
+
   function startLesson(lesson: FlatLesson) {
     // Hearts unlimited: pelajaran tidak pernah terblokir nyawa.
     setIntro(null);
+    update((st) => ({ ...st, activeIntro: null }), { silentAchievements: true });
     setFinish(null);
     openSession({
       kind: "lesson",
@@ -975,7 +989,7 @@ export function App() {
   function startTeacherStep() {
     const step = nextTeacherStep(stateRef.current);
     if (step.kind === "review") { startPractice("review"); return; }
-    if (step.kind === "lesson") { setIntro(step.lesson); return; }
+    if (step.kind === "lesson") { openIntro(step.lesson); return; }
     startCheckpoint(step.checkpoint, step.lesson);
   }
 
@@ -1005,7 +1019,7 @@ export function App() {
   /** Jalankan satu langkah rencana belajar harian. */
   function runPlanStep(action: string) {
     if (action === "lesson") {
-      setIntro(nextLesson(stateRef.current));
+      openIntro(nextLesson(stateRef.current));
     } else if (action === "tutor") {
       update((s) => ({ ...s, tutorMode: "speaking" }));
       setTab("speaking");
@@ -1189,7 +1203,8 @@ export function App() {
       && !(r.skipped && r.exercise.tag === "ujian-unit1"
         && r.exercise.type === "speaking"));
     const correct = scored.filter((r) => r.correct).length;
-    const total = Math.max(1, sess.examUnitId ? examScored.length : scored.length);
+    const semua = records.filter((r) => !r.retry);
+    const total = Math.max(1, sess.examUnitId ? examScored.length : semua.length);
     const accuracy = Math.round((correct / total) * 100);
     const skippedSpeaking = records.filter(
       (r) => r.skipped && !r.retry && r.exercise.type === "speaking").length;
@@ -1383,7 +1398,7 @@ export function App() {
       coins,
       accuracy,
       correct,
-      total: scored.length,
+      total: semua.length,
       skipped: records.filter((r) => r.skipped && !r.retry).length,
       skippedSpeaking,
       stars,
@@ -1494,7 +1509,7 @@ export function App() {
         onStartFromZero={(minutes) => {
           update((s) => ({ ...s, levelChecked: true, difficulty: 0, jumpIndex: 0, dailyMinutes: minutes }));
           setTab("home");
-          setIntro(ALL_LESSONS[0] as FlatLesson);
+          openIntro(ALL_LESSONS[0] as FlatLesson);
         }}
         onCheckLevel={(variant, minutes) => {
           update((s) => ({ ...s, dailyMinutes: minutes }));
@@ -1532,7 +1547,7 @@ export function App() {
                 <Flame size={19} fill={dailyTargetReached(state) && state.lastStudy === todayKey() ? "currentColor" : "none"} />{state.streak}
               </span>
               <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2 py-0.5 font-display text-[15px] font-bold text-[var(--blue-dark)]">
-                {state.xp}<span className="text-xs font-black">XP</span>
+                {state.xp}<span className="text-xs font-black">XP total</span>
               </span>
               <span className="flex items-center gap-1 rounded-full bg-[#fff3c4] px-2 py-0.5 font-display text-[15px] font-bold text-[#a97b00]">
                 <Coins size={18} />∞
@@ -1596,7 +1611,7 @@ export function App() {
                   `"${l.title}" terbuka sesudah "${nextLesson(stateRef.current).title}" selesai. Kamu tidak dilompatkan ke materi yang belum diajarkan.`, "lock");
                 return;
               }
-              setIntro(l);
+              openIntro(l);
             }}
             onExam={(unitId) => startExam(unitId)}
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
@@ -1741,7 +1756,7 @@ export function App() {
                   <span className={`flex h-8 w-12 items-center justify-center rounded-2xl border-2 transition ${active ? "anim-pop border-[var(--accent)] bg-[var(--good-bg)]" : "border-transparent"}`}>
                     <NavIcon size={24} strokeWidth={active ? 2.6 : 2.2} />
                   </span>
-                  <span className="max-w-full truncate whitespace-nowrap">{item.label}</span>
+                  <span className="max-w-full whitespace-nowrap text-[10px]">{item.label}</span>
                 </button>
               );
             })}
@@ -1755,7 +1770,16 @@ export function App() {
           lesson={intro}
           done={Boolean(state.completed[intro.id])}
           boost={state.boost}
-          onClose={() => setIntro(null)}
+          initialPhase={state.activeIntro?.lessonId === intro.id
+            ? state.activeIntro.phase : 0}
+          onPhase={(phase) => update((st) => ({
+            ...st, activeIntro: { lessonId: intro.id, phase },
+          }), { silentAchievements: true })}
+          onClose={() => {
+            setIntro(null);
+            update((st) => ({ ...st, activeIntro: null }),
+              { silentAchievements: true });
+          }}
           onStart={() => startLesson(intro)}
         />
       )}
@@ -1772,18 +1796,30 @@ export function App() {
             update((st) => ({
               ...st,
               activeSession: {
-                key, title: session.title, kind: session.kind,
-                practiceId: session.practiceId, lessonId: session.lesson?.id,
-                examUnitId: session.examUnitId, vocabWords: session.vocabWords,
-                queue: snap.queue, index: snap.index, records: snap.records,
-                selected: snap.selected, typed: snap.typed, built: snap.built,
-                feedback: snap.feedback, matched: snap.matched,
-                matchErrors: snap.matchErrors, transcript: snap.transcript,
-                dibantu: snap.dibantu, updatedAt: Date.now(),
+                key,
+                title: session.title,
+                kind: session.kind,
+                practiceId: session.practiceId,
+                lessonId: session.lesson?.id,
+                examUnitId: session.examUnitId,
+                vocabWords: session.vocabWords,
+                queue: snap.queue,
+                index: snap.index,
+                records: snap.records,
+                selected: snap.selected,
+                typed: snap.typed,
+                built: snap.built,
+                feedback: snap.feedback,
+                matched: snap.matched,
+                matchErrors: snap.matchErrors,
+                transcript: snap.transcript,
+                dibantu: snap.dibantu,
+                updatedAt: Date.now(),
               },
             }), { silentAchievements: true });
           }}
           sound={state.sound}
+          speakingMode={state.speakingMode}
           exam={Boolean(session.examUnitId)}
           materiBaru={session.kind === "lesson"
             || (session.practiceId ?? "").startsWith("teacher:kata-")}
@@ -1881,7 +1917,7 @@ export function App() {
               ? CORE_PATH[cp.range[0]]
               : ALL_LESSONS.find((l) => l.unit.id === examResult.unitId));
             setExamResult(null);
-            if (first) setIntro(first);
+            if (first) openIntro(first);
           }}
           onReview={() => {
             setExamResult(null);
@@ -2629,7 +2665,9 @@ function HomeScreen({
   const goalReached = state.today.xp >= state.dailyGoal;
   const menitHariIni = Math.floor(state.today.seconds / 60);
   const menitTercapai = dailyTargetReached(state);
-  const menitPct = Math.min(100, Math.round((state.today.seconds / (state.dailyMinutes * 60)) * 100));
+  // r62: persen dari menit utuh yang tampil, supaya 10/30 = 33%
+  // dan 20/30 = 67%, bukan persen detik yang tak terlihat.
+  const menitPct = Math.min(100, Math.round((menitHariIni / state.dailyMinutes) * 100));
   const apiMenyala = menitTercapai && state.lastStudy === todayKey();
   const doneCount = Object.keys(state.completed).length;
   const lesson = step.kind === "review" ? nextLesson(state) : step.lesson;
@@ -2638,7 +2676,6 @@ function HomeScreen({
   // Nomor pelajaran dari POSISI, bukan jumlah selesai: pelajaran jauh
   // yang pernah selesai tidak boleh membuat Beranda bilang "ke-11"
   // padahal bintangnya di peta pelajaran ke-1.
-  const nomorPelajaran = Math.min(core.total, pos.coreIndex - pos.start + 1);
   const kindLabel = step.kind === "review" ? "Review ingatan"
     : step.kind === "ulangan" ? "Ulangan gugus"
     : step.kind === "evaluasi" ? "Ujian tahap"
@@ -2653,7 +2690,7 @@ function HomeScreen({
     : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
     : step.kind === "evaluasi" ? "Kata, pola, dengar, baca, tulis, ucap · lulus 70 membuka tahap berikutnya"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
-    : step.kind === "kata" ? "Baca cerita → dengar-tirukan → tulis & ucapkan dari ingatan → ngobrol"
+    : step.kind === "kata" ? "Baca cerita → tulis kata → ucapkan → ngobrol"
     : step.kind === "writing" ? "Contoh & rumus → tulis sendiri → perbaiki → tulis ulang"
     : "Mulutmu yang dilatih, bukan cuma jarimu";
 
@@ -2699,7 +2736,7 @@ function HomeScreen({
           {step.kind === "evaluasi"
             ? `Gerbang ganti tahap · belum lulus boleh coba lagi, tanpa hukuman`
             : step.kind === "lesson"
-            ? `Pelajaran ke-${nomorPelajaran} dari ${core.total} · bintang "Kamu di sini" di Peta Kursus`
+            ? `${core.done}/${core.total} pelajaran jalur selesai · bintang "Kamu di sini" di Peta Kursus`
             : pos.finished
               ? `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`
               : `Sesudah langkah ini: ${pos.lesson.title} · bintangnya sudah terbuka di Peta`}
@@ -2716,7 +2753,7 @@ function HomeScreen({
           </span>
           <div className="min-w-0 flex-1">
             <p className="flex items-baseline justify-between gap-2 font-display text-[13px] font-bold leading-tight tracking-tight [@media(min-height:741px)]:text-[15px] [@media(min-height:741px)]:tracking-normal">
-              <span className="min-w-0 truncate">{state.streak > 0 ? `Streak ${state.streak} hari` : "Api belum menyala"}</span>
+              <span className="min-w-0 whitespace-nowrap">{state.streak > 0 ? `Streak ${state.streak} hari` : "Belum menyala"}</span>
               <span className="shrink-0">{menitTercapai ? `${menitHariIni} mnt · target ${state.dailyMinutes} tercapai` : `${menitHariIni}/${state.dailyMinutes} mnt`}</span>
             </p>
             <div
@@ -2732,15 +2769,15 @@ function HomeScreen({
                 style={{ width: `${Math.max(menitPct, state.today.seconds > 0 ? 4 : 0)}%`, background: menitTercapai ? "#ff9600" : "var(--accent)" }}
               />
             </div>
-            <p className="mt-0.5 truncate text-[13px] font-semibold leading-tight text-[var(--dim)]">
+            <p className="mt-0.5 text-[12px] font-semibold leading-tight text-[var(--dim)]">
               {menitTercapai
                 ? "Target tercapai, api menyala"
                 : apiMenyala
                   ? "Api menyala"
                   : state.today.seconds > 0
-                    ? `Kurang ${Math.max(1, state.dailyMinutes - menitHariIni)} mnt lagi`
-                    : "Belum mulai hari ini"}
-              {" · "}{goalReached ? `${state.today.xp} XP hari ini · target ${state.dailyGoal} tercapai` : `${state.today.xp}/${state.dailyGoal} XP`}
+                    ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi`
+                    : "Belum mulai"}
+              {" · "}{goalReached ? `${state.today.xp} XP hari ini · target ${state.dailyGoal} tercapai` : `${state.today.xp}/${state.dailyGoal} XP hari ini`}
             </p>
           </div>
           <button
@@ -2785,12 +2822,12 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[#eef2ff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[var(--surface2)] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
           style={{ borderBottomColor: "#4338ca" }}
         >
           <BiboAvatar size={34} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[#312e81] [@media(min-height:741px)]:text-[15px]">Public Speaking</span>
+            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[var(--text)] [@media(min-height:741px)]:text-[15px]">Public Speaking</span>
             <span className="block text-[12px] font-bold leading-tight text-[#4338ca]">bareng Bibo</span>
           </span>
         </a>
@@ -2799,12 +2836,12 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
-          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[#f3efff] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[var(--surface2)] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
           style={{ borderBottomColor: "#6d28d9" }}
         >
           <SakaAvatar size={34} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[#4c1d95] [@media(min-height:741px)]:text-[15px]">Psikologi</span>
+            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[var(--text)] [@media(min-height:741px)]:text-[15px]">Psikologi</span>
             <span className="block text-[12px] font-bold leading-tight text-[#6d28d9]">bareng Saka</span>
           </span>
         </a>
@@ -3086,7 +3123,7 @@ function CourseScreen({
           <p className="font-semibold leading-snug">
             {pos.finished
               ? "Kamu sudah naik sampai atas! Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.coreIndex - pos.start + 1)} dari ${pos.total}. Yang selesai di bawahmu, tujuan berikutnya di atas.`}
+              : `${coreProgress(state).done}/${pos.total} pelajaran jalur selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
           </p>
         </SpeechRow>
       </div>
@@ -3303,11 +3340,11 @@ function CourseScreen({
                   {stageComplete ? <Check size={19} strokeWidth={3} /> : stageNumber}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-display text-[15px] font-bold leading-tight">{stage}</h3>
+                  <h3 className="font-display text-[15px] font-bold leading-tight">{stage}</h3>
                   <p className="mt-0.5 line-clamp-2 text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
                 </div>
                 <span className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-[12px] font-black">
-                  {stageDone}/{nodes.length} langkah tahap ini
+                  {stageDone}/{nodes.length} langkah
                 </span>
               </div>
               <div
@@ -3326,6 +3363,16 @@ function CourseScreen({
               <p className="mt-1 flex items-center gap-1 text-[12px] font-bold">
                 <ArrowUp size={14} aria-hidden="true" /> {stageStatus}
                 {stageNumber > 1 ? ` · Masuk tahap ini lewat Ujian Tahap ${stageNumber - 1} dulu` : ""}
+                {(() => {
+                  const ujian = nodes.find(({ node }) => node.kind === "checkpoint"
+                    && node.checkpoint.kind === "evaluasi");
+                  if (!ujian) return "";
+                  const sisa = nodes.filter(({ node }) => node.kind === "lesson"
+                    && !state.completed[node.id]).length;
+                  return stageExamPassed(state, ujian.node.kind === "checkpoint" ? ujian.node.checkpoint : ujian.node.lesson as never)
+                    ? ` · ${ujian.node.kind === "checkpoint" ? ujian.node.checkpoint.title : ""} sudah lulus`
+                    : ` · ${ujian.node.kind === "checkpoint" ? ujian.node.checkpoint.title : ""}: ${sisa} pelajaran lagi, lulus skor 70`;
+                })()}
               </p>
             </div>
           </section>
@@ -4331,7 +4378,6 @@ function TutorScreen({
   useEffect(() => () => micStopRef.current?.(), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const [failedText, setFailedText] = useState("");
-  const [via, setVia] = useState<"gemini" | "builtin" | "server" | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboardInset();
   const level = cefrEstimate(state);
@@ -4348,13 +4394,12 @@ function TutorScreen({
         history: messages.slice(-6).map((m) => ({ role: m.role, text: m.text.slice(0, 300) })),
       }),
     onSuccess: (data, message) => {
-      setVia(data.via);
       setMessages((prev) => [...prev, data.message]);
       if (data.ok) {
         setFailedText("");
         onChatted();
       } else {
-        // AI/koreksi gagal: pesan tersimpan, tapi tidak ada XP.
+        // AI gagal di server: pesan tersimpan, tapi tidak ada XP.
         setFailedText(message);
       }
     },
@@ -4418,7 +4463,6 @@ function TutorScreen({
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--dim)]">
           Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
-          {via === "builtin" && " Mode koreksi pola di website ini (bukan AI)."}
         </p>
         {messages.length > 0 && !confirmClear && (
           <button
@@ -5122,6 +5166,34 @@ function ProfileScreen({
           ))}
         </div>
 
+        <p className="mt-5 font-display font-bold">Soal bicara</p>
+        <p className="text-sm font-semibold text-[var(--dim)]">
+          Pilih sejak awal. Ketik saja dinilai sebagai latihan ketik,
+          bukan kelancaran bicara. Mati berarti soal bicara dilewati
+          otomatis dan dinyatakan dilewati, bukan dipuji.
+        </p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Pilihan soal bicara">
+          {([
+            { id: "bicara", label: "Bicara" },
+            { id: "ketik", label: "Ketik saja" },
+            { id: "mati", label: "Matikan" },
+          ] as const).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={state.speakingMode === m.id}
+              onClick={() => onUpdate((s) => ({ ...s, speakingMode: m.id }))}
+              className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
+                state.speakingMode === m.id
+                  ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                  : "border-[var(--border)] bg-[var(--surface)]"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
         <h3 className="mt-6 border-t-2 border-[var(--border)] pt-4 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
           Tampilan &amp; Suara
         </h3>
@@ -5270,7 +5342,9 @@ function ProfileScreen({
       <section className="mt-4 eq-card p-4" aria-label="Cadangan progres dan versi aplikasi">
         <h3 className="font-display text-lg font-bold">Cadangan Progres</h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Progres tersimpan di aplikasi/browser ini. Ganti HP atau browser bisa berarti mulai dari nol, jadi export cadangan secara berkala.
+          Progres tersimpan di aplikasi/browser ini. Ganti HP atau
+          browser bisa berarti mulai dari nol, jadi export cadangan
+          secara berkala.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
@@ -5342,12 +5416,15 @@ function ProfileScreen({
         </p>
       </section>
 
+      {/* Pengaturan lanjutan: kunci rahasia AI tidak tampil terbuka
+          dan tidak mengganggu pelajar pemula. */}
       <details className="mt-4 eq-card p-4" aria-label="Pengaturan lanjutan AI">
         <summary className="cursor-pointer font-display text-lg font-bold">
           Pengaturan lanjutan AI (opsional)
         </summary>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Pemula boleh melewati bagian ini. Qori tetap bisa dipakai tanpa kunci sendiri.
+          Pemula boleh melewati bagian ini. Qori tetap bisa dipakai
+          tanpa kunci sendiri.
         </p>
         <Suspense fallback={<ScreenLoading />}><GeminiSettings onToast={onToast} /></Suspense>
       </details>
@@ -5378,7 +5455,7 @@ function ProfileScreen({
             <Mascot size={80} mood="sad" className="mx-auto" />
             <h3 className="mt-2 font-display text-xl font-bold">Reset semua progres?</h3>
             <p className="mt-1 font-semibold text-[var(--dim)]">
-              XP, streak, koin, bintang, pencapaian, riwayat chat, dan riwayat speaking akan hilang dan kamu mulai dari nol. API key tersimpan tidak ikut dihapus (hapus terpisah di AI Connection bila mau).
+              XP, streak, koin, bintang, pencapaian, riwayat chat, dan riwayat speaking akan hilang dan kamu mulai dari nol. Kunci rahasia AI tersimpan tidak ikut dihapus (hapus terpisah di Pengaturan lanjutan AI bila mau).
               Tindakan ini tidak bisa dibatalkan.
             </p>
             <div className="mt-4 grid gap-2">
@@ -5419,11 +5496,13 @@ function ProfileScreen({
 // baru (maksimal 6, dengan bunyinya), penjelasan ringkas, satu tombol.
 
 function LessonIntro({
-  lesson, done, boost, onClose, onStart,
+  lesson, done, boost, initialPhase, onPhase, onClose, onStart,
 }: {
   lesson: FlatLesson;
   done: boolean;
   boost: boolean;
+  initialPhase: number;
+  onPhase: (phase: number) => void;
   onClose: () => void;
   onStart: () => void;
 }) {
@@ -5432,7 +5511,12 @@ function LessonIntro({
   // tidak lagi grid daftar hafalan (r40): kata tampil sebagai
   // penopang di bawah kalimat/dialog/bacaan tempat kata itu dipakai,
   // didengar dan ditirukan di dalam kalimatnya.
-  const [langkah, setLangkah] = useState(0);
+  const [langkah, setLangkahState] = useState(
+    Math.min(2, Math.max(0, initialPhase)));
+  const setLangkah = (phase: number) => {
+    setLangkahState(phase);
+    onPhase(phase);
+  };
   const vocab = lesson.vocab;
   const examples = lesson.examples;
   // r18: pelajaran yang membuka pola baru punya langkah Rumus sendiri —
@@ -5549,6 +5633,9 @@ function LessonIntro({
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
                 Sesudah ini: baca cerita dan kalimatnya, kata baru hidup di dalamnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
+                Bintang: 3 bila skor 90+, 2 bila 70+, 1 bila selesai di bawah 70;
+                soal bicara dilewati berarti belum berbintang. Skor dihitung
+                dari semua soal, termasuk yang dilewati.
                 {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
               </p>
             </>
@@ -5666,6 +5753,9 @@ function LessonIntro({
                               onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
                               className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
                             >
+                              {["red","blue","green","yellow","black","white","orange","pink","purple","brown","grey","gray"].includes(w.en.toLowerCase()) && (
+                                <span aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 rounded-full border border-black/25 align-[-2px]" style={{ background: w.en.toLowerCase() }} />
+                              )}
                               {w.en}
                               <span className="font-semibold text-[var(--dim)]">
                                 {" "}{pronounceGuide(w.en)} = {w.id}
@@ -5705,6 +5795,9 @@ function LessonIntro({
                                 group.example, cefrRate(lesson.unit.cefr))}
                               className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
                             >
+                              {["red","blue","green","yellow","black","white","orange","pink","purple","brown","grey","gray"].includes(w.en.toLowerCase()) && (
+                                <span aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 rounded-full border border-black/25 align-[-2px]" style={{ background: w.en.toLowerCase() }} />
+                              )}
                               {w.en}
                               <span className="font-semibold text-[var(--dim)]">
                                 {" "}{pronounceGuide(w.en)} = {w.id}

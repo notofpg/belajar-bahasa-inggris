@@ -59,6 +59,7 @@ type Props = {
   /** r57: bisu musik kecil di kepala pelajaran (spec desain layar soal). */
   musicOn?: boolean;
   onToggleMusic?: () => void;
+  speakingMode?: "bicara" | "ketik" | "mati";
 };
 
 /**
@@ -140,14 +141,21 @@ function BarisBicara({
 }
 
 export function LessonRunner({
-  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic,
+  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic, speakingMode = "bicara",
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
   // r61: bila ada progres tersimpan, sesi dibuka persis di soal dan
   // jawaban terakhir, bukan dari awal.
   const awal = initialProgress && initialProgress.queue.length > 0
     ? initialProgress : null;
-  const [queue, setQueue] = useState<Exercise[]>(awal?.queue ?? exercises);
+  const [queue, setQueue] = useState<Exercise[]>(() => {
+    const base = awal?.queue ?? exercises;
+    if (speakingMode !== "ketik") return base;
+    return base.map((e) => e.type === "speaking"
+      ? { ...e, type: "typing" as const,
+          instruction: `Latihan ketik: ${e.instruction}` }
+      : e);
+  });
   const [index, setIndex] = useState(awal?.index ?? 0);
   const [selected, setSelected] = useState<string>(awal?.selected ?? "");
   const [typed, setTyped] = useState(awal?.typed ?? "");
@@ -185,6 +193,7 @@ export function LessonRunner({
   const [ajarTerbuka, setAjarTerbuka] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [teksSuara, setTeksSuara] = useState(false);
+  const [peringatanTeks, setPeringatanTeks] = useState(false);
   const [suaraGagal, setSuaraGagal] = useState(false);
   // r60 A1: suara perangkat diam -> suara AI disiapkan sebagai
   // cadangan. Transkrip tetap tertutup sampai pengguna sendiri
@@ -238,6 +247,7 @@ export function LessonRunner({
     setAjarTerbuka(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setTeksSuara(false);
+    setPeringatanTeks(false);
     setSuaraGagal(false);
     setSuaraAiMenyiapkan(false);
     suaraTokenRef.current += 1;
@@ -276,7 +286,7 @@ export function LessonRunner({
   const canCheck =
     ex.type === "builder" ? built.length === (ex.words?.length ?? 0) && built.length > 0
     : ex.type === "typing" ? typed.trim().length > 0
-    : ex.type === "speaking" ? (transcript.trim().length > 0 || typed.trim().length > 0)
+    : ex.type === "speaking" ? (speakingMode === "mati" || transcript.trim().length > 0 || typed.trim().length > 0)
     : ex.type === "match" ? false
     : selected.length > 0;
 
@@ -293,6 +303,21 @@ export function LessonRunner({
     const finalCorrect = helped ? false : correct;
     const rec: AnswerRecord = { exercise: ex, correct: finalCorrect, skipped, retry: isRetry, given };
     setRecords((r) => [...r, rec]);
+    // r62 volume: 3 benar beruntun bentuk yang sama -> satu soal
+    // sejenis berikutnya dilewati (uji cepat), materi lain tetap.
+    if (finalCorrect && !exam && !isRetry) {
+      const riwayat = [...records, rec].filter((r) => !r.retry);
+      const tiga = riwayat.slice(-3);
+      if (tiga.length === 3 && tiga.every((r) => r.correct
+        && r.exercise.type === ex.type && r.exercise.tag === ex.tag)) {
+        setQueue((q) => {
+          const at = q.findIndex((e, i) => i > index
+            && e.type === ex.type && e.tag === ex.tag
+            && !e.id.endsWith("-retry"));
+          return at < 0 ? q : q.filter((_, i) => i !== at);
+        });
+      }
+    }
     onAnswer(rec);
     setFeedback({ correct: finalCorrect, skipped, helped, note });
     correct = finalCorrect;
@@ -321,6 +346,10 @@ export function LessonRunner({
 
   function check() {
     if (!ex || feedback) return;
+    if (ex.type === "speaking" && speakingMode === "mati") {
+      record(false, true, "", "Soal bicara dimatikan di Pengaturan, jadi dilewati dan belum dinilai.");
+      return;
+    }
     if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer), false, builtSentence);
     // r54: isian satu kata menerima kalimat penuh yang benar juga.
     // r60 A3: jawaban lain yang wajar secara makna diterima juga
@@ -538,9 +567,11 @@ export function LessonRunner({
   const guide: GuideId =
     ex.type === "grammar" || ex.type === "fill" || ex.type === "reading" || isVerbSession
       ? "teacher"
-      : ex.type === "vocab" || ex.type === "match" || ex.type === "listening"
-        ? "friend"
-        : "qori";
+      : ex.type === "listening" && ex.speaker
+        ? ex.speaker
+        : ex.type === "vocab" || ex.type === "match" || ex.type === "listening"
+          ? "friend"
+          : "qori";
   const showGuideHeader = ex.type !== "conversation" && ex.type !== "speaking";
   const speaker: GuideId = ex.speaker ?? "friend";
   // r25: "Dengarkan soal" hanya membaca bagian bahasa Inggrisnya.
@@ -868,7 +899,7 @@ export function LessonRunner({
                           : "Menyiapkan suara…"
                       : ex.tag === "ujian-unit1"
                         ? "Ketuk tombol biru, dengarkan perkenalan teman barumu, lalu jawab."
-                        : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, ${ex.langkah === 8 ? "pilih kalimat yang kamu dengar" : "pilih artinya"}.`}
+                        : `Ketuk tombol biru, dengarkan ${GUIDE_INFO[guide].name}, ${ex.langkah === 8 ? "pilih kalimat yang kamu dengar" : "pilih artinya"}.`}
                 </p>
               )}
               {teksSuara && ex.speakText ? (
@@ -898,6 +929,7 @@ export function LessonRunner({
                     type="button"
                     aria-label="Suara tidak bunyi? Lihat tulisannya"
                     onClick={() => {
+                      if (!peringatanTeks) { setPeringatanTeks(true); return; }
                       // Membuka tulisan sebelum menjawab = dibantu,
                       // jujur dicatat belum bisa sendiri (r60 A1).
                       setDibantu(true);
@@ -905,7 +937,9 @@ export function LessonRunner({
                     }}
                     className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--dim)]"
                   >
-                    Lihat tulisannya
+                    {peringatanTeks
+                      ? "Yakin? Ini dicatat dibantu, belum bisa sendiri. Ketuk lagi untuk lihat."
+                      : "Lihat tulisannya"}
                   </button>
                 ) : null}
               </div>
@@ -1139,7 +1173,13 @@ export function LessonRunner({
               </SpeechRow>
             </div>
             <div className="mt-2">
-              {canSpeak ? (
+              {speakingMode === "mati" ? (
+                <p className="mt-4 rounded-2xl bg-[var(--surface2)] px-4 py-3 text-center font-semibold" role="status">
+                  Soal bicara dimatikan di Pengaturan. Ketuk Periksa untuk
+                  melewatinya — dinyatakan dilewati dan belum dinilai,
+                  tanpa pujian dan tanpa bintang.
+                </p>
+              ) : canSpeak ? (
                 <div className="mt-3 flex flex-col items-center gap-2">
                   <button
                     type="button"
@@ -1177,7 +1217,7 @@ export function LessonRunner({
                   Mikrofon tidak tersedia di browser ini. Ini jadi latihan ketik: ucapkan lantang untuk dirimu, lalu ketik untuk memeriksa kalimatnya. Kelancaran bicara tidak dinilai dari ketikan.
                 </p>
               )}
-              {(!canSpeak || micError) && (
+              {speakingMode !== "mati" && (!canSpeak || micError) && (
               <label className="mt-3 block">
                 <span className="sr-only">Ketik kalimat yang kamu ucapkan</span>
                 <input
@@ -1306,7 +1346,7 @@ export function LessonRunner({
                   }`}
                   aria-hidden="true"
                 >
-                  {exam || feedback.correct || feedback.helped ? <Check size={16} strokeWidth={3.5} /> : <X size={16} strokeWidth={3.5} />}
+                  {feedback.helped ? <Lightbulb size={16} strokeWidth={3} /> : exam || feedback.correct ? <Check size={16} strokeWidth={3.5} /> : <X size={16} strokeWidth={3.5} />}
                 </span>
               </div>
               <div className="min-w-0 flex-1">
@@ -1317,7 +1357,7 @@ export function LessonRunner({
                 <p className={`font-display text-xl font-bold leading-tight ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam
                     ? feedback.skipped ? "Dilewati, tidak apa-apa." : "Jawaban tercatat."
-                    : feedback.skipped ? "Dilewati — belum dinilai." : feedback.helped ? "Bagus, jujur itu hebat." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}
+                    : feedback.skipped ? "Dilewati — belum dinilai." : feedback.helped ? "Dibantu — belum sendiri." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}
                 </p>
                 <p className={`font-semibold leading-snug ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam

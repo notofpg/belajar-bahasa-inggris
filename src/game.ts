@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r61";
+export const APP_VERSION = "2026.12.24-r62";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -185,6 +185,11 @@ export type GameState = {
    * data JSON tervalidasi dangkal agar tidak ada impor melingkar.
    */
   activeSession: ActiveSessionSnapshot | null;
+  /** r62: fase pengantar pelajaran tersimpan persis (Penjelasan/
+   * Rumus/Cerita & kata), muat ulang tidak kembali ke awal. */
+  activeIntro: { lessonId: string; phase: number } | null;
+  /** r62: pilihan bicara sejak awal: bicara / ketik saja / mati. */
+  speakingMode: "bicara" | "ketik" | "mati";
 };
 
 export type ActiveSessionSnapshot = {
@@ -287,6 +292,8 @@ export function defaultState(): GameState {
     translations: {},
     lastReviewGate: -1,
     activeSession: null,
+    activeIntro: null,
+    speakingMode: "bicara",
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -666,6 +673,14 @@ export function normalizeState(raw: unknown): GameState {
         updatedAt: clampInt(a.updatedAt, 0, Date.now() + 86400000, 0),
       };
     })(),
+    activeIntro: (() => {
+      const a = asRecord(r.activeIntro);
+      const lessonId = asString(a.lessonId, 60);
+      if (!knownLessons.has(lessonId)) return null;
+      return { lessonId, phase: clampInt(a.phase, 0, 2, 0) };
+    })(),
+    speakingMode: r.speakingMode === "ketik" || r.speakingMode === "mati"
+      ? r.speakingMode : "bicara",
   };
 }
 
@@ -941,8 +956,13 @@ export function courseSequence(): CourseNode[] {
   const out: CourseNode[] = [];
   CORE_PATH.forEach((lesson, coreIndex) => {
     for (const checkpoint of checkpointsAt(lesson.id)) {
+      // r62: Ujian Tahap tampil di wilayah tahap yang DIUJI, bukan
+      // tahap berikutnya (Ujian Tahap 1 di Tahap 1).
+      const stageUjian = checkpoint.kind === "evaluasi" && checkpoint.range
+        ? coreStageOf(CORE_PATH[checkpoint.range[1] - 1]?.id ?? lesson.id)
+        : coreStageOf(lesson.id);
       out.push({ kind: "checkpoint", id: checkpoint.id, coreIndex, checkpoint,
-        lesson, stage: coreStageOf(lesson.id) });
+        lesson, stage: stageUjian });
     }
     out.push({ kind: "lesson", id: lesson.id, coreIndex, lesson,
       stage: coreStageOf(lesson.id) });

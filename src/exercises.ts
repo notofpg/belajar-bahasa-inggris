@@ -1278,7 +1278,7 @@ function rumusIsianExercise(r: Rumus, lesson: FlatLesson, id: string): Exercise 
 }
 
 function rumusBuatExercise(
-  r: Rumus, lesson: FlatLesson, id: string, which = 0,
+  r: Rumus, lesson: FlatLesson, id: string, which = 0, ujian = false,
 ): Exercise {
   // r60 A2: target buat kalimat Tahap 1 hanya memakai kata yang
   // sudah diajarkan (dulu "She eats bread" sebelum bread dibuka).
@@ -1296,8 +1296,14 @@ function rumusBuatExercise(
   ) ?? r.contoh[0];
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
-    instruction: `Pakai rumus ${r.judul}: buat kalimat Inggrisnya`,
-    ajar: `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${contoh?.en}" = "${contoh?.id}". Tiru pola contoh itu untuk kalimat di bawah.`,
+    // r62: di ujian judul/pola rumus tidak ditampilkan — judul
+    // seperti "how many" membocorkan jawaban soal pertama.
+    instruction: ujian
+      ? "Buat kalimat Inggrisnya dari ingatan"
+      : `Pakai rumus ${r.judul}: buat kalimat Inggrisnya`,
+    ajar: ujian
+      ? "Ini ujian: pakai pola yang sudah kamu pelajari di tahap ini. Kalau lupa, tombol Bantuan ada, tapi dicatat dibantu."
+      : `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${contoh?.en}" = "${contoh?.id}". Tiru pola contoh itu untuk kalimat di bawah.`,
     prompt: item.id,
     answer: item.en,
     speakText: item.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -1367,7 +1373,7 @@ export function teacherTestExercises(
   let rumusBuatMasuk = 0;
   for (const [i, r] of shuffle(rumusList, rand).entries()) {
     if (rumusBuatMasuk >= nRumus) break;
-    const ex = rumusBuatExercise(r, lessonOf(r), `t${out.length}`, i + (evaluasi ? 1 : 0));
+    const ex = rumusBuatExercise(r, lessonOf(r), `t${out.length}`, i + (evaluasi ? 1 : 0), evaluasi);
     if (ambil(ex.answer)) {
       out.push(ex);
       rumusBuatMasuk++;
@@ -1499,8 +1505,16 @@ export function kataFrekuensiWords(cp: TeacherCheckpoint): BankWord[] {
       (cp.freqIndex + 1) * KATA_PER_CHECKPOINT);
   }
   const level = cp.level ?? "A1";
+  // r62: kata cuaca/waktu kini diajarkan di pelajaran inti Tahap 1,
+  // tetapi kolam sesi kata lama tidak boleh bergeser (cerita dan
+  // progres lama harus tetap pas), jadi kata-kata itu tetap di kolam.
+  const diajarkanLebihDulu = new Set([
+    "rain", "sun", "cloud", "wind", "hot", "cold", "evening",
+    "o'clock", "half past", "minute", "clock",
+  ]);
   const coreVocab = new Set(
-    CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+    CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase()))
+      .filter((w) => !diajarkanLebihDulu.has(w)));
   const seen = new Set<string>();
   const pool = BANK_WORDS.filter((w) => {
     const key = w.en.toLowerCase();
@@ -1641,6 +1655,8 @@ export function kataFrekuensiExercises(
   const tulis: Exercise[] = words.map((w) => {
     const sent = cerita.sentences.find(([en]) => textContainsWord(en, w.en))
       ?? [w.example, w.exampleId] as [string, string];
+    const konteksAsing = taughtCerita.size > 0
+      && unknownEnglishTokens(sent[0], taughtCerita, [w.en]).length > 0;
     const bunyi = pronounceGuide(w.en);
     const caraBaca = bunyi.toLowerCase() === w.en.toLowerCase()
       ? "" : ` Dibaca: ${bunyi}.`;
@@ -1651,9 +1667,11 @@ export function kataFrekuensiExercises(
       ajar: w.id.toLowerCase() === wordFormInSentence(sent[0], w.en)
         ? `Kata yang hilang bunyinya mirip bahasa Indonesia.${caraBaca} Ingat kalimat ceritanya, lalu tulis ejaan Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`
         : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
-      prompt: `${blankWordInSentence(sent[0], w.en)} (${sent[1]})`,
-      answer: wordFormInSentence(sent[0], w.en),
-      speakText: sent[0], speakRate: rate,
+      prompt: konteksAsing
+        ? `____ (${w.id})`
+        : `${blankWordInSentence(sent[0], w.en)} (${sent[1]})`,
+      answer: konteksAsing ? w.en : wordFormInSentence(sent[0], w.en),
+      speakText: konteksAsing ? w.en : sent[0], speakRate: rate,
       explain: `"${w.en}" artinya "${w.id}".${caraBaca} Kalimat lengkap: "${sent[0]}" (${sent[1]})${w.v2 ? ` Bentuknya: ${w.en} (sekarang) → ${w.v2} (kemarin) → ${w.v3} (sudah/pernah).` : ""}`,
       mistakeEn: w.en, mistakeId: w.id,
     };
@@ -1715,13 +1733,13 @@ export function kataFrekuensiExercises(
   // Diselang-seling supaya ada jeda ingatan di dalam sesi: cerita,
   // tirukan separuh, tulis separuh, tirukan sisanya, tulis sisanya,
   // ucapkan semua dari ingatan, lalu ngobrol dan menulis.
+  // r62 volume: 19 -> 13 soal. Semua 8 kata tetap ditulis; kalimat
+  // cerita tidak lagi ditirukan 4x lalu diucapkan 4x yang sama.
+  void tirukan;
   return [
     baca,
-    ...tirukan.slice(0, 2),
-    ...tulis.slice(0, 4),
-    ...tirukan.slice(2),
-    ...tulis.slice(4),
-    ...ucapkan,
+    ...tulis,
+    ...ucapkan.slice(0, 2),
     percakapan,
     menulis,
   ].map((ex, i) => ({ ...ex, id: `k${i}` }));
@@ -1957,6 +1975,7 @@ export function unit1ListeningExercises(): Exercise[] {
     type: "listening" as const,
     ajar: "Dengar perkenalan Emma tanpa teks. Ketuk tombol biru besar untuk dengar, boleh berkali-kali. Kalau suaranya tidak keluar, ketuk Lihat tulisannya.",
     speakText: intro, speakRate: cefrRate("A1"),
+    speaker: "tourist" as const,
     lessonId: "u1l3",
   };
   return [
@@ -2247,9 +2266,8 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
   const koreksi = indonesianErrorExercise(lesson, rand, "e6");
   const tulisKata = vocabTypingExerciseFor(
     lesson, pickVocabWithContext(lesson, rand, used), "e7");
-  const tulisLagi = lesson.unit.cefr === "A1" || lesson.index % 3 === 0
-    ? vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e8")
-    : typingExercise(lesson, rand, "e8", used);
+  // r62 volume: satu tulis kata cukup; produksi kedua adalah
+  // rumusBuat/penutup, bukan pengulangan bentuk yang sama.
   const ucapKata = koreksi
     ? null
     : vocabSpeakingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e9");
@@ -2294,7 +2312,7 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
     shadow, dengar, pola, susun, konteks,
     ...(koreksi ? [koreksi] : []),
     ...(rumusIsian ? [rumusIsian] : []),
-    tulisKata, tulisLagi,
+    tulisKata,
     ...(ucapKata ? [ucapKata] : []),
     rumusBuat, penutup,
   ];
@@ -2649,7 +2667,7 @@ function bankExerciseFor(
     case "verb2":
       return { ...base, type: "grammar",
         instruction: "Pilih verb 2 (bentuk kemarin) yang benar",
-        ajar: `Verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah). Kata ini: "${word.en}" = "${word.id}".`,
+        ajar: `Verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah) atau sesudah be untuk pasif (was eaten, is broken). Kata ini: "${word.en}" = "${word.id}".`,
         prompt: `${word.en} (verb 1) -> ___ (verb 2, kemarin)`,
         answer: word.v2 as string,
         options: optionsFor(word.v2 as string,
@@ -3050,7 +3068,30 @@ export function readingSet(lessons: FlatLesson[]): Exercise[] {
  * tetap dijawab dari ingatan tanpa pilihan.
  */
 export function reviewExercises(items: SrsItem[]): Exercise[] {
-  const sorted = [...items].sort((a, b) => b.wrong - a.wrong || a.due - b.due).slice(0, 8);
+  const valid = items.filter((m) => {
+    const en = m.en.trim(); const id = m.id.trim();
+    if (!en || !id) return false;
+    // Kunci tidak bisa disimpulkan dari petunjuk: "I am" -> kunci
+    // "very happy"/"I am happy" tanpa kalimat sumber/blank.
+    if (/^(i am|i|you|he|she|we|they)$/i.test(en)
+      && /happy|senang/i.test(id)) return false;
+    if (m.type === "conversation") {
+      const lesson = ALL_LESSONS.find((l) => l.id === m.lessonId);
+      const cocok = lesson?.dialogue?.line === en
+        || ALL_LESSONS.some((l) => l.dialogue?.line === en);
+      if (!cocok) return false;
+    }
+    if (m.type === "reading") {
+      const lesson = ALL_LESSONS.find((l) => l.id === m.lessonId);
+      const cocok = lesson?.reading?.text === en
+        || ALL_LESSONS.some((l) => l.reading?.text === en);
+      if (!cocok) return false;
+    }
+    if (m.type === "grammar" && !/_{2,}|\.\.\.|sumber|kalimat/i.test(id)
+      && en.split(/\s+/).length > 4 && id.split(/\s+/).length < 3) return false;
+    return true;
+  });
+  const sorted = [...valid].sort((a, b) => b.wrong - a.wrong || a.due - b.due).slice(0, 8);
   return sorted.map((m, i) => {
     const lesson = ALL_LESSONS.find((l) => l.id === m.lessonId);
     const contextAnswer = m.type === "conversation" || m.type === "reading";
@@ -3106,18 +3147,19 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
         const akhirTahap: Record<string, number> = {
           A1: 20, A2: 40, B1: 58, B2: 71, C1: 81,
         };
-        const pool = lesson
+        const artiBersih = (x: string) => x.split("/")[0]?.trim() ?? x;
+        const pool = (lesson
           ? unitVocab(lesson).map((w) => w.id)
           : CORE_PATH.slice(0, akhirTahap[ctx.level] ?? 20)
-            .flatMap((l) => l.vocab.map((w) => w.id));
+            .flatMap((l) => l.vocab.map((w) => w.id))).map(artiBersih);
         return {
           ...base, type: "reading" as const, tag: "vocab-story",
           instruction: "Ulangan membaca: baca kalimatnya, lalu jawab",
           ajar: `Kata "${m.en}" muncul lagi di dalam kalimat${asal}. Baca konteksnya, jangan hafalkan katanya sendirian.`,
           prompt: `Apa arti "${m.en}" di kalimat ini?`,
           sub: ctx.example,
-          answer: m.id,
-          options: optionsFor(m.id, pool, rand),
+          answer: m.id.split("/")[0]?.trim() ?? m.id,
+          options: optionsFor(m.id.split("/")[0]?.trim() ?? m.id, pool, rand),
           speakText: ctx.example, speakRate: rate,
           explain: `"${m.en}" artinya "${m.id}". Kalimatnya: "${ctx.example}" (${ctx.exampleId})`,
         };
@@ -3141,11 +3183,23 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
       };
     }
     const speak = i % 2 === 1;
-    const answer = contextAnswer ? m.id : m.en;
+    const dialogueLesson = m.type === "conversation"
+      ? (lesson?.dialogue?.line === m.en
+        ? lesson
+        : ALL_LESSONS.find((l) => l.dialogue?.line === m.en))
+      : undefined;
+    const readingLesson = m.type === "reading"
+      ? (lesson?.reading?.text === m.en
+        ? lesson
+        : ALL_LESSONS.find((l) => l.reading?.text === m.en))
+      : undefined;
+    const answer = dialogueLesson?.dialogue?.answer
+      ?? readingLesson?.reading?.answer
+      ?? (contextAnswer ? m.id : m.en);
     const cue = contextAnswer
       ? m.en
       : m.type === "grammar"
-        ? `Petunjuk: ${m.id}`
+        ? `Kalimat sumber: ${m.id}`
         : m.id;
     const speaker = m.type === "conversation"
       ? lesson?.dialogue?.line === m.en
@@ -3161,7 +3215,11 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
         : "Ulangan: ketik bahasa Inggrisnya",
       ajar: `Ini materi yang sudah pernah kamu pelajari${lesson ? ` di pelajaran "${lesson.title}"` : ""}, muncul lagi supaya ingatanmu makin kuat. ${answer.includes(" ") ? petunjukKalimat(answer) : petunjukKata(answer)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
       prompt: cue,
-      sub: speak ? "Ucapkan dari ingatanmu, jangan membaca jawaban." : undefined,
+      sub: contextAnswer
+        ? "Kalimat sumbernya tertulis di atas. Jawab sesuai kalimat itu."
+        : speak
+          ? "Ucapkan dari ingatanmu, jangan membaca jawaban."
+          : "Kalimat Indonesianya tertulis di atas.",
       answer,
       speakText: answer,
       explain: contextAnswer
@@ -3197,11 +3255,11 @@ function verbExerciseFor(
     id,
     tag: "verb",
     ajar: bentuk
-      ? `Aturannya: verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah). Contoh polanya: ${verb.v1 === "eat" ? '"go" kemarin jadi "went", sudah pergi "have gone"' : '"eat" kemarin jadi "ate", sudah makan "have eaten"'}.`
-      : `Kata kerja "${verb.v1}" dipakai di kalimat: "${verb.example}" = "${verb.exampleId}". Ingat: verb 1 sekarang/biasa, verb 2 kemarin, verb 3 sesudah have/has (sudah/pernah).`,
+      ? `Aturannya: verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah) atau sesudah be untuk pasif (was eaten, is broken). Contoh polanya: ${verb.v1 === "eat" ? '"go" kemarin jadi "went", sudah pergi "have gone"' : '"eat" kemarin jadi "ate", sudah makan "have eaten"'}.`
+      : `Kata kerja "${verb.v1}" dipakai di kalimat: "${verb.example}" = "${verb.exampleId}". Ingat: verb 1 sekarang/biasa, verb 2 kemarin, verb 3 sesudah have/has (sudah/pernah) atau sesudah be untuk pasif (was eaten, is broken).`,
     explain:
       `${verb.v1} → ${verb.v2} → ${verb.v3} artinya "${verb.id}". ` +
-      `Verb 1 untuk sekarang/biasa, verb 2 untuk kemarin, verb 3 untuk sudah/pernah (have + verb 3).`,
+      `Verb 1 untuk sekarang/biasa, verb 2 untuk kemarin, verb 3 untuk sudah/pernah (have/has + verb 3) dan pasif (be + verb 3: was eaten, is broken).`,
     mistakeEn: verb.v1,
     mistakeId: `${verb.id} · ${verb.v1} → ${verb.v2} → ${verb.v3}`,
   };
@@ -3313,16 +3371,18 @@ function verbExerciseFor(
       };
     }
     case "have-benar": {
-      // Benar vs salah: setelah have harus verb 3, bukan verb 2.
-      const wrongForm = verb.v2 !== verb.v3 ? verb.v2 : verb.v1;
-      const correct = `I have ${verb.v3}.`;
-      const wrong = `I have ${wrongForm}.`;
+      // r62: kuis benar-benar menguji have/has + verb 3 tanpa
+      // membocorkan bentuknya di prompt.
+      const pakaiHas = Number(id.replace(/\D/g, "")) % 2 === 1;
+      const subjek = pakaiHas ? "She has" : "I have";
+      const correct = `${subjek} ${verb.v3}.`;
       return {
-        ...base, type: "grammar",
-        instruction: "Kalimat mana yang benar?",
-        prompt: `Sudah/pernah = have + verb 3. Verb 3 dari "${verb.v1}" adalah "${verb.v3}".`,
-        answer: correct,
-        options: shuffle([correct, wrong], rand),
+        ...base, type: "fill",
+        instruction: "Lengkapi: sudah/pernah = have/has + verb 3",
+        prompt: `${subjek} ____. (${verb.v1} = ${verb.id})`,
+        sub: pakaiHas ? "She memakai has, bukan have." : "I memakai have, bukan has.",
+        answer: verb.v3,
+        options: optionsFor(verb.v3, [verb.v1, verb.v2, ...VERBS.map((x) => x.v3)], rand),
         speakText: correct, speakRate: 0.85,
       };
     }
@@ -3354,9 +3414,9 @@ export function verbExercises(count = 8, mode: VerbMode = "campuran"): Exercise[
   const chosen = shuffle(pool, rand).slice(0, count);
   const patterns: Record<VerbMode, VerbVariant[]> = {
     dasar: ["arti", "terjemah", "dengar", "ketik"],
-    bentuk: ["verb2", "verb3", "isi", "ketik2", "balik", "verb3", "verb2", "isi"],
+    bentuk: ["verb2", "verb3", "have-benar", "ketik2", "balik", "have-benar", "verb2", "isi"],
     kalimat: ["kalimat-benar", "isi", "verb2", "have-benar"],
-    campuran: ["verb2", "isi", "verb3", "arti", "ketik2", "dengar", "balik", "ucap"],
+    campuran: ["verb2", "isi", "have-benar", "arti", "ketik2", "dengar", "balik", "ucap"],
   };
   const pattern = patterns[mode];
   return chosen.map((verb, i) =>
@@ -3364,7 +3424,7 @@ export function verbExercises(count = 8, mode: VerbMode = "campuran"): Exercise[
 }
 
 const CONTRACTIONS: Record<string, string> = {
-  "i'm": "i am", "you're": "you are", "he's": "he is", "she's": "she is",
+  "i'm": "i am", "i'd": "i would", "you're": "you are", "he's": "he is", "she's": "she is",
   "it's": "it is", "we're": "we are", "they're": "they are",
   "i've": "i have", "we've": "we have", "you've": "you have", "they've": "they have",
   "i'll": "i will", "you'll": "you will", "he'll": "he will", "she'll": "she will",
@@ -3474,6 +3534,10 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
     || /^can i have\b/.test(awal);
   const diaTanpaGender = /\bdia\b/.test(prompt)
     && !/perempuan|laki-laki|wanita|pria/.test(prompt);
+  const konteksGigi = /gigi|mulut|dokter|tooth|teeth/.test(prompt)
+    || /\b(tooth|teeth)\b/.test(awal);
+  const konteksSore = /sore|afternoon|evening/.test(prompt)
+    || /\b(afternoon|evening)\b/.test(awal);
   let frontier = [awal];
   for (let putaran = 0; putaran < 3; putaran++) {
     const berikut: string[] = [];
@@ -3508,6 +3572,34 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
       if (!/sopan|please|tolong/.test(prompt)) {
         tambah(kalimat.replace(/ please$/, ""));
       }
+      // Please boleh di awal/akhir; artikel a/an/the boleh ikut
+      // atau tidak pada jawaban benda pendek (coin = a coin).
+      tambah(kalimat.replace(/^please /, ""));
+      if (!kalimat.startsWith("please ")) tambah(`please ${kalimat}`);
+      if (!kalimat.endsWith(" please")) tambah(`${kalimat} please`);
+      tambah(kalimat.replace(/\b(a|an|the) /g, ""));
+      if (kata.length <= 2) {
+        tambah(`a ${kalimat}`); tambah(`an ${kalimat}`); tambah(`the ${kalimat}`);
+      }
+      // Send me the photo = Please send the photo to me.
+      tambah(kalimat.replace(
+        /^(please )?send me (.+?)( please)?$/,
+        (_m, awalPlease: string, benda: string) =>
+          `${awalPlease ?? ""}send ${benda} to me`));
+      tambah(kalimat.replace(
+        /^(please )?send (.+?) to me( please)?$/,
+        (_m, awalPlease: string, benda: string) =>
+          `${awalPlease ?? ""}send me ${benda}`));
+      // I want to ... = I'd like to ... untuk keinginan sopan.
+      tambah(kalimat.replace(/\bi want to\b/g, "i would like to"));
+      tambah(kalimat.replace(/\bi would like to\b/g, "i want to"));
+      tambah(kalimat.replace(/\bwall clock\b/g, "clock"));
+      tambah(kalimat.replace(/\bclock\b/g, "wall clock"));
+      tambah(kalimat.replace(/\bgrandmother\b/g, "grandma"));
+      tambah(kalimat.replace(/\bgrandma\b/g, "grandmother"));
+      tambah(kalimat.replace(/\bsing a song\b/g, "sing songs"));
+      tambah(kalimat.replace(/\bsing songs\b/g, "sing a song"));
+      tambah(kalimat.replace(/\bsing song\b/g, "sing songs"));
       // Sapaan alami: Hello/Hi/Hey sama-sama benar untuk halo.
       if (konteksSapaan && /^(hello|hi|hey)$/.test(kalimat)) {
         tambah("hello"); tambah("hi"); tambah("hey");
@@ -3581,6 +3673,14 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         if (posisiVerb && w === "begin") ganti("start");
         if (posisiVerb && w === "finish") ganti("end");
         if (posisiVerb && w === "end") ganti("finish");
+        if ((posisiVerb || kata.length === 1) && w === "learn") ganti("study");
+        if ((posisiVerb || kata.length === 1) && w === "study") ganti("learn");
+        if (konteksGigi && w === "tooth") ganti("teeth");
+        if (konteksGigi && w === "teeth") ganti("tooth");
+        if (konteksGigi && w === "hurts") ganti("hurt");
+        if (konteksGigi && w === "hurt") ganti("hurts");
+        if (konteksSore && w === "afternoon") ganti("evening");
+        if (konteksSore && w === "evening") ganti("afternoon");
       });
     }
     frontier = berikut;
@@ -3666,6 +3766,37 @@ export function typingAnswerVerdict(ex: Exercise, given: string): TypingVerdict 
       };
     }
   }
+  // Kalimat lengkap yang memuat inti jawaban + keterangan tempat
+  // yang memang ada di soal Indonesia diterima, mis. kunci
+  // "She lives in a small village" dijawab "... near the river"
+  // untuk soal yang menyebut dekat sungai.
+  for (const target of targets) {
+    const inti = normalizeAnswer(target);
+    const prompt = `${ex.prompt} ${ex.instruction}`.toLowerCase();
+    const tambahanSah = [
+      [/sungai|river/, "near the river"],
+      [/sekolah|school/, "near the school"],
+      [/pasar|market/, "near the market"],
+    ] as const;
+    for (const [pola, tambahan] of tambahanSah) {
+      if (pola.test(prompt) && g === `${inti} ${tambahan}`) {
+        return {
+          correct: true, alternative: true, example,
+          note: `“${given.trim()}” juga wajar. Contoh lain: “${example}.”`,
+        };
+      }
+    }
+    if (inti.split(" ").length >= 4 && g.startsWith(`${inti} `)
+      && !/\b(not|never|no)\b/.test(g.slice(inti.length))
+      && g.slice(inti.length).trim().split(" ").length <= 5
+      && /^(near|in|on|at|with|today|tomorrow|every)\b/.test(
+        g.slice(inti.length).trim())) {
+      return {
+        correct: true, alternative: true, example,
+        note: `“${given.trim()}” juga wajar. Contoh lain: “${example}.”`,
+      };
+    }
+  }
   if (ex.openAnswerPrefixes && openAnswerMatches(given, ex.openAnswerPrefixes)) {
     return { correct: true, alternative: true, example };
   }
@@ -3704,7 +3835,11 @@ export function ringkasUmpanBalik(
   },
 ): string {
   const ekor = opts.retry ? " Soal ini muncul lagi di akhir sesi." : "";
-  if (opts.note) return `${opts.note}${ekor}`;
+  if (opts.note) {
+    const note = opts.note.replace(/\s+/g, " ").trim();
+    const satu = note.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? note;
+    return `${satu.length > 170 ? `${satu.slice(0, 167).trimEnd()}…` : satu}${ekor}`;
+  }
   if (opts.score) {
     const hilang = opts.score.missing.length > 0
       ? ` Belum terdengar: ${opts.score.missing.join(", ")}.`

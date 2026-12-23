@@ -65,7 +65,7 @@ export function VerbLab({
             {[
               { title: "Verb 1", when: "sekarang / biasa", example: "I go", sub: "Saya pergi" },
               { title: "Verb 2", when: "kemarin", example: "I went", sub: "Saya pergi kemarin" },
-              { title: "Verb 3", when: "sudah / pernah, setelah have/has", example: "I have gone", sub: "Saya sudah pergi" },
+              { title: "Verb 3", when: "sudah/pernah setelah have/has · pasif setelah be: was eaten, is broken", example: "I have gone", sub: "Saya sudah pergi" },
             ].map((row) => (
               <div key={row.title} className="flex items-center gap-3 py-2.5">
                 <span className="w-16 shrink-0 font-display text-lg font-bold text-[#a560d8]">{row.title}</span>
@@ -77,6 +77,11 @@ export function VerbLab({
               </div>
             ))}
           </section>
+          <p className="mt-2 text-sm font-semibold leading-snug text-[var(--dim)]">
+            Bentuk -ing sesudah am/is/are berarti sedang (I am learning).
+            Tapi -ing tidak selalu sedang: I like swimming = saya suka
+            berenang, Reading is fun = membaca itu menyenangkan.
+          </p>
 
           <h3 className="mt-6 font-display text-xl font-bold">Latihan Verb</h3>
           <div className="divide-y-2 divide-[var(--border)]">
