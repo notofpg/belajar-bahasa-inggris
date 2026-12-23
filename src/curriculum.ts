@@ -1924,12 +1924,16 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Cek fakta seperti BBC", desc: "Video BBC 6 menit: misinformasi, bukti, dan cara menanggapinya." },
   { id: "bicara-master", kind: "speaking", atLessonId: "u14l3", minutes: 8,
     title: "Bicara: diskusi & argumen", desc: "Latihan terakhir sebelum ujian akhir jalur guru." },
-  // ---- Ulangan gugus & Evaluasi tahap (r18) ----
+  // ---- Ulangan gugus (r18) & Ujian Tahap (r51) ----
   // Bukan ujian unit yang harus dicari di menu: datang sendiri di satu
   // pintu. Ulangan tiap 4-5 pelajaran inti (8 soal tanpa pilihan,
-  // langsung dibahas), Evaluasi di akhir tiap tahap (14 soal tanpa
-  // pilihan, hasil + pembahasan di akhir, lulus 70). Yang salah masuk
-  // SRS dan diulang lagi; tidak lulus tidak mengunci belajar.
+  // langsung dibahas). Ujian Tahap di perbatasan tiap tahap adalah
+  // GERBANG ganti tahap (permintaan pengguna 23 Des 2026): 14 soal
+  // campuran kata, pola, dengar, baca, tulis, ucap dari tahap itu,
+  // hasil + pembahasan di akhir, lulus 70 membuka tahap berikutnya.
+  // Belum lulus dapat ulasan terarah dan boleh coba lagi tanpa
+  // hukuman; yang salah masuk SRS. Progres lama yang sudah melewati
+  // gerbang tidak ditagih mundur (lihat pendingStageExam di game.ts).
   // atLessonId = pelajaran inti berikutnya sesudah rentang yang diuji.
   { id: "ulangan-1a", kind: "ulangan", atLessonId: "u3l3", range: [0, 5], minutes: 4,
     title: "Ulangan: kenalan & makan", desc: "8 soal tanpa pilihan dari 5 pelajaran pertamamu. Ini bukti ingatan, bukan tebakan." },
@@ -1938,7 +1942,7 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   { id: "ulangan-1c", kind: "ulangan", atLessonId: "b-waktu-a1-1l1", range: [10, 15], minutes: 4,
     title: "Ulangan: sekolah, kerja, uang", desc: "8 soal tanpa pilihan dari kata dan kalimat gugus ini." },
   { id: "evaluasi-1", kind: "evaluasi", atLessonId: "u5l1", range: [0, 20], minutes: 8,
-    title: "Evaluasi Tahap 1: Berani bicara", desc: "14 soal tanpa pilihan dari seluruh Tahap 1, hasil dan pembahasan di akhir. Lulus 70." },
+    title: "Ujian Tahap 1 · Berani bicara", desc: "Gerbang ke Tahap 2: 14 soal campuran kata, pola, dengar, baca, tulis, dan ucap dari Tahap 1. Lulus 70 membuka Tahap 2; belum lulus boleh coba lagi, tanpa hukuman." },
   { id: "ulangan-2a", kind: "ulangan", atLessonId: "u6l3", range: [20, 25], minutes: 4,
     title: "Ulangan: kemarin & besok", desc: "8 soal tanpa pilihan: verb 2, did, will, dan going to." },
   { id: "ulangan-2b", kind: "ulangan", atLessonId: "u16l1", range: [25, 29], minutes: 4,
@@ -1946,7 +1950,7 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   { id: "ulangan-2c", kind: "ulangan", atLessonId: "b-waktu-a2-2l1", range: [29, 36], minutes: 5,
     title: "Ulangan: perjalanan & kerja", desc: "8 soal tanpa pilihan dari gugus perjalanan sampai kesehatan." },
   { id: "evaluasi-2", kind: "evaluasi", atLessonId: "u8l1", range: [20, 40], minutes: 8,
-    title: "Evaluasi Tahap 2: Cerita & rencana", desc: "14 soal tanpa pilihan dari seluruh Tahap 2, hasil dan pembahasan di akhir. Lulus 70." },
+    title: "Ujian Tahap 2 · Cerita & rencana", desc: "Gerbang ke Tahap 3: 14 soal campuran kata, pola, dengar, baca, tulis, dan ucap dari Tahap 2. Lulus 70 membuka Tahap 3; belum lulus boleh coba lagi, tanpa hukuman." },
   { id: "ulangan-3a", kind: "ulangan", atLessonId: "u9l3", range: [40, 45], minutes: 5,
     title: "Ulangan: pernah & pendapat", desc: "8 soal tanpa pilihan: have + verb 3, since/for, because." },
   { id: "ulangan-3b", kind: "ulangan", atLessonId: "u17l2", range: [45, 50], minutes: 5,
@@ -1954,19 +1958,19 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   { id: "ulangan-3c", kind: "ulangan", atLessonId: "b-perasaan-b1-2l1", range: [50, 56], minutes: 5,
     title: "Ulangan: kenangan & kata B1", desc: "8 soal tanpa pilihan: used to dan latar cerita." },
   { id: "evaluasi-3", kind: "evaluasi", atLessonId: "u11l1", range: [40, 58], minutes: 9,
-    title: "Evaluasi Tahap 3: Ngobrol sungguhan", desc: "14 soal tanpa pilihan dari seluruh Tahap 3, hasil dan pembahasan di akhir. Lulus 70." },
+    title: "Ujian Tahap 3 · Ngobrol sungguhan", desc: "Gerbang ke Tahap 4: 14 soal campuran kata, pola, dengar, baca, tulis, dan ucap dari Tahap 3. Lulus 70 membuka Tahap 4; belum lulus boleh coba lagi, tanpa hukuman." },
   { id: "ulangan-4a", kind: "ulangan", atLessonId: "u12l3", range: [58, 63], minutes: 5,
     title: "Ulangan: seandainya & kerja", desc: "8 soal tanpa pilihan: would, should have, kata orang." },
   { id: "ulangan-4b", kind: "ulangan", atLessonId: "b-sekolah-b2-2l1", range: [63, 67], minutes: 5,
     title: "Ulangan: pasif & presentasi", desc: "8 soal tanpa pilihan dari gugus presentasi." },
   { id: "evaluasi-4", kind: "evaluasi", atLessonId: "u20l1", range: [58, 71], minutes: 9,
-    title: "Evaluasi Tahap 4: Lancar & tepat", desc: "14 soal tanpa pilihan dari seluruh Tahap 4, hasil dan pembahasan di akhir. Lulus 70." },
+    title: "Ujian Tahap 4 · Lancar & tepat", desc: "Gerbang ke Tahap 5: 14 soal campuran kata, pola, dengar, baca, tulis, dan ucap dari Tahap 4. Lulus 70 membuka Tahap 5; belum lulus boleh coba lagi, tanpa hukuman." },
   { id: "ulangan-5a", kind: "ulangan", atLessonId: "u21l2", range: [71, 76], minutes: 5,
     title: "Ulangan: diskusi & bahasa halus", desc: "8 soal tanpa pilihan: opini hati-hati dan permintaan halus." },
-  // Evaluasi akhir jalan sesudah pelajaran inti terakhir selesai
+  // Ujian akhir jalan sesudah pelajaran inti terakhir selesai
   // (tidak ada pelajaran berikutnya, jadi atLessonId hanya penanda).
   { id: "evaluasi-5", kind: "evaluasi", atLessonId: "u14l3", range: [71, 81], minutes: 10,
-    title: "Evaluasi Akhir: Master", desc: "14 soal tanpa pilihan dari Tahap 5, hasil dan pembahasan di akhir. Lulus 70." },
+    title: "Ujian Akhir Tahap 5 · Master", desc: "Gerbang ke Tahap 6 Translator: 14 soal campuran kata, pola, dengar, baca, tulis, dan ucap dari Tahap 5. Lulus 70; belum lulus boleh coba lagi, tanpa hukuman." },
   // ---- Kata Frekuensi (r34) ----
   // Audit kurikulum 2026-12-22: 81 pelajaran inti hanya mengajarkan
   // 446 kata unik, padahal B1 butuh sekitar 2.750-3.250 kata yang

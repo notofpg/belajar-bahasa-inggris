@@ -20,9 +20,9 @@ type Exercise, type SkillId,
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
+checkpointReady, courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, MateriDibacakan, type AnswerRecord } from "./LessonRunner";
@@ -144,6 +144,8 @@ type FinishInfo = {
 
 type ExamResultInfo = {
   unitId: string;
+  /** Ujian Tahap (gerbang ganti tahap): nama tahap yang dibuka. */
+  stageExamNext?: string;
   unitTitle: string;
   cefr: string;
   score: number;
@@ -235,6 +237,7 @@ export function App() {
   const [finish, setFinish] = useState<FinishInfo | null>(null);
   const [placementResult, setPlacementResult] = useState<PlacementResult | null>(null);
   const [examIntro, setExamIntro] = useState<string | null>(null);
+  const [stageExamIntro, setStageExamIntro] = useState<string | null>(null);
   const [examResult, setExamResult] = useState<ExamResultInfo | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [verbOpen, setVerbOpen] = useState(false);
@@ -727,7 +730,8 @@ export function App() {
     } else if (id.startsWith("teacher-test-")) {
       const cp = TEACHER_CHECKPOINTS.find((c) => c.id === id.slice(13));
       if (!cp) return;
-      startTeacherTest(cp);
+      if (cp.kind === "evaluasi") startCheckpoint(cp, nextLesson(current));
+      else startTeacherTest(cp);
       return;
     } else if (id.startsWith("boss-")) {
       // Node puncak unit di peta sekarang Ujian Pengulangan unit itu.
@@ -781,12 +785,22 @@ export function App() {
    * Pengguna tidak pernah perlu memilih menu untuk belajar hari ini.
    */
   /**
-   * Ulangan Gugus langsung dibahas per soal; Evaluasi Tahap memakai
-   * mode ujian (tidak dibocorkan, hasil + pembahasan di akhir).
-   * Dua-duanya tanpa pilihan jawaban, yang salah masuk SRS, dan tidak
-   * lulus tidak pernah mengunci belajar berikutnya.
+   * Ulangan Gugus langsung dibahas per soal; Ujian Tahap memakai
+   * mode ujian (tidak dibocorkan, hasil + pembahasan di akhir) dan
+   * adalah gerbang ganti tahap (r51): lulus 70 membuka tahap
+   * berikutnya, belum lulus dapat ulasan terarah dan boleh coba
+   * lagi tanpa hukuman. Yang salah masuk SRS.
    */
   function startTeacherTest(cp: TeacherCheckpoint) {
+    if (cp.kind === "evaluasi" && !checkpointReady(stateRef.current, cp)
+      && !stageExamPassed(stateRef.current, cp)) {
+      pushToast(
+        "Ujian Tahap belum terbuka",
+        "Selesaikan semua pelajaran tahap ini dulu. Ujiannya hanya menguji materi yang sudah kamu pelajari, lalu lulus 70 membuka tahap berikutnya.",
+        "lock",
+      );
+      return;
+    }
     const exercises = teacherTestExercises(
       cp, new Set(Object.keys(stateRef.current.completed)));
     if (exercises.length === 0) {
@@ -807,7 +821,20 @@ export function App() {
   }
 
   function startCheckpoint(cp: TeacherCheckpoint, lesson: FlatLesson) {
-    if (cp.kind === "ulangan" || cp.kind === "evaluasi") {
+    if (cp.kind === "evaluasi") {
+      // Gerbang ganti tahap selalu diawali pengantar: tahu aturan
+      // mainnya sebelum soal pertama, bukan langsung diuji.
+      if (!checkpointReady(stateRef.current, cp)
+        && !stageExamPassed(stateRef.current, cp)) {
+        startTeacherTest(cp); // menampilkan alasan belum terbuka
+        return;
+      }
+      setFinish(null);
+      setExamResult(null);
+      setStageExamIntro(cp.id);
+      return;
+    }
+    if (cp.kind === "ulangan") {
       startTeacherTest(cp);
       return;
     }
@@ -858,6 +885,30 @@ export function App() {
       practiceId: `teacher:${cp.id}`,
       loseHearts: false,
     });
+  }
+
+  /**
+   * Gerbang Tahap 6 (r51): sesudah jalur inti tuntas, Translator
+   * Academy terbuka sesudah lulus Ujian Akhir Tahap 5. Pengguna lama
+   * yang sudah memakai Translator (ada progres terjemahan) atau
+   * sudah melewati gerbangnya tidak ditagih mundur.
+   */
+  function openTranslator() {
+    const current = stateRef.current;
+    const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
+    const pos = coursePosition(current);
+    if (akhir && pos.finished && !stageExamPassed(current, akhir)
+      && checkpointReady(current, akhir)
+      && Object.keys(current.translations ?? {}).length === 0) {
+      pushToast(
+        "Satu gerbang lagi",
+        "Lulus Ujian Akhir Tahap 5 dulu (skor 70+) untuk membuka Tahap 6 Translator. Belum lulus boleh coba lagi, tanpa hukuman.",
+        "lock",
+      );
+      setStageExamIntro(akhir.id);
+      return;
+    }
+    setTranslatorOpen(true);
   }
 
   function startTeacherStep() {
@@ -1132,7 +1183,13 @@ export function App() {
       }
       if (sess.practiceId?.startsWith("teacher:")) {
         const id = sess.practiceId.slice(8);
-        next.teacherDone = [...new Set([...(s.teacherDone ?? []), id])];
+        const cpDone = TEACHER_CHECKPOINTS.find((c) => c.id === id);
+        // r51: Ujian Tahap hanya tercatat selesai bila LULUS. Belum
+        // lulus gerbangnya tetap tertutup dan ujiannya jadi langkah
+        // berikutnya lagi — tanpa hukuman, boleh coba lagi.
+        if (cpDone?.kind !== "evaluasi" || accuracy >= EXAM_PASS_SCORE) {
+          next.teacherDone = [...new Set([...(s.teacherDone ?? []), id])];
+        }
         // Skor ulangan tercatat juga (evaluasi sudah lewat examUnitId),
         // supaya kemajuannya terlihat di menu Latihan, bukan hilang.
         const cp = TEACHER_CHECKPOINTS.find((c) => c.id === id);
@@ -1190,6 +1247,8 @@ export function App() {
       const cpHasil = TEACHER_CHECKPOINTS.find((c) => c.id === sess.examUnitId);
       setExamResult({
         unitId: sess.examUnitId,
+        stageExamNext: cpHasil?.kind === "evaluasi"
+          ? stageExamNextStage(cpHasil) : undefined,
         unitTitle: cpHasil?.title ?? status?.unitTitle ?? sess.title,
         cefr: status?.cefr ?? (cpHasil?.range ? CORE_PATH[cpHasil.range[0]]?.unit.cefr ?? "A1" : "A1"),
         score: accuracy,
@@ -1439,7 +1498,7 @@ export function App() {
             onLocked={(msg) => pushToast("Masih terkunci", msg ?? "Selesaikan pelajaran sebelumnya dulu untuk membuka level ini.", "lock")}
             onTeacherStep={startTeacherStep}
             onCheckpoint={startCheckpoint}
-            onOpenTranslator={() => setTranslatorOpen(true)}
+            onOpenTranslator={openTranslator}
           />
         )}
         {tab === "practice" && (
@@ -1454,7 +1513,7 @@ export function App() {
         {tab === "speaking" && (
           <Suspense fallback={<ScreenLoading />}>
           <SpeakingStudio
-            onOpenTranslator={() => setTranslatorOpen(true)}
+            onOpenTranslator={openTranslator}
             state={state}
             onScenario={startScenario}
             onScenarioExercises={(title, exercises, practiceId) => {
@@ -1603,6 +1662,8 @@ export function App() {
           exercises={session.exercises}
           sound={state.sound}
           exam={Boolean(session.examUnitId)}
+          materiBaru={session.kind === "lesson"
+            || (session.practiceId ?? "").startsWith("teacher:kata-")}
           noRetry={session.kind === "placement" || Boolean(session.examUnitId)}
           onAnswer={handleAnswer}
           onFinish={handleFinish}
@@ -1640,7 +1701,21 @@ export function App() {
         />
       )}
 
-      {/* Hasil + pembahasan Ujian Pengulangan */}
+      {/* Pengantar Ujian Tahap (gerbang ganti tahap) */}
+      {stageExamIntro && !session && (
+        <StageExamIntro
+          cp={TEACHER_CHECKPOINTS.find((c) => c.id === stageExamIntro)}
+          record={state.exams[stageExamIntro]}
+          onClose={() => setStageExamIntro(null)}
+          onStart={() => {
+            const cp = TEACHER_CHECKPOINTS.find((c) => c.id === stageExamIntro);
+            setStageExamIntro(null);
+            if (cp) startTeacherTest(cp);
+          }}
+        />
+      )}
+
+      {/* Hasil + pembahasan ujian */}
       {examResult && !session && (
         <ExamResultScreen
           info={examResult}
@@ -1656,9 +1731,15 @@ export function App() {
           }}
           onRepeatLesson={() => {
             const cp = TEACHER_CHECKPOINTS.find((c) => c.id === examResult.unitId);
-            const first = cp?.range
+            // Ulasan terarah: mulai dari pelajaran soal yang salah,
+            // bukan mengulang tahap dari pelajaran pertama.
+            const wrongLessonId = examResult.records
+              .find((r) => !r.correct && r.exercise.lessonId)?.exercise.lessonId;
+            const first = (wrongLessonId
+              ? CORE_PATH.find((l) => l.id === wrongLessonId)
+              : undefined) ?? (cp?.range
               ? CORE_PATH[cp.range[0]]
-              : ALL_LESSONS.find((l) => l.unit.id === examResult.unitId);
+              : ALL_LESSONS.find((l) => l.unit.id === examResult.unitId));
             setExamResult(null);
             if (first) setIntro(first);
           }}
@@ -2376,7 +2457,7 @@ function HomeScreen({
   const nomorPelajaran = Math.min(core.total, pos.coreIndex - pos.start + 1);
   const kindLabel = step.kind === "review" ? "Review ingatan"
     : step.kind === "ulangan" ? "Ulangan gugus"
-    : step.kind === "evaluasi" ? "Evaluasi tahap"
+    : step.kind === "evaluasi" ? "Ujian tahap"
     : step.kind === "video" ? "Video langkah ini"
     : step.kind === "speaking" ? "Latihan bicara"
     : step.kind === "kata" ? "Cerita kata"
@@ -2386,7 +2467,7 @@ function HomeScreen({
     ? "Penjelasan → cerita & kata → tulis → ucapkan"
     : step.kind === "review" ? "Kata muncul lagi dalam kalimat, cerita, dan percakapan"
     : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
-    : step.kind === "evaluasi" ? "Hasil + pembahasan di akhir, tidak mengunci belajar"
+    : step.kind === "evaluasi" ? "Kata, pola, dengar, baca, tulis, ucap · lulus 70 membuka tahap berikutnya"
     : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
     : step.kind === "kata" ? "Baca cerita → dengar-tirukan → tulis & ucapkan dari ingatan → ngobrol"
     : step.kind === "writing" ? "Contoh & rumus → tulis sendiri → perbaiki → tulis ulang"
@@ -2431,7 +2512,9 @@ function HomeScreen({
           {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
         </button>
         <p className="eq-home-caption mt-2 text-center text-[13px] font-bold opacity-90">
-          {step.kind === "lesson"
+          {step.kind === "evaluasi"
+            ? `Gerbang ganti tahap · belum lulus boleh coba lagi, tanpa hukuman`
+            : step.kind === "lesson"
             ? `Pelajaran ke-${nomorPelajaran} dari ${core.total} · bintang "Kamu di sini" di Peta Kursus`
             : pos.finished
               ? `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`
@@ -2870,7 +2953,9 @@ function CourseScreen({
         if (nodes.length === 0) return null;
         const stageDone = nodes.filter(({ node }) => node.kind === "lesson"
           ? Boolean(state.completed[node.id])
-          : (state.teacherDone ?? []).includes(node.id)).length;
+          : node.checkpoint.kind === "evaluasi"
+            ? stageExamPassed(state, node.checkpoint)
+            : (state.teacherDone ?? []).includes(node.id)).length;
         const stageComplete = stageDone === nodes.length;
         const stageCurrent = nodes.some(({ at }) => at === currentAt);
         const stageStatus = stageComplete
@@ -2894,8 +2979,12 @@ function CourseScreen({
                 const locked = isCourseNodeLocked(state, node);
                 const done = node.kind === "lesson"
                   ? Boolean(state.completed[node.id])
-                  : (state.teacherDone ?? []).includes(node.id);
-                const bintangBerikutnya = !pos.finished && !isCurrent
+                  : node.checkpoint.kind === "evaluasi"
+                    ? stageExamPassed(state, node.checkpoint)
+                    : (state.teacherDone ?? []).includes(node.id);
+                const ujianTahap = node.kind === "checkpoint"
+                  && node.checkpoint.kind === "evaluasi";
+                const bintangBerikutnya = !pos.finished && !isCurrent && !locked
                   && node.kind === "lesson" && node.id === pos.lesson.id;
                 const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
                 const Icon = done ? Check : locked ? Lock
@@ -2909,7 +2998,7 @@ function CourseScreen({
                   <div
                     key={node.id}
                     ref={isCurrent ? currentRef : undefined}
-                    className={`eq-cv relative flex items-start justify-center ${isCurrent ? "h-[112px]" : "h-[88px]"}`}
+                    className={`eq-cv relative flex items-start justify-center ${isCurrent ? "h-[112px]" : ujianTahap ? "mt-3 h-[122px]" : "h-[88px]"}`}
                   >
                     {isCurrent && (
                       <span
@@ -2935,29 +3024,39 @@ function CourseScreen({
                       onClick={() => {
                         if (isCurrent) { onTeacherStep(); return; }
                         if (locked) {
-                          onLocked(`"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
+                          const pending = pendingStageExam(state);
+                          onLocked(pending && node.coreIndex >= pos.coreIndex
+                            ? `"${title}" masih terkunci: lulus ${pending.title} dulu (skor 70+) untuk membuka tahap berikutnya. Belum lulus boleh coba lagi, tanpa hukuman.`
+                            : `"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
                           return;
                         }
                         if (node.kind === "lesson") onOpenLesson(node.lesson);
                         else onCheckpoint(node.checkpoint, node.lesson);
                       }}
-                      className={`relative flex w-[132px] flex-col items-center gap-1 ${isCurrent ? "pt-7" : "pt-1"}`}
+                      className={`relative flex w-[132px] flex-col items-center gap-1 ${isCurrent || ujianTahap ? "pt-7" : "pt-1"}`}
                       style={{ transform: `translateX(${geser}px)` }}
                     >
-                      {isCurrent && (
+                      {isCurrent ? (
                         <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] px-2.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-wide text-[var(--accent-dark)] shadow">
                           Kamu di sini
                         </span>
-                      )}
+                      ) : ujianTahap ? (
+                        <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 font-display text-[10px] font-black uppercase tracking-wide text-white shadow" style={{ background: locked ? "var(--locked-icon)" : "#7c3aed" }}>
+                          Ujian tahap
+                        </span>
+                      ) : null}
                       <span
                         className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
-                          isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : "h-[54px] w-[54px]"}`}
+                          isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[60px] w-[60px]" : "h-[54px] w-[54px]"}`}
                         style={{
                           background: locked ? "var(--locked)"
+                            : ujianTahap ? "#7c3aed"
                             : node.kind === "checkpoint" ? "var(--gold)" : node.lesson.unit.color,
                           color: locked ? "var(--locked-icon)"
+                            : ujianTahap ? "#fff"
                             : node.kind === "checkpoint" ? "#5c4300" : "#fff",
                           "--node-shadow": locked ? "var(--locked-shadow)"
+                            : ujianTahap ? "#5b21b6"
                             : node.kind === "checkpoint" ? "var(--gold-dark)" : node.lesson.unit.dark,
                         } as React.CSSProperties}
                       >
@@ -2968,7 +3067,7 @@ function CourseScreen({
                         />
                       </span>
                       <span className={`w-full line-clamp-2 text-center text-[11px] font-bold leading-tight ${
-                        isCurrent ? "text-[var(--accent-dark)]" : locked ? "text-[var(--dim)]" : "text-[var(--dim)]"}`}>
+                        isCurrent ? "text-[var(--accent-dark)]" : ujianTahap && !locked ? "text-[#7c3aed]" : "text-[var(--dim)]"}`}>
                         {bintangBerikutnya ? "★ " : ""}{title}
                       </span>
                     </button>
@@ -3012,6 +3111,7 @@ function CourseScreen({
               </div>
               <p className="mt-1 flex items-center gap-1 text-[12px] font-bold">
                 <ArrowUp size={14} aria-hidden="true" /> {stageStatus}
+                {stageNumber > 1 ? ` · Masuk tahap ini lewat Ujian Tahap ${stageNumber - 1} dulu` : ""}
               </p>
             </div>
           </section>
@@ -3781,23 +3881,28 @@ function PracticeScreen({
             )}
           </div>
           <div className="py-3">
-            <p className="font-display text-lg font-bold leading-tight">Ulangan &amp; Evaluasi Jalur Guru</p>
+            <p className="font-display text-lg font-bold leading-tight">Ulangan &amp; Ujian Tahap</p>
             <p className="text-sm font-semibold text-[var(--dim)]">
-              Datang sendiri di tombol Lanjut: ulangan tiap 4–5 pelajaran, evaluasi tiap tahap,
-              semuanya tanpa pilihan jawaban. Materi yang kamu jawab diulang {SRS_SCHEDULE_LABEL};
+              Datang sendiri di tombol Lanjut: ulangan tiap 4–5 pelajaran, dan setiap mau
+              ganti tahap ada Ujian Tahap dulu — 14 soal kata, pola, dengar, baca, tulis,
+              ucap; lulus 70 membuka tahap berikutnya, belum lulus boleh coba lagi tanpa
+              hukuman. Materi yang kamu jawab diulang {SRS_SCHEDULE_LABEL};
               yang salah kembali ke awal dan muncul lagi hari itu juga.
             </p>
             <div className="mt-2 grid gap-1.5">
               {TEACHER_CHECKPOINTS.filter((c) => c.range).map((c) => {
                 const rec = state.exams[c.id];
                 const rentang = CORE_PATH.slice(c.range?.[0], c.range?.[1]);
-                const siap = rentang.filter((l) => state.completed[l.id]).length >= Math.ceil(rentang.length / 2);
+                const selesaiRentang = rentang.filter((l) => state.completed[l.id]).length;
+                const siap = c.kind === "evaluasi"
+                  ? selesaiRentang >= rentang.length || Boolean(rec)
+                  : selesaiRentang >= Math.ceil(rentang.length / 2);
                 return (
                   <div key={c.id} className="flex items-center gap-2 rounded-2xl bg-[var(--surface2)] px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-display text-[15px] font-bold leading-tight">{c.title}</p>
                       <p className="text-[13px] font-semibold text-[var(--dim)]">
-                        {rec ? `Terbaik ${rec.best} · terakhir ${rec.last} · ${rec.attempts} kali` : siap ? "Siap dikerjakan" : "Belum sampai sini"}
+                        {rec ? `Terbaik ${rec.best} · terakhir ${rec.last} · ${rec.attempts} kali${c.kind === "evaluasi" ? (rec.passed ? " · lulus" : " · belum lulus") : ""}` : siap ? "Siap dikerjakan" : c.kind === "evaluasi" ? `Selesaikan tahapnya dulu (${selesaiRentang}/${rentang.length} pelajaran)` : "Belum sampai sini"}
                       </p>
                     </div>
                     {siap && (
@@ -5334,10 +5439,11 @@ function LessonIntro({
                 </div>
               )}
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Latihannya memakai kalimat dan kata di halaman ini:
-                dengar-tirukan, tulis kata di dalam kalimat, ucapkan dari
-                ingatan, lalu ngobrol. Tidak ada materi yang ditanyakan
-                sebelum diajarkan.
+                Latihannya memakai kalimat dan kata di halaman ini,
+                berurutan: dengar-tirukan, dengar dan pilih artinya,
+                susun dan lengkapi, ngobrol, baru tulis dan ucapkan
+                sendiri. Tidak ada materi yang ditanyakan sebelum
+                diajarkan.
               </p>
             </>
           )}
@@ -5573,6 +5679,96 @@ function ExamIntro({
   );
 }
 
+function StageExamIntro({
+  cp, record, onClose, onStart,
+}: {
+  cp: TeacherCheckpoint | undefined;
+  record: GameState["exams"][string] | undefined;
+  onClose: () => void;
+  onStart: () => void;
+}) {
+  if (!cp) return null;
+  const nextStage = stageExamNextStage(cp);
+  return (
+    <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
+      <div className="pt-safe">
+        <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-16 pt-6">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Kembali, belum ikut ujian tahap"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
+          >
+            <ChevronDown size={26} className="rotate-90" />
+          </button>
+          <div className="mt-2 flex flex-col items-center text-center">
+            <span className="node3d flex h-[72px] w-[72px] items-center justify-center rounded-full text-white" style={{ background: "#7c3aed", "--node-shadow": "#5b21b6" } as React.CSSProperties}>
+              <GraduationCap size={40} />
+            </span>
+            <p className="mt-3 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
+              Gerbang ganti tahap
+            </p>
+            <h2 className="font-display text-[28px] font-bold leading-tight">{cp.title}</h2>
+            <p className="font-display text-lg font-bold text-[var(--dim)]">
+              Lulus membuka {nextStage}
+            </p>
+          </div>
+          <div className="mt-5">
+            <SpeechRow guide="teacher" mood="encourage" size={56}>
+              <p className="font-semibold leading-snug">
+                Setiap mau ganti tahap ada ujian dulu, seperti naik kelas.
+                Ini membuktikan materi tahap ini sudah nempel sebelum
+                lanjut ke materi yang lebih susah.
+              </p>
+            </SpeechRow>
+          </div>
+          <ul className="mt-5 grid gap-2.5 font-semibold">
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              14 soal campuran tahap ini saja: kata, pola kalimat, dengar,
+              baca, tulis, dan ucap. ±{cp.minutes} menit.
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              Jawab dari ingatanmu; hasil dan pembahasan lengkap muncul
+              setelah semua soal selesai. Soal ucap boleh dilewati.
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
+              Lulus skor {EXAM_PASS_SCORE}+ membuka {nextStage}. Belum lulus
+              bukan hukuman: kamu dapat ulasan terarah, materi yang salah
+              masuk Review Ingatan, dan boleh coba lagi kapan saja.
+            </li>
+          </ul>
+          {record && (
+            <p className="mt-4 text-center font-display font-bold text-[var(--dim)]">
+              {record.passed
+                ? `Sudah pernah lulus · skor terbaik ${record.best} · percobaan ke-${record.attempts + 1}`
+                : `Skor terakhir ${record.last} · percobaan ke-${record.attempts + 1}, kamu pasti bisa`}
+            </p>
+          )}
+          <button
+            type="button"
+            data-sound="primary"
+            onClick={onStart}
+            aria-label={`Mulai ${cp.title}, 14 soal`}
+            className="btn3d mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+          >
+            <Play size={22} fill="currentColor" /> Mulai Ujian Tahap
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-2 py-2 font-display font-bold text-[var(--dim)] underline"
+          >
+            Nanti saja, ulas materinya dulu
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ExamResultScreen({
   info, onClose, onNext, onRetry, onRepeatLesson, onReview,
 }: {
@@ -5586,6 +5782,19 @@ function ExamResultScreen({
   const wrong = info.records.filter((r) => !r.correct && !r.skipped);
   const skipped = info.records.filter((r) => r.skipped);
   const stars = info.score >= 90 ? 3 : info.score >= EXAM_PASS_SCORE ? 2 : 1;
+  const stageExam = Boolean(info.stageExamNext);
+  // Ulasan terarah (r51): kemampuan dan pelajaran mana yang perlu
+  // diulang, bukan sekadar skor. Dihitung dari soal yang salah/
+  // dilewati di ujian ini.
+  const belumBisa = info.records.filter((r) => !r.correct);
+  const perKemampuan = [...belumBisa.reduce((m, r) => {
+    const label = TYPE_LABELS[r.exercise.type] ?? r.exercise.type;
+    m.set(label, (m.get(label) ?? 0) + 1);
+    return m;
+  }, new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const pelajaranUlang = [...new Set(belumBisa
+    .map((r) => CORE_PATH.find((l) => l.id === r.exercise.lessonId)?.title)
+    .filter((t): t is string => Boolean(t)))].slice(0, 3);
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       {info.passed && <Confetti />}
@@ -5596,10 +5805,14 @@ function ExamResultScreen({
             <NamedAvatar guide="you" mood={info.passed ? "proud" : "encourage"} size={88} />
           </div>
           <h2 className="mt-2 font-display text-3xl font-bold leading-tight">
-            {info.passed ? "Lulus Ujian!" : "Ujian Selesai"}
+            {stageExam
+              ? info.passed ? "Lulus Ujian Tahap!" : "Belum Lulus, Tidak Apa-apa"
+              : info.passed ? "Lulus Ujian!" : "Ujian Selesai"}
           </h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">
-            Ujian Pengulangan · {info.cefr} · {info.unitTitle}
+            {stageExam
+              ? `${info.unitTitle} · gerbang ke ${info.stageExamNext}`
+              : `Ujian Pengulangan · ${info.cefr} · ${info.unitTitle}`}
           </p>
 
           <div className="mt-4 flex gap-2" aria-label={`${stars} dari 3 bintang`}>
@@ -5623,27 +5836,43 @@ function ExamResultScreen({
             {" "}· skor terbaik {info.best} · percobaan ke-{info.attempts}
           </p>
           <p className="mt-3 max-w-md font-semibold text-[var(--dim)]">
-            {info.passed
-              ? info.score >= 90
-                ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
-                : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
-              : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
+            {stageExam
+              ? info.passed
+                ? `${info.stageExamNext} sekarang terbuka. ${info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
+                : `Butuh ${EXAM_PASS_SCORE}+ untuk membuka ${info.stageExamNext}, jadi tahap berikutnya belum terbuka dulu. Ini bukan hukuman: ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulas sebentar, lalu coba lagi kapan saja — soalnya berganti.`
+              : info.passed
+                ? info.score >= 90
+                  ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
+                  : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
+                : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
           </p>
+          {belumBisa.length > 0 && (
+            <div className="mt-4 w-full rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-3 text-left">
+              <p className="font-display font-bold text-[var(--info-text)]">Ulasan terarah dari Qori</p>
+              <p className="mt-1 text-sm font-semibold leading-snug text-[var(--info-text)]">
+                Yang perlu diulang: {perKemampuan.map(([label, n]) => `${label} (${n} soal)`).join(", ")}.
+                {pelajaranUlang.length > 0
+                  ? ` Pelajarannya: ${pelajaranUlang.join(", ")}.`
+                  : ""}
+                {" "}Materi itu sudah masuk Review Ingatan; tombol Ulangi Materi membuka pelajaran yang salah duluan.
+              </p>
+            </div>
+          )}
 
           <div className="mt-6 grid w-full gap-2">
             <button
               type="button"
               data-sound="primary"
-              onClick={onNext}
+              onClick={stageExam && !info.passed ? onRetry : onNext}
               className="btn3d flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
             >
-              Lanjut Belajar
+              {stageExam && !info.passed ? "Coba Ujian Lagi" : "Lanjut Belajar"}
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onRetry}
-                aria-label="Ulangi Ujian Pengulangan unit ini"
+                aria-label={stageExam ? "Ulangi Ujian Tahap ini" : "Ulangi Ujian Pengulangan unit ini"}
                 className="eq-card flex items-center justify-center gap-2 px-3 py-3 font-display font-bold"
               >
                 <RotateCcw size={19} /> Ulangi Ujian
@@ -5651,7 +5880,7 @@ function ExamResultScreen({
               <button
                 type="button"
                 onClick={onRepeatLesson}
-                aria-label="Ulangi pembelajaran unit ini dari pelajaran pertama"
+                aria-label="Ulangi materi dari pelajaran soal yang salah"
                 className="eq-card flex items-center justify-center gap-2 px-3 py-3 font-display font-bold"
               >
                 <BookOpen size={19} /> Ulangi Materi

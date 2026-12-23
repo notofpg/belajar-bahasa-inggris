@@ -33,10 +33,17 @@ type Props = {
    * muncul setelah semua soal selesai.
    */
   exam?: boolean;
+  /**
+   * Materi baru diajarkan di sesi ini (pelajaran pertama, cerita
+   * kata): kotak ajar berjudul "Pelajari dulu" dan tombol bantuannya
+   * "Lihat contoh lagi". Label "Belum ingat?" hanya untuk
+   * pengulangan materi yang sudah pernah dipelajari (r51).
+   */
+  materiBaru?: boolean;
 };
 
 export function LessonRunner({
-  title, exercises, sound, onAnswer, onFinish, onQuit, noRetry, exam,
+  title, exercises, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru,
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
   const [queue, setQueue] = useState<Exercise[]>(exercises);
@@ -68,6 +75,10 @@ export function LessonRunner({
   const [speechStarted, setSpeechStarted] = useState(false);
   // r19: bantuan terbuka, dan tulisan soal suara bila TTS tidak bunyi.
   const [dibantu, setDibantu] = useState(false);
+  // r51: kotak ajar panjang dilipat 3 baris dulu supaya soal pendek
+  // pas satu layar HP; isinya tetap bisa dibuka penuh di tempat.
+  const [ajarTerbuka, setAjarTerbuka] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [teksSuara, setTeksSuara] = useState(false);
   const [suaraGagal, setSuaraGagal] = useState(false);
   const suaraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,6 +103,11 @@ export function LessonRunner({
     setSpeaking(false);
     setSpeechStarted(false);
     setDibantu(false);
+    setAjarTerbuka(false);
+    // r51: soal baru selalu mulai dari atas. Dulu posisi scroll soal
+    // sebelumnya terbawa, jadi judul soal berikutnya kepotong di
+    // atas layar ("diri: lengkapi kata yang hilang").
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setTeksSuara(false);
     setSuaraGagal(false);
     if (suaraTimer.current) clearTimeout(suaraTimer.current);
@@ -289,7 +305,7 @@ export function LessonRunner({
     <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
       {/* Header sesi */}
       <div className="pt-safe">
-        <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3">
+        <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-2">
           <button
             type="button"
             aria-label="Keluar dari pelajaran"
@@ -311,35 +327,52 @@ export function LessonRunner({
             />
           </div>
         </div>
-        <p className="mx-auto w-full max-w-xl px-4 text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
+        <p className="mx-auto w-full max-w-xl break-words px-4 text-[11px] font-bold uppercase leading-tight tracking-wide text-[var(--dim)]">
           {title} · Soal {index + 1} dari {total}
         </p>
       </div>
 
       {/* Isi soal */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`mx-auto w-full max-w-xl px-4 py-3 lg:max-w-[720px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className={`mx-auto w-full max-w-xl px-4 py-2.5 lg:max-w-[720px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
-            <SpeechRow guide={guide} mood="encourage" size={52}>
-              <h2 className="font-display text-xl font-bold leading-snug">{ex.instruction}</h2>
-            </SpeechRow>
+            <div className="flex items-start gap-2.5">
+              <NamedAvatar guide={guide} mood="encourage" size={42} />
+              <div className="relative min-w-0 flex-1 rounded-2xl rounded-tl-md border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                <h2 className="break-words font-display text-[17px] font-bold leading-snug">{ex.instruction}</h2>
+              </div>
+            </div>
           ) : (
-            <h2 className="font-display text-[22px] font-bold leading-snug">{ex.instruction}</h2>
+            <h2 className="break-words font-display text-[19px] font-bold leading-snug">{ex.instruction}</h2>
           )}
 
           {!exam && ex.ajar && (
-            <div className="mt-3 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3.5 py-2.5">
-              <p className="font-display text-sm font-black uppercase tracking-wide text-[var(--blue-dark)]">Dulu, ingat ini</p>
-              <p className="mt-0.5 font-semibold leading-snug text-[var(--info-text)]">{ex.ajar}</p>
+            <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2">
+              <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">
+                {materiBaru ? "Pelajari dulu" : "Dulu, ingat ini"}
+              </p>
+              <p className={`mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)] ${ex.ajar.length > 170 && !ajarTerbuka ? "line-clamp-3" : ""}`}>{ex.ajar}</p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+              {ex.ajar.length > 170 && (
+                <button
+                  type="button"
+                  aria-expanded={ajarTerbuka}
+                  onClick={() => setAjarTerbuka(!ajarTerbuka)}
+                  className="rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1 font-display text-[13px] font-bold text-[var(--blue-dark)]"
+                >
+                  {ajarTerbuka ? "Lipat" : "Baca selengkapnya"}
+                </button>
+              )}
               {feedback === null && !dibantu && !ex.tanpaBantuan && (
                 <button
                   type="button"
                   onClick={() => setDibantu(true)}
-                  className="mt-2 rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3.5 py-1.5 font-display text-sm font-bold text-[var(--blue-dark)]"
+                  className="rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1 font-display text-[13px] font-bold text-[var(--blue-dark)]"
                 >
-                  Belum ingat? Lihat bantuan
+                  {materiBaru ? "Lihat contoh lagi" : "Belum ingat? Lihat bantuan"}
                 </button>
               )}
+              </div>
               {dibantu && feedback === null && (
                 <p className="mt-2 rounded-xl bg-[var(--surface)] px-3 py-2 font-semibold leading-snug" role="status">
                   Bantuannya: {ex.explain}
@@ -354,9 +387,9 @@ export function LessonRunner({
             // akan membocorkan jawaban), tapi layarnya tidak boleh
             // kosong tanpa konteks. Kartu ini menjelaskan caranya
             // dan jalan jujurnya, tanpa memberi jawaban apa pun.
-            <div className="mt-3 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3.5 py-2.5">
-              <p className="font-display text-sm font-black uppercase tracking-wide text-[var(--blue-dark)]">Ujian · jawab dari ingatanmu</p>
-              <p className="mt-0.5 font-semibold leading-snug text-[var(--info-text)]">
+            <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2">
+              <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">Ujian · jawab dari ingatanmu</p>
+              <p className="mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)]">
                 Ini materi yang sudah kamu pelajari. Hasil dan pembahasan lengkap muncul setelah semua soal selesai.
                 {ex.type === "listening"
                   ? " Ketuk tombol biru besar untuk mendengarnya; kalau suaranya tidak keluar, tulisannya bisa ditampilkan."
@@ -366,7 +399,7 @@ export function LessonRunner({
           )}
 
           {ex.type === "reading" && ex.sub && (
-            <div className="mt-4 eq-card p-4">
+            <div className="mt-3 eq-card p-3">
               <p className="text-base leading-relaxed">{ex.sub}</p>
               {!exam && (
               <button
@@ -382,10 +415,10 @@ export function LessonRunner({
           )}
 
           {ex.type === "conversation" && (
-            <div className="mt-4 grid gap-3">
+            <div className="mt-3 grid gap-2">
               {/* Pembicara sesuai isi dialog di kiri, Kamu di kanan:
                   dua avatar bergantian, jelas siapa bicara apa. */}
-              <SpeechRow guide={speaker} mood="happy" size={56}>
+              <SpeechRow guide={speaker} mood="happy" size={46}>
                 <p className="text-lg font-bold">{ex.prompt}</p>
                 {!exam && (
                 <button
@@ -398,7 +431,7 @@ export function LessonRunner({
                 </button>
                 )}
               </SpeechRow>
-              <SpeechRow guide="you" mood="think" size={56} side="right">
+              <SpeechRow guide="you" mood="think" size={46} side="right">
                 <p className="font-display font-bold text-[var(--good-text)]">
                   Giliranmu — pilih balasan di bawah
                 </p>
@@ -407,21 +440,24 @@ export function LessonRunner({
           )}
 
           {ex.type === "listening" && (
-            <div className="mt-4 flex flex-col items-center gap-2.5">
+            <div className="mt-3 flex flex-col items-center gap-2">
               <div className="flex items-center gap-4">
-                <NamedAvatar guide="friend" mood="encourage" size={64} />
+                <NamedAvatar guide="friend" mood="encourage" size={52} />
                 <button
                 type="button"
                 data-sound="none"
                 aria-label="Putar suara"
                 onClick={() => putarSuaraSoal(ex.speakRate ?? 0.88)}
-                className="btn3d flex h-20 w-20 items-center justify-center rounded-[24px] bg-[var(--blue)] text-white"
+                className="btn3d flex h-[72px] w-[72px] items-center justify-center rounded-[24px] bg-[var(--blue)] text-white"
                 style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
               >
-                <Volume2 size={44} />
+                <Volume2 size={38} />
                 </button>
               </div>
-              <p className="flex items-center gap-2 font-semibold text-[var(--dim)]" role="status">
+              {/* r51 ringkas: status satu baris + tombol pelan/tulisan
+                  sebaris, supaya 4 pilihan + Periksa pas satu layar. */}
+              {!(teksSuara || !hasTts) && (
+              <p className="flex items-center gap-2 text-center text-sm font-semibold text-[var(--dim)]" role="status">
                 {speaking && (
                   <span className="music-bars text-[var(--blue)]" aria-hidden="true"><span /><span /><span /></span>
                 )}
@@ -429,50 +465,52 @@ export function LessonRunner({
                   ? speechStarted
                     ? "Sedang berbunyi — dengarkan baik-baik ya."
                     : "Menyiapkan suara…"
-                  : `Ketuk tombol biru besar, dengarkan ${GUIDE_INFO.friend.name}, lalu pilih artinya di bawah.`}
+                  : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, pilih artinya.`}
               </p>
+              )}
+              {(teksSuara || !hasTts) && ex.speakText ? (
+                <p className="rounded-2xl bg-[var(--surface2)] px-3 py-2 text-center text-sm font-bold" role="status">
+                  {suaraGagal || !hasTts
+                    ? "Suaranya tidak keluar di HP ini, jadi ini tulisannya: "
+                    : "Tulisannya: "}
+                  <span className="font-display text-base">“{ex.speakText}”</span>
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => putarSuaraSoal(Math.max(0.5, (ex.speakRate ?? 0.88) - 0.3))}
-                  className="inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--blue)]"
                 >
-                  <Turtle size={18} /> Putar pelan-pelan
+                  <Turtle size={16} /> Putar pelan-pelan
                 </button>
-                {speaking && (
+                {speaking ? (
                   <button
                     type="button"
                     aria-label="Hentikan suara"
                     onClick={() => { stopSpeaking(); setSpeaking(false); setSpeechStarted(false); }}
-                    className="inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--red)]"
+                    className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--red)]"
                   >
-                    <Square size={16} fill="currentColor" /> Berhenti
+                    <Square size={14} fill="currentColor" /> Berhenti
                   </button>
-                )}
+                ) : !(teksSuara || !hasTts) ? (
+                  <button
+                    type="button"
+                    aria-label="Suara tidak bunyi? Lihat tulisannya"
+                    onClick={() => setTeksSuara(true)}
+                    className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--dim)]"
+                  >
+                    Lihat tulisannya
+                  </button>
+                ) : null}
               </div>
-              {(teksSuara || !hasTts) && ex.speakText ? (
-                <p className="rounded-2xl bg-[var(--surface2)] px-4 py-2.5 text-center font-bold" role="status">
-                  {suaraGagal || !hasTts
-                    ? "Suaranya tidak keluar di HP ini, jadi ini tulisannya. Baca ini, lalu pilih artinya: "
-                    : "Tulisannya: "}
-                  <span className="font-display text-lg">“{ex.speakText}”</span>
-                </p>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setTeksSuara(true)}
-                  className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--dim)]"
-                >
-                  Suara tidak bunyi? Lihat tulisannya
-                </button>
-              )}
             </div>
           )}
 
           {(ex.type === "vocab" || ex.type === "translate" || ex.type === "grammar" || ex.type === "fill") && (
-            <div className="mt-4">
+            <div className="mt-3">
               <div className="flex items-center gap-3">
-                <p className="min-w-0 break-words font-display text-[26px] font-bold leading-tight">{ex.prompt}</p>
+                <p className="min-w-0 break-words font-display text-[22px] font-bold leading-tight">{ex.prompt}</p>
                 {/* Tombol suara hanya untuk soal kosakata (prompt bahasa Inggris).
                     Di soal translate, suara akan membocorkan jawaban. */}
                 {!exam && ex.speakText && ex.type === "vocab" && (
@@ -516,11 +554,11 @@ export function LessonRunner({
             </div>
           )}
           {ex.type === "fill" && ex.sub && <p className="mt-1 font-semibold text-[var(--dim)]">Artinya: {ex.sub}</p>}
-          {ex.type === "reading" && <p className="mt-4 font-display text-xl font-bold">{ex.prompt}</p>}
+          {ex.type === "reading" && <p className="mt-3 font-display text-lg font-bold">{ex.prompt}</p>}
 
           {/* Pilihan jawaban */}
           {ex.options && (
-            <div className="mt-5 grid gap-2.5">
+            <div className="mt-3 grid gap-2">
               {ex.options.map((opt, optIndex) => {
                 const isSel = selected === opt;
                 // Ujian: pilihan tidak diwarnai benar/salah sebelum selesai.
@@ -538,7 +576,7 @@ export function LessonRunner({
                     disabled={feedback !== null}
                     aria-pressed={isSel}
                     onClick={() => setSelected(opt)}
-                    className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 border-b-4 px-3.5 py-3 text-left text-base font-bold transition ${cls}`}
+                    className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 border-b-4 px-3 py-2.5 text-left text-base font-bold transition ${cls}`}
                   >
                     <span
                       aria-hidden="true"
@@ -575,9 +613,9 @@ export function LessonRunner({
 
           {/* Sentence builder */}
           {ex.type === "builder" && ex.words && (
-            <div className="mt-6">
+            <div className="mt-3">
               <p className="font-semibold text-[var(--dim)]">Artinya: {ex.prompt}</p>
-              <div className="mt-3 flex min-h-16 flex-wrap items-start gap-2 rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Kalimat yang kamu susun">
+              <div className="mt-2 flex min-h-14 flex-wrap items-start gap-2 rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--surface)] p-3" aria-label="Kalimat yang kamu susun">
                 {built.length === 0 && <span className="px-1 py-2 text-[var(--dim)]">Ketuk kata di bawah untuk menyusun…</span>}
                 {built.map((wi, pos) => (
                   <button
@@ -635,8 +673,8 @@ export function LessonRunner({
 
           {/* Mengetik terjemahan */}
           {ex.type === "typing" && (
-            <div className="mt-6">
-              <p className="font-display text-2xl font-bold">{ex.prompt}</p>
+            <div className="mt-3">
+              <p className="break-words font-display text-xl font-bold leading-snug">{ex.prompt}</p>
               {/* r25: soal ketik satu kata (bukan dari ingatan) boleh
                   mendengar bunyi katanya dulu — pemula absolut belum
                   tentu tahu ejaan dari arti saja. Soal ingatan tidak:
@@ -651,18 +689,17 @@ export function LessonRunner({
                   <Volume2 size={17} /> Dengarkan katanya
                 </button>
               )}
-              <label className="mt-4 block">
+              <label className="mt-3 block">
                 <span className="sr-only">Tulis terjemahan bahasa Inggris</span>
                 <input
                   value={typed}
                   disabled={feedback !== null}
                   onChange={(e) => setTyped(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && canCheck && !feedback) check(); }}
-                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
                   placeholder="Tulis dalam bahasa Inggris…"
                   autoCapitalize="off"
                   autoComplete="off"
-                  className="w-full eq-card px-4 py-3.5 text-base font-semibold outline-none focus:border-[var(--blue)]"
+                  className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
                 />
               </label>
             </div>
@@ -671,8 +708,8 @@ export function LessonRunner({
           {/* Speaking / pronunciation */}
           {ex.type === "speaking" && (
             <>
-            <div className="mt-5 grid gap-3">
-              <SpeechRow guide={ex.speaker ?? "qori"} mood="encourage" size={56}>
+            <div className="mt-3 grid gap-2">
+              <SpeechRow guide={ex.speaker ?? "qori"} mood="encourage" size={46}>
                 <p className="font-display text-lg font-bold leading-snug">
                   {ex.recall
                     ? "Ingat-ingat dulu, lalu ucapkan jawabannya dari ingatan:"
@@ -681,8 +718,8 @@ export function LessonRunner({
                       : "Ayo ucapkan kalimat ini dengan lantang:"}
                 </p>
               </SpeechRow>
-              <SpeechRow guide="you" mood="think" size={56} side="right">
-                <p className="font-display text-2xl font-bold leading-snug text-[var(--good-text)]">{ex.prompt}</p>
+              <SpeechRow guide="you" mood="think" size={46} side="right">
+                <p className="break-words font-display text-xl font-bold leading-snug text-[var(--good-text)]">{ex.prompt}</p>
                 {ex.sub && <p className="mt-1 font-semibold text-[var(--good-text)]">{ex.sub}</p>}
                 {!exam && !ex.recall && (
                   <button
@@ -697,7 +734,7 @@ export function LessonRunner({
             </div>
             <div className="mt-2">
               {canSpeak ? (
-                <div className="mt-5 flex flex-col items-center gap-3">
+                <div className="mt-3 flex flex-col items-center gap-2">
                   <button
                     type="button"
                     data-sound="none"
@@ -707,7 +744,7 @@ export function LessonRunner({
                       if (listening) { stopRef.current?.(); setListening(false); }
                       else startMic();
                     }}
-                    className={`btn3d flex h-20 w-20 items-center justify-center rounded-full text-white ${
+                    className={`btn3d flex h-[72px] w-[72px] items-center justify-center rounded-full text-white ${
                       listening ? "bg-[var(--red)] anim-pulse-ring" : "bg-[var(--accent)]"
                     }`}
                     style={{ "--btn-shadow": listening ? "var(--red-dark)" : "var(--accent-dark)" } as React.CSSProperties}
@@ -734,17 +771,16 @@ export function LessonRunner({
                 </p>
               )}
               {(!canSpeak || micError) && (
-              <label className="mt-4 block">
+              <label className="mt-3 block">
                 <span className="sr-only">Ketik kalimat yang kamu ucapkan</span>
                 <input
                   value={typed}
                   disabled={feedback !== null}
                   onChange={(e) => setTyped(e.target.value)}
-                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
                   placeholder="Ketik kalimatnya di sini sebagai ganti mikrofon…"
                   autoCapitalize="off"
                   autoComplete="off"
-                  className="w-full eq-card px-4 py-3.5 text-base font-semibold outline-none focus:border-[var(--blue)]"
+                  className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
                 />
               </label>
               )}
@@ -754,8 +790,8 @@ export function LessonRunner({
 
           {/* Mencocokkan kata */}
           {ex.type === "match" && ex.pairs && (
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="grid content-start gap-3">
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="grid content-start gap-2">
                 {ex.pairs.map((p) => {
                   const done = matched.includes(p.en);
                   return (
@@ -795,7 +831,7 @@ export function LessonRunner({
                   );
                 })}
               </div>
-              <div className="grid content-start gap-3">
+              <div className="grid content-start gap-2">
                 {matchRight.map((p) => {
                   const done = matched.includes(p.en);
                   return (
@@ -828,7 +864,7 @@ export function LessonRunner({
           diangkat penuh dari bilah bawah Muse, di website normal. */}
       <div className="eq-bottom-pad">
         {feedback === null ? (
-          <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-4">
+          <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3">
             {/* r25: jalan jujur bila belum ingat. Di ujian semua tipe
                 soal boleh dilewati (dulu hanya speaking, sisanya
                 memaksa menebak); di belajar biasa speaking boleh
@@ -849,7 +885,7 @@ export function LessonRunner({
                 data-sound="none"
                 disabled={!canCheck}
                 onClick={check}
-                className="btn3d flex-1 rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white"
+                className="btn3d flex-1 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display text-lg font-bold uppercase tracking-wide text-white"
               >
                 {exam ? "Catat Jawaban" : "Periksa"}
               </button>
@@ -865,9 +901,9 @@ export function LessonRunner({
             className={`anim-slide-up ${exam || feedback.helped ? "bg-[var(--info-bg)]" : feedback.correct ? "bg-[var(--good-bg)]" : "bg-[var(--warn-bg)]"}`}
             role="status"
           >
-            <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-4">
+            <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-3">
               <div className="relative shrink-0 text-center">
-                <Mascot size={54} mood={exam ? "think" : feedback.correct ? "proud" : "encourage"} />
+                <Mascot size={46} mood={exam ? "think" : feedback.correct ? "proud" : "encourage"} />
                 <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
                 <span
                   className={`absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
@@ -915,12 +951,12 @@ export function LessonRunner({
                 )}
               </div>
             </div>
-            <div className="mx-auto w-full max-w-xl px-4 pb-4">
+            <div className="mx-auto w-full max-w-xl px-4 pb-3">
               <button
                 type="button"
                 data-sound={index >= total - 1 ? "none" : "primary"}
                 onClick={next}
-                className="btn3d w-full rounded-2xl px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white"
+                className="btn3d w-full rounded-2xl px-4 py-3 font-display text-lg font-bold uppercase tracking-wide text-white"
                 style={{
                   background: "var(--accent)",
                   "--btn-shadow": "var(--accent-dark)",

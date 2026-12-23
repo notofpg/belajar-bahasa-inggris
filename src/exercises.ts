@@ -858,11 +858,15 @@ function rumusBuatExercise(
 }
 
 /**
- * Ulangan Gugus (8 soal) dan Evaluasi Tahap (14 soal), semuanya
- * mengingat aktif tanpa pilihan: lengkapi rumus, buat kalimat dari
- * rumus, kata dari ingatan, kalimat pelajaran dari ingatan, dan
- * bicara dari ingatan. Sampel menyebar ke seluruh rentang dan berganti
- * tiap percobaan, jadi mengulang evaluasi bukan menghafal soal.
+ * Ulangan Gugus (8 soal, tanpa pilihan, langsung dibahas) dan
+ * Ujian Tahap (14 soal, gerbang ganti tahap r51). Ujian Tahap
+ * mencakup seluruh kemampuan tahap itu, bukan cuma mengetik:
+ * 2 lengkapi pola + 2 buat kalimat dari pola (tulis), 2 kata dari
+ * ingatan, 2 kalimat tulis, 2 dengar-pilih arti, 2 baca-jawab,
+ * 2 ucap dari ingatan. Soal ucap boleh dilewati (mikrofon tidak
+ * selalu aman di HP) dan melewati dua-duanya pun masih bisa lulus
+ * dari 12 soal lain. Sampel menyebar ke seluruh rentang dan
+ * berganti tiap percobaan, jadi mengulang ujian bukan menghafal soal.
  */
 export function teacherTestExercises(
   cp: TeacherCheckpoint, completedIds?: ReadonlySet<string>,
@@ -895,7 +899,7 @@ export function teacherTestExercises(
     lessons.flatMap((l) => lessonSentences(l)
       .filter((x) => x.en.split(" ").length <= 8).map((x) => ({ x, l }))), rand);
   const out: Exercise[] = [];
-  const nRumus = evaluasi ? 3 : 2;
+  const nRumus = 2;
   let rumusIsianMasuk = 0;
   for (const r of rumusList) {
     if (rumusIsianMasuk >= nRumus) break;
@@ -913,7 +917,7 @@ export function teacherTestExercises(
       rumusBuatMasuk++;
     }
   }
-  const nKata = evaluasi ? 3 : 2;
+  const nKata = 2;
   let kataMasuk = 0;
   for (const { w, l } of kata) {
     if (kataMasuk >= nKata) break;
@@ -932,7 +936,7 @@ export function teacherTestExercises(
     ...typingExerciseFor(l, x, `t${out.length}`), lessonId: l.id, recall: true,
     instruction: "Dari ingatan: tulis kalimat Inggrisnya",
   });
-  const nKalimat = evaluasi ? 3 : 1;
+  const nKalimat = evaluasi ? 2 : 1;
   let kalimatMasuk = 0;
   for (const { x, l } of kalimat) {
     if (kalimatMasuk >= nKalimat) break;
@@ -940,8 +944,61 @@ export function teacherTestExercises(
     out.push(kalimatIngatan(x, l));
     kalimatMasuk++;
   }
+  if (evaluasi) {
+    // Dengar (r51): kalimat tahap ini diucapkan, pilih artinya.
+    // Pengecoh hanya kalimat tahap yang sama, bukan level lain.
+    let dengarMasuk = 0;
+    for (const { x, l } of kalimat) {
+      if (dengarMasuk >= 2) break;
+      if (!ambil(x.en)) continue;
+      out.push({
+        id: `t${out.length}`, type: "listening", tag: "ujian-dengar",
+        lessonId: l.id, recall: true,
+        instruction: "Dengarkan suaranya, lalu pilih artinya",
+        ajar: `Satu kalimat bahasa Inggris dari pelajaran "${l.title}" akan diucapkan. Ketuk tombol biru besar, boleh berkali-kali. Kalau tidak bunyi, tulisannya ditampilkan — tidak ada layar kosong.`,
+        prompt: "", sub: "Tekan tombol suara untuk mendengar",
+        answer: x.id,
+        options: optionsFor(x.id, kalimat.map((k) => k.x.id), rand),
+        speakText: x.en, speakRate: cefrRate(l.unit.cefr),
+        explain: `Yang kamu dengar: "${x.en}" artinya "${x.id}".`,
+        mistakeEn: x.en, mistakeId: x.id,
+      });
+      dengarMasuk++;
+    }
+    // Baca (r51): teks bacaan pelajaran tahap ini bila ada; bila
+    // tidak cukup, kalimat tahap ini dibaca lalu dipilih artinya.
+    let bacaMasuk = 0;
+    for (const l of shuffle(lessons, rand)) {
+      if (bacaMasuk >= 2) break;
+      const ex = readingExerciseFor(l, rand, `t${out.length}`);
+      if (!ex || !ex.mistakeEn || !ambil(ex.mistakeEn)) continue;
+      out.push({
+        ...ex, tag: "ujian-baca", lessonId: l.id, recall: true,
+        ajar: `Baca teks dari pelajaran "${l.title}" pelan-pelan, jawabannya ada di dalam teks. Tidak perlu paham semua kata.`,
+      });
+      bacaMasuk++;
+    }
+    for (const { x, l } of kalimat) {
+      if (bacaMasuk >= 2) break;
+      if (!ambil(x.en)) continue;
+      out.push({
+        id: `t${out.length}`, type: "reading", tag: "ujian-baca",
+        lessonId: l.id, recall: true,
+        instruction: "Baca kalimatnya, lalu pilih artinya",
+        ajar: `Baca kalimat bahasa Inggris dari pelajaran "${l.title}" pelan-pelan, lalu pilih artinya. Ini materi yang sudah kamu pelajari di tahap ini.`,
+        prompt: "Apa arti kalimat ini?",
+        sub: x.en,
+        answer: x.id,
+        options: optionsFor(x.id, kalimat.map((k) => k.x.id), rand),
+        speakText: x.en, speakRate: cefrRate(l.unit.cefr),
+        explain: `"${x.en}" artinya "${x.id}".`,
+        mistakeEn: x.en, mistakeId: x.id,
+      });
+      bacaMasuk++;
+    }
+  }
   // Penutup selalu bicara dari ingatan: yang diuji kemampuan bicara,
-  // bukan cuma jari. Evaluasi dua kalimat, ulangan satu.
+  // bukan cuma jari. Ujian Tahap dua kalimat, ulangan satu.
   const nBicara = evaluasi ? 2 : 1;
   let bicaraMasuk = 0;
   for (const { x, l } of kalimat) {
@@ -958,8 +1015,8 @@ export function teacherTestExercises(
     });
     bicaraMasuk++;
   }
-  // Rentang tanpa rumus cukup (gugus kata) tetap diisi sampai jumlahnya
-  // pas dengan kalimat ingatan lain, bukan soal pilihan.
+  // Rentang tanpa rumus cukup tetap diisi sampai jumlahnya pas
+  // dengan kalimat ingatan lain.
   const target = evaluasi ? 14 : 8;
   for (const { x, l } of kalimat) {
     if (out.length >= target) break;
@@ -1104,7 +1161,7 @@ export function kataFrekuensiExercises(
     return {
       id: `k-tulis-${w.en}`, type: "typing" as const, tag: "vocab-write",
       lessonId: cp.atLessonId, cefr: level, recall: true,
-      instruction: "Dari ingatan: tulis kata yang hilang di kalimat cerita",
+      instruction: "Sekarang coba sendiri: tulis kata yang hilang di kalimat cerita",
       ajar: w.id.toLowerCase() === wordFormInSentence(sent[0], w.en)
         ? `Kata yang hilang bunyinya mirip bahasa Indonesia.${caraBaca} Ingat kalimat ceritanya, lalu tulis ejaan Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`
         : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
@@ -1121,8 +1178,8 @@ export function kataFrekuensiExercises(
     return {
       id: `k-ucap-${i}`, type: "speaking" as const, tag: "vocab-speak",
       lessonId: cp.atLessonId, cefr: level, recall: true,
-      instruction: "Dari ingatan: ucapkan kalimat ceritanya dalam bahasa Inggris",
-      ajar: `Kalimat cerita yang barusan kamu tirukan dan tulis, sekarang dari ingatanmu. ${petunjukKalimat(en)} Kalau lupa, pakai tombol Bantuan.`,
+      instruction: "Sekarang coba sendiri: ucapkan kalimat ceritanya dalam bahasa Inggris",
+      ajar: `Kalimat cerita yang barusan kamu baca, tirukan, dan tulis, sekarang ucapkan sendiri. ${petunjukKalimat(en)} Kalau lupa, pakai tombol Bantuan.`,
       prompt: id,
       sub: "Artinya tertulis di atas. Ucapkan kalimat bahasa Inggrisnya.",
       answer: en.replace(/[.!?]+$/, ""),
@@ -1184,19 +1241,17 @@ export function kataFrekuensiExercises(
 }
 
 /**
- * Satu pelajaran ala guru (r17), dipadatkan dari 9-11 soal pilihan
- * yang banyak terlalu mudah menjadi 8-9 langkah yang semuanya
- * melatih kemampuan bicara:
- * 1 dengar-tirukan kalimat (shadowing, bicara sejak soal pertama)
- * 2 tulis kata baru dari ingatan sebagai isian kalimat (r40: bukan
- *   cocokkan daftar kata, kata hidup di dalam kalimatnya)
- * 3 dengarkan kalimat tanpa teks
- * 4 pola kalimat inti
- * 5 susun urutan kata atau lengkapi
- * 6 koreksi kesalahan khas orang Indonesia / ucapkan kalimat kata baru
- * 7 ingat tanpa pilihan (ketik kalimat/kata dalam kalimat)
- * 8 percakapan/bacaan/terjemahan kalimat
- * 9 ucapkan dari ingatan (bukan membaca jawaban)
+ * Satu pelajaran ala guru (r17), urutan pedagoginya diluruskan r51
+ * atas masukan pengguna di HP asli: baru mulai level pertama sudah
+ * ditanya "Dari ingatan" + "Belum ingat?" padahal materinya belum
+ * diajarkan. Sekarang pertemuan pertama selalu: diajarkan dulu
+ * (pengantar Penjelasan -> Rumus -> Cerita & kata: arti, contoh
+ * kalimat, dengar-tirukan), lalu latihan terpandu (dengar-pilih
+ * arti, pola pilihan, susun/lengkapi, percakapan/bacaan pilihan),
+ * baru produksi sendiri (tulis kata/kalimat, buat kalimat rumus,
+ * ucapkan). Label "Dari ingatan" hanya untuk pengulangan materi
+ * yang sudah pernah dipelajari (Review Ingatan, ulangan, ujian),
+ * bukan di sesi pelajaran pertama ini.
  */
 export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[] {
   const rand = rng(lesson.id + seedSuffix);
@@ -1204,49 +1259,48 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
   const shadow = speakingExercise(lesson, rand, "e1", used);
   shadow.instruction = "Dengar, lalu tirukan keras-keras";
   shadow.tag = "vocab-shadow";
-  const list: Exercise[] = [
-    shadow,
-    vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e2"),
-    listeningExerciseFor(
-      lesson, pickUnused(lessonSentences(lesson), rand, used), true, rand, "e3"),
-    grammarExerciseFor(lesson, rand, "e4"),
-    lesson.index % 2 === 0
-      ? builderExercise(lesson, rand, "e5", used)
-      : fillExercise(lesson, rand, "e5", used),
-    indonesianErrorExercise(lesson, rand, "e6")
-      ?? vocabSpeakingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e6"),
-    lesson.unit.cefr === "A1" || lesson.index % 3 === 0
-      ? vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e7")
-      : typingExercise(lesson, rand, "e7", used),
-  ];
-  // r18: rumus dipakai, bukan cuma dibaca — lengkapi polanya sesudah
-  // grammar, lalu buat kalimat baru dari pola itu sebelum percakapan.
-  // Pelajaran tanpa rumus baru tetap dapat satu kata ingatan tambahan,
-  // karena keluhannya jelas: terlalu sedikit dan tidak diulang.
-  const rumus = rumusOf(lesson.id);
-  if (rumus) {
-    list.splice(4, 0, rumusIsianExercise(rumus, lesson, "e-rumus-1"));
-    used.add(rumus.isian.en.toLowerCase());
-    const buat = rumusBuatExercise(rumus, lesson, "e-rumus-2", lesson.index % 2);
-    list.push(buat);
-    used.add(buat.answer.toLowerCase());
-  } else {
-    list.push(vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e-kata-lagi"));
-  }
-  const dialogue = dialogueExerciseFor(lesson, rand, "e8");
-  const reading = readingExerciseFor(lesson, rand, "e8");
+  const dengar = listeningExerciseFor(
+    lesson, pickUnused(lessonSentences(lesson), rand, used), true, rand, "e2");
+  const pola = grammarExerciseFor(lesson, rand, "e3");
+  const susun = lesson.index % 2 === 0
+    ? builderExercise(lesson, rand, "e4", used)
+    : fillExercise(lesson, rand, "e4", used);
+  const dialogue = dialogueExerciseFor(lesson, rand, "e5");
+  const reading = readingExerciseFor(lesson, rand, "e5");
   const konteks = dialogue ?? reading ?? sentenceTranslateExerciseFor(
-    lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e8");
+    lesson, pickUnused(lessonSentences(lesson), rand, used), rand, "e5");
   konteks.tag = dialogue ? "vocab-conversation"
     : reading ? "vocab-story" : "vocab-context";
-  list.push(konteks);
-  // Penutup selalu produksi dari ingatan: petunjuk Indonesia saja,
-  // kalimat Inggrisnya tidak ditampilkan sebelum mencoba.
+  // Koreksi kesalahan khas Indonesia adalah soal pilihan terpandu;
+  // ucapkan kata baru adalah produksi, jadi tempatnya belakangan.
+  const koreksi = indonesianErrorExercise(lesson, rand, "e6");
+  const tulisKata = vocabTypingExerciseFor(
+    lesson, pickVocabWithContext(lesson, rand, used), "e7");
+  const tulisLagi = lesson.unit.cefr === "A1" || lesson.index % 3 === 0
+    ? vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e8")
+    : typingExercise(lesson, rand, "e8", used);
+  const ucapKata = koreksi
+    ? null
+    : vocabSpeakingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e9");
+  // r18: rumus dipakai, bukan cuma dibaca — lengkapi polanya sebagai
+  // latihan terpandu sesudah pola pilihan, buat kalimat barunya
+  // sebagai produksi di dekat akhir. Pelajaran tanpa rumus baru
+  // tetap dapat satu kata tambahan untuk ditulis sendiri.
+  const rumus = rumusOf(lesson.id);
+  const rumusIsian = rumus ? rumusIsianExercise(rumus, lesson, "e-rumus-1") : null;
+  if (rumusIsian && rumus) used.add(rumus.isian.en.toLowerCase());
+  const rumusBuat = rumus
+    ? rumusBuatExercise(rumus, lesson, "e-rumus-2", lesson.index % 2)
+    : vocabTypingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e-kata-lagi");
+  if (rumus) used.add(rumusBuat.answer.toLowerCase());
+  // Penutup produksi ucap: petunjuk Indonesia saja, kalimat
+  // Inggrisnya tidak ditampilkan sebelum mencoba — tapi kalimat
+  // ini sudah diajarkan dan dilatih di sesi yang sama.
   const target = pickUnused(lessonSentences(lesson), rand, used);
-  list.push({
-    id: "e9", type: "speaking", tag: "vocab-speak",
+  const penutup: Exercise = {
+    id: "e10", type: "speaking", tag: "vocab-speak",
     instruction: "Sekarang giliranmu: ucapkan dalam bahasa Inggris",
-    ajar: `${rumus ? `Rumus pelajaran ini: ${rumus.pola}. ` : ""}Kalimat ini baru saja kamu latih di pelajaran "${lesson.title}". ${petunjukKalimat(target.en)} Kalau lupa, pakai tombol Bantuan.`,
+    ajar: `${rumus ? `Rumus pelajaran ini: ${rumus.pola}. ` : ""}Kalimat ini baru saja diajarkan dan dilatih di pelajaran "${lesson.title}". ${petunjukKalimat(target.en)} Kalau belum bisa, ketuk Lihat contoh lagi.`,
     prompt: target.id,
     sub: "Artinya tertulis di atas. Ucapkan bahasa Inggrisnya.",
     answer: target.en,
@@ -1254,8 +1308,29 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
     explain: `"${target.en}" artinya "${target.id}".`,
     mistakeEn: target.en, mistakeId: target.id,
     recall: true,
-  });
-  return list;
+  };
+  const list = [
+    shadow, dengar, pola, susun, konteks,
+    ...(koreksi ? [koreksi] : []),
+    ...(rumusIsian ? [rumusIsian] : []),
+    tulisKata, tulisLagi,
+    ...(ucapKata ? [ucapKata] : []),
+    rumusBuat, penutup,
+  ];
+  // Pertemuan pertama tidak memakai label ingatan: materi baru
+  // saja diajarkan di pengantar dan latihan terpandu di atas.
+  return list.map((ex) => ({
+    ...ex,
+    instruction: ex.instruction.replace(
+      /^Dari ingatan: /, "Sekarang coba sendiri: "),
+    ajar: ex.ajar
+      ?.replaceAll("Kalau lupa, pakai tombol Bantuan",
+        "Kalau belum bisa, ketuk Lihat contoh lagi")
+      .replace("Baca kalimatnya, ingat kata Inggrisnya, lalu tulis.",
+        "Kata barunya baru saja kamu temui di Cerita & kata. Baca kalimatnya, lalu tulis kata Inggrisnya.")
+      .replace("Baca kalimatnya, ingat ejaan Inggrisnya, lalu tulis.",
+        "Kata barunya baru saja kamu temui di Cerita & kata. Baca kalimatnya, lalu tulis ejaan Inggrisnya."),
+  }));
 }
 
 // ============================ MESIN SOAL LATIHAN ============================

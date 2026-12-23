@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r50";
+export const APP_VERSION = "2026.12.23-r51";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -805,6 +805,52 @@ export function checkpointReady(s: GameState, c: TeacherCheckpoint): boolean {
   return rentang.length > 0 && rentang.every((l) => s.completed[l.id]);
 }
 
+// ============================ UJIAN TAHAP (r51) ============================
+// Permintaan pengguna: setiap mau ganti tahap ada ujian dulu. Ujian
+// Tahap (checkpoint evaluasi-1..5) sekarang GERBANG sungguhan: tahap
+// berikutnya baru terbuka sesudah lulus (skor >= EXAM_PASS_SCORE).
+// Belum lulus bukan hukuman: hasil + pembahasan + ulasan terarah
+// muncul, materi yang salah masuk Review Ingatan, dan ujian boleh
+// dicoba lagi kapan saja dengan soal yang berganti. Progres lama
+// aman: siapa yang sudah melewati gerbangnya (teacherDone lama,
+// pelajaran tahap berikutnya sudah selesai, atau titik mulai cek
+// level di atas gerbang itu) tidak pernah ditagih mundur.
+
+/** Ujian Tahap ini sudah dilewati? Lulus tercatat, atau gerbang lama
+ *  yang sudah dilewati sebelum r51 (teacherDone) — tidak ditagih. */
+export function stageExamPassed(s: GameState, c: TeacherCheckpoint): boolean {
+  if (c.kind !== "evaluasi") return (s.teacherDone ?? []).includes(c.id);
+  return Boolean(s.exams?.[c.id]?.passed)
+    || (s.teacherDone ?? []).includes(c.id);
+}
+
+/**
+ * Ujian Tahap yang sedang menahan pengguna di perbatasan tahap:
+ * seluruh pelajaran tahap ini selesai, posisi tepat di pelajaran
+ * pertama tahap berikutnya, dan ujiannya belum lulus. Null bila
+ * tidak ada yang menahan (termasuk progres lama yang sudah lewat
+ * perbatasan — mereka tidak diseret mundur).
+ */
+export function pendingStageExam(s: GameState): TeacherCheckpoint | null {
+  const pos = coursePosition(s);
+  if (pos.finished) return null;
+  const exam = TEACHER_CHECKPOINTS.find(
+    (c) => c.kind === "evaluasi" && c.range && c.range[1] === pos.coreIndex);
+  if (!exam || !exam.range) return null;
+  // Titik mulai cek level di perbatasan/atasnya: materi tahap
+  // sebelumnya tidak diajarkan di sini, jadi tidak diujikan.
+  if (pos.start >= exam.range[1]) return null;
+  if (stageExamPassed(s, exam)) return null;
+  if (!checkpointReady(s, exam)) return null;
+  return exam;
+}
+
+/** Nama tahap yang dibuka ujian ini, untuk teks hasil/peta. */
+export function stageExamNextStage(c: TeacherCheckpoint): string {
+  const next = c.range ? CORE_PATH[c.range[1]] : undefined;
+  return next ? coreStageOf(next.id) : "Tahap 6 · Translator & perpustakaan";
+}
+
 export type CourseNode =
   | { kind: "lesson"; id: string; coreIndex: number; lesson: FlatLesson; stage: string }
   | { kind: "checkpoint"; id: string; coreIndex: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
@@ -867,7 +913,7 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     };
   }
   const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
-  if (akhir && pos.finished && !(s.teacherDone ?? []).includes(akhir.id)
+  if (akhir && pos.finished && !stageExamPassed(s, akhir)
       && checkpointReady(s, akhir)) {
     return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
       minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
@@ -875,10 +921,15 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
   if (!pos.finished) {
     // Gerbang di titik mulai cek level dilewati: materinya belum
     // diajarkan di aplikasi ini, jadi tidak diuji dan tidak ditagih.
+    // r51: Ujian Tahap yang sudah lulus (mis. lewat menu Latihan)
+    // tidak ditawarkan lagi walau teacherDone-nya belum tercatat;
+    // yang belum lulus tetap jadi langkah sekarang sampai lulus.
     const checkpoint = pos.coreIndex === pos.start && pos.start > 0
       ? undefined
       : checkpointsAt(lesson.id).find(
-          (c) => !(s.teacherDone ?? []).includes(c.id) && checkpointReady(s, c));
+          (c) => !(s.teacherDone ?? []).includes(c.id)
+            && !(c.kind === "evaluasi" && stageExamPassed(s, c))
+            && checkpointReady(s, c));
     if (checkpoint) {
       return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
         minutes: checkpoint.minutes, checkpoint, lesson, stage };
@@ -909,10 +960,20 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
 export function isCourseNodeLocked(s: GameState, node: CourseNode): boolean {
   const done = node.kind === "lesson"
     ? Boolean(s.completed[node.id])
-    : (s.teacherDone ?? []).includes(node.id);
+    : node.checkpoint.kind === "evaluasi"
+      ? stageExamPassed(s, node.checkpoint)
+      : (s.teacherDone ?? []).includes(node.id);
   if (done) return false;
   const pos = coursePosition(s);
   if (pos.finished) return false;
+  // r51 gerbang Ujian Tahap: selama ujian perbatasan belum lulus,
+  // pelajaran pertama tahap berikutnya (dan gerbang lain di titik
+  // yang sama) terkunci — yang terbuka hanya node ujiannya sendiri.
+  // Dulu bintang pelajaran itu bisa diketuk langsung melewati ujian.
+  const pending = pendingStageExam(s);
+  if (pending && node.coreIndex >= pos.coreIndex && node.id !== pending.id) {
+    return true;
+  }
   return node.coreIndex > pos.coreIndex;
 }
 
@@ -928,15 +989,23 @@ export function isUnlocked(s: GameState, index: number): boolean {
   if (s.completed[lesson.id]) return true;
   const pos = coursePosition(s);
   const coreIndex = CORE_PATH_IDS.indexOf(lesson.id);
+  // r51: Ujian Tahap belum lulus menahan tahap berikutnya juga di
+  // Perpustakaan, bukan cuma di Peta Kursus.
+  const pending = pendingStageExam(s);
   if (coreIndex >= 0) {
     // Jalur kursus ketat berurutan: yang terbuka posisi sekarang dan
     // sebelumnya. Node sesudahnya terkunci sampai gilirannya.
+    if (pending && coreIndex >= pos.coreIndex) return false;
     return pos.finished || coreIndex <= pos.coreIndex;
   }
   // Perpustakaan opsional: terbuka sampai level yang sedang dipelajari,
-  // bukan melompat ke level yang belum diajarkan.
+  // bukan melompat ke level yang belum diajarkan. Selama gerbang
+  // ujian menahan, batasnya level tahap yang baru selesai.
+  const batas = pending && pending.range
+    ? CORE_PATH[pending.range[1] - 1]?.unit.cefr ?? pos.lesson.unit.cefr
+    : pos.lesson.unit.cefr;
   return pos.finished
-    || cefrIndexOf(lesson.unit.cefr) <= cefrIndexOf(pos.lesson.unit.cefr);
+    || cefrIndexOf(lesson.unit.cefr) <= cefrIndexOf(batas);
 }
 
 // ============================ UJIAN PENGULANGAN ============================
