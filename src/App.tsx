@@ -1,10 +1,10 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import {
-Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
+ArrowUp, Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
 Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
-History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
+Flag, History, Home, Library, Lock, Map as MapIcon, MapPin, MessagesSquare, Mic, Moon, Mountain,
 PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Search, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
@@ -2722,20 +2722,30 @@ function TodayPanel({
   );
 }
 
-// ============================ PETA KURSUS (r22) ============================
+// ============================ PETA KURSUS (r49) ============================
 // Kursus profesional satu urutan, dari tahu satu-dua kata sampai
 // translator. Daftar ini courseSequence() — urutan yang sama persis
 // dengan tombol Lanjut di Beranda, jadi posisinya tidak bisa beda:
 // node "Kamu di sini" adalah langkah Beranda sekarang, sebelumnya
 // selesai/terbuka, sesudahnya terkunci sampai gilirannya. Peta 357
 // pelajaran lama tetap ada sebagai Perpustakaan opsional.
+//
+// r49 (pilihan eksplisit pengguna 23 Des 2026): peta DARI BAWAH KE
+// ATAS naik tingkatan, seperti naik gunung — Titik mulai dan Tahap 1
+// di paling bawah, Tahap 2-5 makin ke atas, Puncak Tahap 6 Translator
+// di paling atas. Yang sudah selesai ada di bawah pengguna, tujuan di
+// atasnya. Semua 455 node tetap dirender (tidak ada placeholder garis
+// kosong seperti bug r46); baris ramping 64px + content-visibility
+// (eq-cv) membuat HP kelas bawah tetap ringan, dan layar mendarat
+// langsung di node "Kamu di sini" dengan satu tombol Lanjut melayang
+// yang selalu terlihat di atas menu bawah.
 
-const COURSE_STAGES: { stage: string; desc: string }[] = [
-  { stage: "Tahap 1 · Berani bicara", desc: "Dari satu-dua kata: nama, kabar, makan, harimu, keluarga. Kalimat pendek yang benar-benar dipakai." },
-  { stage: "Tahap 2 · Cerita & rencana", desc: "Kemarin (verb 2), besok, bisa dan harus, kota dan perjalanan." },
-  { stage: "Tahap 3 · Ngobrol sungguhan", desc: "Pernah dan sudah (have + verb 3), pendapat dengan alasan, cerita utuh." },
-  { stage: "Tahap 4 · Lancar & tepat", desc: "Pengandaian, bahasa kerja, presentasi dan rapat." },
-  { stage: "Tahap 5 · Master", desc: "Diskusi bernuansa, idiom, bahasa halus, argumen." },
+const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string }[] = [
+  { stage: "Tahap 1 · Berani bicara", desc: "Dari satu-dua kata: nama, kabar, makan, harimu, keluarga. Kalimat pendek yang benar-benar dipakai.", color: "#58cc02", dark: "#46a302" },
+  { stage: "Tahap 2 · Cerita & rencana", desc: "Kemarin (verb 2), besok, bisa dan harus, kota dan perjalanan.", color: "#1cb0f6", dark: "#1899d6" },
+  { stage: "Tahap 3 · Ngobrol sungguhan", desc: "Pernah dan sudah (have + verb 3), pendapat dengan alasan, cerita utuh.", color: "#a560d8", dark: "#8b46c7" },
+  { stage: "Tahap 4 · Lancar & tepat", desc: "Pengandaian, bahasa kerja, presentasi dan rapat.", color: "#ff9600", dark: "#e08600" },
+  { stage: "Tahap 5 · Master", desc: "Diskusi bernuansa, idiom, bahasa halus, argumen.", color: "#ff4b8a", dark: "#d63a6e" },
 ];
 
 function CourseScreen({
@@ -2756,22 +2766,39 @@ function CourseScreen({
   const currentId = currentCourseNodeId(state, step);
   const currentAt = sequence.findIndex((n) => n.id === currentId);
   const currentRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Posisi masih di awal: mulai dari atas seperti membaca tingkatan.
-    // Sudah jauh: langsung ke titik pengguna, tidak usah geser panjang.
-    if (currentAt <= 8) return;
-    const el = currentRef.current;
-    if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
+  const scrollToCurrent = (smooth: boolean) => {
+    currentRef.current?.scrollIntoView({
+      block: "center",
+      behavior: smooth ? "smooth" : "auto",
+    });
+  };
+  useLayoutEffect(() => {
+    // Mendarat langsung di posisi pengguna sebelum layar sempat
+    // melompat: selesai di bawah, berikutnya di atas. Tombol
+    // "Posisi saya" membawa kembali ke sini sesudah menjelajah.
+    scrollToCurrent(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <div className="py-4">
-      <h2 className="font-display text-[24px] font-bold leading-tight">Peta Kursus</h2>
-      <p className="text-sm font-semibold text-[var(--dim)]">
-        Mulai dari atas, turun satu-satu sampai translator · {pos.done}/{pos.total} pelajaran ·
-        satu urutan, sama persis dengan tombol Lanjut di Beranda
-      </p>
+    <div className="py-4 pb-24">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[24px] font-bold leading-tight">Peta Kursus</h2>
+          <p className="text-sm font-semibold text-[var(--dim)]">
+            Naik tingkatan dari bawah ke atas · {pos.done}/{pos.total} pelajaran ·
+            satu urutan, sama persis dengan tombol Lanjut di Beranda
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => scrollToCurrent(true)}
+          aria-label="Ke posisi saya di Peta Kursus"
+          className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 border-[var(--accent)] bg-[var(--good-bg)] px-3 py-2 font-display text-sm font-bold text-[var(--good-text)]"
+        >
+          <MapPin size={16} aria-hidden="true" /> Posisi saya
+        </button>
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Pilih peta">
         <span className="rounded-2xl bg-[var(--accent)] px-3 py-2.5 text-center font-display font-bold text-white" aria-current="page">
           Jalur Kursus
@@ -2789,13 +2816,57 @@ function CourseScreen({
         <SpeechRow guide="qori" mood="encourage" size={44}>
           <p className="font-semibold leading-snug">
             {pos.finished
-              ? "Jalur kursusnya tuntas. Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.coreIndex - pos.start + 1)} dari ${pos.total}: "${pos.lesson.title}". Bintang itu terbuka; yang terkunci hanya pelajaran sesudahnya — tidak ada lompatan.`}
+              ? "Kamu sudah naik sampai atas! Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
+              : `Kamu di pelajaran ke-${Math.min(pos.total, pos.coreIndex - pos.start + 1)} dari ${pos.total}: "${pos.lesson.title}". Yang sudah selesai ada di bawahmu, tingkatan berikutnya di atas — geser ke atas untuk melihat tujuanmu. Bintang itu terbuka; yang terkunci hanya pelajaran sesudahnya, tidak ada lompatan.`}
           </p>
         </SpeechRow>
       </div>
 
-      {COURSE_STAGES.map(({ stage, desc }) => {
+      {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
+      <section
+        aria-label="Puncak · Tahap 6 Translator"
+        className="eq-hero mt-4 p-4 text-white"
+        style={{ background: "var(--blue-dark)", boxShadow: "0 5px 0 #1273a3" }}
+      >
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="node3d flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-[#5c4300]"
+            style={{ background: "var(--gold)", "--node-shadow": "var(--gold-dark)" } as React.CSSProperties}
+          >
+            <Crown size={28} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-black uppercase tracking-wide opacity-90">
+              Puncak · di atas Tahap 5
+            </p>
+            <h3 className="font-display text-[19px] font-bold leading-tight">
+              Tahap 6 · Translator &amp; Interpreter
+            </h3>
+            <p className="mt-1 text-sm font-semibold leading-snug opacity-95">
+              36 tugas bertingkat bolak-balik Indonesia ⇄ Inggris: kalimat, pesan,
+              paragraf, email, idiom &amp; makna tersirat, artikel. Jalur latihan
+              penerjemah di aplikasi, bukan sertifikat profesi.
+            </p>
+          </div>
+          <span className="flex shrink-0 items-end gap-1" aria-hidden="true">
+            <Mascot size={42} mood={pos.finished ? "celebrate" : "happy"} />
+            <NamedAvatar guide="you" mood="happy" size={34} />
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenTranslator}
+          aria-label="Buka Translator and Interpreter Academy"
+          className="btn3d mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display font-bold text-[#0b5a80]"
+          style={{ "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
+        >
+          <GraduationCap size={20} /> Buka Translator Academy
+        </button>
+      </section>
+
+      {[...COURSE_STAGES].reverse().map(({ stage, desc, color, dark }) => {
+        const stageNumber = COURSE_STAGES.findIndex((s) => s.stage === stage) + 1;
         const nodes = sequence
           .map((node, at) => ({ node, at }))
           .filter(({ node }) => node.stage === stage);
@@ -2803,21 +2874,34 @@ function CourseScreen({
         const stageDone = nodes.filter(({ node }) => node.kind === "lesson"
           ? Boolean(state.completed[node.id])
           : (state.teacherDone ?? []).includes(node.id)).length;
+        const stageComplete = stageDone === nodes.length;
+        const stageCurrent = nodes.some(({ at }) => at === currentAt);
+        const stageStatus = stageComplete
+          ? "Tahap ini tuntas — lanjut naik ke tahap di atasnya"
+          : stageCurrent
+            ? "Kamu sedang mendaki tahap ini"
+            : stageDone > 0
+              ? "Masih ada yang terbuka di tahap ini, boleh dikerjakan kapan saja"
+              : "Di atas sana — terbuka sesudah tahap di bawahnya";
         return (
-          <section key={stage} aria-label={stage} className="mt-5">
-            <div className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] px-3.5 py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="min-w-0 font-display text-[17px] font-bold leading-tight">{stage}</h3>
-                <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-[13px] font-black text-[var(--dim)]">
-                  {stageDone}/{nodes.length}
-                </span>
-              </div>
-              <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[var(--dim)]">{desc}</p>
-            </div>
-            <div className="relative mt-2">
-              <span aria-hidden="true" className="absolute bottom-4 left-[28px] top-4 border-l-[3px] border-dashed border-[var(--border)]" />
-              <div className="grid gap-1.5">
-                {nodes.map(({ node, at }) => {
+          <section key={stage} aria-label={stage} className="mt-4">
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className="absolute bottom-8 left-[35px] top-8 border-l-[3px] border-dashed border-[var(--border)]"
+              />
+              {stageDone > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-8 left-[35px] border-l-[3px] border-solid"
+                  style={{
+                    borderColor: color,
+                    height: `calc((100% - 4rem) * ${stageDone / nodes.length})`,
+                  }}
+                />
+              )}
+              <div className="grid gap-1">
+                {[...nodes].reverse().map(({ node, at }) => {
                   const isCurrent = at === currentAt;
                   // r24: kunci dari posisi pelajaran, bukan urutan
                   // node — bintang yang belum dilewati tetap terbuka
@@ -2832,13 +2916,14 @@ function CourseScreen({
                   const skipped = !done && !isCurrent && !locked && !bintangBerikutnya;
                   const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
                   const meta = node.kind === "lesson"
-                    ? `Pelajaran ${node.coreIndex + 1} dari 81 · ${node.lesson.unit.cefr}`
-                    : node.checkpoint.kind === "ulangan" ? "Ulangan · hanya materi yang sudah selesai"
-                      : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
-                        : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
-                          : node.checkpoint.kind === "kata" ? "Cerita kata · dengar, tulis, ucapkan"
-                            : node.checkpoint.kind === "writing" ? "Menulis bebas · contoh, tulis, perbaiki"
-                              : "Latihan bicara dari ingatan";
+                    ? `${locked ? "Terkunci · " : done ? "Selesai · " : ""}Pelajaran ${node.coreIndex + 1} dari 81 · ${node.lesson.unit.cefr}`
+                    : `${locked ? "Terkunci · " : done ? "Selesai · " : ""}${
+                      node.checkpoint.kind === "ulangan" ? "Ulangan · hanya materi yang sudah selesai"
+                        : node.checkpoint.kind === "evaluasi" ? "Evaluasi tahap · hasil + pembahasan"
+                          : node.checkpoint.kind === "video" ? "Video guru · diputar di dalam aplikasi"
+                            : node.checkpoint.kind === "kata" ? "Cerita kata · dengar, tulis, ucapkan"
+                              : node.checkpoint.kind === "writing" ? "Menulis bebas · contoh, tulis, perbaiki"
+                                : "Latihan bicara dari ingatan"}`;
                   const Icon = done ? Check : locked ? Lock
                     : node.kind === "checkpoint"
                       ? node.checkpoint.kind === "video" ? MonitorPlay
@@ -2846,13 +2931,17 @@ function CourseScreen({
                           : node.checkpoint.kind === "writing" ? PenLine : GraduationCap
                       : Star;
                   return (
-                    <div key={node.id} ref={isCurrent ? currentRef : undefined} className="relative">
+                    <div
+                      key={node.id}
+                      ref={isCurrent ? currentRef : undefined}
+                      className="eq-cv relative"
+                    >
                       <button
                         type="button"
                         aria-label={isCurrent
                           ? `Kamu di sini: ${step.title}. Ketuk untuk mulai langkah yang sama dengan tombol Lanjut Beranda.`
                           : locked
-                            ? `${title}, masih terkunci. Selesaikan langkah sebelumnya dulu.`
+                            ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
                             : done
                               ? `${title}, sudah selesai. Ketuk untuk mengulang.`
                               : bintangBerikutnya
@@ -2861,75 +2950,162 @@ function CourseScreen({
                         onClick={() => {
                           if (isCurrent) { onTeacherStep(); return; }
                           if (locked) {
-                            onLocked(`"${title}" terbuka sesudah langkah sebelumnya selesai. Posisi kamu sekarang: ${step.title}.`);
+                            onLocked(`"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
                             return;
                           }
                           if (node.kind === "lesson") onOpenLesson(node.lesson);
                           else onCheckpoint(node.checkpoint, node.lesson);
                         }}
-                        className={`flex w-full items-center gap-2.5 rounded-3xl px-2 py-1.5 text-left ${
-                          isCurrent ? "border-2 border-[var(--accent)] bg-[var(--good-bg)]" : ""}`}
+                        className={`flex w-full items-center gap-2 rounded-3xl px-2 text-left ${
+                          isCurrent
+                            ? "h-[76px] border-2 border-[var(--accent)] bg-[var(--good-bg)]"
+                            : "h-16"}`}
                       >
-                        <span
-                          className={`node3d relative z-10 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full ${isCurrent ? "anim-pulse-ring" : ""}`}
-                          style={{
-                            background: locked ? "var(--locked)"
-                              : node.kind === "checkpoint" ? "var(--gold)" : node.lesson.unit.color,
-                            color: locked ? "var(--locked-icon)"
-                              : node.kind === "checkpoint" ? "#5c4300" : "#fff",
-                            "--node-shadow": locked ? "var(--locked-shadow)"
-                              : node.kind === "checkpoint" ? "var(--gold-dark)" : node.lesson.unit.dark,
-                          } as React.CSSProperties}
-                        >
-                          <Icon size={20} strokeWidth={2.6} />
+                        <span className="flex w-[56px] shrink-0 justify-center">
+                          <span
+                            className={`node3d relative z-10 flex shrink-0 items-center justify-center rounded-full ${
+                              isCurrent ? "anim-pulse-ring h-[56px] w-[56px]" : "h-[46px] w-[46px]"}`}
+                            style={{
+                              background: locked ? "var(--locked)"
+                                : node.kind === "checkpoint" ? "var(--gold)" : node.lesson.unit.color,
+                              color: locked ? "var(--locked-icon)"
+                                : node.kind === "checkpoint" ? "#5c4300" : "#fff",
+                              "--node-shadow": locked ? "var(--locked-shadow)"
+                                : node.kind === "checkpoint" ? "var(--gold-dark)" : node.lesson.unit.dark,
+                            } as React.CSSProperties}
+                          >
+                            <Icon
+                              size={isCurrent ? 26 : 21}
+                              strokeWidth={2.6}
+                              fill={Icon === Star ? "currentColor" : "none"}
+                            />
+                          </span>
                         </span>
                         <span className="min-w-0 flex-1">
                           {isCurrent && (
-                            <span className="block font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
-                              Kamu di sini · {step.kind === "review" ? "ingat lagi dulu" : "mulai"}
+                            <span className="block truncate font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
+                              Kamu di sini · {stage.split("·")[0]?.trim()} · {step.kind === "review" ? "ingat lagi dulu" : "mulai"}
                             </span>
                           )}
                           {bintangBerikutnya && (
-                            <span className="block font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
+                            <span className="block truncate font-display text-[13px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
                               Bintang berikutnya · sudah terbuka
                             </span>
                           )}
-                          <span className={`block font-display text-[16px] font-bold leading-tight ${locked ? "text-[var(--dim)]" : ""}`}>
+                          <span className={`block truncate font-display font-bold leading-tight ${
+                            isCurrent ? "text-[16px]" : "text-[15px]"} ${locked ? "text-[var(--dim)]" : ""}`}>
                             {title}
                           </span>
                           <span className="block truncate text-[13px] font-semibold text-[var(--dim)]">
                             {skipped ? "Terbuka · boleh dikerjakan kapan saja" : meta}
                           </span>
                         </span>
-                        {isCurrent && <Mascot size={36} mood="happy" />}
+                        {isCurrent && <NamedAvatar guide="you" mood="happy" size={40} />}
                       </button>
                     </div>
                   );
                 })}
               </div>
             </div>
+            {/* Gerbang tahap di kaki tahapnya: mendaki ke atas, kamu
+                melewati gerbang ini dulu, baru node-node tahap ini. */}
+            <div
+              className="mt-2 rounded-3xl px-3.5 py-3 text-white"
+              style={{ background: dark, boxShadow: `0 4px 0 ${color}` }}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/25 font-display text-[20px] font-bold"
+                >
+                  {stageComplete ? <Check size={22} strokeWidth={3} /> : stageNumber}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display text-[17px] font-bold leading-tight">{stage}</h3>
+                  <p className="mt-0.5 text-[13px] font-semibold leading-snug opacity-95">{desc}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-white/25 px-2.5 py-0.5 text-[13px] font-black">
+                  {stageDone}/{nodes.length}
+                </span>
+              </div>
+              <div
+                className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/30"
+                role="progressbar"
+                aria-valuenow={Math.round((stageDone / nodes.length) * 100)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`${stage}: ${stageDone} dari ${nodes.length} langkah selesai`}
+              >
+                <div
+                  className="h-full rounded-full bg-white"
+                  style={{ width: `${stageDone > 0 ? Math.max(3, (stageDone / nodes.length) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="mt-1.5 flex items-center gap-1 text-[13px] font-bold">
+                <ArrowUp size={14} aria-hidden="true" /> {stageStatus}
+              </p>
+            </div>
           </section>
         );
       })}
 
-      <section aria-label="Tahap 6 · Translator" className="mt-5 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-4">
-        <h3 className="font-display text-[17px] font-bold leading-tight">Tahap 6 · Translator &amp; Interpreter</h3>
-        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          36 tugas bertingkat: kalimat, pesan, paragraf, email, idiom &amp; makna
-          tersirat, artikel — bolak-balik Indonesia ⇄ Inggris, contoh dan alasan
-          pilihan kata, umpan balik, revisi, ulangan berjeda. Ini jalur latihan
-          penerjemah di aplikasi, bukan sertifikat profesi.
-        </p>
-        <button
-          type="button"
-          onClick={onOpenTranslator}
-          aria-label="Buka Translator and Interpreter Academy"
-          className="btn3d mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--blue)] px-4 font-display font-bold text-white"
-          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+      {/* Titik mulai di paling bawah: awal pendakian */}
+      <div className="eq-card mt-4 flex items-center gap-3 p-4">
+        <span
+          aria-hidden="true"
+          className="node3d flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
+          style={{ background: "var(--accent)", "--node-shadow": "var(--accent-dark)" } as React.CSSProperties}
         >
-          <GraduationCap size={20} /> Buka Translator Academy
-        </button>
-      </section>
+          <Flag size={22} fill="currentColor" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-[16px] font-bold leading-tight">Titik mulai</p>
+          <p className="mt-0.5 text-sm font-semibold leading-snug text-[var(--dim)]">
+            Dari sini pendakian dimulai: satu-dua kata dulu, lalu naik tahap demi
+            tahap sampai translator di puncak. Pelan saja, yang penting naik.
+          </p>
+        </div>
+        <span className="flex shrink-0 items-end gap-1" aria-hidden="true">
+          <Mascot size={46} mood="encourage" />
+          <NamedAvatar guide="you" mood="happy" size={38} />
+        </span>
+      </div>
+
+      {/* Satu pintu melayang: Lanjut selalu terlihat di mana pun
+          pengguna menggeser peta, tanpa menutupi menu bawah. */}
+      <div
+        className="pointer-events-none fixed inset-x-0 z-40"
+        style={{ bottom: "calc(5.25rem + var(--eq-bottom-clearance))" }}
+      >
+        <div className="mx-auto flex w-full max-w-xl items-stretch gap-2 px-4 lg:max-w-[720px]">
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            aria-label="Buka Perpustakaan, 357 pelajaran opsional per tema dan level"
+            className="pointer-events-auto flex h-[52px] shrink-0 items-center gap-1.5 rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-3 font-display text-sm font-bold text-[var(--dim)] shadow-lg"
+          >
+            <BookOpen size={18} aria-hidden="true" /> Perpustakaan
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToCurrent(true)}
+            aria-label="Ke posisi saya di Peta Kursus"
+            className="pointer-events-auto flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--accent)] bg-[var(--good-bg)] text-[var(--good-text)] shadow-lg"
+          >
+            <MapPin size={22} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-sound="primary"
+            onClick={onTeacherStep}
+            aria-label={`Lanjut belajar: ${step.title}, langkah yang sama dengan tombol Lanjut Beranda`}
+            className="btn3d pointer-events-auto flex h-[52px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] px-3 font-display text-[17px] font-bold text-white shadow-lg"
+          >
+            <Play size={21} fill="currentColor" aria-hidden="true" />
+            <span className="truncate">{pos.done === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
