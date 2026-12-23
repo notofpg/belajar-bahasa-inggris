@@ -577,8 +577,12 @@ export function App() {
     setFinish(null);
     setSession({
       kind: "practice",
-      title: `Ujian Pengulangan: ${status.unitTitle}`,
-      exercises: unitExamSet(unitId),
+      // r56: Unit 1 ujiannya tugas baru tokoh baru yang berganti
+      // tiap percobaan (nomor percobaan jadi benih tokohnya).
+      title: unitId === "u1"
+        ? `Ujian Akhir Unit 1: ${status.unitTitle}`
+        : `Ujian Pengulangan: ${status.unitTitle}`,
+      exercises: unitExamSet(unitId, `-${status.record?.attempts ?? 0}`),
       practiceId: `exam-unit-${unitId}`,
       examUnitId: unitId,
       loseHearts: false,
@@ -1016,7 +1020,14 @@ export function App() {
       // ujian bisa 100 hanya dengan melewati soal yang susah.
       // Lewati di belajar biasa (mis. mikrofon tidak ada) tetap
       // tidak dihukum.
-      const examSkip = Boolean(sess?.examUnitId) && Boolean(rec.skipped);
+      // r56: bicara ujian akhir Unit 1 yang dilewati = belum
+      // terverifikasi, bukan gagal: tidak masuk bank kesalahan /
+      // antrean ulangan sebagai materi lemah.
+      const bicaraBelumTerverifikasi = Boolean(rec.skipped)
+        && rec.exercise.tag === "ujian-unit1"
+        && rec.exercise.type === "speaking";
+      const examSkip = Boolean(sess?.examUnitId) && Boolean(rec.skipped)
+        && !bicaraBelumTerverifikasi;
       if (!rec.correct && (!rec.skipped || examSkip)) {
         // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
         if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakeKey) {
@@ -1128,7 +1139,12 @@ export function App() {
     // tidak lagi menghasilkan skor 100. Di belajar biasa lewati
     // (mis. mikrofon tidak tersedia) tetap tidak mengurangi apa-apa.
     const scored = records.filter((r) => !r.skipped && !r.retry);
-    const examScored = records.filter((r) => !r.retry);
+    // r56: bicara ujian akhir Unit 1 yang dilewati tidak masuk
+    // penyebut skor (belum terverifikasi, bukan gagal); hasil
+    // tetap tidak disebut sempurna di layar hasil.
+    const examScored = records.filter((r) => !r.retry
+      && !(r.skipped && r.exercise.tag === "ujian-unit1"
+        && r.exercise.type === "speaking"));
     const correct = scored.filter((r) => r.correct).length;
     const total = Math.max(1, sess.examUnitId ? examScored.length : scored.length);
     const accuracy = Math.round((correct / total) * 100);
@@ -3638,7 +3654,9 @@ function LearnScreen({
                               unitComplete
                                 ? state.exams[unit.id]?.passed
                                   ? `Ujian Pengulangan ${unit.title}, sudah lulus skor terbaik ${state.exams[unit.id]?.best}. Ketuk untuk mengulang ujian.`
-                                  : `Ujian Pengulangan ${unit.title} siap: 12 soal campuran materi unit ini. Ketuk untuk mulai.`
+                                  : unit.id === "u1"
+                                    ? `Ujian Akhir Unit 1 ${unit.title} siap: 8 tugas dengan teman baru. Ketuk untuk mulai.`
+                                    : `Ujian Pengulangan ${unit.title} siap: 12 soal campuran materi unit ini. Ketuk untuk mulai.`
                                 : `Ujian Pengulangan ${unit.title} belum terbuka. Selesaikan ${unitLessons.length - unitDone} pelajaran lagi di unit ini.`
                             }
                             onClick={() =>
@@ -3904,7 +3922,8 @@ function PracticeScreen({
           <div className="py-3">
             <p className="font-display text-lg font-bold leading-tight">Ujian Pengulangan Unit</p>
             <p className="text-sm font-semibold text-[var(--dim)]">
-              Setelah satu unit selesai, uji ingatanmu: 12 soal campuran materi unit itu,
+              Setelah satu unit selesai, uji ingatanmu: 12 soal campuran materi unit itu
+              (Unit 1: 8 tugas ujian akhir dengan teman baru),
               hasil + pembahasan di akhir, yang salah masuk Review Ingatan.
               Lulus {EXAM_PASS_SCORE}+. Tidak mengunci belajar, boleh diulang kapan saja.
             </p>
@@ -3933,7 +3952,9 @@ function PracticeScreen({
                 <button
                   type="button"
                   onClick={() => examUnit && onStart(`exam-unit-${examUnit}`)}
-                  aria-label="Mulai Ujian Pengulangan unit terpilih, 12 soal"
+                  aria-label={examUnit === "u1"
+                    ? "Mulai Ujian Akhir Unit 1, 8 tugas dengan teman baru"
+                    : "Mulai Ujian Pengulangan unit terpilih, 12 soal"}
                   className="btn3d mt-2 w-full rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold uppercase tracking-wide text-white"
                 >
                   Mulai Ujian Pengulangan
@@ -5643,10 +5664,12 @@ function FinishScreen({
           {unitExam && (
             <div className="mt-5 w-full rounded-3xl border-2 border-[var(--accent)] bg-[var(--good-bg)] p-4">
               <p className="flex items-center justify-center gap-2 font-display text-lg font-bold text-[var(--good-text)]">
-                <GraduationCap size={24} /> Unit selesai! Ujian Pengulangan terbuka
+                <GraduationCap size={24} /> Unit selesai! {unitExam.unitId === "u1" ? "Ujian Akhir Unit 1" : "Ujian Pengulangan"} terbuka
               </p>
               <p className="mt-1 text-sm font-semibold text-[var(--good-text)]">
-                12 soal campuran unit {unitExam.title}, hasil + pembahasan di akhir.
+                {unitExam.unitId === "u1"
+                  ? `8 tugas dengan teman baru yang belum pernah kamu temui, hasil + pembahasan di akhir.`
+                  : `12 soal campuran unit ${unitExam.title}, hasil + pembahasan di akhir.`}
                 Tidak wajib dan tidak mengunci belajar — tapi bikin ingatanmu nempel lama.
               </p>
               <button
@@ -5699,7 +5722,7 @@ function ExamIntro({
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <div className="pt-safe">
-        <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-16 pt-6">
+        <div className="mx-auto flex w-full max-w-md flex-col px-4 pb-8 pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -5710,38 +5733,40 @@ function ExamIntro({
           </button>
 
           <div className="mt-2 flex flex-col items-center text-center">
-            <span className="node3d flex h-[72px] w-[72px] items-center justify-center rounded-full bg-[var(--gold)] text-[#5c4300]" style={{ "--node-shadow": "var(--gold-dark)" } as React.CSSProperties}>
-              <GraduationCap size={40} />
+            <span className="node3d flex h-14 w-14 items-center justify-center rounded-full bg-[var(--gold)] text-[#5c4300]" style={{ "--node-shadow": "var(--gold-dark)" } as React.CSSProperties}>
+              <GraduationCap size={32} />
             </span>
-            <p className="mt-3 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
+            <p className="mt-2 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
               {status.cefr} · Unit selesai
             </p>
-            <h2 className="font-display text-[28px] font-bold leading-tight">
-              Ujian Pengulangan
+            <h2 className="font-display text-[26px] font-bold leading-tight">
+              {status.unitId === "u1" ? "Ujian Akhir Unit 1" : "Ujian Pengulangan"}
             </h2>
             <p className="font-display text-lg font-bold text-[var(--dim)]">{status.unitTitle}</p>
           </div>
 
-          <div className="mt-5">
-            <SpeechRow guide="teacher" mood="encourage" size={56}>
+          <div className="mt-4">
+            <SpeechRow guide="teacher" mood="encourage" size={44}>
               <p className="font-semibold leading-snug">
-                Ini ujian kecil seperti di les, untuk membuktikan materi unit ini
-                sudah nempel. Jawab dari ingatanmu ya — hasil dan pembahasannya
-                muncul setelah semua soal selesai.
+                {status.unitId === "u1"
+                  ? "Teman baru menunggumu! Sapa dia, perkenalkan dirimu dengan namamu sendiri, jawab kabar, dan bilang asal atau tempat tinggalmu — tanpa teks jadi."
+                  : "Ini ujian kecil seperti di les, untuk membuktikan materi unit ini sudah nempel. Jawab dari ingatanmu ya — hasil dan pembahasannya muncul setelah semua soal selesai."}
               </p>
             </SpeechRow>
           </div>
 
-          <ul className="mt-5 grid gap-2.5 font-semibold">
+          <ul className="mt-4 grid gap-2 text-[15px] font-semibold leading-snug">
             <li className="flex items-start gap-2.5">
               <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
-              12 soal campuran dari materi unit ini saja: kosakata, listening,
-              grammar, susun kalimat, ketik, dan bicara.
+              {status.unitId === "u1"
+                ? "8 tugas: dengar nama & asal, baca tempat tinggal, jawab kabar (pilihan + ketik), susun pertanyaan, lalu ketik & bicara perkenalan datamu sendiri."
+                : "12 soal campuran dari materi unit ini saja: kosakata, listening, grammar, susun kalimat, ketik, dan bicara."}
             </li>
             <li className="flex items-start gap-2.5">
               <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
-              Tanpa panduan bunyi dan tanpa bocoran jawaban di tengah ujian.
-              Soal bicara boleh dilewati.
+              {status.unitId === "u1"
+                ? "Tokoh berganti tiap percobaan. Bicara dari petunjuk nama/kabar/asal, contoh suara boleh didengar dulu, boleh dilewati: belum terverifikasi, bukan gagal."
+                : "Tanpa panduan bunyi dan tanpa bocoran jawaban di tengah ujian. Soal bicara boleh dilewati."}
             </li>
             <li className="flex items-start gap-2.5">
               <Check size={20} strokeWidth={3} className="mt-0.5 shrink-0 text-[var(--accent-dark)]" />
@@ -5766,8 +5791,10 @@ function ExamIntro({
             type="button"
             data-sound="primary"
             onClick={onStart}
-            aria-label={`Mulai Ujian Pengulangan unit ${status.unitTitle}, 12 soal`}
-            className="btn3d mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+            aria-label={status.unitId === "u1"
+              ? "Mulai Ujian Akhir Unit 1, 8 tugas dengan teman baru"
+              : `Mulai Ujian Pengulangan unit ${status.unitTitle}, 12 soal`}
+            className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
           >
             <Play size={22} fill="currentColor" /> Mulai Ujian
           </button>
@@ -5885,13 +5912,25 @@ function ExamResultScreen({
   onReview: () => void;
 }) {
   const wrong = info.records.filter((r) => !r.correct && !r.skipped);
-  const skipped = info.records.filter((r) => r.skipped);
-  const stars = info.score >= 90 ? 3 : info.score >= EXAM_PASS_SCORE ? 2 : 1;
+  // r56: bicara ujian akhir Unit 1 yang dilewati = belum
+  // terverifikasi, bukan gagal dan bukan sempurna.
+  const bicaraBelumTerverifikasi = info.records.some((r) => r.skipped
+    && r.exercise.tag === "ujian-unit1" && r.exercise.type === "speaking");
+  const stars = Math.min(
+    info.score >= 90 ? 3 : info.score >= EXAM_PASS_SCORE ? 2 : 1,
+    bicaraBelumTerverifikasi ? 2 : 3,
+  );
   const stageExam = Boolean(info.stageExamNext);
   // Ulasan terarah (r51): kemampuan dan pelajaran mana yang perlu
   // diulang, bukan sekadar skor. Dihitung dari soal yang salah/
-  // dilewati di ujian ini.
-  const belumBisa = info.records.filter((r) => !r.correct);
+  // dilewati di ujian ini (bicara belum terverifikasi tidak ikut).
+  const belumBisa = info.records.filter((r) => !r.correct
+    && !(r.skipped && r.exercise.tag === "ujian-unit1"
+      && r.exercise.type === "speaking"));
+  const skipped = belumBisa.filter((r) => r.skipped);
+  const arahUlangan = [...new Set(belumBisa
+    .map((r) => r.exercise.simpulLemah)
+    .filter((t): t is string => Boolean(t)))];
   const perKemampuan = [...belumBisa.reduce((m, r) => {
     const label = TYPE_LABELS[r.exercise.type] ?? r.exercise.type;
     m.set(label, (m.get(label) ?? 0) + 1);
@@ -5917,7 +5956,9 @@ function ExamResultScreen({
           <p className="mt-1 font-semibold text-[var(--dim)]">
             {stageExam
               ? `${info.unitTitle} · gerbang ke ${info.stageExamNext}`
-              : `Ujian Pengulangan · ${info.cefr} · ${info.unitTitle}`}
+              : info.unitId === "u1"
+                ? `Ujian Akhir Unit 1 · ${info.cefr} · ${info.unitTitle}`
+                : `Ujian Pengulangan · ${info.cefr} · ${info.unitTitle}`}
           </p>
 
           <div className="mt-4 flex gap-2" aria-label={`${stars} dari 3 bintang`}>
@@ -5946,9 +5987,11 @@ function ExamResultScreen({
                 ? `${info.stageExamNext} sekarang terbuka. ${info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
                 : `Butuh ${EXAM_PASS_SCORE}+ untuk membuka ${info.stageExamNext}, jadi tahap berikutnya belum terbuka dulu. Ini bukan hukuman: ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulas sebentar, lalu coba lagi kapan saja — soalnya berganti.`
               : info.passed
-                ? info.score >= 90
-                  ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
-                  : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
+                ? bicaraBelumTerverifikasi
+                  ? "Bagus, kamu lulus tugas yang kamu kerjakan! Bicara perkenalannya belum terverifikasi karena dilewati — bukan gagal, tapi juga belum sempurna. Coba lagi kapan saja untuk membuktikannya, tokohnya akan berganti."
+                  : info.score >= 90
+                    ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
+                    : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
                 : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
           </p>
           {belumBisa.length > 0 && (
@@ -5956,10 +5999,22 @@ function ExamResultScreen({
               <p className="font-display font-bold text-[var(--info-text)]">Ulasan terarah dari Qori</p>
               <p className="mt-1 text-sm font-semibold leading-snug text-[var(--info-text)]">
                 Yang perlu diulang: {perKemampuan.map(([label, n]) => `${label} (${n} soal)`).join(", ")}.
-                {pelajaranUlang.length > 0
-                  ? ` Pelajarannya: ${pelajaranUlang.join(", ")}.`
-                  : ""}
+                {arahUlangan.length > 0
+                  ? ` Arah ulangannya: ${arahUlangan.join("; ")}.`
+                  : pelajaranUlang.length > 0
+                    ? ` Pelajarannya: ${pelajaranUlang.join(", ")}.`
+                    : ""}
                 {" "}Materi itu sudah masuk Review Ingatan; tombol Ulangi Materi membuka pelajaran yang salah duluan.
+              </p>
+            </div>
+          )}
+          {bicaraBelumTerverifikasi && !info.passed && (
+            <div className="mt-4 w-full rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-3 text-left">
+              <p className="font-display font-bold text-[var(--info-text)]">Bicara belum terverifikasi</p>
+              <p className="mt-1 text-sm font-semibold leading-snug text-[var(--info-text)]">
+                Tugas bicara perkenalan dilewati, jadi belum terbukti — itu bukan
+                gagal dan tidak mengurangi apa-apa. Ulangi Simpul Bicara sebentar,
+                lalu coba ujian lagi kapan saja; tokohnya akan berganti.
               </p>
             </div>
           )}
@@ -6032,7 +6087,7 @@ function ExamResultScreen({
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">
                           Soal {i + 1} · {TYPE_LABELS[ex.type] ?? ex.type}
-                          {rec.correct ? " · Benar" : rec.skipped ? " · Dilewati" : " · Belum tepat"}
+                          {rec.correct ? " · Benar" : rec.skipped && ex.tag === "ujian-unit1" && ex.type === "speaking" ? " · Belum terverifikasi" : rec.skipped ? " · Dilewati" : " · Belum tepat"}
                         </p>
                         <p className="mt-1 font-display text-lg font-bold leading-snug">{question}</p>
                         {ex.sub && ex.type !== "listening" && (
@@ -6044,9 +6099,10 @@ function ExamResultScreen({
                             {rec.skipped ? "(dilewati)" : rec.given?.trim() ? `“${rec.given.trim()}”` : "(kosong)"}
                           </span>
                         </p>
-                        {!rec.correct && (
+                        {!rec.correct && !(rec.skipped && ex.tag === "ujian-unit1" && ex.type === "speaking") && (
                           <p className="font-semibold">
-                            Jawaban benar: <span className="text-[var(--good-text)]">“{ex.answer}”</span>
+                            {ex.perkenalanSendiri ? "Contoh jawaban: " : "Jawaban benar: "}
+                            <span className="text-[var(--good-text)]">“{ex.answer}”</span>
                           </p>
                         )}
                         <p className="mt-1 font-semibold text-[var(--dim)]">{ex.explain}</p>

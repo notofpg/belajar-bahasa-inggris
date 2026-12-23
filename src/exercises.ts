@@ -68,6 +68,21 @@ export type Exercise = {
    * bila ucapannya diawali pola itu dan ada isian datanya sesudahnya.
    */
   openAnswerPrefixes?: string[];
+  /**
+   * r56 ujian akhir Unit 1: perkenalan dengan data sendiri tanpa
+   * teks jadi. "ketik" = dua baris (nama + asal/tempat tinggal),
+   * "bicara" = nama + kabar + asal/tempat tinggal. Dinilai pola
+   * bagiannya, bukan menyalin data contoh.
+   */
+  perkenalanSendiri?: "ketik" | "bicara";
+  /**
+   * r56: tombol Dengarkan contoh tetap tampil di mode ujian
+   * (spesifikasi ujian akhir Unit 1: contoh suara sebelum mulai,
+   * tanpa teks jadi yang dibaca).
+   */
+  contohSuara?: boolean;
+  /** r56: arah ulangan bila tugas ujian ini belum bisa. */
+  simpulLemah?: string;
 };
 
 /**
@@ -1440,6 +1455,14 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
   if (dialog) {
     dialog.instruction = "Dialog: pilih balasan yang paling tepat";
     dialog.tag = "vocab-conversation";
+    // r56 keluhan HP pengguna: petunjuk tidak memberi jawaban.
+    // Ajar dialog umum memuat pola jawabannya ("My name is ..."),
+    // jadi di Unit 1 diganti petunjuk situasi saja.
+    dialog.ajar = lesson.id === "u1l1"
+      ? "Petunjuk situasinya: Emma bertanya namamu. Pilih balasan yang menjawab pertanyaan nama, bukan sapaan, terima kasih, atau perpisahan."
+      : lesson.id === "u1l2"
+        ? "Petunjuk situasinya: temanmu bertanya kabarmu. Pilih balasan yang menjawab kabar, bukan nama, sapaan, atau perpisahan."
+        : "Petunjuk situasinya: temanmu bertanya tempat tinggalmu. Pilih balasan yang menjawab tempat tinggal, bukan asal, rumah, atau sapaan.";
     tambah(3, dialog);
   }
 
@@ -1680,6 +1703,178 @@ export function unit1SpeakingExercises(): Exercise[] {
       explain: "Contoh Qori: \"I am from Indonesia\" = saya dari Indonesia. Kamu memakai tempatmu sendiri sesudah pola itu.",
       mistakeEn: "I am from Indonesia", mistakeId: "Saya dari Indonesia",
       lessonId: "u1l3",
+    },
+  ];
+}
+
+/**
+ * r56 tahap 4 spesifikasi Unit 1: ujian akhir tugas baru.
+ * Tokohnya baru (belum pernah dilihat di pelajaran) dan berganti
+ * tiap percobaan: Maya dari Bandung tinggal di kota besar, lalu
+ * Raka dari Surabaya tinggal di desa kecil, dan seterusnya.
+ * Tugasnya membuktikan hasil Unit 1 kepada tokoh baru itu tanpa
+ * membaca teks jadi: dengar nama/asal, baca tempat tinggal, jawab
+ * kabar pilihan dan ketik, susun Where do you live?, ketik
+ * perkenalan dua baris data sendiri, bicara perkenalan hanya dari
+ * petunjuk nama/kabar/asal dengan contoh suara sebelum mulai.
+ * Bingkainya tetap: tidak wajib, tidak mengunci pelajaran
+ * berikutnya, boleh salah, yang lemah masuk antrean ulangan dan
+ * diarahkan ke simpul/pelajaran lemahnya. Bicara dilewati =
+ * belum terverifikasi, bukan gagal dan bukan sempurna (App).
+ */
+export const UNIT1_EXAM_CHARACTERS = [
+  { name: "Maya", from: "Bandung", live: "a big city", liveId: "kota besar" },
+  { name: "Raka", from: "Surabaya", live: "a small village", liveId: "desa kecil" },
+  { name: "Sinta", from: "Medan", live: "a big city", liveId: "kota besar" },
+  { name: "Dimas", from: "Makassar", live: "a small village", liveId: "desa kecil" },
+] as const;
+
+export function unit1ExamExercises(attempt = 0): Exercise[] {
+  const tokoh = UNIT1_EXAM_CHARACTERS[
+    ((attempt % UNIT1_EXAM_CHARACTERS.length) + UNIT1_EXAM_CHARACTERS.length)
+    % UNIT1_EXAM_CHARACTERS.length
+  ] as (typeof UNIT1_EXAM_CHARACTERS)[number];
+  const lain = UNIT1_EXAM_CHARACTERS.filter((c) => c.name !== tokoh.name);
+  const rate = cefrRate("A1");
+  const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+  // Posisi jawaban benar bergeser tiap percobaan, tidak hafalan letak.
+  const putar = (options: string[]): string[] => {
+    const geser = ((attempt % options.length) + options.length) % options.length;
+    return [...options.slice(geser), ...options.slice(0, geser)];
+  };
+  const dengarIntro = `Hello! My name is ${tokoh.name}. I am from ${tokoh.from}.`;
+  const base = { tag: "ujian-unit1", speakRate: rate };
+  return [
+    {
+      ...base, id: "u1-ujian-dengar-nama", type: "listening",
+      ajar: "Dengar perkenalan teman barumu baik-baik: namanya disebut sesudah pola nama saya. Boleh diputar berkali-kali, juga pelan-pelan.",
+      instruction: "Ujian akhir: dengar perkenalan teman baru, siapa namanya?",
+      prompt: "Siapa nama teman baru yang berkenalan?",
+      sub: "Tekan tombol suara untuk mendengar perkenalannya",
+      answer: tokoh.name,
+      options: putar([tokoh.name, ...lain.map((c) => c.name)]),
+      speakText: dengarIntro,
+      explain: `Teman baru itu bilang: "My name is ${tokoh.name}" = nama saya ${tokoh.name}.`,
+      mistakeEn: `My name is ${tokoh.name}`, mistakeId: `Nama saya ${tokoh.name}`,
+      lessonId: "u1l1",
+      simpulLemah: "Pelajaran 1 · Halo, Dunia! (simpul Dengar)",
+    },
+    {
+      ...base, id: "u1-ujian-dengar-asal", type: "listening",
+      ajar: "Dengar lagi perkenalan yang sama: asal disebut sesudah pola saya dari. Boleh diputar berkali-kali, juga pelan-pelan.",
+      instruction: `Ujian akhir: dengar lagi, ${tokoh.name} dari mana?`,
+      prompt: `${tokoh.name} berasal dari mana?`,
+      sub: "Tekan tombol suara untuk mendengar perkenalannya lagi",
+      answer: tokoh.from,
+      options: putar([tokoh.from, ...lain.map((c) => c.from)]),
+      speakText: dengarIntro,
+      explain: `${tokoh.name} bilang: "I am from ${tokoh.from}" = saya dari ${tokoh.from}.`,
+      mistakeEn: `I am from ${tokoh.from}`, mistakeId: `Saya dari ${tokoh.from}`,
+      lessonId: "u1l3",
+      simpulLemah: "Pelajaran 3 · Dari Mana Kamu? (simpul Dengar)",
+    },
+    {
+      ...base, id: "u1-ujian-baca-tempat", type: "reading",
+      ajar: "Baca tulisan teman barumu pelan-pelan. Tempat tinggal disebut dengan pola tinggal di, asal disebut dengan pola dari.",
+      instruction: `Ujian akhir: baca tulisan ${tokoh.name}, di mana dia tinggal?`,
+      prompt: `Pilih kalimat yang benar tentang tempat tinggal ${tokoh.name}:`,
+      sub: `Hello! My name is ${tokoh.name}. I am from ${tokoh.from}. I live in ${tokoh.live}.`,
+      answer: `I live in ${tokoh.live}.`,
+      options: putar([
+        `I live in ${tokoh.live}.`,
+        tokoh.live === "a big city"
+          ? "I live in a small village." : "I live in a big city.",
+        "My house is small.",
+        `I am from ${tokoh.live}.`,
+      ]),
+      speakText: `I live in ${tokoh.live}.`,
+      explain: `${tokoh.name} menulis: "I live in ${tokoh.live}" = saya tinggal di ${tokoh.liveId}.`,
+      mistakeEn: `I live in ${tokoh.live}`,
+      mistakeId: `Saya tinggal di ${tokoh.liveId}`,
+      lessonId: "u1l3",
+      simpulLemah: "Pelajaran 3 · Dari Mana Kamu?",
+    },
+    {
+      ...base, id: "u1-ujian-kabar-pilih", type: "grammar",
+      ajar: "Pertanyaan kabar dijawab dengan pola saya + kata kabar. Untuk saya pasangan kata be-nya khusus, bukan pasangan untuk dia.",
+      instruction: `Ujian akhir: ${tokoh.name} bertanya kabarmu, pilih jawaban yang benar`,
+      prompt: "\"How are you today?\" Pilih jawaban kabar dengan pola yang benar:",
+      answer: "I am fine, thank you.",
+      options: putar([
+        "I am fine, thank you.",
+        "I is fine, thank you.",
+        "My name is fine.",
+        `I am from ${tokoh.from}.`,
+      ]),
+      speakText: "How are you today?",
+      explain: "\"How are you today?\" menanyakan kabar. Jawab dengan pola I am + kabar, misalnya \"I am fine, thank you.\"",
+      mistakeEn: "I am fine, thank you",
+      mistakeId: "Saya baik-baik saja, terima kasih",
+      lessonId: "u1l2",
+      simpulLemah: "Pelajaran 2 · Apa Kabar?",
+    },
+    {
+      ...base, id: "u1-ujian-kabar-ketik", type: "typing",
+      ajar: "Ketik jawaban kabarmu sendiri dengan pola saya + kata kabar yang sudah diajarkan. Jujur saja, tidak harus selalu baik.",
+      instruction: "Ujian akhir: ketik jawaban kabarmu sendiri",
+      prompt: "How are you today?\nKetik jawaban kabarmu sendiri: I am ___",
+      answer: "I am fine",
+      answerAlternatives: kabar.flatMap((k) => [
+        `I am ${k}`, `I am ${k} today`,
+        `I am ${k} thank you`, `I am ${k} today thank you`,
+        `I am very ${k}`, `I am very ${k} today`,
+        `I am very ${k} thank you`, `I am very ${k} today thank you`,
+      ]),
+      speakText: "I am fine today",
+      explain: "Contoh: \"I am fine\" = saya baik-baik saja. Kabar lain yang diajarkan juga benar: happy, tired, hungry, thirsty, sick.",
+      mistakeEn: "I am fine today",
+      mistakeId: "Saya baik-baik saja hari ini",
+      lessonId: "u1l2",
+      simpulLemah: "Pelajaran 2 · Apa Kabar?",
+    },
+    {
+      ...base, id: "u1-ujian-susun-pertanyaan", type: "builder",
+      ajar: "Susun pertanyaan tempat tinggal: kata tanya di mana dulu, lalu kata bantu, lalu kamu, lalu kata tinggal.",
+      instruction: `Ujian akhir: susun pertanyaan untuk ${tokoh.name}`,
+      prompt: "Kamu tinggal di mana?",
+      answer: "Where do you live",
+      words: putar(["live", "Where", "you", "do"]),
+      speakText: "Where do you live?",
+      explain: "\"Where do you live?\" = kamu tinggal di mana?",
+      mistakeEn: "Where do you live",
+      mistakeId: "Kamu tinggal di mana",
+      lessonId: "u1l3",
+      simpulLemah: "Pelajaran 3 · Dari Mana Kamu?",
+    },
+    {
+      ...base, id: "u1-ujian-ketik-perkenalan", type: "typing",
+      ajar: "Ketik dua baris dengan datamu sendiri: baris pertama namamu, baris kedua asal atau tempat tinggalmu.",
+      instruction: "Ujian akhir: ketik perkenalan dua baris dengan datamu sendiri",
+      prompt: "Baris 1: My name is ___ (namamu sendiri)\nBaris 2: I am from ___ atau I live in ___ (tempatmu sendiri)",
+      answer: "My name is Andi. I am from Indonesia.",
+      perkenalanSendiri: "ketik",
+      speakText: "My name is Andi. I am from Indonesia.",
+      explain: "Contoh dua baris: \"My name is Andi. I am from Indonesia.\" Kamu memakai nama dan tempatmu sendiri.",
+      mistakeEn: "My name is Andi. I am from Indonesia.",
+      mistakeId: "Nama saya Andi. Saya dari Indonesia.",
+      lessonId: "u1l1",
+      simpulLemah: "Simpul Menulis · perkenalkan dirimu",
+    },
+    {
+      ...base, id: "u1-ujian-bicara-perkenalan", type: "speaking",
+      ajar: "Dengarkan contoh suaranya dulu, lalu ucapkan perkenalanmu sendiri: nama, kabar hari ini, dan asal atau tempat tinggalmu.",
+      instruction: `Ujian akhir: bicara, perkenalkan dirimu ke ${tokoh.name}`,
+      prompt: `Perkenalkan dirimu ke ${tokoh.name} dengan lantang.`,
+      sub: "Sebutkan tiga hal: namamu, kabarmu hari ini, dan asal atau tempat tinggalmu. Tanpa membaca teks jadi — contoh suara boleh didengar dulu. Boleh dilewati: hasilnya belum terverifikasi, bukan gagal.",
+      answer: "Hello! My name is Qori. I am fine today. I am from Indonesia.",
+      perkenalanSendiri: "bicara",
+      contohSuara: true,
+      speakText: "Hello! My name is Qori. I am fine today. I am from Indonesia.",
+      explain: "Contoh suara Qori: \"Hello! My name is Qori. I am fine today. I am from Indonesia.\" Kamu memakai nama, kabar, dan tempatmu sendiri.",
+      mistakeEn: "Hello! My name is Qori. I am fine today. I am from Indonesia.",
+      mistakeId: "Halo! Nama saya Qori. Saya baik-baik saja hari ini. Saya dari Indonesia.",
+      lessonId: "u1l1",
+      simpulLemah: "Simpul Bicara · perkenalkan dirimu",
     },
   ];
 }
@@ -2875,7 +3070,34 @@ export function openAnswerMatches(given: string, prefixes: string[]): boolean {
  * "kalimat penuh benar diterima, toleran huruf besar/tanda baca").
  * Kalimat penuhnya adalah speakText soal isian itu sendiri.
  */
+/**
+ * r56 ujian akhir Unit 1: perkenalan dengan data sendiri.
+ * Ketik: dua baris/kalimat — nama sendiri, lalu asal atau tempat
+ * tinggal sendiri. Bicara: nama + kabar + asal/tempat tinggal,
+ * tanpa teks jadi. Yang dinilai pola tiap bagiannya; nama, kabar,
+ * dan tempatnya bebas data pengguna sendiri. Huruf besar dan
+ * tanda baca tidak dihukum.
+ */
+export function perkenalanSendiriMatches(
+  given: string, mode: "ketik" | "bicara",
+): boolean {
+  const g = normalizeAnswer(given);
+  if (!g) return false;
+  const kabar = "fine|happy|tired|hungry|thirsty|sick";
+  const adaNama = /\bmy name is [a-z]+/.test(g)
+    || new RegExp(`\\bi am (?!${kabar}|very|from\\b)[a-z]+`).test(g);
+  const adaKabar = new RegExp(`\\bi am (very )?(${kabar})\\b`).test(g);
+  const adaTempat = /\bi am from [a-z]+/.test(g)
+    || /\bi live in [a-z]+/.test(g);
+  if (mode === "bicara") return adaNama && adaKabar && adaTempat;
+  const bagian = given.split(/[\n.!?]+/).map((s) => s.trim()).filter(Boolean);
+  return bagian.length >= 2 && adaNama && adaTempat;
+}
+
 export function typingAnswerMatches(ex: Exercise, given: string): boolean {
+  if (ex.perkenalanSendiri === "ketik") {
+    return perkenalanSendiriMatches(given, "ketik");
+  }
   if (answerMatches(given, ex.answer)) return true;
   if ((ex.answerAlternatives ?? []).some((a) => answerMatches(given, a))) {
     return true;
@@ -3115,6 +3337,13 @@ export function unitTestSet(unitId: string): Exercise[] {
  * agar mengulang ujian benar-benar menguji ingatan, bukan hafalan soal.
  */
 export function unitExamSet(unitId: string, seedSuffix = ""): Exercise[] {
+  // r56: ujian akhir Unit 1 adalah tugas baru tokoh baru, bukan
+  // campuran generik. seedSuffix membawa nomor percobaan ("-0",
+  // "-1", ...) supaya tokohnya berganti tiap percobaan.
+  if (unitId === "u1") {
+    const attempt = Number.parseInt(seedSuffix.replace(/[^0-9]/g, ""), 10);
+    return unit1ExamExercises(Number.isNaN(attempt) ? 0 : attempt);
+  }
   const lessons = ALL_LESSONS.filter((l) => l.unit.id === unitId);
   const pool = lessons.length > 0 ? lessons : ALL_LESSONS.slice(0, 3);
   const rand = rng(freshSeed(`exam-${unitId}${seedSuffix}`));
