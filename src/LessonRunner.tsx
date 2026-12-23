@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
-import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, speechBreakdown, typingAnswerMatches, type Exercise, type SpeechBreakdown } from "./exercises";
+import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
 import { GUIDE_INFO, GuideAvatar, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
@@ -44,6 +44,49 @@ type Props = {
   musicOn?: boolean;
   onToggleMusic?: () => void;
 };
+
+/**
+ * r60 A3: tinggi keyboard yang menutupi layout viewport.
+ * Di sebagian HP keyboard mengecilkan visualViewport tetapi tidak
+ * mengecilkan layout viewport, jadi kotak ketik/tombol yang menempel
+ * di bawah tertutup keyboard. Selisihnya dihitung murni di sini
+ * (teruji), lalu dipakai LessonRunner dan kotak ketik tutor.
+ */
+export function keyboardInset(
+  innerHeight: number,
+  viewportHeight: number,
+  viewportOffsetTop = 0,
+): number {
+  if (!Number.isFinite(innerHeight) || !Number.isFinite(viewportHeight)) return 0;
+  return Math.max(0, Math.round(innerHeight - viewportHeight - viewportOffsetTop));
+}
+
+export function useKeyboardInset(): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+    const update = () => setInset(
+      keyboardInset(window.innerHeight, vv.height, vv.offsetTop));
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return inset;
+}
+
+/** Gulir kotak ketik ke area yang benar-benar terlihat sesudah keyboard naik. */
+export function fokusDiAtasKeyboard(el: HTMLElement) {
+  window.setTimeout(() => {
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, 260);
+}
 
 /**
  * r59 satu baris percakapan ringkas: avatar di kolomnya sendiri
@@ -89,7 +132,9 @@ export function LessonRunner({
   const [selected, setSelected] = useState<string>("");
   const [typed, setTyped] = useState("");
   const [built, setBuilt] = useState<number[]>([]);
-  const [feedback, setFeedback] = useState<null | { correct: boolean; skipped?: boolean; helped?: boolean }>(null);
+  const [feedback, setFeedback] = useState<null | {
+    correct: boolean; skipped?: boolean; helped?: boolean; note?: string;
+  }>(null);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [shake, setShake] = useState(false);
@@ -120,7 +165,13 @@ export function LessonRunner({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [teksSuara, setTeksSuara] = useState(false);
   const [suaraGagal, setSuaraGagal] = useState(false);
-  const suaraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // r60 A1: suara perangkat diam -> suara AI disiapkan sebagai
+  // cadangan. Transkrip tetap tertutup sampai pengguna sendiri
+  // mengetuk tombol tulisannya (dan itu dicatat dibantu).
+  const [suaraAiMenyiapkan, setSuaraAiMenyiapkan] = useState(false);
+  const suaraTokenRef = useRef(0);
+  const stopAiRef = useRef<(() => void) | null>(null);
+  const keyboard = useKeyboardInset();
 
   const ex = queue[index];
   const total = queue.length;
@@ -152,7 +203,10 @@ export function LessonRunner({
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setTeksSuara(false);
     setSuaraGagal(false);
-    if (suaraTimer.current) clearTimeout(suaraTimer.current);
+    setSuaraAiMenyiapkan(false);
+    suaraTokenRef.current += 1;
+    stopAiRef.current?.();
+    stopAiRef.current = null;
     // r19: TIDAK lagi memutar suara sendiri. Di Chrome Android suara
     // tanpa ketukan sering diam-diam tidak bunyi, dan pengguna melihat
     // layar kosong lalu disuruh menjawab. Sekarang tombol biru besar
@@ -162,6 +216,8 @@ export function LessonRunner({
 
   // Hentikan suara & mikrofon saat keluar dari sesi.
   useEffect(() => () => {
+    suaraTokenRef.current += 1;
+    stopAiRef.current?.();
     stopSpeaking();
     stopRef.current?.();
   }, []);
@@ -188,7 +244,7 @@ export function LessonRunner({
     : ex.type === "match" ? false
     : selected.length > 0;
 
-  function record(correct: boolean, skipped = false, given?: string) {
+  function record(correct: boolean, skipped = false, given?: string, note?: string) {
     if (!ex) return;
     // Penjaga klik ganda: satu soal hanya tercatat sekali.
     if (recordedRef.current.has(index)) return;
@@ -202,7 +258,7 @@ export function LessonRunner({
     const rec: AnswerRecord = { exercise: ex, correct: finalCorrect, skipped, retry: isRetry, given };
     setRecords((r) => [...r, rec]);
     onAnswer(rec);
-    setFeedback({ correct: finalCorrect, skipped, helped });
+    setFeedback({ correct: finalCorrect, skipped, helped, note });
     correct = finalCorrect;
     if (exam) {
       // Ujian: bunyi netral saja, benar/salah tidak dibocorkan.
@@ -211,18 +267,17 @@ export function LessonRunner({
     }
     // Dibantu bukan kesalahan: bunyi netral, tanpa guncangan.
     if (!skipped) playSound(helped ? "select" : correct ? "correct" : "wrong", sound);
-    // Soal yang salah, dibantu, ATAU dilewati muncul sekali lagi di
-    // akhir sesi dengan soal yang sama persis (r54 spesifikasi Unit
-    // 1): sesudah melihat penjelasannya, coba ingat sendiri. Melewati
-    // bicara tetap boleh dan tidak dihukum — ulangan itu pun boleh
-    // dilewati lagi, hasilnya jujur tidak disebut sempurna. Ujian
-    // tidak mengulang soal di dalam ujian yang sama.
+    // Soal yang salah atau dibantu muncul sekali lagi di akhir sesi.
+    // r60 temuan vision: melewati bicara TIDAK diulang di sesi yang
+    // sama, tidak dipuji, dan tidak memberi bintang — statusnya
+    // jujur belum dinilai, tanpa hukuman dan tanpa mengunci.
     if (!correct || helped || skipped) {
       if (!helped && !skipped) {
         setShake(true);
         setTimeout(() => setShake(false), 450);
       }
-      if (!exam && !noRetry && !isRetry && ex.type !== "match") {
+      if (!exam && !noRetry && !isRetry && ex.type !== "match"
+        && !(skipped && ex.type === "speaking")) {
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-retry`, instruction: `Coba lagi: ${ex.instruction}` }]);
       }
     }
@@ -232,7 +287,13 @@ export function LessonRunner({
     if (!ex || feedback) return;
     if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer), false, builtSentence);
     // r54: isian satu kata menerima kalimat penuh yang benar juga.
-    else if (ex.type === "typing") record(typingAnswerMatches(ex, typed), false, typed.trim());
+    // r60 A3: jawaban lain yang wajar secara makna diterima juga
+    // ("i am good today" untuk baik-baik saja), dengan catatan
+    // pendek di umpan balik, bukan ditolak mentah-mentah.
+    else if (ex.type === "typing") {
+      const verdict = typingAnswerVerdict(ex, typed);
+      record(verdict.correct, false, typed.trim(), verdict.note);
+    }
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
       if (ex.perkenalanSendiri === "bicara") {
@@ -260,8 +321,18 @@ export function LessonRunner({
     } else record(selected === ex.answer, false, selected);
   }
 
-  function next() {
+  function hentikanSuaraSoal() {
+    suaraTokenRef.current += 1;
+    stopAiRef.current?.();
+    stopAiRef.current = null;
     stopSpeaking();
+    setSpeaking(false);
+    setSpeechStarted(false);
+    setSuaraAiMenyiapkan(false);
+  }
+
+  function next() {
+    hentikanSuaraSoal();
     // Hearts unlimited: sesi tidak pernah berhenti karena nyawa.
     if (index >= total - 1) {
       if (finishedRef.current) return;
@@ -270,28 +341,104 @@ export function LessonRunner({
     } else setIndex(index + 1);
   }
 
+  /**
+   * r60 A1: putar suara soal dengar tanpa pernah membocorkan teks.
+   * Urutannya: suara perangkat terbaik -> suara lokal/bawaan (di
+   * dalam speak) -> suara AI natural yang di-cache per teks (tiga
+   * soal Emma memakai audio yang sama) -> status gagal yang jujur
+   * dengan tombol putar lagi dan tombol tulisan MANUAL. Di ujian
+   * tombol tulisan tidak ditawarkan sebelum menjawab; jalan keluar
+   * jujurnya putar lagi atau Lewati.
+   */
   function putarSuaraSoal(rate: number) {
     if (!ex?.speakText) return;
+    const text = ex.speakText;
+    const token = ++suaraTokenRef.current;
+    stopAiRef.current?.();
+    stopAiRef.current = null;
     setSpeaking(true);
     setSpeechStarted(false);
     setSuaraGagal(false);
-    if (suaraTimer.current) clearTimeout(suaraTimer.current);
+    setSuaraAiMenyiapkan(false);
     let mulai = false;
-    const jalan = speak(
-      ex.speakText,
-      rate,
-      () => { setSpeaking(false); setSpeechStarted(false); },
-      () => { mulai = true; setSpeechStarted(true); },
-    );
-    // Suara yang tidak mulai dalam 1,6 detik dianggap gagal di HP ini:
-    // tulisannya langsung ditampilkan, tidak ada layar kosong.
-    suaraTimer.current = setTimeout(() => {
-      if (!mulai) {
-        setSpeaking(false);
-        setSuaraGagal(true);
-        setTeksSuara(true);
+    const selesai = () => {
+      if (token !== suaraTokenRef.current) return;
+      setSpeaking(false);
+      setSpeechStarted(false);
+      setSuaraAiMenyiapkan(false);
+    };
+    const gagalTotal = () => {
+      if (token !== suaraTokenRef.current) return;
+      setSpeaking(false);
+      setSpeechStarted(false);
+      setSuaraAiMenyiapkan(false);
+      setSuaraGagal(true);
+      // Transkrip TIDAK dibuka otomatis. Pengguna sendiri yang
+      // memilih tombol tulisannya, dan itu dicatat dibantu.
+    };
+    const cobaSuaraAi = async () => {
+      if (token !== suaraTokenRef.current || mulai) return;
+      setSuaraAiMenyiapkan(true);
+      const aiText = aiVoiceText([{ text, lang: "en" }]);
+      const cacheKey = `en:${aiText}`;
+      try {
+        let cached = aiVoiceCache.get(cacheKey);
+        if (!cached) {
+          let promise = aiVoicePromiseCache.get(cacheKey);
+          if (!promise) {
+            promise = Promise.race([
+              api.aiVoice({ text: aiText.slice(0, 1200), lang: "en" }),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error("suara-ai-lama")), 9000)),
+            ]).finally(() => aiVoicePromiseCache.delete(cacheKey));
+            aiVoicePromiseCache.set(cacheKey, promise);
+          }
+          const result = await promise;
+          if (token !== suaraTokenRef.current) return;
+          if (!result.audio_base64) { gagalTotal(); return; }
+          cached = {
+            audio: result.audio_base64,
+            rate: result.sample_rate,
+            model: result.model ?? "Gemini",
+          };
+          aiVoiceCache.set(cacheKey, cached);
+        }
+        if (token !== suaraTokenRef.current) return;
+        const played = await playAiVoiceAudio(
+          cached.audio, cached.rate,
+          Math.max(0.62, Math.min(1.05, rate / 0.88)),
+          text,
+          (stop) => { stopAiRef.current = stop; },
+          () => {
+            if (token !== suaraTokenRef.current) return;
+            mulai = true;
+            setSuaraAiMenyiapkan(false);
+            setSpeechStarted(true);
+          },
+          selesai,
+        );
+        if (!played) gagalTotal();
+      } catch {
+        gagalTotal();
       }
-    }, jalan ? 1600 : 0);
+    };
+    if (!hasTts) {
+      void cobaSuaraAi();
+      return;
+    }
+    const jalan = speak(
+      text,
+      rate,
+      selesai,
+      () => {
+        if (token !== suaraTokenRef.current) return;
+        mulai = true;
+        setSpeechStarted(true);
+      },
+      1,
+      () => { void cobaSuaraAi(); },
+    );
+    if (!jalan) void cobaSuaraAi();
   }
 
   function startMic() {
@@ -395,13 +542,18 @@ export function LessonRunner({
     ) : null;
   const bantuanTerbuka = dibantu && feedback === null ? (
     <p className="mt-3 rounded-xl bg-[var(--surface2)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
-      {ex.explain}
-      <span className="text-[var(--dim)]"> Ini belum dihitung bisa sendiri — diulang lagi nanti supaya nempel.</span>
+      {ringkasUmpanBalik(ex, { correct: false, helped: true })}
+      <span className="text-[var(--dim)]"> Belum dihitung bisa sendiri.</span>
     </p>
   ) : null;
 
   return (
-    <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
+    <div
+      className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col"
+      // r60 A3: footer PERIKSA dan kotak ketik terangkat persis
+      // setinggi keyboard yang menutupi layout viewport.
+      style={keyboard > 0 ? { paddingBottom: keyboard } : undefined}
+    >
       {/* Header sesi */}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-1.5">
@@ -535,7 +687,7 @@ export function LessonRunner({
                   <p className="mt-1 text-[15px] font-semibold leading-relaxed">
                     {exam
                       ? `Ini materi yang sudah kamu pelajari. Hasil + pembahasan lengkap muncul setelah semua soal selesai.${ex.type === "listening"
-                        ? " Ketuk tombol biru besar untuk mendengarnya; kalau suaranya tidak keluar, tulisannya bisa ditampilkan."
+                        ? " Ketuk tombol biru besar untuk mendengarnya; tulisannya tidak ditampilkan di ujian. Kalau suaranya tidak keluar, putar lagi atau ketuk Lewati."
                         : ex.perkenalanSendiri === "bicara"
                           ? " Dengarkan contoh suaranya dulu, lalu ucapkan perkenalanmu sendiri. Boleh dilewati: bicara yang dilewati hasilnya belum terverifikasi, bukan gagal dan bukan sempurna."
                           : " Belum ingat? Ketuk Lewati — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya diulang lagi, bukan hukuman."}`
@@ -631,43 +783,47 @@ export function LessonRunner({
           )}
 
           {ex.type === "listening" && (
-            <div className="mt-2.5 flex flex-col items-center gap-1.5">
-              <div className="flex items-center gap-4">
-                {/* r57 spec: avatar hanya di judul, tidak dobel di
-                    soal dengar; satu lingkaran suara dekat materi. */}
-                <button
+            <div className="mt-2 flex flex-col items-center gap-1.5">
+              {/* r57 spec: avatar hanya di judul, tidak dobel di
+                  soal dengar; satu lingkaran suara dekat materi.
+                  r60 A1: tombol sedikit lebih ringkas dan transkrip
+                  tidak pernah tampil otomatis, jadi 4 pilihan +
+                  PERIKSA pas satu layar HP tanpa scroll. */}
+              <button
                 type="button"
                 data-sound="none"
                 aria-label="Putar suara"
                 onClick={() => putarSuaraSoal(ex.speakRate ?? 0.88)}
-                className="btn3d flex h-16 w-16 items-center justify-center rounded-[22px] bg-[var(--blue)] text-white"
+                className="btn3d flex h-14 w-14 items-center justify-center rounded-[20px] bg-[var(--blue)] text-white"
                 style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
               >
-                <Volume2 size={38} />
-                </button>
-              </div>
-              {/* r51 ringkas: status satu baris + tombol pelan/tulisan
-                  sebaris, supaya 4 pilihan + Periksa pas satu layar. */}
-              {!(teksSuara || !hasTts) && (
-              <p className="flex items-center gap-2 text-center text-sm font-semibold text-[var(--dim)]" role="status">
-                {speaking && (
-                  <span className="music-bars text-[var(--blue)]" aria-hidden="true"><span /><span /><span /></span>
-                )}
-                {speaking
-                  ? speechStarted
-                    ? "Sedang berbunyi — dengarkan baik-baik ya."
-                    : "Menyiapkan suara…"
-                  : ex.tag === "ujian-unit1"
-                    ? "Ketuk tombol biru, dengarkan perkenalan teman barumu, lalu jawab pertanyaannya."
-                    : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, ${ex.langkah === 8 ? "pilih kalimat yang kamu dengar" : "pilih artinya"}.`}
-              </p>
+                {suaraAiMenyiapkan
+                  ? <Loader2 size={30} className="animate-spin" />
+                  : <Volume2 size={34} />}
+              </button>
+              {!teksSuara && (
+                <p className="flex min-h-5 items-center gap-2 text-center text-sm font-semibold leading-snug text-[var(--dim)]" role="status">
+                  {speaking && speechStarted && (
+                    <span className="music-bars text-[var(--blue)]" aria-hidden="true"><span /><span /><span /></span>
+                  )}
+                  {suaraGagal
+                    ? exam
+                      ? "Suaranya belum keluar. Ketuk tombol biru untuk putar lagi, atau Lewati."
+                      : "Suaranya belum keluar. Putar lagi, atau lihat tulisannya bila perlu."
+                    : speaking
+                      ? speechStarted
+                        ? "Sedang berbunyi — dengarkan baik-baik ya."
+                        : suaraAiMenyiapkan
+                          ? "Suara perangkat diam, menyiapkan suara AI…"
+                          : "Menyiapkan suara…"
+                      : ex.tag === "ujian-unit1"
+                        ? "Ketuk tombol biru, dengarkan perkenalan teman barumu, lalu jawab."
+                        : `Ketuk tombol biru, dengarkan ${GUIDE_INFO.friend.name}, ${ex.langkah === 8 ? "pilih kalimat yang kamu dengar" : "pilih artinya"}.`}
+                </p>
               )}
-              {(teksSuara || !hasTts) && ex.speakText ? (
+              {teksSuara && ex.speakText ? (
                 <p className="rounded-2xl bg-[var(--surface2)] px-3 py-2 text-center text-sm font-bold" role="status">
-                  {suaraGagal || !hasTts
-                    ? "Suaranya tidak keluar di HP ini, jadi ini tulisannya: "
-                    : "Tulisannya: "}
-                  <span className="font-display text-base">“{ex.speakText}”</span>
+                  Tulisannya: <span className="font-display text-base">“{ex.speakText}”</span>
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -682,16 +838,21 @@ export function LessonRunner({
                   <button
                     type="button"
                     aria-label="Hentikan suara"
-                    onClick={() => { stopSpeaking(); setSpeaking(false); setSpeechStarted(false); }}
+                    onClick={hentikanSuaraSoal}
                     className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--red)]"
                   >
                     <Square size={14} fill="currentColor" /> Berhenti
                   </button>
-                ) : !(teksSuara || !hasTts) ? (
+                ) : !exam && !teksSuara && feedback === null ? (
                   <button
                     type="button"
                     aria-label="Suara tidak bunyi? Lihat tulisannya"
-                    onClick={() => setTeksSuara(true)}
+                    onClick={() => {
+                      // Membuka tulisan sebelum menjawab = dibantu,
+                      // jujur dicatat belum bisa sendiri (r60 A1).
+                      setDibantu(true);
+                      setTeksSuara(true);
+                    }}
                     className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-sm font-bold text-[var(--dim)]"
                   >
                     Lihat tulisannya
@@ -770,7 +931,7 @@ export function LessonRunner({
                     disabled={feedback !== null}
                     aria-pressed={isSel}
                     onClick={() => setSelected(opt)}
-                    className={`flex min-w-0 w-full items-center gap-2.5 rounded-2xl border-2 border-b-4 px-3 text-left text-[15px] font-bold leading-snug transition ${ex.type === "conversation" && ex.contohDialog ? "min-h-[48px] py-1.5" : "min-h-[56px] py-2"} ${cls}`}
+                    className={`flex min-w-0 w-full items-center gap-2.5 rounded-2xl border-2 border-b-4 px-3 text-left text-[15px] font-bold leading-snug transition ${ex.type === "conversation" && ex.contohDialog ? "min-h-[48px] py-1.5" : ex.type === "listening" ? "min-h-[52px] py-1.5" : "min-h-[56px] py-2"} ${cls}`}
                   >
                     <span
                       aria-hidden="true"
@@ -869,7 +1030,8 @@ export function LessonRunner({
                     onChange={(e) => setTyped(e.target.value)}
                     placeholder={"My name is …\nI am from …"}
                     rows={3}
-                    autoCapitalize="off"
+                    onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
+                    autoCapitalize="sentences"
                     autoComplete="off"
                     aria-label="Ketik perkenalan dua baris dengan datamu sendiri"
                     className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
@@ -881,7 +1043,8 @@ export function LessonRunner({
                     onChange={(e) => setTyped(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && canCheck && !feedback) check(); }}
                     placeholder="Tulis dalam bahasa Inggris…"
-                    autoCapitalize="off"
+                    onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
+                    autoCapitalize="sentences"
                     autoComplete="off"
                     className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
                   />
@@ -972,7 +1135,8 @@ export function LessonRunner({
                   disabled={feedback !== null}
                   onChange={(e) => setTyped(e.target.value)}
                   placeholder="Ketik kalimatnya di sini sebagai ganti mikrofon…"
-                  autoCapitalize="off"
+                  onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
+                  autoCapitalize="sentences"
                   autoComplete="off"
                   className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
                 />
@@ -1084,7 +1248,7 @@ export function LessonRunner({
           >
             <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-3">
               <div className="relative shrink-0 text-center">
-                <Mascot size={46} mood={exam ? "think" : feedback.correct ? "proud" : "encourage"} />
+                <Mascot size={46} mood={exam || feedback.skipped ? "think" : feedback.correct ? "proud" : "encourage"} />
                 <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
                 <span
                   className={`absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
@@ -1096,31 +1260,30 @@ export function LessonRunner({
                 </span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className={`font-display text-xl font-bold ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
+                {/* r60 A3: umpan balik dua baris saja — judul
+                    verdict + satu baris isi. Jadwal SRS panjang dan
+                    rincian skor berparagraf tidak lagi memenuhi
+                    separuh layar seperti keluhan pengguna. */}
+                <p className={`font-display text-xl font-bold leading-tight ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam
                     ? feedback.skipped ? "Dilewati, tidak apa-apa." : "Jawaban tercatat."
-                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.helped ? "Bagus, jujur itu hebat. Nanti diulang lagi supaya nempel." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
+                    : feedback.skipped ? "Dilewati — belum dinilai." : feedback.helped ? "Bagus, jujur itu hebat." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat, tidak apa-apa."}
                 </p>
-                {exam ? (
-                  <p className="font-semibold text-[var(--info-text)]">
-                    {index >= total - 1
-                      ? "Soal terakhir. Ketuk Selesai untuk melihat hasil dan pembahasannya."
-                      : "Hasil dan pembahasan muncul setelah semua soal selesai. Semangat!"}
-                  </p>
-                ) : (
-                  <p className={`font-semibold ${feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>{ex.explain}</p>
-                )}
-                {!exam && ex.type === "speaking" && lastScore !== null && (
-                  <div className={`font-semibold ${feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
-                    <p>Kata dikenali: {lastScore.recognized}% · Kelengkapan: {lastScore.completeness}% ({lastScore.matched}/{lastScore.total} kata)</p>
-                    <p>Kelancaran: {lastScore.fluencyLabel}. Kejelasan: {lastScore.clarityLabel}.</p>
-                    {lastScore.missing.length > 0 && <p>Kata yang belum terdengar: {lastScore.missing.join(", ")}.</p>}
-                    <p className="text-sm">Ini dari kata yang dikenali mikrofon, bukan nilai pengucapan per bunyi.</p>
-                  </div>
-                )}
-                {!exam && !feedback.correct && !noRetry && !isRetry && ex.type !== "match" && (
-                  <p className="font-semibold text-[var(--warn-text)]">Soal ini akan muncul sekali lagi di akhir sesi{feedback.skipped ? " — boleh dilewati lagi, tidak apa-apa" : ""}.</p>
-                )}
+                <p className={`font-semibold leading-snug ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
+                  {exam
+                    ? index >= total - 1
+                      ? "Ketuk Selesai untuk hasil dan pembahasannya."
+                      : "Hasil dan pembahasan muncul setelah semua soal selesai."
+                    : ringkasUmpanBalik(ex, {
+                        correct: feedback.correct,
+                        skipped: feedback.skipped,
+                        helped: feedback.helped,
+                        note: feedback.note,
+                        score: ex.type === "speaking" ? lastScore : null,
+                        retry: !feedback.correct && !noRetry && !isRetry && ex.type !== "match"
+                          && !(feedback.skipped && ex.type === "speaking"),
+                      })}
+                </p>
                 {!exam && ex.speakText && (
                   <button
                     type="button"
@@ -1207,6 +1370,74 @@ export function LessonRunner({
  * tidak pernah bersuara sendiri.
  */
 const aiVoiceCache = new Map<string, { audio: string; rate: number; model: string }>();
+// Permintaan suara AI yang sedang berjalan, per teks: tiga soal
+// dengar Emma berturut-turut berbagi satu permintaan dan satu audio.
+const aiVoicePromiseCache = new Map<string, Promise<{
+  audio_base64: string | null;
+  sample_rate: number;
+  model?: string | null;
+  note?: string | null;
+}>>();
+
+/**
+ * Putar audio suara AI (PCM base64) untuk soal dengar r60.
+ * Mengembalikan false bila audio tidak bisa bunyi sungguhan di
+ * browser ini, supaya pemanggil menampilkan status gagal yang
+ * jujur — bukan status "sedang berbunyi" dalam diam.
+ */
+async function playAiVoiceAudio(
+  audio: string,
+  sampleRate: number,
+  playbackRate: number,
+  label: string,
+  onStopReady: (stop: () => void) => void,
+  onStart: () => void,
+  onEnd: () => void,
+): Promise<boolean> {
+  try {
+    const binary = atob(audio);
+    const samples = Math.floor(binary.length / 2);
+    if (samples < sampleRate / 4) return false;
+    const ctx = new AudioContext();
+    const buffer = ctx.createBuffer(1, samples, sampleRate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < samples; i += 1) {
+      const lo = binary.charCodeAt(i * 2);
+      const hi = binary.charCodeAt(i * 2 + 1);
+      channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = playbackRate;
+    src.connect(ctx.destination);
+    await ctx.resume();
+    if (ctx.state !== "running") {
+      void ctx.close().catch(() => undefined);
+      return false;
+    }
+    stopSpeaking();
+    claimSpeech();
+    notifySpeechStarted(label, playbackRate);
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      notifySpeechEnded();
+      void ctx.close().catch(() => undefined);
+      onEnd();
+    };
+    src.onended = end;
+    onStopReady(() => {
+      try { src.stop(); } catch { /* sudah berhenti */ }
+      end();
+    });
+    src.start();
+    onStart();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function MateriDibacakan({ text, lang, label, segments: givenSegments }: {
   text: string;
@@ -1490,6 +1721,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         // Lewat jauh dari perkiraan, lanjut potongan berikutnya
         // daripada sorotan dan suara macet selamanya.
         safety = setTimeout(advance, estimatedMs * 2 + 2500);
+        try { synth.resume(); } catch { /* abaikan */ }
         synth.speak(utter);
       };
       speakChunk(0);

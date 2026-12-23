@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r59";
+export const APP_VERSION = "2026.12.23-r60";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -169,6 +169,14 @@ export type GameState = {
   translations: Record<string, {
     best: number; last: number; times: number; draft: string; lastAt: string;
   }>;
+  /**
+   * r60 A4: kunci posisi terakhir blok ulangan selesai di jalur satu
+   * pintu. Ulangan maksimal satu blok di antara pelajaran baru;
+   * sesudah satu blok, langkah berikutnya pelajaran/checkpoint
+   * bukan ulangan, walau masih ada SRS jatuh tempo. State lama
+   * tanpa field ini mulai -1 dan progresnya tidak berubah.
+   */
+  lastReviewGate: number;
 };
 
 export type ExamRecord = {
@@ -247,6 +255,7 @@ export function defaultState(): GameState {
     writings: {},
     listenings: {},
     translations: {},
+    lastReviewGate: -1,
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -589,6 +598,7 @@ export function normalizeState(raw: unknown): GameState {
       }
       return out;
     })(),
+    lastReviewGate: clampInt(r.lastReviewGate, -1, 1000000000, -1),
   };
 }
 
@@ -896,6 +906,17 @@ export type TeacherStep =
   | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
   | { kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata" | "writing"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
+/** Kunci posisi untuk gerbang satu blok ulangan (r60 A4). */
+export function reviewGateKey(s: GameState): number {
+  return coursePosition(s).coreIndex * 10000
+    + Object.keys(s.completed).length;
+}
+
+/** Tandai blok ulangan di posisi sekarang sudah selesai. */
+export function markReviewBlockDone(s: GameState): GameState {
+  return { ...s, lastReviewGate: reviewGateKey(s) };
+}
+
 /**
  * Satu-satunya keputusan "belajar apa sekarang?": review materi yang
  * sudah selesai, lalu gerbang tepat di titik ini, lalu pelajaran inti
@@ -906,8 +927,33 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
   const pos = coursePosition(s);
   const lesson = pos.lesson;
   const stage = pos.finished ? "Tahap 6 · Translator & perpustakaan" : coreStageOf(lesson.id);
+  const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
+  if (akhir && pos.finished && !stageExamPassed(s, akhir)
+      && checkpointReady(s, akhir)) {
+    return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
+      minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
+  }
+  const checkpoint = pos.finished
+    || (pos.coreIndex === pos.start && pos.start > 0)
+    ? undefined
+    : checkpointsAt(lesson.id).find(
+        (c) => !(s.teacherDone ?? []).includes(c.id)
+          && !(c.kind === "evaluasi" && stageExamPassed(s, c))
+          && checkpointReady(s, c));
+  // r60 A4: ulangan gugus/ujian tahap yang siap adalah SATU blok
+  // ulangan di titik ini. Ia didahulukan atas Review Ingatan SRS,
+  // lalu gerbangnya menahan review berikutnya sampai ada pelajaran
+  // baru selesai — ulangan tidak lagi menyela berblok-blok dan
+  // progres tetap berjalan. Ujian tahap belum lulus tetap langkah
+  // sekarang (gerbang), tidak ditunda oleh gerbang review.
+  if (checkpoint && (checkpoint.kind === "ulangan"
+      || checkpoint.kind === "evaluasi")) {
+    return { kind: checkpoint.kind, title: checkpoint.title,
+      desc: checkpoint.desc, minutes: checkpoint.minutes,
+      checkpoint, lesson, stage };
+  }
   const due = courseDueSrs(s, now);
-  if (due.length > 0) {
+  if (due.length > 0 && (s.lastReviewGate ?? -1) !== reviewGateKey(s)) {
     return {
       kind: "review", count: due.length, stage,
       title: "Ingat lagi dulu",
@@ -915,28 +961,9 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
       minutes: 3,
     };
   }
-  const akhir = TEACHER_CHECKPOINTS.find((c) => c.id === "evaluasi-5");
-  if (akhir && pos.finished && !stageExamPassed(s, akhir)
-      && checkpointReady(s, akhir)) {
-    return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
-      minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
-  }
-  if (!pos.finished) {
-    // Gerbang di titik mulai cek level dilewati: materinya belum
-    // diajarkan di aplikasi ini, jadi tidak diuji dan tidak ditagih.
-    // r51: Ujian Tahap yang sudah lulus (mis. lewat menu Latihan)
-    // tidak ditawarkan lagi walau teacherDone-nya belum tercatat;
-    // yang belum lulus tetap jadi langkah sekarang sampai lulus.
-    const checkpoint = pos.coreIndex === pos.start && pos.start > 0
-      ? undefined
-      : checkpointsAt(lesson.id).find(
-          (c) => !(s.teacherDone ?? []).includes(c.id)
-            && !(c.kind === "evaluasi" && stageExamPassed(s, c))
-            && checkpointReady(s, c));
-    if (checkpoint) {
-      return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
-        minutes: checkpoint.minutes, checkpoint, lesson, stage };
-    }
+  if (checkpoint) {
+    return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
+      minutes: checkpoint.minutes, checkpoint, lesson, stage };
   }
   return {
     kind: "lesson", lesson, stage,

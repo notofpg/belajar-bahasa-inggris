@@ -315,6 +315,20 @@ export function currentSpeechToken(): number {
   return speechToken;
 }
 
+/**
+ * Ucapkan teks Inggris dengan suara perangkat (r60 A1).
+ *
+ * Di HP pengguna suara pilihan terbaik pernah diam saja: tidak ada
+ * onstart, tidak ada onerror, lalu layar lama membuka transkrip dan
+ * membocorkan jawaban. Sekarang kegagalan itu terdeteksi sungguhan:
+ * teks dipecah per kalimat, synth di-resume (sebagian Android
+ * meninggalkan speechSynthesis dalam keadaan paused), dan bila
+ * suara pilihan tidak mulai berbunyi, dicoba sekali lagi dengan
+ * suara lokal/bawaan perangkat. Bila tetap diam, `onError` dipanggil
+ * supaya pemanggil bisa beralih ke suara AI — transkrip tidak pernah
+ * dibuka otomatis dari sini. Pemanggil lama tanpa onError tetap
+ * menerima onEnd agar tidak ada tombol yang macet.
+ */
 export function speak(
   text: string,
   rate = 0.88,
@@ -323,44 +337,115 @@ export function speak(
   // r41: nada suara, untuk membedakan dua pembicara percakapan
   // listening (suara perangkat yang sama, nada digeser sedikit).
   pitch = 1,
+  onError?: () => void,
 ): boolean {
   const token = ++speechToken;
   try {
     const synth = window.speechSynthesis;
     if (!synth) return false;
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-US";
-    utter.rate = rate;
-    utter.pitch = Math.min(2, Math.max(0.5, pitch));
-    const en = englishVoice(synth);
-    if (en) utter.voice = en;
+    const chunks = chunkForSpeech(text, 140);
+    if (chunks.length === 0) return false;
+    let started = false;
+    let settled = false;
+    let watchdog: ReturnType<typeof setTimeout> | null = null;
+    const clearWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = null;
+    };
     const finish = () => {
-      if (token !== speechToken) return; // ucapan lama yang dibatalkan
+      if (settled || token !== speechToken) return;
+      settled = true;
+      clearWatchdog();
       notifySpeechEnded();
       onEnd?.();
     };
-    utter.onend = finish;
-    utter.onerror = finish;
-    utter.onstart = () => {
-      if (token === speechToken) onStart?.();
+    const fail = () => {
+      if (settled || token !== speechToken) return;
+      settled = true;
+      clearWatchdog();
+      notifySpeechEnded();
+      if (onError) onError();
+      else onEnd?.();
+    };
+    const fallbackVoice = (): SpeechSynthesisVoice | null => {
+      const voices = synth.getVoices().filter((v) =>
+        v.lang.toLowerCase().replace("_", "-").startsWith("en"));
+      return voices.find((v) => v.localService && v.default)
+        ?? voices.find((v) => v.localService)
+        ?? voices.find((v) => v.default)
+        ?? null;
+    };
+    const startAttempt = (attempt: number) => {
+      if (settled || token !== speechToken) return;
+      let index = 0;
+      let attemptStarted = false;
+      const retryOrFail = () => {
+        if (settled || token !== speechToken) return;
+        clearWatchdog();
+        if (!attemptStarted && attempt === 0) {
+          try { synth.cancel(); } catch { /* abaikan */ }
+          setTimeout(() => startAttempt(1), 60);
+          return;
+        }
+        fail();
+      };
+      const speakChunk = () => {
+        if (settled || token !== speechToken) return;
+        const chunk = chunks[index];
+        if (!chunk) { finish(); return; }
+        const utter = new SpeechSynthesisUtterance(chunk);
+        utter.lang = "en-US";
+        utter.rate = rate;
+        utter.pitch = Math.min(2, Math.max(0.5, pitch));
+        const voice = attempt === 0 ? englishVoice(synth) : fallbackVoice();
+        if (voice) utter.voice = voice;
+        utter.onstart = () => {
+          if (token !== speechToken) return;
+          attemptStarted = true;
+          clearWatchdog();
+          if (!started) {
+            started = true;
+            onStart?.();
+          }
+        };
+        utter.onend = () => {
+          if (settled || token !== speechToken) return;
+          // Sebagian perangkat mengirim onend tanpa onstart untuk
+          // ucapan yang sebenarnya tidak bunyi. Itu kegagalan,
+          // bukan selesai — coba suara cadangan / suara AI.
+          if (!attemptStarted) { retryOrFail(); return; }
+          index += 1;
+          speakChunk();
+        };
+        utter.onerror = (event) => {
+          if (token !== speechToken) return;
+          if ((event.error === "canceled" || event.error === "interrupted")
+            && attemptStarted) return;
+          retryOrFail();
+        };
+        if (index === 0) {
+          clearWatchdog();
+          watchdog = setTimeout(retryOrFail, 1300);
+        }
+        try { synth.resume(); } catch { /* abaikan */ }
+        synth.speak(utter);
+      };
+      speakChunk();
     };
     // Pengucapan selalu menang atas bunyi tombol: tandai TTS aktif dan
     // potong ekor bunyi tombol yang masih berbunyi. Musik latar pelan
     // (ducking) selama bicara, kembali sendiri setelah selesai.
     notifySpeechStarted(text, rate);
+    try { synth.resume(); } catch { /* abaikan */ }
     if (synth.speaking || synth.pending) {
       // Ada ucapan berjalan/antre: batalkan dulu. Di Chrome Android,
       // speak() persis setelah cancel() kadang hilang/telat, jadi beri
       // jeda sangat singkat; token memastikan hanya ucapan terakhir
       // yang berbunyi bila pengguna mengetuk beruntun.
       synth.cancel();
-      setTimeout(() => {
-        if (token === speechToken) synth.speak(utter);
-      }, 50);
+      setTimeout(() => startAttempt(0), 50);
     } else {
-      // Tidak ada yang berbunyi: langsung bicara tanpa cancel,
-      // suara mulai secepat mungkin setelah ketukan.
-      synth.speak(utter);
+      startAttempt(0);
     }
     return true;
   } catch {
@@ -374,6 +459,7 @@ export function stopSpeaking(): void {
   speechToken += 1; // event selesai ucapan lama tidak berlaku lagi
   try {
     window.speechSynthesis?.cancel();
+    window.speechSynthesis?.resume();
   } catch {
     /* abaikan */
   }

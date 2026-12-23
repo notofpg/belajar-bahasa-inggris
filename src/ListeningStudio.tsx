@@ -79,6 +79,9 @@ export function ListeningStudio({
   const [hardWords, setHardWords] = useState<Set<string>>(new Set());
   const [xpGained, setXpGained] = useState(0);
   const [ttsFailed, setTtsFailed] = useState(false);
+  // r60 A1: transkrip hanya dibuka manual sesudah suara gagal,
+  // tidak pernah otomatis membocorkan jawaban.
+  const [transcriptManual, setTranscriptManual] = useState(false);
   const taughtRef = useRef<Set<string>>(new Set());
   const finishedRef = useRef<Set<string>>(new Set());
   const playSeqRef = useRef(0);
@@ -123,6 +126,7 @@ export function ListeningStudio({
       return;
     }
     const seq = ++playSeqRef.current;
+    let counted = false;
     const playAt = (index: number) => {
       if (seq !== playSeqRef.current) return;
       const line = item.lines[index];
@@ -135,8 +139,19 @@ export function ListeningStudio({
         line.en,
         rateOf(item),
         () => playAt(index + 1),
-        undefined,
+        () => {
+          // Putaran hanya dihitung bila suara benar-benar mulai.
+          if (!counted && from === 0 && !single) {
+            counted = true;
+            setPlays((n) => n + 1);
+          }
+        },
         pitchOf(item, line.speaker),
+        () => {
+          if (seq !== playSeqRef.current) return;
+          setTtsFailed(true);
+          setPlayingLine(null);
+        },
       );
       if (!ok) {
         setTtsFailed(true);
@@ -155,6 +170,10 @@ export function ListeningStudio({
     setPlayingLine(-1);
     const ok = speak(item.dictation, rateOf(item), () => {
       if (seq === playSeqRef.current) setPlayingLine(null);
+    }, undefined, 1, () => {
+      if (seq !== playSeqRef.current) return;
+      setTtsFailed(true);
+      setPlayingLine(null);
     });
     if (!ok) {
       setTtsFailed(true);
@@ -181,6 +200,7 @@ export function ListeningStudio({
     setHardWords(new Set());
     setXpGained(0);
     setTtsFailed(false);
+    setTranscriptManual(false);
   }
 
   function backToList() {
@@ -245,7 +265,7 @@ export function ListeningStudio({
           data-sound="none"
           onClick={() => {
             if (playing) stopAudio();
-            else { setPlays((n) => n + 1); playLines(item); }
+            else playLines(item);
           }}
           aria-label={playing ? "Berhenti memutar audio" : "Dengar lagi audionya"}
           className="flex items-center gap-2 rounded-full bg-[var(--info-bg)] px-4 py-2.5 font-display font-bold text-[var(--blue-dark)]"
@@ -494,7 +514,7 @@ export function ListeningStudio({
                   data-sound="none"
                   onClick={() => {
                     if (playing) stopAudio();
-                    else { setPlays((n) => n + 1); playLines(current); }
+                    else playLines(current);
                   }}
                   aria-label={playing ? "Berhenti memutar audio" : `Putar audio ${current.title}`}
                   className="btn3d mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#00c2a8] text-white"
@@ -527,30 +547,39 @@ export function ListeningStudio({
 
               {ttsFailed && (
                 <div className="mt-4 rounded-2xl bg-[var(--warn-bg)] px-4 py-3 font-semibold leading-snug text-[var(--warn-text)]" role="status">
-                  Suara perangkat tidak tersedia di browser ini, jadi audionya
-                  tidak bisa bunyi. Supaya kamu tidak terkunci, transkripnya
-                  ditampilkan di bawah — baca pelan-pelan, lalu jawab
-                  pertanyaannya. Di HP dengan suara Inggris, langkah ini
-                  murni mendengar tanpa teks.
-                  <div className="mt-3 grid gap-2">
-                    {current.lines.map((line, i) => (
-                      <p key={i} className="leading-snug">
-                        {line.speaker && <strong>{line.speaker}: </strong>}
-                        {line.en}
-                        <span className="block text-sm opacity-80">{line.id}</span>
-                      </p>
-                    ))}
-                  </div>
+                  Suaranya belum keluar di HP ini. Ketuk tombol putar
+                  untuk mencoba lagi. Transkripnya tidak dibuka
+                  otomatis; bila tetap tidak bunyi, kamu sendiri yang
+                  bisa memilih melihat tulisannya.
+                  {!transcriptManual ? (
+                    <button
+                      type="button"
+                      onClick={() => setTranscriptManual(true)}
+                      className="mt-3 w-full rounded-2xl border-2 border-[var(--warn-text)] bg-[var(--surface)] px-4 py-3 font-display font-bold text-[var(--warn-text)]"
+                    >
+                      Lihat tulisannya
+                    </button>
+                  ) : (
+                    <div className="mt-3 grid gap-2">
+                      {current.lines.map((line, i) => (
+                        <p key={i} className="leading-snug">
+                          {line.speaker && <strong>{line.speaker}: </strong>}
+                          {line.en}
+                          <span className="block text-sm opacity-80">{line.id}</span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={plays === 0 && !ttsFailed}
+                disabled={plays === 0 && !transcriptManual}
                 onClick={() => { stopAudio(); setStep("soal"); }}
                 className="btn3d mt-4 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
               >
-                {plays === 0 && !ttsFailed
+                {plays === 0 && !transcriptManual
                   ? "Dengarkan Dulu, Baru Jawab"
                   : "Sudah Dengarkan, Jawab Pertanyaan"}
               </button>
@@ -608,6 +637,12 @@ export function ListeningStudio({
                 <div className="mt-4">{speedChips(current)}</div>
               </div>
 
+              {ttsFailed && dictResult === null && !dictSkipped && (
+                <p className="mt-4 rounded-2xl bg-[var(--warn-bg)] px-4 py-3 font-semibold leading-snug text-[var(--warn-text)]" role="status">
+                  Suara diktenya belum keluar. Putar lagi, atau lewati
+                  dikte ini — tidak mengunci apa pun.
+                </p>
+              )}
               {dictResult === null && !dictSkipped ? (
                 <div className="mt-4">
                   <label className="block">
@@ -618,6 +653,11 @@ export function ListeningStudio({
                       rows={3}
                       maxLength={400}
                       aria-label="Tulis kalimat dikte yang kamu dengar"
+                      autoCapitalize="sentences"
+                      onFocus={(e) => {
+                        const el = e.currentTarget;
+                        setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 260);
+                      }}
                       placeholder="Tulis dalam bahasa Inggris…"
                       className="mt-2 w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-3 font-semibold leading-snug"
                     />
