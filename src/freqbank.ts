@@ -1,4 +1,4 @@
-// Kata Frekuensi (r35 + r43 + r44): kata bahasa Inggris PALING sering
+// Kata Frekuensi (r35 + r43 + r44 + r45): kata bahasa Inggris PALING sering
 // dipakai yang belum ada di Bank Kata lama. Audit r34: seluruh
 // aplikasi hanya 1.288 kata unik dan bank lama miring ke frasa
 // akademik, sementara kata dasar seperti day, way, thing, world,
@@ -10,7 +10,9 @@
 // r43: gelombang A1 digenapkan 320 kata (through penutupnya) dan
 // gelombang kedua 192 kata A2 ditambahkan. r44: gelombang B1 320
 // kata berikutnya (amount, cause, citizen, employee, disease,
-// argument, acquire, adapt, ...); seluruh 832 kata kini diajarkan
+// argument, acquire, adapt, ...). r45: gelombang B2 320 kata
+// berikutnya (policy, economy, university, vaccine, emission,
+// acknowledge, debate, ...); seluruh 1.152 kata kini diajarkan
 // berurutan lewat cerita kata satu pintu, bukan daftar hafalan.
 //
 // Format baris: inggris|arti|contoh|contoh Indonesia[|verb2|verb3]
@@ -867,5 +869,330 @@ stretch|meregangkan / peregangan|Stretch your body every morning.|Regangkan bada
 strike|mogok kerja / memukul|A strike should be the last choice.|Mogok kerja sebaiknya menjadi pilihan terakhir.|struck|struck
 struggle|berjuang / perjuangan|We struggle together and grow.|Kami berjuang bersama dan bertumbuh.|struggled|struggled
 submit|menyerahkan / mengajukan|Submit your work on time.|Serahkan pekerjaanmu tepat waktu.|submitted|submitted
+`,
+  // Gelombang frekuensi B2 (r45): 320 kata paling berguna berikutnya
+  // (masyarakat, ekonomi, akademik, kesehatan, lingkungan, teknologi,
+  // kerja, hukum, budaya, keluarga, perasaan, dan 149 kata kerja B2).
+  B2: `
+policy|kebijakan|A clear policy helps schools plan ahead.|Kebijakan yang jelas membantu sekolah merencanakan ke depan.
+election|pemilihan umum|The election will be held in April.|Pemilihan umum akan diadakan pada bulan April.
+democracy|demokrasi|Democracy gives every citizen a voice.|Demokrasi memberi setiap warga negara suara.
+parliament|parlemen|Parliament debates the new law today.|Parlemen membahas undang-undang baru hari ini.
+minister|menteri|The minister visited our small town.|Menteri itu mengunjungi kota kecil kami.
+campaign|kampanye|Her campaign promises clean water for all.|Kampanyenya menjanjikan air bersih untuk semua.
+vote|memilih / suara|Please vote for the best leader.|Tolong pilih pemimpin terbaik.|voted|voted
+freedom|kebebasan|Freedom of speech is a basic right.|Kebebasan berbicara adalah hak dasar.
+economy|ekonomi|The economy grows when small shops succeed.|Ekonomi tumbuh ketika toko kecil berhasil.
+industry|industri|The food industry employs many young people.|Industri makanan mempekerjakan banyak anak muda.
+agriculture|pertanian|Agriculture is the heart of this region.|Pertanian adalah jantung daerah ini.
+manufacture|memproduksi|They manufacture shoes in this factory.|Mereka memproduksi sepatu di pabrik ini.|manufactured|manufactured
+export|mengekspor|Farmers export coffee to many countries.|Petani mengekspor kopi ke banyak negara.|exported|exported
+import|mengimpor|We import rice when the harvest is small.|Kami mengimpor beras ketika panen sedikit.|imported|imported
+business|bisnis / usaha|Her small business sells homemade snacks.|Usaha kecilnya menjual camilan buatan rumah.
+company|perusahaan|The company opened a new office here.|Perusahaan itu membuka kantor baru di sini.
+agreement|kesepakatan / perjanjian|We signed an agreement this morning.|Kami menandatangani kesepakatan pagi ini.
+partnership|kemitraan|A good partnership is built on trust.|Kemitraan yang baik dibangun di atas kepercayaan.
+advertisement|iklan|The advertisement shows a smiling family.|Iklan itu menampilkan keluarga yang tersenyum.
+brand|merek|This brand is known for honest prices.|Merek ini dikenal karena harganya yang jujur.
+guarantee|jaminan / menjamin|The shop gives a one-year guarantee.|Toko itu memberi jaminan satu tahun.
+complaint|keluhan|Please write your complaint clearly.|Tolong tulis keluhanmu dengan jelas.
+refund|pengembalian uang|She asked for a refund yesterday.|Ia meminta pengembalian uang kemarin.
+delivery|pengiriman|Delivery takes two days to our village.|Pengiriman memakan waktu dua hari ke desa kami.
+university|universitas|She studies English at university.|Ia belajar bahasa Inggris di universitas.
+tuition|biaya kuliah|Tuition is expensive for many families.|Biaya kuliah mahal bagi banyak keluarga.
+laboratory|laboratorium|The laboratory is full of glass bottles.|Laboratorium itu penuh botol kaca.
+experiment|percobaan / eksperimen|The experiment took three weeks.|Percobaan itu memakan waktu tiga minggu.
+analysis|analisis|Her analysis of the data was careful.|Analisis datanya sangat hati-hati.
+survey|survei|The survey asked one thousand students.|Survei itu bertanya kepada seribu siswa.
+statistics|statistik|Statistics can mislead without context.|Statistik bisa menyesatkan tanpa konteks.
+hypothesis|hipotesis|A hypothesis must be tested, not believed.|Hipotesis harus diuji, bukan dipercaya begitu saja.
+observation|pengamatan|Observation is the first step of science.|Pengamatan adalah langkah pertama sains.
+measurement|pengukuran|Accurate measurement saves money and time.|Pengukuran yang akurat menghemat uang dan waktu.
+accuracy|ketepatan / akurasi|Accuracy matters more than speed here.|Ketepatan lebih penting daripada kecepatan di sini.
+precise|tepat / presisi|Please give a precise answer.|Tolong beri jawaban yang tepat.
+calculate|menghitung|Calculate the total before you pay.|Hitung totalnya sebelum kamu membayar.|calculated|calculated
+average|rata-rata|The average score rose this year.|Nilai rata-rata naik tahun ini.
+percentage|persentase|What percentage of students passed?|Berapa persentase siswa yang lulus?
+ratio|rasio / perbandingan|The ratio of teachers to students is small.|Rasio guru terhadap siswa kecil.
+proportion|proporsi|The proportion of girls in class is growing.|Proporsi anak perempuan di kelas bertambah.
+equation|persamaan|This equation has only one answer.|Persamaan ini hanya punya satu jawaban.
+geometry|geometri|Geometry helps us build strong bridges.|Geometri membantu kita membangun jembatan yang kuat.
+algebra|aljabar|Algebra feels hard until you see the pattern.|Aljabar terasa sulit sampai kamu melihat polanya.
+fraction|pecahan|Half is a simple fraction.|Setengah adalah pecahan sederhana.
+decimal|desimal|Write the decimal after the point.|Tulis desimalnya setelah titik.
+angle|sudut|The angle of the roof keeps rain away.|Sudut atap itu menjauhkan air hujan.
+volume|volume / isi|The volume of this tank is one hundred litres.|Volume tangki ini seratus liter.
+vaccine|vaksin|The vaccine protects children from disease.|Vaksin melindungi anak dari penyakit.
+recovery|pemulihan|His recovery took two quiet months.|Pemulihannya memakan waktu dua bulan yang tenang.
+prevention|pencegahan|Prevention is cheaper than treatment.|Pencegahan lebih murah daripada pengobatan.
+protein|protein|Eggs are a cheap source of protein.|Telur adalah sumber protein yang murah.
+calorie|kalori|One calorie is a unit of energy.|Satu kalori adalah satuan energi.
+fitness|kebugaran|Fitness grows with daily movement.|Kebugaran tumbuh dengan gerakan harian.
+strength|kekuatan|Strength comes from practice, not luck.|Kekuatan datang dari latihan, bukan keberuntungan.
+flexibility|kelenturan|Flexibility protects your joints as you age.|Kelenturan melindungi sendimu saat menua.
+balance|keseimbangan|Balance is important for older people.|Keseimbangan penting bagi orang tua.
+coordination|koordinasi|Dancing improves coordination and joy.|Menari meningkatkan koordinasi dan kegembiraan.
+posture|postur / sikap tubuh|Good posture prevents back pain.|Postur yang baik mencegah sakit punggung.
+breathing|pernapasan|Slow breathing calms a nervous heart.|Pernapasan pelan menenangkan jantung yang gugup.
+meditation|meditasi|Meditation needs only five quiet minutes.|Meditasi hanya butuh lima menit yang tenang.
+relaxation|relaksasi|Relaxation is part of serious training.|Relaksasi adalah bagian dari latihan serius.
+depression|depresi|Depression is an illness, not laziness.|Depresi adalah penyakit, bukan kemalasan.
+counselling|konseling|Counselling helped her speak honestly.|Konseling membantunya berbicara jujur.
+emission|emisi|Car emission makes city air dirty.|Emisi mobil membuat udara kota kotor.
+carbon|karbon|Trees absorb carbon from the air.|Pohon menyerap karbon dari udara.
+recycling|daur ulang|Recycling plastic saves energy.|Daur ulang plastik menghemat energi.
+conservation|konservasi / pelestarian|Conservation protects forests and rivers.|Konservasi melindungi hutan dan sungai.
+ecosystem|ekosistem|A healthy ecosystem supports all life.|Ekosistem yang sehat menopang semua kehidupan.
+habitat|habitat|The forest is a habitat for rare birds.|Hutan itu habitat bagi burung langka.
+erosion|erosi|Erosion washes good soil into the river.|Erosi menghanyutkan tanah subur ke sungai.
+renewable|terbarukan|Solar power is renewable and clean.|Tenaga surya terbarukan dan bersih.
+solar|surya / matahari|Solar panels cover the school roof.|Panel surya menutupi atap sekolah.
+consumption|konsumsi|Water consumption rises in the dry season.|Konsumsi air naik di musim kemarau.
+development|pembangunan / perkembangan|Development must include poor families.|Pembangunan harus menyertakan keluarga miskin.
+urban|perkotaan|Urban life is fast and expensive.|Kehidupan perkotaan cepat dan mahal.
+rural|pedesaan|Rural schools need more teachers.|Sekolah pedesaan membutuhkan lebih banyak guru.
+infrastructure|infrastruktur|Good infrastructure connects villages to markets.|Infrastruktur yang baik menghubungkan desa ke pasar.
+transportation|transportasi|Public transportation reduces traffic jams.|Transportasi umum mengurangi kemacetan.
+congestion|kemacetan|Congestion wastes hours every morning.|Kemacetan membuang waktu berjam-jam setiap pagi.
+pedestrian|pejalan kaki|A pedestrian needs a safe crossing.|Pejalan kaki membutuhkan penyeberangan yang aman.
+railway|rel kereta api|The railway passes behind our school.|Rel kereta api melewati belakang sekolah kami.
+harbour|pelabuhan|Fishing boats rest in the harbour.|Perahu nelayan beristirahat di pelabuhan.
+tunnel|terowongan|The tunnel goes under the mountain.|Terowongan itu melewati bawah gunung.
+camping|berkemah|Camping teaches children to love nature.|Berkemah mengajarkan anak mencintai alam.
+hiking|mendaki / berjalan di alam|Hiking is good exercise for the heart.|Mendaki adalah olahraga yang baik untuk jantung.
+countryside|pedesaan / alam desa|The countryside is quiet at dawn.|Pedesaan tenang saat fajar.
+landscape|bentang alam / pemandangan|The landscape changed after the rain.|Bentang alam berubah setelah hujan.
+hardware|perangkat keras|Hardware is the physical part of a computer.|Perangkat keras adalah bagian fisik komputer.
+robot|robot|A robot can lift heavy boxes all day.|Robot bisa mengangkat kotak berat sepanjang hari.
+browser|peramban / browser|Open the browser to read the lesson.|Buka peramban untuk membaca pelajaran.
+folder|folder / map|Keep every lesson in one folder.|Simpan setiap pelajaran dalam satu folder.
+document|dokumen|Please send the document tonight.|Tolong kirim dokumennya malam ini.
+spreadsheet|lembar kerja / spreadsheet|A spreadsheet helps count monthly costs.|Spreadsheet membantu menghitung biaya bulanan.
+presentation|presentasi|Her presentation was short and clear.|Presentasinya singkat dan jelas.
+notification|notifikasi / pemberitahuan|Turn off the notification during study.|Matikan notifikasi selama belajar.
+resume|daftar riwayat hidup / CV|A short resume is easier to read.|CV yang singkat lebih mudah dibaca.
+proposal|proposal / usulan|Her proposal saved the company money.|Usulannya menghemat uang perusahaan.
+supervisor|atasan / pengawas|My supervisor checks my work weekly.|Atasan saya memeriksa pekerjaan saya tiap minggu.
+department|departemen / bagian|The sales department meets on Monday.|Departemen penjualan rapat pada hari Senin.
+organization|organisasi|A good organization listens to its workers.|Organisasi yang baik mendengarkan pekerjanya.
+objective|tujuan / objektif|Our objective is clear and measurable.|Tujuan kami jelas dan terukur.
+evaluation|evaluasi|Evaluation should help, not frighten.|Evaluasi seharusnya membantu, bukan menakutkan.
+workshop|lokakarya / bengkel|The workshop taught practical skills.|Lokakarya itu mengajarkan keterampilan praktis.
+court|pengadilan|The court opens at nine in the morning.|Pengadilan buka jam sembilan pagi.
+lawyer|pengacara|A lawyer must speak honestly in court.|Pengacara harus berbicara jujur di pengadilan.
+witness|saksi|The witness saw everything clearly.|Saksi itu melihat semuanya dengan jelas.
+crime|kejahatan|Poverty alone does not cause crime.|Kemiskinan saja tidak menyebabkan kejahatan.
+punishment|hukuman|Punishment should teach, not only hurt.|Hukuman seharusnya mengajar, bukan hanya menyakiti.
+prison|penjara|Prison should also prepare people to return.|Penjara juga seharusnya menyiapkan orang untuk kembali.
+justice|keadilan|Justice must be equal for rich and poor.|Keadilan harus sama untuk kaya dan miskin.
+trial|persidangan|The trial lasted three long days.|Persidangan itu berlangsung tiga hari yang panjang.
+innocent|tidak bersalah|An innocent person must not be punished.|Orang yang tidak bersalah tidak boleh dihukum.
+legal|legal / sah secara hukum|Is this contract legal in our country?|Apakah kontrak ini legal di negara kita?
+illegal|ilegal / melanggar hukum|Selling stolen goods is illegal.|Menjual barang curian itu ilegal.
+regulation|peraturan|A clear regulation prevents confusion.|Peraturan yang jelas mencegah kebingungan.
+penalty|denda / hukuman|The penalty for late payment is small.|Denda keterlambatan pembayaran kecil.
+licence|izin / lisensi|You need a licence to drive a bus.|Kamu butuh izin untuk mengemudikan bus.
+permission|izin / persetujuan|Ask permission before taking photos.|Mintalah izin sebelum mengambil foto.
+equality|kesetaraan|Equality means the same chance for all.|Kesetaraan berarti kesempatan yang sama untuk semua.
+ceremony|upacara|The ceremony began with a quiet prayer.|Upacara itu dimulai dengan doa yang tenang.
+religion|agama|Religion teaches many people compassion.|Agama mengajarkan banyak orang belas kasih.
+literature|sastra|Literature helps us understand other lives.|Sastra membantu kita memahami kehidupan orang lain.
+character|karakter / tokoh|The main character learns to be brave.|Tokoh utama belajar menjadi berani.
+plot|alur cerita|A simple plot can still move the heart.|Alur cerita sederhana tetap bisa menggerakkan hati.
+theme|tema|The theme of the story is forgiveness.|Tema cerita itu adalah pengampunan.
+symbol|simbol|A white dove is a symbol of peace.|Merpati putih adalah simbol perdamaian.
+metaphor|metafora|A metaphor paints meaning with words.|Metafora melukis makna dengan kata-kata.
+narrative|narasi / cerita|Her narrative of the journey moved us.|Narasinya tentang perjalanan itu menggerakkan kami.
+theatre|teater|The theatre was full on Saturday night.|Teater itu penuh pada Sabtu malam.
+cinema|bioskop / sinema|Cinema can teach history to children.|Bioskop bisa mengajarkan sejarah kepada anak.
+concert|konser|The concert ended with a folk song.|Konser itu berakhir dengan lagu rakyat.
+melody|melodi|A simple melody stays in the heart.|Melodi sederhana tinggal di hati.
+rhythm|irama|Rhythm makes language easier to remember.|Irama membuat bahasa lebih mudah diingat.
+painting|lukisan|The painting shows rice fields at dawn.|Lukisan itu menampilkan sawah saat fajar.
+sculpture|patung / seni pahat|A sculpture of a farmer stands in the square.|Patung petani berdiri di alun-alun.
+relationship|hubungan|A healthy relationship needs honest talk.|Hubungan yang sehat membutuhkan pembicaraan jujur.
+marriage|pernikahan|Marriage is a promise kept daily.|Pernikahan adalah janji yang ditepati setiap hari.
+divorce|perceraian|Divorce is painful for children most of all.|Perceraian paling menyakitkan bagi anak-anak.
+nephew|keponakan laki-laki|My nephew starts school this year.|Keponakan laki-laki saya mulai sekolah tahun ini.
+niece|keponakan perempuan|Her niece loves drawing animals.|Keponakan perempuannya suka menggambar hewan.
+chore|tugas rumah tangga|Every child can do one small chore.|Setiap anak bisa melakukan satu tugas rumah kecil.
+allowance|uang saku|His allowance teaches him to save.|Uang sakunya mengajarinya menabung.
+invitation|undangan|We received an invitation to the wedding.|Kami menerima undangan ke pernikahan itu.
+hospitality|keramahtamahan|Their hospitality made guests feel at home.|Keramahtamahan mereka membuat tamu merasa di rumah.
+emotion|emosi|Every emotion carries a message.|Setiap emosi membawa pesan.
+happiness|kebahagiaan|Happiness grows when shared with others.|Kebahagiaan tumbuh saat dibagi dengan orang lain.
+sadness|kesedihan|Sadness is not weakness; it is human.|Kesedihan bukan kelemahan; itu manusiawi.
+surprise|kejutan|The surprise party made her cry happily.|Pesta kejutan itu membuatnya menangis bahagia.
+disgust|rasa jijik|Disgust protects us from rotten food.|Rasa jijik melindungi kita dari makanan busuk.
+jealousy|kecemburuan|Jealousy poisons even good friendships.|Kecemburuan meracuni bahkan persahabatan yang baik.
+pride|kebanggaan|Pride in honest work is healthy.|Kebanggaan pada kerja jujur itu sehat.
+shame|rasa malu|Shame grows in silence and darkness.|Rasa malu tumbuh dalam diam dan gelap.
+guilt|rasa bersalah|Guilt can teach us to repair harm.|Rasa bersalah bisa mengajar kita memperbaiki kerusakan.
+embarrassment|rasa malu / canggung|Embarrassment passes faster than we fear.|Rasa canggung berlalu lebih cepat dari yang kita takutkan.
+courage|keberanian|Courage is fear that keeps walking.|Keberanian adalah ketakutan yang tetap berjalan.
+patience|kesabaran|Patience is strength under control.|Kesabaran adalah kekuatan yang terkendali.
+kindness|kebaikan|Kindness costs little and heals much.|Kebaikan berbiaya kecil dan menyembuhkan banyak.
+sympathy|simpati|Sympathy says: I feel with you.|Simpati berkata: aku merasakan bersamamu.
+forgiveness|pengampunan|Forgiveness frees the heart that gives it.|Pengampunan membebaskan hati yang memberikannya.
+gratitude|rasa syukur|Gratitude turns little into enough.|Rasa syukur mengubah yang sedikit menjadi cukup.
+apology|permintaan maaf|A sincere apology repairs trust.|Permintaan maaf yang tulus memperbaiki kepercayaan.
+disappointment|kekecewaan|Disappointment teaches us what we value.|Kekecewaan mengajar kita apa yang kita hargai.
+ambitious|ambisius|An ambitious student sets clear goals.|Siswa ambisius menetapkan tujuan yang jelas.
+energetic|penuh energi|Energetic children need space to play.|Anak penuh energi butuh ruang bermain.
+optimistic|optimistis|Optimistic people look for solutions.|Orang optimistis mencari solusi.
+reliable|dapat diandalkan|A reliable friend keeps promises.|Teman yang dapat diandalkan menepati janji.
+sociable|suka bergaul|Sociable people enjoy meeting strangers.|Orang yang suka bergaul senang bertemu orang baru.
+tolerant|toleran|Tolerant neighbours respect different beliefs.|Tetangga toleran menghormati keyakinan berbeda.
+witty|jenaka / cerdas lucu|A witty answer made the class laugh.|Jawaban jenaka membuat kelas tertawa.
+cheerful|ceria|Her cheerful voice lifts the whole office.|Suaranya yang ceria mengangkat semangat seluruh kantor.
+identity|identitas|Language is part of our identity.|Bahasa adalah bagian dari identitas kita.
+imagination|imajinasi|Imagination is the beginning of invention.|Imajinasi adalah awal penemuan.
+creativity|kreativitas|Creativity grows when we play with ideas.|Kreativitas tumbuh saat kita bermain dengan ide.
+logic|logika|Logic checks whether an argument holds.|Logika memeriksa apakah argumen itu kuat.
+viewpoint|sudut pandang|Listen to another viewpoint before judging.|Dengarkan sudut pandang lain sebelum menilai.
+acknowledge|mengakui|Acknowledge your mistake and fix it.|Akuilah kesalahanmu dan perbaiki.|acknowledged|acknowledged
+admire|mengagumi|I admire her patience with children.|Saya mengagumi kesabarannya terhadap anak-anak.|admired|admired
+adopt|mengadopsi / menerapkan|Adopt a simple habit and keep it.|Terapkan kebiasaan sederhana dan pertahankan.|adopted|adopted
+advance|maju / memajukan|Advance one step every single day.|Majulah satu langkah setiap hari.|advanced|advanced
+anticipate|mengantisipasi|Anticipate problems before they grow.|Antisipasilah masalah sebelum membesar.|anticipated|anticipated
+appeal|memohon / menarik|Appeal to the manager politely.|Mohonlah kepada manajer dengan sopan.|appealed|appealed
+appoint|menunjuk / mengangkat|Appoint a leader for the small team.|Tunjuk pemimpin untuk tim kecil itu.|appointed|appointed
+approve|menyetujui|Approve the plan only when it is clear.|Setujui rencana hanya bila sudah jelas.|approved|approved
+arrest|menangkap|Police arrest suspects with evidence.|Polisi menangkap tersangka dengan bukti.|arrested|arrested
+assess|menilai|Assess your progress every week.|Nilailah kemajuanmu setiap minggu.|assessed|assessed
+assign|menugaskan|Assign each person one clear task.|Tugaskan setiap orang satu tugas jelas.|assigned|assigned
+assist|membantu|Assist your neighbour when you can.|Bantulah tetanggamu bila kamu bisa.|assisted|assisted
+associate|menghubungkan / bergaul|Associate new words with pictures.|Hubungkan kata baru dengan gambar.|associated|associated
+assume|menganggap / berasumsi|Do not assume; ask and check.|Jangan berasumsi; bertanya dan periksa.|assumed|assumed
+assure|meyakinkan|Assure her that help is coming.|Yakinkan dia bahwa bantuan sedang datang.|assured|assured
+attend|menghadiri|Attend class even when it rains.|Hadirilah kelas meski hujan.|attended|attended
+attract|menarik|Kind words attract good friends.|Kata baik menarik teman yang baik.|attracted|attracted
+award|menghadiahi / penghargaan|Award effort, not only results.|Hadiahi usaha, bukan hanya hasil.|awarded|awarded
+broadcast|menyiarkan|They broadcast the news every evening.|Mereka menyiarkan berita setiap sore.|broadcast|broadcast
+classify|mengklasifikasikan|Classify books by level and topic.|Klasifikasikan buku menurut level dan topik.|classified|classified
+comfort|menghibur / kenyamanan|Comfort a crying child with patience.|Hiburlah anak yang menangis dengan sabar.|comforted|comforted
+command|memerintah / perintah|Command respect by being fair.|Perintahlah rasa hormat dengan bersikap adil.|commanded|commanded
+commit|berkomitmen / melakukan|Commit to ten minutes of study daily.|Berkomitmenlah belajar sepuluh menit setiap hari.|committed|committed
+compose|menyusun / menggubah|Compose a short song about your village.|Gubahlah lagu pendek tentang desamu.|composed|composed
+concern|kepedulian / menyangkut|Concern for others builds strong villages.|Kepedulian pada orang lain membangun desa kuat.|concerned|concerned
+conduct|melakukan / perilaku|Conduct the survey honestly and kindly.|Lakukan survei dengan jujur dan baik.|conducted|conducted
+confuse|membingungkan|Do not confuse speed with progress.|Jangan bingungkan kecepatan dengan kemajuan.|confused|confused
+congratulate|memberi selamat|Congratulate your friend on her success.|Berilah selamat kepada temanmu atas keberhasilannya.|congratulated|congratulated
+consult|berkonsultasi|Consult a doctor when fever stays.|Berkonsultasilah ke dokter bila demam menetap.|consulted|consulted
+continue|melanjutkan|Continue learning even on busy days.|Teruslah belajar bahkan di hari sibuk.|continued|continued
+convert|mengubah / mengonversi|Convert rupiah to dollars carefully.|Konversikan rupiah ke dolar dengan hati-hati.|converted|converted
+criticize|mengkritik|Criticize ideas, never people.|Kritiklah ide, jangan pernah orangnya.|criticized|criticized
+debate|berdebat / debat|Debate ideas with respect and evidence.|Debatkan ide dengan hormat dan bukti.|debated|debated
+defeat|mengalahkan|Defeat fear by taking small steps.|Kalahkan ketakutan dengan langkah kecil.|defeated|defeated
+defend|membela / mempertahankan|Defend the weak with calm words.|Belalah yang lemah dengan kata tenang.|defended|defended
+define|mendefinisikan|Define the problem before solving it.|Definisikan masalah sebelum menyelesaikannya.|defined|defined
+delete|menghapus|Delete old files to save space.|Hapus berkas lama untuk menghemat ruang.|deleted|deleted
+deliver|mengantarkan / menyampaikan|Deliver the message before noon.|Sampaikan pesannya sebelum siang.|delivered|delivered
+demonstrate|mendemonstrasikan|Demonstrate the method step by step.|Demonstrasikan metodenya langkah demi langkah.|demonstrated|demonstrated
+deposit|menyetor / simpanan|Deposit your savings every Friday.|Setor tabunganmu setiap Jumat.|deposited|deposited
+devote|mengabdikan / mencurahkan|Devote one hour to your family daily.|Curahkan satu jam untuk keluargamu setiap hari.|devoted|devoted
+diagnose|mendiagnosis|Doctors diagnose illness from symptoms.|Dokter mendiagnosis penyakit dari gejala.|diagnosed|diagnosed
+disappear|menghilang|Fear disappears when knowledge grows.|Ketakutan menghilang ketika pengetahuan tumbuh.|disappeared|disappeared
+distribute|mendistribusikan|Distribute books to every village school.|Distribusikan buku ke setiap sekolah desa.|distributed|distributed
+divide|membagi|Divide the work fairly among friends.|Bagilah pekerjaan secara adil di antara teman.|divided|divided
+donate|menyumbang|Donate clothes you no longer wear.|Sumbangkan pakaian yang tidak lagi kamu pakai.|donated|donated
+drag|menyeret|Do not drag heavy bags alone.|Jangan menyeret tas berat sendirian.|dragged|dragged
+drift|mengapung terbawa arus|Leaves drift slowly down the river.|Daun mengapung pelan menyusuri sungai.|drifted|drifted
+educate|mendidik|Educate girls and whole villages rise.|Didik anak perempuan dan seluruh desa bangkit.|educated|educated
+elect|memilih (pemimpin)|Elect leaders who serve, not rule.|Pilih pemimpin yang melayani, bukan menguasai.|elected|elected
+eliminate|menghilangkan|Eliminate waste from your daily routine.|Hilangkan pemborosan dari rutinitas harianmu.|eliminated|eliminated
+embrace|merangkul / menerima|Embrace change with an open heart.|Rangkullah perubahan dengan hati terbuka.|embraced|embraced
+emerge|muncul / timbul|New leaders emerge in hard times.|Pemimpin baru muncul di masa sulit.|emerged|emerged
+encounter|menghadapi / bertemu|Encounter problems as lessons, not enemies.|Hadapi masalah sebagai pelajaran, bukan musuh.|encountered|encountered
+engage|terlibat / melibatkan|Engage students with real questions.|Libatkan siswa dengan pertanyaan nyata.|engaged|engaged
+escape|melarikan diri / lolos|Escape debt by spending wisely.|Loloslah dari utang dengan berbelanja bijak.|escaped|escaped
+exceed|melebihi|Exceed your target by steady effort.|Lampaui targetmu dengan usaha tekun.|exceeded|exceeded
+excuse|memaafkan / alasan|Excuse me, where is the library?|Permisi, di mana perpustakaannya?|excused|excused
+express|mengungkapkan|Express gratitude in simple words.|Ungkapkan rasa syukur dengan kata sederhana.|expressed|expressed
+generate|menghasilkan|Generate ideas by asking questions.|Hasilkan ide dengan bertanya.|generated|generated
+glance|melirik|Glance at the clock before leaving.|Lirik jam sebelum pergi.|glanced|glanced
+grant|mengabulkan / hibah|Grant permission to those who ask politely.|Kabulkan izin bagi yang meminta sopan.|granted|granted
+grip|menggenggam erat|Grip the rope with both hands.|Genggam tali dengan kedua tangan.|gripped|gripped
+guard|menjaga|Guard your time like treasure.|Jaga waktumu seperti harta.|guarded|guarded
+harm|menyakiti / merugikan|Do not harm others with careless words.|Jangan sakiti orang lain dengan kata sembrono.|harmed|harmed
+harvest|memanen / panen|Harvest rice when the grains turn gold.|Panen padi ketika bulirnya menguning.|harvested|harvested
+hide|menyembunyikan|Hide your password from everyone.|Sembunyikan kata sandimu dari semua orang.|hid|hidden
+honour|menghormati|Honour your parents with kind actions.|Hormati orang tuamu dengan tindakan baik.|honoured|honoured
+hunt|berburu|Hunt for knowledge, not for praise.|Berburulah pengetahuan, bukan pujian.|hunted|hunted
+illustrate|menggambarkan / mengilustrasikan|Illustrate your idea with a simple drawing.|Gambarkan idemu dengan gambar sederhana.|illustrated|illustrated
+imitate|meniru|Imitate good speakers, then find your voice.|Tiru pembicara baik, lalu temukan suaramu.|imitated|imitated
+implement|menerapkan|Implement the plan step by step.|Terapkan rencananya langkah demi langkah.|implemented|implemented
+impose|memaksakan / memberlakukan|Do not impose your opinion on others.|Jangan paksakan pendapatmu kepada orang lain.|imposed|imposed
+injure|melukai|Sharp tools can injure careless hands.|Alat tajam bisa melukai tangan sembrono.|injured|injured
+inquire|bertanya / menanyakan|Inquire about the price before buying.|Tanyakan harganya sebelum membeli.|inquired|inquired
+insert|memasukkan|Insert the card into the machine.|Masukkan kartunya ke mesin.|inserted|inserted
+instruct|menginstruksikan / mengajar|Instruct children with patience and love.|Ajar anak dengan sabar dan cinta.|instructed|instructed
+insult|menghina|Never insult a person who is learning.|Jangan pernah menghina orang yang sedang belajar.|insulted|insulted
+interact|berinteraksi|Interact with native speakers online.|Berinteraksilah dengan penutur asli secara daring.|interacted|interacted
+interpret|menafsirkan / menerjemahkan lisan|Interpret the meaning, not only the words.|Tafsirkan maknanya, bukan hanya kata-katanya.|interpreted|interpreted
+irritate|mengiritasi / membuat kesal|Smoke can irritate your eyes.|Asap bisa mengiritasi matamu.|irritated|irritated
+isolate|mengisolasi|Do not isolate yourself when sad.|Jangan isolasi dirimu saat sedih.|isolated|isolated
+justify|membenarkan|Justify your answer with evidence.|Benarkan jawabanmu dengan bukti.|justified|justified
+launch|meluncurkan|Launch your small business this month.|Luncurkan usaha kecilmu bulan ini.|launched|launched
+lean|bersandar / condong|Lean on friends in hard times.|Bersandarlah pada teman di masa sulit.|leaned|leaned
+limit|membatasi|Limit phone time before sleep.|Batasi waktu ponsel sebelum tidur.|limited|limited
+load|memuat / beban|Load the truck carefully and slowly.|Muat truknya dengan hati-hati dan pelan.|loaded|loaded
+loosen|melonggarkan|Loosen the rope before pulling.|Longgarkan talinya sebelum menarik.|loosened|loosened
+memorize|menghafal|Memorize sentences, not single words.|Hafalkan kalimat, bukan kata lepas.|memorized|memorized
+mention|menyebutkan|Mention one example in your answer.|Sebutkan satu contoh dalam jawabanmu.|mentioned|mentioned
+merge|menggabungkan|Merge the two lists into one.|Gabungkan dua daftar itu menjadi satu.|merged|merged
+migrate|bermigrasi|Birds migrate when seasons change.|Burung bermigrasi ketika musim berubah.|migrated|migrated
+multiply|mengalikan / bertambah banyak|Multiply seven by eight carefully.|Kalikan tujuh dengan delapan hati-hati.|multiplied|multiplied
+narrow|menyempit / sempit|Narrow your focus to one goal.|Persempit fokusmu ke satu tujuan.|narrowed|narrowed
+notice|memperhatikan / pemberitahuan|Notice small progress every day.|Perhatikan kemajuan kecil setiap hari.|noticed|noticed
+obey|mematuhi|Obey traffic rules to stay safe.|Patuhi aturan lalu lintas agar aman.|obeyed|obeyed
+operate|mengoperasikan|Operate the machine only after training.|Operasikan mesin hanya setelah pelatihan.|operated|operated
+organize|mengorganisasi / mengatur|Organize your desk before studying.|Atur mejamu sebelum belajar.|organized|organized
+originate|berasal|Many words originate from Latin.|Banyak kata berasal dari bahasa Latin.|originated|originated
+participate|berpartisipasi|Participate in class discussions actively.|Berpartisipasilah aktif dalam diskusi kelas.|participated|participated
+perform|menampilkan / melakukan|Perform the song with confidence.|Tampilkan lagunya dengan percaya diri.|performed|performed
+pledge|berjanji / janji|Pledge to help your village monthly.|Berjanjilah membantu desamu setiap bulan.|pledged|pledged
+polish|memoles / mengilapkan|Polish your shoes before the interview.|Semir sepatumu sebelum wawancara.|polished|polished
+pollute|mencemari|Factories must not pollute the river.|Pabrik tidak boleh mencemari sungai.|polluted|polluted
+ponder|merenungkan|Ponder the question before answering.|Renungkan pertanyaannya sebelum menjawab.|pondered|pondered
+possess|memiliki|Possess little, but value it deeply.|Miliki sedikit, tetapi hargai dengan dalam.|possessed|possessed
+postpone|menunda|Do not postpone important health checks.|Jangan tunda pemeriksaan kesehatan penting.|postponed|postponed
+practise|berlatih|Practise speaking ten minutes daily.|Berlatihlah berbicara sepuluh menit setiap hari.|practised|practised
+praise|memuji / pujian|Praise effort to build confidence.|Pujilah usaha untuk membangun percaya diri.|praised|praised
+proceed|melanjutkan / meneruskan|Proceed slowly when the road is wet.|Lanjutkan pelan-pelan saat jalan basah.|proceeded|proceeded
+prohibit|melarang|Schools prohibit smoking near children.|Sekolah melarang merokok dekat anak.|prohibited|prohibited
+prompt|mendorong / segera|Prompt feedback helps students improve.|Umpan balik segera membantu siswa membaik.|prompted|prompted
+propose|mengusulkan|Propose a solution, not only a problem.|Usulkan solusi, bukan hanya masalah.|proposed|proposed
+protest|memprotes / protes|Protest injustice with peaceful words.|Proteslah ketidakadilan dengan kata damai.|protested|protested
+punish|menghukum|Punish the act, not the child's worth.|Hukum perbuatannya, bukan nilai anaknya.|punished|punished
+quote|mengutip|Quote the source in your essay.|Kutip sumbernya dalam esaimu.|quoted|quoted
+recognise|mengenali|Recognise your progress and celebrate it.|Kenali kemajuanmu dan rayakan.|recognised|recognised
+record|mencatat / merekam|Record your voice and listen back.|Rekam suaramu dan dengarkan kembali.|recorded|recorded
+reform|mereformasi / memperbaiki|Reform habits one by one.|Perbaiki kebiasaan satu per satu.|reformed|reformed
+register|mendaftar|Register for the free class today.|Daftarkan diri ke kelas gratis hari ini.|registered|registered
+reserve|memesan / cadangan|Reserve a seat before the train fills.|Pesan kursi sebelum kereta penuh.|reserved|reserved
+reward|memberi hadiah / hadiah|Reward yourself after honest work.|Berilah hadiah dirimu setelah kerja jujur.|rewarded|rewarded
+risk|mengambil risiko / risiko|Risk a little to learn a lot.|Ambil risiko sedikit untuk belajar banyak.|risked|risked
+roast|memanggang|Roast the corn over a small fire.|Panggang jagungnya di atas api kecil.|roasted|roasted
+rob|merampok|Thieves rob houses at night.|Pencuri merampok rumah pada malam hari.|robbed|robbed
+ruin|merusak / kehancuran|Anger can ruin a good friendship.|Kemarahan bisa merusak persahabatan baik.|ruined|ruined
+scatter|menyebarkan / berhamburan|Scatter seeds evenly on the soil.|Sebarkan benih merata di tanah.|scattered|scattered
+scold|memarahi|Do not scold children for asking questions.|Jangan marahi anak karena bertanya.|scolded|scolded
+scratch|menggaruk / goresan|Do not scratch the wound with dirty nails.|Jangan garuk luka dengan kuku kotor.|scratched|scratched
+scream|berteriak|Do not scream at frightened children.|Jangan berteriak kepada anak yang ketakutan.|screamed|screamed
+secure|mengamankan / aman|Secure your bag before the journey.|Amankan tasmu sebelum perjalanan.|secured|secured
+shave|mencukur|Shave carefully with a clean blade.|Bercukurlah hati-hati dengan pisau bersih.|shaved|shaved
+shine|bersinar|Let your good work shine quietly.|Biarkan kerja baikmu bersinar dengan tenang.|shone|shone
+shock|mengejutkan / kejutan|Bad news can shock the whole family.|Kabar buruk bisa mengejutkan seluruh keluarga.|shocked|shocked
+shrink|menyusut|Clothes shrink in very hot water.|Pakaian menyusut di air sangat panas.|shrank|shrunk
+sigh|menghela napas|Do not sigh; ask for help instead.|Jangan menghela napas; mintalah bantuan saja.|sighed|sighed
+silence|keheningan / membungkam|Silence can be wisdom, not fear.|Keheningan bisa jadi kebijaksanaan, bukan ketakutan.|silenced|silenced
+sink|tenggelam / wastafel|Heavy stones sink in deep water.|Batu berat tenggelam di air dalam.|sank|sunk
+slope|lereng / kemiringan|The slope is slippery after rain.|Lerengnya licin setelah hujan.|sloped|sloped
+smash|menghancurkan|Do not smash the glass in anger.|Jangan hancurkan gelas karena marah.|smashed|smashed
+smooth|menghaluskan / halus|Smooth the wood before painting it.|Haluskan kayunya sebelum mengecat.|smoothed|smoothed
+snatch|merenggut / merebut|Do not snatch toys from smaller children.|Jangan rebut mainan dari anak lebih kecil.|snatched|snatched
+soak|merendam|Soak the beans overnight before cooking.|Rendam kacangnya semalaman sebelum dimasak.|soaked|soaked
+spare|menyisihkan / cadangan|Spare ten minutes for reading daily.|Sisihkan sepuluh menit untuk membaca setiap hari.|spared|spared
 `,
 };

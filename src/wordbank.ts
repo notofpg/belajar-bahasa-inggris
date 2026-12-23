@@ -864,7 +864,7 @@ export type BankWord = {
 };
 
 /**
- * Gelombang Kata Frekuensi (r35 + r43 + r44): 832 kata paling
+ * Gelombang Kata Frekuensi (r35 + r43 + r44 + r45): 1.152 kata paling
  * sering dipakai yang dulu belum ada sama sekali di aplikasi (day,
  * way, thing, world, life, become, show, hear, big, small, ...
  * gelombang A2 wake, brush, know, say, see, ... lalu gelombang B1
@@ -877,7 +877,7 @@ export type BankWord = {
  * peta, dan menambah unit menggeser indeks pelajaran lama.
  */
 export const FREQ_THEME_ID = "frekuensi";
-export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2", "B1"] as BankLevel[])
+export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2", "B1", "B2"] as BankLevel[])
   .flatMap((level) => (FREQ_RAW[level] ?? "")
     .trim()
     .split("\n")

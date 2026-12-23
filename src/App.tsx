@@ -46,6 +46,24 @@ import { listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnab
 // kelas bawah. Di website chunk-nya ikut di-precache service worker
 // sehingga offline tetap jalan; di Muse isinya sama, hanya dimuat
 // saat layarnya pertama dibuka.
+// Pengukuran materi kata jalur satu pintu menuju target ±3.000 kata
+// diajarkan (r45): dihitung dari data kurikulum sendiri (kosakata
+// 81 pelajaran inti + seluruh checkpoint kata), bukan angka tempelan.
+// Ini jumlah materi yang DIAJARKAN di jalur, bukan kata yang sudah
+// dikuasai pengguna (itu angka "Kosakata dikuasai" di dashboard).
+const TAUGHT_WORD_TOTAL = new Set([
+  ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
+  ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
+    .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
+]).size;
+const TAUGHT_WORD_TARGET = 3000;
+// Gelombang terakhir (B2, r45) menambah 320 kata: sebelum -> sesudah.
+const TAUGHT_WORD_BEFORE_WAVE = TAUGHT_WORD_TOTAL - 320;
+const fmtId = (n: number) => n.toLocaleString("id-ID");
+const pctId = (n: number) =>
+  (Math.round((n / TAUGHT_WORD_TARGET) * 1000) / 10)
+    .toLocaleString("id-ID", { minimumFractionDigits: 1 });
+
 const SpeakingStudio = lazy(() =>
   import("./SpeakingStudio").then((m) => ({ default: m.SpeakingStudio })));
 const GeminiSettings = lazy(() =>
@@ -796,7 +814,8 @@ export function App() {
     if (cp.kind === "kata") {
       setFinish(null);
       setExamResult(null);
-      // Cerita kata dimuat lazy (r40): 32 cerita tidak masuk bundel
+      // Cerita kata dimuat lazy (r40): 160 cerita (144 Kata Paling
+      // Sering + 16 Kata Frekuensi selevel) tidak masuk bundel
       // awal. Bila chunk gagal, sesi tetap jalan dengan kalimat
       // contoh kata, tidak pernah macet di tombol utama.
       void import("./vocabstories")
@@ -4389,6 +4408,24 @@ function ProfileScreen({
             <p className="font-display text-2xl font-bold leading-none">{m.lessonsInProgress}</p>
             <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--dim)]">Sudah dikerjakan, belum dikuasai</p>
           </div>
+        </div>
+        <div className="mt-4 rounded-2xl bg-[var(--surface2)] p-3">
+          <div className="flex justify-between font-display text-sm font-bold">
+            <span>Materi kata jalur satu pintu</span>
+            <span className="text-[var(--dim)]">
+              {fmtId(TAUGHT_WORD_TOTAL)} dari ±{fmtId(TAUGHT_WORD_TARGET)} kata · {pctId(TAUGHT_WORD_TOTAL)}%
+            </span>
+          </div>
+          <div className="mt-2">
+            <ProgressBar pct={(TAUGHT_WORD_TOTAL / TAUGHT_WORD_TARGET) * 100} height={10} color="var(--accent)" />
+          </div>
+          <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+            Sisa {fmtId(TAUGHT_WORD_TARGET - TAUGHT_WORD_TOTAL)} kata menuju target.
+            Gelombang B2 terakhir menambah 320 kata: {fmtId(TAUGHT_WORD_BEFORE_WAVE)} ({pctId(TAUGHT_WORD_BEFORE_WAVE)}%)
+            {" "}→ {fmtId(TAUGHT_WORD_TOTAL)} ({pctId(TAUGHT_WORD_TOTAL)}%), diajarkan lewat cerita,
+            dengar-tirukan, tulis dan ucapkan dari ingatan, percakapan, dan ulangan berjeda.
+            Ini materi yang diajarkan di jalur, bukan kata yang sudah kamu kuasai.
+          </p>
         </div>
         <div className="mt-4 grid gap-3">
           {skills.map((skill) => (
