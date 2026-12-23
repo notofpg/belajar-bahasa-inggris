@@ -131,6 +131,8 @@ type FinishInfo = {
   accuracy: number;
   correct: number;
   total: number;
+  /** Soal yang dilewati (mis. mikrofon): tampil jujur, tidak dihukum. */
+  skipped: number;
   stars: number;
   isLesson: boolean;
   nextTitle?: string;
@@ -1176,7 +1178,11 @@ export function App() {
           { date: todayKey(), title: sess.title, xp, accuracy, kind: sess.kind },
           ...s.history,
         ].slice(0, 50),
-        perfectLessons: s.perfectLessons + (isLesson && accuracy === 100 && scored.length >= 5 ? 1 : 0),
+        // r53: "sempurna" hanya bila tidak ada soal yang dilewati.
+        // Dulu melewati 3 soal bicara tetap dihitung pelajaran
+        // sempurna + pencapaian "tanpa salah" (skor 8/8 = 100%).
+        perfectLessons: s.perfectLessons + (isLesson && accuracy === 100 && scored.length >= 5
+          && !records.some((r) => r.skipped && !r.retry) ? 1 : 0),
       };
       if (sess.examUnitId) {
         next = recordExamResult(next, sess.examUnitId, accuracy);
@@ -1286,6 +1292,7 @@ export function App() {
       accuracy,
       correct,
       total: scored.length,
+      skipped: records.filter((r) => r.skipped && !r.retry).length,
       stars,
       isLesson: Boolean(isLesson),
       nextTitle: nextL?.title,
@@ -5199,22 +5206,40 @@ function LessonIntro({
   const namaLangkah = rumus
     ? ["Penjelasan", "Rumus", "Cerita & kata"]
     : ["Penjelasan", "Cerita & kata"];
-  const konteksKalimat = [
-    ...examples.map((e) => ({ en: e.en, id: e.id, note: e.note })),
+  // r53: kartu konteks tidak mengulang kalimat yang sama. Dulu
+  // Pelajaran 1 menampilkan "Nice to meet you" dua kali (contoh +
+  // kalimat, beda tanda titik saja) dan "My name is Andi" lagi
+  // sesudah "Hello! My name is Andi." — 10 kartu untuk 7 kata,
+  // pemula nol menggeser jauh sebelum latihan mulai.
+  const normalKonteks = (t: string) =>
+    t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const konteksMentah = [
+    ...examples.map((e) => ({ en: e.en, id: e.id, note: e.note as string | undefined })),
     ...(lesson.dialogue
       ? [{
           en: lesson.dialogue.line,
-          id: `Balasan yang tepat: ${lesson.dialogue.answer}`,
-          note: lesson.dialogue.why,
+          // Arti kalimatnya dulu (konteks Indonesia), balasannya di
+          // catatan. Dulu yang tampil hanya "Balasan yang tepat: …"
+          // sehingga pertanyaan Emma tidak pernah diterjemahkan.
+          id: lesson.dialogue.lineId
+            ?? `Balasan yang tepat: ${lesson.dialogue.answer}`,
+          note: lesson.dialogue.lineId
+            ? `${lesson.dialogue.why} Balasan yang tepat: ${lesson.dialogue.answer}`
+            : lesson.dialogue.why,
         }]
       : []),
     ...(lesson.reading
       ? [{ en: lesson.reading.text, id: lesson.reading.q, note: undefined }]
       : []),
-    ...lesson.sentences
-      .filter((c) => !examples.some((e) => e.en === c.en))
-      .map((c) => ({ en: c.en, id: c.id, note: undefined })),
+    ...lesson.sentences.map((c) => ({ en: c.en, id: c.id, note: undefined })),
   ];
+  const konteksKalimat = konteksMentah.filter((c, i) => {
+    const kunci = normalKonteks(c.en);
+    return !konteksMentah.slice(0, i).some((prev) => {
+      const prevKunci = normalKonteks(prev.en);
+      return prevKunci === kunci || prevKunci.includes(kunci);
+    });
+  });
   const kataDiKonteks = new Set(
     vocab
       .filter((w) => konteksKalimat.some((c) => textContainsWord(c.en, w.en)))
@@ -5222,6 +5247,19 @@ function LessonIntro({
   );
   const kataPendukung = vocab.filter(
     (w) => !kataDiKonteks.has(w.en.toLowerCase()));
+  // Kata pendukung yang berbagi kalimat konteks yang sama tampil
+  // satu kartu (r53: friend + goodbye dalam "Goodbye, my friend."),
+  // bukan dua kartu kalimat yang sama persis.
+  const pendukungGroups = [...kataPendukung.reduce((map, w) => {
+    const ctx = vocabContextFor(lesson, w);
+    const example = ctx?.example ?? w.en;
+    const group = map.get(example) ?? {
+      example, exampleId: ctx?.exampleId ?? "", words: [] as typeof kataPendukung,
+    };
+    group.words.push(w);
+    map.set(example, group);
+    return map;
+  }, new Map<string, { example: string; exampleId: string; words: typeof kataPendukung }>()).values()];
   const terakhir = namaLangkah.length - 1;
   const namaIni = namaLangkah[langkah];
   return (
@@ -5407,34 +5445,38 @@ function LessonIntro({
                 <div className="mt-4">
                   <h4 className="font-display font-bold">Kata pendukung di kalimatnya</h4>
                   <div className="mt-2 grid gap-2">
-                    {kataPendukung.map((w) => {
-                      const ctx = vocabContextFor(lesson, w);
-                      return (
-                        <div
-                          key={w.en}
-                          className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
-                        >
-                          <p className="font-semibold leading-snug">
-                            {ctx?.example ?? w.en}
-                          </p>
+                    {pendukungGroups.map((group) => (
+                      <div
+                        key={group.example}
+                        className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                      >
+                        <p className="font-semibold leading-snug">
+                          {group.example}
+                        </p>
+                        {group.exampleId && (
                           <p className="text-sm font-semibold text-[var(--dim)]">
-                            {ctx?.exampleId ?? w.id}
+                            {group.exampleId}
                           </p>
-                          <button
-                            type="button"
-                            aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
-                            onClick={() => speak(
-                              ctx?.example ?? w.en, cefrRate(lesson.unit.cefr))}
-                            className="mt-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
-                          >
-                            {w.en}
-                            <span className="font-semibold text-[var(--dim)]">
-                              {" "}{pronounceGuide(w.en)} = {w.id}
-                            </span>
-                          </button>
+                        )}
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {group.words.map((w) => (
+                            <button
+                              key={w.en}
+                              type="button"
+                              aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
+                              onClick={() => speak(
+                                group.example, cefrRate(lesson.unit.cefr))}
+                              className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
+                            >
+                              {w.en}
+                              <span className="font-semibold text-[var(--dim)]">
+                                {" "}{pronounceGuide(w.en)} = {w.id}
+                              </span>
+                            </button>
+                          ))}
                         </div>
-                      );
-                    })}
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -5487,8 +5529,10 @@ function FinishScreen({
 }) {
   const unitExam = info.unitExam;
   const praise =
-    info.accuracy === 100
-      ? "Sempurna! Tanpa satu pun kesalahan."
+    info.accuracy === 100 && info.skipped > 0
+      ? "Semua yang kamu jawab benar! Yang dilewati bisa dicoba lagi nanti."
+      : info.accuracy === 100
+        ? "Sempurna! Tanpa satu pun kesalahan."
       : info.accuracy >= 80
         ? "Hebat! Kamu menguasai materi ini."
         : info.accuracy >= 60
@@ -5519,7 +5563,8 @@ function FinishScreen({
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            +{info.xp} XP{info.boosted ? " (2x boost)" : ""} · {info.correct}/{info.total} benar ({info.accuracy}%) · +{info.coins} koin
+            +{info.xp} XP{info.boosted ? " (2x boost)" : ""} · {info.correct}/{info.total} yang dijawab benar ({info.accuracy}%)
+            {info.skipped > 0 ? ` · ${info.skipped} dilewati` : ""} · +{info.coins} koin
             {info.newVocab > 0 ? ` · +${info.newVocab} kata baru` : ""}
           </p>
           {info.reduced && (

@@ -436,11 +436,20 @@ export function vocabContextFor(lesson: FlatLesson, word: Vocab): VocabContext |
 }
 
 function vocabContextForUncached(lesson: FlatLesson, word: Vocab): VocabContext | null {
+  // Konteks eksplisit dari data pelajaran (r53: friend/goodbye di
+  // Pelajaran 1) selalu menang atas tebakan Bank Kata.
+  if (word.example) {
+    return {
+      en: word.en, id: word.id,
+      example: word.example, exampleId: word.exampleId ?? "",
+      level: lesson.unit.cefr,
+    };
+  }
   const candidates: Vocab[] = [
     ...lessonSentences(lesson),
     ...lesson.examples.map((e) => ({ en: e.en, id: e.id })),
     ...(lesson.dialogue
-      ? [{ en: lesson.dialogue.line, id: "" }, { en: lesson.dialogue.answer, id: "" }]
+      ? [{ en: lesson.dialogue.line, id: lesson.dialogue.lineId ?? "" }, { en: lesson.dialogue.answer, id: "" }]
       : []),
     ...(lesson.reading
       ? lesson.reading.text.split(/(?<=[.!?])\s+/).filter(Boolean)
@@ -561,7 +570,7 @@ function builderExerciseFor(
   return {
     id, type: "builder",
     instruction: "Susun kata menjadi kalimat yang benar",
-    ajar: `Urutan bahasa Inggris: siapa/apa, kata kerja, lalu sisanya. Contoh: "I am happy" = "Saya senang".`,
+    ajar: "Urutan bahasa Inggris: siapa/apa dulu, lalu kata kerja, lalu sisanya. Susun mengikuti artinya di layar ini.",
     prompt: sent.id,
     answer: sent.en,
     words: shuffled,
@@ -596,13 +605,18 @@ function fillExerciseFor(
   const idx = contentIdx.length > 0
     ? (contentIdx[Math.floor(rand() * contentIdx.length)] as number)
     : 1 + Math.floor(rand() * (words.length - 1));
-  const answer = words[idx] as string;
-  const shown = words.map((w, i) => (i === idx ? "____" : w)).join(" ");
+  // r53: jawaban/pilihan tanpa tanda baca nempel ("fine," vs "fine"
+  // pernah tampil sebagai dua pilihan yang membingungkan).
+  const token = words[idx] as string;
+  const answer = token.replace(/[^A-Za-z']/g, "");
+  const punct = token.slice(answer.length);
+  const shown = words.map((w, i) => (i === idx ? `____${punct}` : w)).join(" ");
   // Distraktor dari kosakata unit ini, bukan seluruh kurikulum.
   // r25: kata yang sudah tampil di kalimat soal tidak ikut jadi
   // pilihan — dulu "Save a ____ every day" pilihannya Save/save/
   // every/little, dua di antaranya kata yang sudah ada di soal.
-  const inSentence = new Set(words.map((w) => w.toLowerCase()));
+  const inSentence = new Set(
+    words.map((w) => w.toLowerCase().replace(/[^a-z']/g, "")));
   const distractorPool = unitVocab(lesson)
     .map((w) => w.en.split(" ")[0] as string)
     .filter((w) => !inSentence.has(w.toLowerCase()));
@@ -1383,6 +1397,10 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
   const ucapKata = koreksi
     ? null
     : vocabSpeakingExerciseFor(lesson, pickVocabWithContext(lesson, rand, used), "e9");
+  // r53: kalimat ucap kata ini jangan muncul lagi persis sama
+  // sebagai soal ucap penutup (dulu "Hi, I am Sari" bisa dua kali
+  // dalam satu sesi Pelajaran 1).
+  if (ucapKata) used.add(ucapKata.answer.toLowerCase());
   // r18: rumus dipakai, bukan cuma dibaca — lengkapi polanya sebagai
   // latihan terpandu sesudah pola pilihan, buat kalimat barunya
   // sebagai produksi di dekat akhir. Pelajaran tanpa rumus baru
@@ -1397,7 +1415,13 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
   // Penutup produksi ucap: petunjuk Indonesia saja, kalimat
   // Inggrisnya tidak ditampilkan sebelum mencoba — tapi kalimat
   // ini sudah diajarkan dan dilatih di sesi yang sama.
-  const target = pickUnused(lessonSentences(lesson), rand, used);
+  // r53: jangan persis kalimat soal ucap kata sebelumnya, walau
+  // kolam kalimat pelajaran ini kecil dan semuanya sudah terpakai
+  // untuk tipe soal lain.
+  const poolPenutup = lessonSentences(lesson).filter(
+    (s) => s.en.toLowerCase() !== ucapKata?.answer.toLowerCase());
+  const target = pickUnused(
+    poolPenutup.length > 0 ? poolPenutup : lessonSentences(lesson), rand, used);
   const penutup: Exercise = {
     id: "e10", type: "speaking", tag: "vocab-speak",
     instruction: "Sekarang giliranmu: ucapkan dalam bahasa Inggris",
@@ -1762,7 +1786,7 @@ function bankExerciseFor(
       // r25: ajar bawaan menulis kalimat contoh utuh persis yang
       // harus disusun — urutannya tinggal disalin.
       return { ...base, type: "builder", instruction: "Susun kata menjadi kalimat yang benar",
-        ajar: `Urutan bahasa Inggris: siapa/apa, kata kerja, lalu sisanya. Contoh: "I am happy" = "Saya senang".`,
+        ajar: "Urutan bahasa Inggris: siapa/apa dulu, lalu kata kerja, lalu sisanya. Susun mengikuti artinya di layar ini.",
         prompt: exampleId, answer: example, words: shuffled, speakText: example,
         explain: `Kalimat yang benar: "${example}" = "${exampleId}".` };
     }
@@ -1873,7 +1897,7 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
       // Bobot naik mengikuti banyaknya materi terbuka agar fokusnya
       // tidak tenggelam saat pool sudah besar.
       if (opts.focusLessonId && c.lessonId === opts.focusLessonId) {
-        weight *= 12 + lessons.length * 1.2;
+        weight *= 18 + lessons.length * 1.6;
       }
       else if (c.lessonIndex >= maxIndex - 1) weight *= 2;
       // Bantu tipe terlemah lebih sering, tanpa mendominasi sesi.
@@ -1887,7 +1911,7 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
       if (c.tag === "bank") weight *= 0.15;
     } else {
       // Tantangan: menyebar ke semua materi terbuka, sedikit condong terbaru.
-      weight *= 1 + (maxIndex > 0 ? (c.lessonIndex / maxIndex) * 0.6 : 0);
+      weight *= 1 + (maxIndex > 0 ? (c.lessonIndex / maxIndex) * 0.25 : 0);
       if (c.tag === "verb") weight *= 1.6;
       // Tantangan Campuran menarik banyak kata dari Bank Kata sesuai level.
       if (c.tag === "bank") weight *= 2.2;

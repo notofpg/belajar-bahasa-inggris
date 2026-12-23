@@ -648,7 +648,7 @@ export function LessonRunner({
                   onClick={() => speak(soalDibaca, ex.speakRate ?? 0.88)}
                   className="mt-2 inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
                 >
-                  <Volume2 size={17} /> Dengarkan soal
+                  <Volume2 size={17} /> Dengarkan soal{ex.prompt.includes("___") ? " (kosong dibaca blank)" : ""}
                 </button>
               )}
               {/* r25: kalimat Inggris yang ditanyakan artinya boleh
@@ -1530,7 +1530,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         </div>
       ) : (
         <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
-          Suara AI natural dari API key Gemini aktif atau AI bawaan website bila tersedia. Bila keduanya belum menjawab, yang bicara suara perangkat terbaik di HP ini.
+          Ketuk untuk dengar sambil membaca. Suaranya memakai suara terbaik yang tersedia di HP ini.
         </p>
       )}
       {phase === "membaca" && (

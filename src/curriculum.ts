@@ -8,14 +8,14 @@ import {
 } from "./wordbank";
 import { BANK_A2_DIALOGUES, BANK_EXTRA_DIALOGUES } from "./bankextra";
 
-export type Vocab = { en: string; id: string };
+export type Vocab = { en: string; id: string; example?: string; exampleId?: string };
 export type Example = { en: string; id: string; note: string };
 export type GrammarQ = { q: string; options: string[]; answer: string; why: string };
 export type Reading = { text: string; q: string; options: string[]; answer: string };
 // Pembicara dialog: karakter tetap Belajar Bahasa Inggris yang mengucapkan kalimat
 // pertama, agar avatar + nama di soal percakapan selalu cocok dengan isinya.
 export type SpeakerId = "friend" | "seller" | "teacher" | "tourist" | "you";
-export type Dialogue = { line: string; speaker: SpeakerId; options: string[]; answer: string; why: string };
+export type Dialogue = { line: string; lineId?: string; speaker: SpeakerId; options: string[]; answer: string; why: string };
 
 export type Lesson = {
   id: string;
@@ -52,43 +52,52 @@ export const UNITS: Unit[] = [
     lessons: [
       {
         id: "u1l1", title: "Halo, Dunia!", goal: "Menyapa orang dan bilang nama kamu",
-        explain: "Hari ini satu kemampuan saja: menyapa dan bilang nama. \"Hello\" artinya halo, \"Hi\" juga halo tapi lebih santai. \"My name is Andi\" artinya \"Nama saya Andi\". \"I am Andi\" artinya \"Saya Andi\". Kalau orang bertanya \"What is your name?\" (siapa namamu?), jawab saja \"My name is ...\" lalu namamu. \"Student\" artinya pelajar, jadi \"I am a student\" artinya saya seorang pelajar. Ketuk tombol suara, dengarkan, lalu tirukan keras-keras.",
+        explain: "\"Hello\" = halo, \"Hi\" = hai (lebih santai). Bilang nama: \"My name is Andi\" (nama saya Andi) atau \"I am Andi\" (saya Andi). Ditanya \"What is your name?\" (siapa namamu?), jawab \"My name is ...\" + namamu. \"Friend\" = teman: \"Hello, my friend\" (halo, temanku). Frasa utuh: \"Nice to meet you\" = senang bertemu kamu; \"Thank you very much\" = terima kasih banyak. \"Please\" = tolong/silakan. Berpisah: \"Goodbye\" (selamat tinggal).",
         examples: ex([
           ["Hello! My name is Andi.", "Halo! Nama saya Andi.", "Dipakai saat pertama bertemu orang."],
           ["Hi, I am Sari.", "Hai, saya Sari.", "\"Hi\" lebih santai, untuk teman."],
           ["Nice to meet you.", "Senang bertemu kamu.", "Dijawab: \"Nice to meet you too.\""],
         ]),
-        vocab: v([["hello", "halo"], ["hi", "hai"], ["name", "nama"], ["friend", "teman"], ["student", "pelajar"], ["thank you", "terima kasih"], ["goodbye", "selamat tinggal / sampai jumpa"]]),
+        vocab: [
+          ...v([["hello", "halo"], ["hi", "hai"], ["name", "nama"]]),
+          { en: "friend", id: "teman", example: "Hello, my friend.", exampleId: "Halo, temanku." },
+          ...v([["please", "tolong / silakan"], ["thank you", "terima kasih"], ["goodbye", "selamat tinggal / sampai jumpa"]]),
+        ],
         sentences: v([
           ["My name is Andi", "Nama saya Andi"],
-          ["I am a student", "Saya seorang pelajar"],
+          ["Hello, my friend", "Halo, temanku"],
           ["Nice to meet you", "Senang bertemu kamu"],
           ["Thank you very much", "Terima kasih banyak"],
         ]),
-        grammar: { q: "___ name is Budi.", options: ["My", "I", "Me", "Am"], answer: "My", why: "\"My\" artinya \"-ku / saya punya\". Jadi \"My name\" = nama saya." },
-        dialogue: { line: "Hello! My name is Emma. What is your name?", speaker: "tourist", options: ["My name is Andi.", "I am a student.", "Goodbye, Emma.", "Thank you very much."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
+        grammar: { q: "___ name is Budi.", options: ["My", "I", "Is", "Am"], answer: "My", why: "\"My\" artinya \"-ku / saya punya\". Jadi \"My name\" = nama saya." },
+        // r53: friend + goodbye diajarkan di penjelasan + pilihan dialog
+        // ini. Dulu keduanya tidak ada di kalimat
+        // pelajaran mana pun, jadi konteksnya diambil dari Bank Kata
+        // ("My friend sits next to me") dan pemula nol disuruh
+        // mengucapkan kata sits/next/me yang belum pernah diajarkan.
+        dialogue: { line: "Hello! My name is Emma. What is your name?", lineId: "Halo! Nama saya Emma. Siapa namamu?", speaker: "tourist", options: ["My name is Andi.", "Hello, my friend.", "Goodbye, Emma.", "Thank you very much."], answer: "My name is Andi.", why: "Emma bertanya nama, jadi jawab dengan nama kamu: \"My name is ...\"" },
       },
       {
         id: "u1l2", title: "Apa Kabar?", goal: "Bertanya dan menjawab kabar",
-        explain: "\"How are you?\" artinya \"Apa kabar?\". Jawaban umum: \"I am fine\" (saya baik), \"I am happy\" (saya senang), \"I am tired\" (saya capek). Ingat pola: I am + kata sifat.",
+        explain: "\"How are you?\" artinya \"Apa kabar?\". \"Today\" = hari ini, \"and\" = dan, \"very\" = sangat. Kata ganti: I = saya, you = kamu, he = dia laki-laki, she = dia perempuan, we = kami/kita, they = mereka. Pasangannya tetap: I am, he/she is, you/we/they are, lalu kata sifat. Benar: \"I am very happy\" (saya sangat senang). Salah: \"I is happy\" — untuk I pasangannya am, bukan is.",
         examples: ex([
           ["How are you today?", "Apa kabarmu hari ini?", "Pertanyaan sopan setiap bertemu."],
           ["I am fine, thank you.", "Saya baik, terima kasih.", "Jawaban paling umum."],
           ["I am tired today.", "Saya capek hari ini.", "Jujur juga boleh, tidak harus selalu \"fine\"."],
         ]),
-        vocab: v([["happy", "senang"], ["tired", "capek"], ["hungry", "lapar"], ["thirsty", "haus"], ["sick", "sakit"], ["fine", "baik-baik saja"]]),
+        vocab: v([["happy", "senang"], ["tired", "capek"], ["hungry", "lapar"], ["thirsty", "haus"], ["sick", "sakit"], ["fine", "baik-baik saja"], ["today", "hari ini"], ["very", "sangat"]]),
         sentences: v([
           ["How are you today", "Apa kabarmu hari ini"],
-          ["I am happy today", "Saya senang hari ini"],
+          ["I am very happy today", "Saya sangat senang hari ini"],
           ["I am hungry and thirsty", "Saya lapar dan haus"],
           ["She is sick today", "Dia (perempuan) sakit hari ini"],
         ]),
-        grammar: { q: "I ___ happy.", options: ["am", "is", "are", "be"], answer: "am", why: "Untuk \"I\" (saya) pasangannya selalu \"am\": I am." },
-        dialogue: { line: "Hi! How are you?", speaker: "friend", options: ["I am fine, thank you.", "My name is fine.", "Yes, I am a student.", "See you tomorrow."], answer: "I am fine, thank you.", why: "\"How are you?\" menanyakan kabar, jawab dengan kondisi kamu." },
+        grammar: { q: "I ___ happy.", options: ["am", "is", "are", "my"], answer: "am", why: "Untuk \"I\" (saya) pasangannya selalu \"am\": I am." },
+        dialogue: { line: "Hi! How are you?", lineId: "Hai! Apa kabarmu?", speaker: "friend", options: ["I am fine, thank you.", "My name is fine.", "Hello, my friend.", "Goodbye, my friend."], answer: "I am fine, thank you.", why: "\"How are you?\" menanyakan kabar, jawab dengan kondisi kamu." },
       },
       {
         id: "u1l3", title: "Dari Mana Kamu?", goal: "Bilang asal dan tempat tinggal",
-        explain: "\"Where are you from?\" = \"Kamu dari mana?\". Jawab: \"I am from Indonesia.\" Untuk tempat tinggal: \"I live in Jakarta.\" Kata \"in\" dipakai sebelum kota/negara.",
+        explain: "\"Where are you from?\" = \"Kamu dari mana?\". Jawab: \"I am from Indonesia\" (saya dari Indonesia). \"Where do you live?\" = kamu tinggal di mana? Jawab: \"I live in Jakarta\" (saya tinggal di Jakarta). \"A\" artinya sebuah/se-: a small village = sebuah desa kecil, a big city = sebuah kota besar. \"Near\" artinya dekat.",
         examples: ex([
           ["I am from Indonesia.", "Saya dari Indonesia.", "Menjawab asal negara."],
           ["I live in a small village.", "Saya tinggal di desa kecil.", "\"Live\" = tinggal."],
@@ -101,8 +110,8 @@ export const UNITS: Unit[] = [
           ["My house is small", "Rumah saya kecil"],
           ["Jakarta is a big city", "Jakarta adalah kota besar"],
         ]),
-        grammar: { q: "I live ___ Surabaya.", options: ["in", "on", "at", "from"], answer: "in", why: "Sebelum nama kota pakai \"in\": in Surabaya, in Jakarta." },
-        reading: { text: "Hello! My name is Dewi. I am from Indonesia. I live in a small village near the river. My house is small but I am happy.", q: "Where does Dewi live?", options: ["In a small village", "In a big city", "In a school", "Near the sea"], answer: "In a small village" },
+        grammar: { q: "I live ___ Surabaya.", options: ["in", "from", "is", "my"], answer: "in", why: "Sebelum nama kota pakai \"in\": in Surabaya, in Jakarta." },
+        reading: { text: "Hello! My name is Dewi. I am from Indonesia. I live in a small village. I live near a big city. I am happy today.", q: "Pilih kalimat yang benar tentang Dewi:", options: ["I live in a small village.", "I live in a big city.", "I am from a small village.", "My house is big."], answer: "I live in a small village." },
       },
     ],
   },
@@ -235,7 +244,12 @@ export const UNITS: Unit[] = [
           ["I go to work in the morning.", "Saya pergi kerja di pagi hari.", "\"Go to work\" = pergi bekerja."],
           ["I sleep at ten at night.", "Saya tidur jam sepuluh malam.", "\"At night\" = pada malam hari."],
         ]),
-        vocab: v([["wake up", "bangun tidur"], ["sleep", "tidur"], ["work", "bekerja"], ["study", "belajar"], ["go", "pergi"], ["come", "datang"]]),
+        vocab: [
+          ...v([["wake up", "bangun tidur"], ["sleep", "tidur"], ["work", "bekerja"], ["study", "belajar"], ["go", "pergi"], ["come", "datang"]]),
+          // r53: student dipindah dari Unit 1 (spesifikasi Unit 1)
+          // ke rutinitas/sekolah di sini, kata tidak hilang dari kursus.
+          { en: "student", id: "pelajar", example: "I am a student.", exampleId: "Saya seorang pelajar." },
+        ],
         sentences: v([
           ["I wake up early", "Saya bangun pagi-pagi"],
           ["I study English every day", "Saya belajar bahasa Inggris setiap hari"],
@@ -2759,7 +2773,7 @@ export const RUMUS: Rumus[] = [
     contoh: [{ en: "I am Andi.", id: "Saya Andi." }, { en: "My name is Sari.", id: "Nama saya Sari." }],
     jebakan: "Jangan \"My name Andi\" — kata is tidak boleh hilang.",
     isian: { soal: "My name ___ Budi.", jawab: "is", en: "My name is Budi", id: "Nama saya Budi" },
-    buat: [{ en: "I am a student", id: "Saya seorang pelajar" }, { en: "My name is Andi", id: "Nama saya Andi" }] },
+    buat: [{ en: "My name is Andi", id: "Nama saya Andi" }, { en: "I am Andi", id: "Saya Andi" }] },
   { lessonId: "u1l2", judul: "Kata be: am, is, are",
     pola: "I am  ·  he/she is  ·  you/we/they are  + kata sifat",
     arti: "Untuk bilang keadaan (senang, capek, lapar). Pasangannya tetap, tidak berubah.",
