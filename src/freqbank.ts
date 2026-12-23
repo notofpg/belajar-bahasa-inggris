@@ -1,4 +1,4 @@
-// Kata Frekuensi (r35 + r43 + r44 + r45): kata bahasa Inggris PALING sering
+// Kata Frekuensi (r35 + r43 + r44 + r45 + r46): kata bahasa Inggris PALING sering
 // dipakai yang belum ada di Bank Kata lama. Audit r34: seluruh
 // aplikasi hanya 1.288 kata unik dan bank lama miring ke frasa
 // akademik, sementara kata dasar seperti day, way, thing, world,
@@ -12,7 +12,9 @@
 // kata berikutnya (amount, cause, citizen, employee, disease,
 // argument, acquire, adapt, ...). r45: gelombang B2 320 kata
 // berikutnya (policy, economy, university, vaccine, emission,
-// acknowledge, debate, ...); seluruh 1.152 kata kini diajarkan
+// acknowledge, debate, ...). r46: gelombang C1 320 kata berikutnya
+// (abstract, notion, framework, assumption, phenomenon, criterion,
+// mechanism, dimension, ...); seluruh 1.472 kata kini diajarkan
 // berurutan lewat cerita kata satu pintu, bukan daftar hafalan.
 //
 // Format baris: inggris|arti|contoh|contoh Indonesia[|verb2|verb3]
@@ -1194,5 +1196,327 @@ smooth|menghaluskan / halus|Smooth the wood before painting it.|Haluskan kayunya
 snatch|merenggut / merebut|Do not snatch toys from smaller children.|Jangan rebut mainan dari anak lebih kecil.|snatched|snatched
 soak|merendam|Soak the beans overnight before cooking.|Rendam kacangnya semalaman sebelum dimasak.|soaked|soaked
 spare|menyisihkan / cadangan|Spare ten minutes for reading daily.|Sisihkan sepuluh menit untuk membaca setiap hari.|spared|spared
+`,
+  C1: `
+abstract|abstrak / tidak nyata|Love is abstract, but its actions are real.|Cinta itu abstrak, tetapi tindakannya nyata.
+notion|gagasan / anggapan|The notion that talent is enough is wrong.|Anggapan bahwa bakat saja cukup itu keliru.
+framework|kerangka kerja / kerangka berpikir|A clear framework makes hard decisions easier.|Kerangka berpikir yang jelas membuat keputusan sulit lebih mudah.
+assumption|asumsi / anggapan dasar|Check every assumption before you spend money.|Periksa setiap asumsi sebelum kamu mengeluarkan uang.
+phenomenon|fenomena / gejala|Rain in the dry season is a strange phenomenon.|Hujan di musim kemarau adalah fenomena yang aneh.
+criterion|kriteria / tolok ukur|Honesty is the first criterion for this job.|Kejujuran adalah kriteria pertama untuk pekerjaan ini.
+mechanism|mekanisme / cara kerja|The mechanism of memory improves with sleep.|Mekanisme ingatan membaik dengan tidur.
+dimension|dimensi / sisi|Time is a dimension we cannot buy back.|Waktu adalah dimensi yang tidak bisa kita beli kembali.
+component|komponen / bagian penyusun|Trust is a key component of any team.|Kepercayaan adalah komponen kunci tim mana pun.
+capacity|kapasitas / kemampuan menampung|The hall has a capacity of two hundred people.|Aula itu berkapasitas dua ratus orang.
+potential|potensi / kemungkinan|Every child has potential that needs guidance.|Setiap anak punya potensi yang butuh bimbingan.
+implication|implikasi / akibat tersirat|The implication of this rule is serious.|Implikasi aturan ini serius.
+significance|arti penting / makna|Small habits have great significance over years.|Kebiasaan kecil punya arti penting besar selama bertahun-tahun.
+priority|prioritas / yang didahulukan|Health must be your first priority.|Kesehatan harus jadi prioritas pertamamu.
+technique|teknik / cara khusus|This technique helps you remember sentences.|Teknik ini membantumu mengingat kalimat.
+procedure|prosedur / tata cara|Follow the procedure to avoid mistakes.|Ikuti prosedurnya untuk menghindari kesalahan.
+sophisticated|canggih / rumit dan halus|A sophisticated phone still needs a simple owner.|Ponsel canggih tetap butuh pemilik yang sederhana.
+comprehensive|menyeluruh / lengkap|The course is comprehensive, from zero to fluent.|Kursusnya menyeluruh, dari nol sampai lancar.
+substantial|besar / cukup banyak|She made substantial progress in three months.|Ia membuat kemajuan besar dalam tiga bulan.
+considerable|cukup besar / berarti|Learning a language takes considerable patience.|Belajar bahasa butuh kesabaran yang cukup besar.
+inevitable|tidak terhindarkan / pasti terjadi|Change is inevitable, so prepare for it.|Perubahan tidak terhindarkan, jadi bersiaplah.
+crucial|sangat penting / krusial|The first month is crucial for a new habit.|Bulan pertama sangat penting untuk kebiasaan baru.
+fundamental|mendasar / paling dasar|Vocabulary is fundamental to speaking.|Kosakata itu mendasar untuk berbicara.
+primary|utama / pertama|Her primary goal is to help her parents.|Tujuan utamanya adalah membantu orang tuanya.
+secondary|sekunder / kedua|Money is secondary; health comes first.|Uang itu sekunder; kesehatan yang pertama.
+initial|awal / permulaan|The initial step is always the hardest.|Langkah awal selalu yang paling sulit.
+subsequent|berikutnya / sesudah itu|Subsequent lessons build on this one.|Pelajaran berikutnya dibangun di atas pelajaran ini.
+prior|sebelumnya / lebih dulu|No prior experience is needed to start.|Tidak perlu pengalaman sebelumnya untuk mulai.
+latter|yang terakhir disebut|Of tea and coffee, I prefer the latter.|Dari teh dan kopi, saya lebih suka yang terakhir disebut.
+former|yang pertama disebut / mantan|The former teacher still visits our village.|Mantan guru itu masih mengunjungi desa kami.
+advocate|menganjurkan / pendukung|I advocate daily practice for every learner.|Saya menganjurkan latihan harian untuk setiap pembelajar.|advocated|advocated
+allocate|mengalokasikan / menyisihkan|Allocate thirty minutes a day for English.|Alokasikan tiga puluh menit sehari untuk bahasa Inggris.|allocated|allocated
+assert|menegaskan / menyatakan dengan tegas|Assert your needs calmly and clearly.|Tegaskan kebutuhanmu dengan tenang dan jelas.|asserted|asserted
+attain|mencapai / meraih|You can attain fluency with steady practice.|Kamu bisa mencapai kelancaran dengan latihan tetap.|attained|attained
+attribute|mengaitkan / sifat|Attribute success to effort, not luck.|Kaitkan keberhasilan dengan usaha, bukan keberuntungan.|attributed|attributed
+conceive|membayangkan / memikirkan|Conceive a future where you speak with confidence.|Bayangkan masa depan saat kamu bicara dengan percaya diri.|conceived|conceived
+confront|menghadapi / berhadapan|Confront your fear in small steps.|Hadapi rasa takutmu dalam langkah kecil.|confronted|confronted
+consent|persetujuan / menyetujui|Ask for consent before recording someone.|Minta persetujuan sebelum merekam seseorang.|consented|consented
+constitute|membentuk / merupakan|Small wins constitute real progress.|Kemenangan kecil merupakan kemajuan nyata.|constituted|constituted
+consume|mengonsumsi / memakai habis|Consume less news and more books.|Konsumsi lebih sedikit berita dan lebih banyak buku.|consumed|consumed
+contend|berpendapat / bersaing|Experts contend that sleep aids memory.|Para ahli berpendapat tidur membantu ingatan.|contended|contended
+contradict|bertentangan / menyangkal|Do not contradict yourself in one speech.|Jangan bertentangan dengan dirimu sendiri dalam satu pidato.|contradicted|contradicted
+contribute|berkontribusi / menyumbang|Everyone can contribute one good idea.|Setiap orang bisa menyumbang satu ide baik.|contributed|contributed
+convey|menyampaikan|Convey your message in simple words.|Sampaikan pesanmu dengan kata sederhana.|conveyed|conveyed
+cooperate|bekerja sama|Villages cooperate to build the bridge.|Desa-desa bekerja sama membangun jembatan.|cooperated|cooperated
+coordinate|mengkoordinasikan / mengatur bersama|Coordinate the team before the event starts.|Koordinasikan tim sebelum acara dimulai.|coordinated|coordinated
+correspond|sesuai / berkorespondensi|Your words should correspond to your actions.|Kata-katamu harus sesuai dengan tindakanmu.|corresponded|corresponded
+counter|menangkal / membalas argumen|Counter criticism with calm evidence.|Tangkal kritik dengan bukti yang tenang.|countered|countered
+derive|berasal / menurunkan|Many English words derive from Latin.|Banyak kata Inggris berasal dari bahasa Latin.|derived|derived
+designate|menunjuk / menetapkan|Designate one corner for studying.|Tetapkan satu sudut untuk belajar.|designated|designated
+diminish|berkurang / mengecilkan|Fear will diminish with practice.|Rasa takut akan berkurang dengan latihan.|diminished|diminished
+distinguish|membedakan|Distinguish fact from opinion.|Bedakan fakta dari pendapat.|distinguished|distinguished
+dominate|mendominasi / menguasai|Do not let fear dominate your day.|Jangan biarkan rasa takut mendominasi harimu.|dominated|dominated
+emphasize|menekankan|Emphasize meaning, not perfection.|Tekankan makna, bukan kesempurnaan.|emphasized|emphasized
+equivalent|setara / sama nilainya|Silence is not equivalent to agreement.|Diam tidak setara dengan setuju.
+exclude|mengecualikan / tidak memasukkan|Exclude distractions from your study time.|Kecualikan gangguan dari waktu belajarmu.|excluded|excluded
+execute|melaksanakan / mengeksekusi|Execute the plan one step at a time.|Laksanakan rencananya selangkah demi selangkah.|executed|executed
+exhibit|memamerkan / menunjukkan|Exhibit your work with quiet pride.|Pamerkan karyamu dengan bangga yang tenang.|exhibited|exhibited
+exploit|memanfaatkan / mengeksploitasi|Exploit every chance to speak English.|Manfaatkan setiap kesempatan bicara bahasa Inggris.|exploited|exploited
+facilitate|memfasilitasi / memudahkan|Good tools facilitate daily learning.|Alat yang baik memudahkan belajar harian.|facilitated|facilitated
+formulate|merumuskan|Formulate your question before asking.|Rumuskan pertanyaanmu sebelum bertanya.|formulated|formulated
+highlight|menyoroti / bagian terpenting|Highlight the words you want to remember.|Soroti kata yang ingin kamu ingat.|highlighted|highlighted
+imply|mengisyaratkan / menyiratkan|His silence may imply disagreement.|Diamnya mungkin menyiratkan ketidaksetujuan.|implied|implied
+incorporate|memasukkan / menggabungkan|Incorporate new words into your sentences.|Masukkan kata baru ke dalam kalimatmu.|incorporated|incorporated
+infer|menyimpulkan dari petunjuk|Infer the meaning from the whole sentence.|Simpulkan maknanya dari seluruh kalimat.|inferred|inferred
+initiate|memulai / memprakarsai|Initiate the conversation with a smile.|Mulailah percakapan dengan senyuman.|initiated|initiated
+innovate|berinovasi / membuat cara baru|Small shops innovate to survive.|Toko kecil berinovasi untuk bertahan.|innovated|innovated
+inspect|memeriksa dengan teliti|Inspect your work before sending it.|Periksa pekerjaanmu dengan teliti sebelum mengirimnya.|inspected|inspected
+integrate|mengintegrasikan / menyatukan|Integrate English into your daily routine.|Satukan bahasa Inggris ke rutinitas harianmu.|integrated|integrated
+intervene|campur tangan / menengahi|Intervene early before a problem grows.|Campur tanganlah lebih awal sebelum masalah membesar.|intervened|intervened
+label|label / memberi label|Label each box so you can find things.|Beri label tiap kotak agar mudah menemukan barang.|labeled|labeled
+maintain|mempertahankan / merawat|Maintain your streak with tiny daily effort.|Pertahankan rentetan harimu dengan usaha kecil harian.|maintained|maintained
+manipulate|memanipulasi / mengendalikan dengan licik|Do not manipulate people with fear.|Jangan memanipulasi orang dengan rasa takut.|manipulated|manipulated
+modify|memodifikasi / mengubah sedikit|Modify the plan when life changes.|Modifikasi rencananya saat hidup berubah.|modified|modified
+monitor|memantau|Monitor your progress every Sunday.|Pantau kemajuanmu setiap hari Minggu.|monitored|monitored
+motivate|memotivasi|Small wins motivate us to continue.|Kemenangan kecil memotivasi kita melanjutkan.|motivated|motivated
+nominate|mencalonkan / menominasikan|Nominate a friend for the award.|Calonkan teman untuk penghargaan itu.|nominated|nominated
+quantify|mengukur dengan angka|Quantify your study minutes honestly.|Ukur menit belajarmu dengan angka secara jujur.|quantified|quantified
+regulate|mengatur / meregulasi|Regulate phone time before sleep.|Atur waktu ponsel sebelum tidur.|regulated|regulated
+reinforce|memperkuat|Review will reinforce your memory.|Ulangan akan memperkuat ingatanmu.|reinforced|reinforced
+remark|komentar / berkomentar|Her remark made everyone think.|Komentarnya membuat semua orang berpikir.|remarked|remarked
+render|menjadikan / memberikan|Practice will render hard words familiar.|Latihan akan menjadikan kata sulit terasa akrab.|rendered|rendered
+resign|mengundurkan diri / mundur|He chose to resign rather than lie.|Ia memilih mundur daripada berbohong.|resigned|resigned
+severe|parah / berat|A severe storm damaged the bridge.|Badai parah merusak jembatan itu.
+signify|menandakan / berarti|A nod can signify agreement.|Anggukan bisa menandakan persetujuan.|signified|signified
+simulate|mensimulasikan / menirukan keadaan|Simulate an interview with a friend.|Simulasikan wawancara dengan teman.|simulated|simulated
+specify|menyebutkan dengan jelas / merinci|Specify the time and place clearly.|Sebutkan waktu dan tempatnya dengan jelas.|specified|specified
+sponsor|sponsor / mensponsori|A local shop will sponsor the class.|Toko lokal akan mensponsori kelas itu.|sponsored|sponsored
+squeeze|memeras / menekan|Squeeze the lemon into the tea.|Peras lemonnya ke dalam teh.|squeezed|squeezed
+stabilize|menstabilkan|Sleep helps stabilize your mood.|Tidur membantu menstabilkan suasana hatimu.|stabilized|stabilized
+stimulate|merangsang / menstimulasi|Questions stimulate the mind.|Pertanyaan merangsang pikiran.|stimulated|stimulated
+strengthen|memperkuat / menguatkan|Exercise will strengthen your body.|Olahraga akan menguatkan tubuhmu.|strengthened|strengthened
+substitute|pengganti / menggantikan|No substitute exists for daily practice.|Tidak ada pengganti untuk latihan harian.|substituted|substituted
+suffer|menderita|Many suffer in silence; ask them gently.|Banyak yang menderita dalam diam; tanyakan dengan lembut.|suffered|suffered
+summarize|meringkas|Summarize the lesson in two sentences.|Ringkas pelajarannya dalam dua kalimat.|summarized|summarized
+supervise|mengawasi / membimbing|Teachers supervise the children's games.|Guru mengawasi permainan anak-anak.|supervised|supervised
+supplement|suplemen / pelengkap|Videos supplement the main lessons.|Video melengkapi pelajaran utama.|supplemented|supplemented
+suppose|mengira / seandainya|Suppose you could speak fluently tomorrow.|Seandainya kamu bisa bicara lancar besok.|supposed|supposed
+surrender|menyerah / menyerahkan|Never surrender your dream to fear.|Jangan pernah menyerahkan mimpimu pada takut.|surrendered|surrendered
+surround|mengelilingi / dikelilingi|Surround yourself with kind people.|Kelilingi dirimu dengan orang baik.|surrounded|surrounded
+survive|bertahan hidup / selamat|Plants survive with little water here.|Tanaman bertahan dengan sedikit air di sini.|survived|survived
+sustain|mempertahankan / menopang|Habits sustain motivation on hard days.|Kebiasaan menopang motivasi di hari berat.|sustained|sustained
+tackle|menangani / mengatasi|Tackle one problem at a time.|Tangani satu masalah dalam satu waktu.|tackled|tackled
+tend|cenderung|Tired people tend to make mistakes.|Orang capek cenderung membuat kesalahan.|tended|tended
+threaten|mengancam|Floods threaten the low villages.|Banjir mengancam desa-desa rendah.|threatened|threatened
+tolerate|mentoleransi / menoleransi|Tolerate mistakes while you learn.|Toleransilah kesalahan selagi kamu belajar.|tolerated|tolerated
+trace|menelusuri / jejak|Trace the root of the problem.|Telusuri akar masalahnya.|traced|traced
+transform|mengubah total / mentransformasi|Reading can transform a quiet mind.|Membaca bisa mengubah total pikiran yang tenang.|transformed|transformed
+transmit|mengirimkan / menularkan|Mosquitoes transmit disease in rainy months.|Nyamuk menularkan penyakit di bulan hujan.|transmitted|transmitted
+trigger|pemicu / memicu|One word can trigger a memory.|Satu kata bisa memicu ingatan.|triggered|triggered
+undermine|melemahkan dari dalam / merongrong|Doubt can undermine a good plan.|Keraguan bisa melemahkan rencana baik.|undermined|undermined
+undertake|mengambil tugas / menjalani|Undertake the project with a clear heart.|Jalani proyeknya dengan hati yang jelas.|undertook|undertaken
+unify|menyatukan|A shared goal can unify the village.|Tujuan bersama bisa menyatukan desa.|unified|unified
+upgrade|meningkatkan / memperbarui|Upgrade your skills before your phone.|Tingkatkan keterampilanmu sebelum ponselmu.|upgraded|upgraded
+urge|mendesak / dorongan kuat|I urge you to start today.|Saya mendesakmu mulai hari ini.|urged|urged
+utilize|memanfaatkan / menggunakan|Utilize spare minutes for listening.|Manfaatkan menit sisa untuk mendengarkan.|utilized|utilized
+validate|memvalidasi / membuktikan sah|Data will validate your progress.|Data akan membuktikan kemajuanmu.|validated|validated
+vary|bervariasi / berubah-ubah|Prices vary from shop to shop.|Harga bervariasi dari toko ke toko.|varied|varied
+violate|melanggar|Do not violate the rules of the road.|Jangan melanggar aturan jalan.|violated|violated
+volunteer|relawan / menjadi relawan|Volunteer to teach children on Sundays.|Jadilah relawan mengajar anak pada hari Minggu.|volunteered|volunteered
+weaken|melemahkan / melemah|Hunger can weaken the body quickly.|Lapar bisa melemahkan tubuh dengan cepat.|weakened|weakened
+withdraw|menarik diri / menarik uang|Withdraw from noise to think clearly.|Tarik dirimu dari kebisingan untuk berpikir jernih.|withdrew|withdrawn
+yield|menghasilkan / mengalah|Patience will yield sweet results.|Kesabaran akan menghasilkan hasil manis.|yielded|yielded
+abandon|meninggalkan / mengabaikan|Do not abandon a good habit too soon.|Jangan tinggalkan kebiasaan baik terlalu cepat.|abandoned|abandoned
+abolish|menghapuskan / meniadakan|The school will abolish unfair fees.|Sekolah akan menghapuskan biaya yang tidak adil.|abolished|abolished
+absorb|menyerap|Children absorb language like sponges.|Anak menyerap bahasa seperti spons.|absorbed|absorbed
+accelerate|mempercepat|Review can accelerate your memory.|Ulangan bisa mempercepat ingatanmu.|accelerated|accelerated
+accommodate|menampung / mengakomodasi|The hall can accommodate three hundred guests.|Aula itu bisa menampung tiga ratus tamu.|accommodated|accommodated
+accomplish|menyelesaikan / mencapai|You can accomplish much with daily steps.|Kamu bisa menyelesaikan banyak hal dengan langkah harian.|accomplished|accomplished
+accumulate|mengumpulkan / menumpuk|Small savings accumulate into capital.|Tabungan kecil menumpuk menjadi modal.|accumulated|accumulated
+accuse|menuduh|Do not accuse without evidence.|Jangan menuduh tanpa bukti.|accused|accused
+administer|mengelola / memberikan (obat)|Nurses administer medicine carefully.|Perawat memberikan obat dengan hati-hati.|administered|administered
+alter|mengubah|One decision can alter your future.|Satu keputusan bisa mengubah masa depanmu.|altered|altered
+amend|memperbaiki / mengubah (aturan)|Amend the rule if it harms people.|Perbaiki aturannya jika merugikan orang.|amended|amended
+barrier|penghalang / hambatan|Fear is a barrier, not a wall.|Takut adalah hambatan, bukan tembok.
+behalf|atas nama / demi|I speak on behalf of my parents.|Saya bicara atas nama orang tua saya.
+bonus|bonus / tambahan|The bonus helped his family this month.|Bonus itu membantu keluarganya bulan ini.
+bother|mengganggu / repot|Do not bother others with loud music.|Jangan ganggu orang lain dengan musik keras.|bothered|bothered
+boundary|batas / perbatasan|Set a boundary for phone time.|Tetapkan batas untuk waktu ponsel.
+burden|beban|Debt is a heavy burden for families.|Utang adalah beban berat bagi keluarga.
+bureaucracy|birokrasi|Bureaucracy slows down good ideas.|Birokrasi memperlambat ide baik.
+capable|mampu / sanggup|You are capable of more than you think.|Kamu mampu lebih dari yang kamu kira.
+capital|modal / ibu kota|Small capital can start a honest shop.|Modal kecil bisa memulai toko yang jujur.
+category|kategori / golongan|Put each word in its category.|Masukkan tiap kata ke kategorinya.
+cease|berhenti / menghentikan|Cease complaining and start acting.|Berhentilah mengeluh dan mulailah bertindak.|ceased|ceased
+characteristic|ciri khas / karakteristik|Patience is her best characteristic.|Kesabaran adalah ciri khas terbaiknya.
+charity|amal / lembaga amal|Charity begins with a kind heart.|Amal dimulai dari hati yang baik.
+circumstance|keadaan / situasi|Your circumstance does not define you.|Keadaanmu tidak menentukan dirimu.
+cite|mengutip / menyebutkan sumber|Cite your source in the essay.|Kutip sumbermu dalam esai itu.|cited|cited
+civil|sipil / beradab|Keep the debate civil and calm.|Jaga debatnya tetap beradab dan tenang.
+clause|klausa / pasal|Read every clause in the contract.|Baca setiap pasal dalam kontrak itu.
+clinic|klinik|The clinic opens at seven in the morning.|Kliniknya buka jam tujuh pagi.
+collapse|runtuh / ambruk|The old bridge may collapse in floods.|Jembatan tua itu bisa runtuh saat banjir.|collapsed|collapsed
+commerce|perdagangan / niaga|Commerce connects villages to cities.|Perdagangan menghubungkan desa ke kota.
+committee|panitia / komite|The committee meets every Friday.|Panitianya bertemu setiap hari Jumat.
+compensate|memberi ganti rugi / mengompensasi|The company will compensate the farmers.|Perusahaan akan memberi ganti rugi kepada petani.|compensated|compensated
+complement|melengkapi / pelengkap|Reading and listening complement each other.|Membaca dan mendengarkan saling melengkapi.|complemented|complemented
+complex|rumit / kompleks|A complex problem needs simple steps.|Masalah rumit butuh langkah sederhana.
+comply|mematuhi|Comply with the safety rules.|Patuhi aturan keselamatannya.|complied|complied
+compound|senyawa / gabungan; memperparah|Water is a compound of two gases.|Air adalah senyawa dari dua gas.|compounded|compounded
+comprise|terdiri dari / mencakup|The course comprises eighty-one lessons.|Kursusnya terdiri dari delapan puluh satu pelajaran.|comprised|comprised
+compute|menghitung|Compute the cost before you buy.|Hitung biayanya sebelum kamu membeli.|computed|computed
+concrete|nyata / konkret; beton|Give a concrete example, not a slogan.|Beri contoh nyata, bukan slogan.
+conference|konferensi / pertemuan besar|Teachers attend a conference each year.|Guru menghadiri konferensi tiap tahun.
+conscious|sadar / menyadari|Be conscious of your breathing.|Sadarilah napasmu.
+consequent|akibatnya / yang menyusul|Hard work and consequent success go together.|Kerja keras dan keberhasilan yang menyusul berjalan bersama.
+conserve|menghemat / melestarikan|Conserve water in the dry season.|Hemat air di musim kemarau.|conserved|conserved
+constant|tetap / terus-menerus|Constant practice beats rare talent.|Latihan tetap mengalahkan bakat yang jarang dipakai.
+contact|kontak / menghubungi|Keep contact with old friends.|Jaga kontak dengan teman lama.|contacted|contacted
+contemporary|kontemporer / masa kini|Contemporary music uses old melodies too.|Musik masa kini memakai melodi lama juga.
+content|isi / kandungan; puas|The content of the book is practical.|Isi bukunya praktis.
+context|konteks / latar kalimat|Words live best inside context.|Kata hidup paling baik di dalam konteks.
+contrast|kontras / perbedaan jelas|The contrast between rich and poor is sharp.|Kontras antara kaya dan miskin itu tajam.|contrasted|contrasted
+controversy|kontroversi / perdebatan panas|The new rule caused controversy.|Aturan baru itu menimbulkan kontroversi.
+convention|konvensi / kebiasaan umum; pertemuan|By convention, we greet elders first.|Menurut kebiasaan umum, kita menyapa yang lebih tua dulu.
+cope|mengatasi / bertahan menghadapi|Learn to cope with stress calmly.|Belajarlah mengatasi stres dengan tenang.|coped|coped
+core|inti / bagian tengah|Honesty is the core of her character.|Kejujuran adalah inti karakternya.
+corporate|korporat / perusahaan besar|Corporate jobs demand clear English.|Pekerjaan korporat menuntut bahasa Inggris yang jelas.
+correlate|berkorelasi / berhubungan|Sleep and memory correlate strongly.|Tidur dan ingatan berkorelasi kuat.|correlated|correlated
+council|dewan|The village council meets tonight.|Dewan desa bertemu malam ini.
+counsel|nasihat / menasihati|Seek counsel before big decisions.|Mintalah nasihat sebelum keputusan besar.|counselled|counselled
+counterpart|padanan / pihak sepadan|Her counterpart in Jakarta agreed.|Pihak sepadannya di Jakarta setuju.
+crew|kru / awak|The crew repaired the boat together.|Krunya memperbaiki perahu bersama.
+crisis|krisis|A crisis reveals true character.|Krisis mengungkapkan karakter sejati.
+current|arus; saat ini|The current of the river is strong.|Arus sungainya kuat.
+curve|lengkungan / kurva|The road follows a gentle curve.|Jalannya mengikuti lengkungan lembut.|curved|curved
+cycle|siklus / daur|Sleep follows a natural cycle.|Tidur mengikuti siklus alami.
+decade|dekade / sepuluh tahun|A decade of practice changes everything.|Satu dekade latihan mengubah segalanya.
+decline|menurun / menolak dengan sopan|Prices decline after the harvest.|Harga menurun sesudah panen.|declined|declined
+dedicate|mendedikasikan / mengabdikan|Dedicate this year to your parents.|Dedikasikan tahun ini untuk orang tuamu.|dedicated|dedicated
+dense|padat / lebat|The dense forest hides many birds.|Hutan lebat menyembunyikan banyak burung.
+depart|berangkat / meninggalkan|Trains depart from platform two.|Kereta berangkat dari peron dua.|departed|departed
+descend|turun|We descend the mountain before dark.|Kami turun gunung sebelum gelap.|descended|descended
+dilemma|dilema / pilihan sulit|Choosing between jobs is a dilemma.|Memilih antara pekerjaan adalah dilema.
+disability|disabilitas / keterbatasan fisik|Disability does not limit dignity.|Disabilitas tidak membatasi martabat.
+distance|jarak|Distance cannot break true friendship.|Jarak tidak bisa memutus persahabatan sejati.
+distinct|berbeda jelas / khas|Each village has a distinct accent.|Setiap desa punya aksen khas.
+diverse|beragam|Indonesia has diverse cultures and foods.|Indonesia punya budaya dan makanan beragam.
+domain|ranah / bidang|Language is the domain of patient practice.|Bahasa adalah ranah latihan sabar.
+dose|dosis / takaran|Take the right dose of medicine.|Minum dosis obat yang tepat.
+doubt|keraguan / meragukan|Doubt grows when practice stops.|Keraguan tumbuh saat latihan berhenti.|doubted|doubted
+draft|draf / rancangan awal|Write a draft before the final essay.|Tulis draf sebelum esai final.|drafted|drafted
+drain|menguras / saluran air|Rain will drain into the river.|Hujan akan mengalir ke sungai.|drained|drained
+drama|drama / sandiwara|Life has enough drama without gossip.|Hidup sudah cukup drama tanpa gosip.
+dread|ketakutan besar / sangat takut|Many dread speaking in public.|Banyak orang sangat takut bicara di depan umum.|dreaded|dreaded
+drill|latihan berulang / bor|A daily drill makes sentences automatic.|Latihan berulang harian membuat kalimat otomatis.|drilled|drilled
+drown|tenggelam (orang)|Never swim alone; you could drown.|Jangan berenang sendiri; kamu bisa tenggelam.|drowned|drowned
+dump|membuang / tempat pembuangan|Do not dump rubbish into the river.|Jangan buang sampah ke sungai.|dumped|dumped
+duty|kewajiban / tugas|Caring for parents is a noble duty.|Merawat orang tua adalah kewajiban mulia.
+dynamic|dinamis / penuh tenaga|A dynamic teacher keeps class alive.|Guru dinamis membuat kelas tetap hidup.
+ecology|ekologi / ilmu lingkungan|Ecology teaches balance in nature.|Ekologi mengajarkan keseimbangan di alam.
+edge|tepi / keunggulan kecil|Daily practice gives you an edge.|Latihan harian memberimu keunggulan kecil.
+effort|usaha|Honest effort never truly fails.|Usaha jujur tidak pernah benar-benar gagal.
+elaborate|menjelaskan rinci / rumit|Elaborate your answer with an example.|Jelaskan jawabanmu rinci dengan contoh.|elaborated|elaborated
+elegant|elegan / anggun|Simple words can be elegant.|Kata sederhana bisa elegan.
+element|unsur / elemen|Trust is an element of love.|Kepercayaan adalah unsur cinta.
+elite|elit / kelompok terbaik|Elite athletes train every single day.|Atlet elit berlatih setiap hari.
+elsewhere|di tempat lain|Seek knowledge here and elsewhere.|Carilah ilmu di sini dan di tempat lain.
+emergency|keadaan darurat|Keep savings for an emergency.|Simpan tabungan untuk keadaan darurat.
+emphasis|penekanan / tekanan|Put emphasis on meaning, not speed.|Beri penekanan pada makna, bukan kecepatan.
+endure|bertahan / menahan|Endure hard days with quiet hope.|Bertahanlah di hari berat dengan harapan tenang.|endured|endured
+engine|mesin|The engine of growth is habit.|Mesin pertumbuhan adalah kebiasaan.
+enormous|sangat besar / raksasa|Small steps have enormous power.|Langkah kecil punya kekuatan sangat besar.
+enterprise|usaha / perusahaan|A family enterprise can employ neighbours.|Usaha keluarga bisa mempekerjakan tetangga.
+entire|seluruh / utuh|Read the entire story before judging.|Baca seluruh ceritanya sebelum menilai.
+entry|masuk / pintu masuk; entri|Entry to the library is free.|Masuk ke perpustakaan itu gratis.
+episode|episode / bagian cerita|Each episode teaches one lesson.|Setiap episode mengajarkan satu pelajaran.
+equal|sama / setara|All children deserve equal chances.|Semua anak layak mendapat kesempatan setara.|equalled|equalled
+equip|melengkapi / membekali|Equip yourself with useful sentences.|Bekali dirimu dengan kalimat berguna.|equipped|equipped
+era|era / zaman|We live in an era of fast information.|Kita hidup di era informasi cepat.
+estate|tanah milik / perkebunan besar|The estate employs many local workers.|Perkebunan besar itu mempekerjakan banyak pekerja lokal.
+ethics|etika|Ethics guide honest business.|Etika membimbing bisnis jujur.
+eventual|pada akhirnya / yang akhirnya terjadi|Eventual success rewards patient people.|Keberhasilan pada akhirnya memberi hadiah pada orang sabar.
+evident|jelas terlihat / nyata|Her progress is evident to everyone.|Kemajuannya jelas terlihat oleh semua orang.
+evolve|berkembang / berevolusi|Languages evolve with their speakers.|Bahasa berkembang bersama penuturnya.|evolved|evolved
+exact|tepat / persis|Give the exact time, please.|Beri waktu yang tepat, ya.
+expert|ahli / pakar|An expert was once a beginner.|Seorang ahli dulu pernah jadi pemula.
+external|luar / eksternal|External noise cannot stop inner focus.|Kebisingan luar tidak bisa menghentikan fokus dalam.
+extract|mengambil / ekstrak|Extract the main idea from the text.|Ambil ide utama dari teks itu.|extracted|extracted
+extraordinary|luar biasa|Ordinary days can hold extraordinary lessons.|Hari biasa bisa menyimpan pelajaran luar biasa.
+factor|faktor|Sleep is a factor in memory.|Tidur adalah faktor dalam ingatan.
+faculty|fakultas / kemampuan mental|The faculty of language grows with use.|Kemampuan berbahasa tumbuh dengan pemakaian.
+faint|lemah / samar; pingsan|A faint voice called from far away.|Suara samar memanggil dari jauh.|fainted|fainted
+faith|iman / keyakinan|Faith in effort keeps us moving.|Keyakinan pada usaha membuat kita terus bergerak.
+familiar|akrab / sudah kenal|Familiar words feel like old friends.|Kata yang akrab terasa seperti teman lama.
+famine|kelaparan besar / paceklik|Famine taught villages to store rice.|Paceklik mengajarkan desa menyimpan beras.
+fancy|mewah / menginginkan|She does not fancy expensive clothes.|Ia tidak menginginkan pakaian mahal.|fancied|fancied
+fare|tarif / ongkos|The bus fare rose this year.|Tarif bus naik tahun ini.
+fatal|fatal / mematikan|A fatal mistake can be avoided with care.|Kesalahan fatal bisa dihindari dengan hati-hati.
+fate|nasib / takdir|Your fate is shaped by daily choices.|Nasibmu dibentuk pilihan harian.
+favour|bantuan / kebaikan; mendukung|Do me a favour and listen first.|Tolong saya dan dengarkan dulu.|favoured|favoured
+federal|federal / pemerintah pusat|Federal roads connect big cities.|Jalan federal menghubungkan kota besar.
+fee|biaya / iuran|The course fee is free for villagers.|Biaya kursusnya gratis untuk warga desa.
+feed|memberi makan / umpan|Feed your mind with good stories.|Beri makan pikiranmu dengan cerita baik.|fed|fed
+fellow|sesama / kawan|Help your fellow learners every week.|Bantu sesama pembelajarmu setiap minggu.
+fence|pagar|A fence protects the young plants.|Pagar melindungi tanaman muda.
+scrutiny|pemeriksaan teliti / pengawasan ketat|Public money deserves public scrutiny.|Uang publik layak mendapat pemeriksaan teliti publik.
+sanction|sanksi / persetujuan resmi|The sanction punished the cheating company.|Sanksi itu menghukum perusahaan yang curang.|sanctioned|sanctioned
+scenario|skenario / gambaran keadaan|Imagine a scenario where you speak fluently.|Bayangkan skenario saat kamu bicara lancar.
+scheme|skema / rencana|A savings scheme helps poor families.|Skema tabungan membantu keluarga miskin.
+scope|ruang lingkup / cakupan|The scope of this course is wide.|Ruang lingkup kursus ini luas.
+script|naskah / skrip|Read the script aloud three times.|Baca naskahnya keras-keras tiga kali.
+segment|segmen / bagian|Study one segment at a time.|Pelajari satu segmen dalam satu waktu.
+seize|merebut / memanfaatkan kesempatan|Seize the chance to speak today.|Manfaatkan kesempatan bicara hari ini.|seized|seized
+seminar|seminar|The seminar teaches public speaking basics.|Seminar itu mengajarkan dasar bicara di depan umum.
+sensitive|sensitif / peka|Be sensitive to other people's feelings.|Pekalah terhadap perasaan orang lain.
+sequence|urutan / rangkaian|Follow the sequence of lessons in order.|Ikuti urutan pelajarannya berurutan.
+series|seri / rangkaian|A series of small wins builds confidence.|Rangkaian kemenangan kecil membangun percaya diri.
+session|sesi|Each session lasts only eight minutes.|Setiap sesi hanya delapan menit.
+shade|naungan / bayangan; corak|Rest in the shade of the mango tree.|Istirahatlah di naungan pohon mangga.
+shadow|bayangan|Your shadow follows you at noon.|Bayanganmu mengikutimu di tengah hari.
+shallow|dangkal|Shallow water is safe for children.|Air dangkal aman untuk anak.
+shatter|hancur berkeping / memecahkan|Glass can shatter if it falls.|Kaca bisa hancur berkeping jika jatuh.|shattered|shattered
+sheer|semata-mata / belaka; curam|Sheer practice made him fluent.|Semata-mata latihan membuatnya lancar.
+sheet|lembaran / seprai|Write on a clean sheet of paper.|Tulislah di lembaran kertas bersih.
+shelf|rak|Put the books back on the shelf.|Kembalikan buku ke rak.
+shell|cangkang / kulit kerang|The shell protects the snail.|Cangkang melindungi siput.
+ship|kapal / mengirim|The ship carries rice to islands.|Kapal itu membawa beras ke pulau-pulau.|shipped|shipped
+shore|pantai / tepi laut|Waves kiss the shore every morning.|Ombak mencium pantai setiap pagi.
+shower|hujan sebentar / mandi pancuran|A short shower cooled the afternoon.|Hujan sebentar menyejukkan sore itu.|showered|showered
+sight|penglihatan / pemandangan|The sight of sunrise gives hope.|Pemandangan matahari terbit memberi harapan.
+silent|diam / sunyi|Silent reading still builds vocabulary.|Membaca diam tetap membangun kosakata.
+silk|sutra|Silk feels smooth on the skin.|Sutra terasa halus di kulit.
+similar|mirip / serupa|Similar words are easy to confuse.|Kata yang mirip mudah tertukar.
+single|tunggal / satu-satunya|A single sentence can change a day.|Satu kalimat tunggal bisa mengubah hari.
+site|situs / lokasi|The building site is near the river.|Lokasi bangunannya dekat sungai.
+situation|situasi / keadaan|Every situation teaches something.|Setiap situasi mengajarkan sesuatu.
+sketch|sketsa / gambar kasar|Draw a sketch of your dream house.|Gambar sketsa rumah impianmu.|sketched|sketched
+slave|budak|No one should be a slave to fear.|Tidak seorang pun boleh jadi budak rasa takut.
+slice|irisan / mengiris|Cut a slice of mango for me.|Potong seiris mangga untuk saya.|sliced|sliced
+slight|sedikit / ringan|A slight change can help a lot.|Perubahan sedikit bisa sangat membantu.
+slim|langsing / tipis; kecil (peluang)|The chance is slim but real.|Peluangnya kecil tetapi nyata.
+smart|pintar / cerdas|Smart learners review every day.|Pembelajar pintar mengulang setiap hari.
+snap|patah tiba-tiba / jepretan|Branches snap in strong wind.|Ranting patah tiba-tiba di angin kuat.|snapped|snapped
+social|sosial / kemasyarakatan|Social skills grow through conversation.|Keterampilan sosial tumbuh lewat percakapan.
+solid|padat / kokoh|Build a solid foundation first.|Bangun fondasi kokoh dulu.
+solution|solusi / penyelesaian|Every problem hides a solution.|Setiap masalah menyembunyikan solusi.
+spatial|keruangan / spasial|Maps train spatial thinking.|Peta melatih berpikir keruangan.
+standard|standar / baku|Set a high standard for honesty.|Tetapkan standar tinggi untuk kejujuran.
+strap|tali pengikat / mengikat|Tighten the strap of your bag.|Kencangkan tali pengikat tasmu.|strapped|strapped
+suburb|pinggiran kota|They live in a quiet suburb.|Mereka tinggal di pinggiran kota yang tenang.
+suite|rangkaian ruangan / suite|The suite faces the sea.|Suite itu menghadap laut.
+summit|puncak / pertemuan puncak|Climbers reached the summit at dawn.|Pendaki mencapai puncak saat fajar.
+swallow|menelan; burung walet|Swallow your pride and ask for help.|Telan harga dirimu dan minta bantuan.|swallowed|swallowed
+swear|bersumpah / memaki|Swear to tell the truth always.|Bersumpahlah selalu berkata benar.|swore|sworn
+sweat|keringat / berkeringat|Sweat is proof of honest work.|Keringat adalah bukti kerja jujur.|sweated|sweated
+tactic|taktik / siasat|A kind tactic beats a loud argument.|Taktik baik mengalahkan argumen keras.
+tale|kisah / cerita|Grandmother tells a tale every night.|Nenek bercerita kisah setiap malam.
+swell|membengkak / membesar|Rivers swell after heavy rain.|Sungai membesar sesudah hujan deras.|swelled|swollen
+swing|ayunan / berayun|Children swing under the big tree.|Anak-anak berayun di bawah pohon besar.|swung|swung
+switch|sakelar / beralih|Switch to English for ten minutes.|Beralihlah ke bahasa Inggris selama sepuluh menit.|switched|switched
+sword|pedang|Words can cut deeper than a sword.|Kata bisa memotong lebih dalam dari pedang.
+arbitrary|sewenang-wenang / tanpa dasar jelas|Arbitrary rules frustrate honest people.|Aturan sewenang-wenang membuat orang jujur frustrasi.
+articulate|mengartikulasikan / pandai mengungkapkan|Articulate your ideas in simple sentences.|Ungkapkan idemu dalam kalimat sederhana.|articulated|articulated
+assault|serangan / menyerang|The assault on the village failed.|Serangan ke desa itu gagal.|assaulted|assaulted
+asset|aset / kekayaan|Your health is your greatest asset.|Kesehatanmu adalah aset terbesarmu.
+attorney|pengacara|An attorney defends clients in court.|Pengacara membela klien di pengadilan.
+audit|audit / memeriksa keuangan|An audit keeps public money honest.|Audit menjaga uang publik tetap jujur.|audited|audited
+augment|menambah / memperbesar|Reading will augment your vocabulary.|Membaca akan menambah kosakatamu.|augmented|augmented
+axis|poros / sumbu|The earth turns on its axis.|Bumi berputar pada porosnya.
 `,
 };

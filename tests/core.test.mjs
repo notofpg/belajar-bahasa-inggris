@@ -19,8 +19,8 @@ test("kurikulum sama dengan Space: 119 unit / 357 pelajaran berisi materi nyata"
     }
   }
   assert.ok(TOTAL_VOCAB > 500);
-  assert.equal(BANK_TOTAL, 2184);
-  assert.equal(new Set(BANK_WORDS.map((w) => w.en.toLowerCase())).size, 2164);
+  assert.equal(BANK_TOTAL, 2504);
+  assert.equal(new Set(BANK_WORDS.map((w) => w.en.toLowerCase())).size, 2484);
 });
 
 test("setiap pelajaran menghasilkan soal dengan jawaban valid", () => {
@@ -437,7 +437,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -484,7 +484,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -549,7 +549,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -597,7 +597,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suara AI natural dari API key Gemini aktif atau AI bawaan website"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -677,7 +677,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/TranslatorStudio.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes("sess.examUnitId ? examScored.length : scored.length"));
   assert.ok(app.includes("total: examScored.length"));
@@ -692,14 +692,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan teks sumber"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -725,7 +725,7 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 
@@ -866,9 +866,9 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat", async () => {
@@ -900,34 +900,35 @@ test("r34 Kata Frekuensi: 128 kata bank di luar kosakata inti, dengar lalu ingat
   assert.ok(appSrc.includes("Cerita kata · dengar, tulis, ucapkan"));
 });
 
-test("r35+r43+r44+r45 Kata Paling Sering: 1.152 kata frekuensi semuanya diajarkan satu pintu", async () => {
+test("r35+r43+r44+r45+r46 Kata Paling Sering: 1.472 kata frekuensi semuanya diajarkan satu pintu", async () => {
   const { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords } = await import("../src/exercises.ts");
   const { BANK_TOTAL, BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords } =
     await import("../src/wordbank.ts");
-  assert.equal(FREQ_BANK_WORDS.length, 1152);
+  assert.equal(FREQ_BANK_WORDS.length, 1472);
   assert.equal(bankWords("A1", FREQ_THEME_ID).length, 320);
   assert.equal(bankWords("A2", FREQ_THEME_ID).length, 192);
   assert.equal(bankWords("B1", FREQ_THEME_ID).length, 320);
   assert.equal(bankWords("B2", FREQ_THEME_ID).length, 320);
-  assert.equal(BANK_TOTAL, 2184);
+  assert.equal(bankWords("C1", FREQ_THEME_ID).length, 320);
+  assert.equal(BANK_TOTAL, 2504);
   const pelajaran = new Set(ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const semua = new Set([...pelajaran, ...BANK_WORDS.map((w) => w.en.toLowerCase())]);
   // Seluruh aplikasi 1.800 -> 2.440 kata unik (r45); sisa ke ±3.000 = 560.
-  assert.equal(semua.size, 2440);
-  assert.equal(3000 - semua.size, 560);
+  assert.equal(semua.size, 2760);
+  assert.equal(3000 - semua.size, 240);
   const baru = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata" && c.freqIndex !== undefined);
-  assert.equal(baru.length, 144);
+  assert.equal(baru.length, 184);
   const taught = [...baru].sort((a, b) => a.freqIndex - b.freqIndex)
     .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
-  assert.equal(new Set(taught).size, 1152);
+  assert.equal(new Set(taught).size, 1472);
   assert.deepEqual(taught, FREQ_BANK_WORDS.map((w) => w.en.toLowerCase()));
   const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const lama = TEACHER_CHECKPOINTS
     .filter((c) => c.kind === "kata" && c.freqIndex === undefined)
     .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
   // Diajarkan satu pintu: 1.086 -> 1.726 kata (r45).
-  assert.equal(new Set([...core, ...lama, ...taught]).size, 1726);
+  assert.equal(new Set([...core, ...lama, ...taught]).size, 2046);
   const exs = kataFrekuensiExercises(baru[0]);
   assert.equal(exs.length, 19);
   assert.equal(exs[0].tag, "vocab-story");
@@ -1025,7 +1026,7 @@ test("r38 Reading Corner bacaan bertingkat A1-C1 satu pintu", async () => {
   const { READINGS, READING_LEVELS, READING_STATS, nextReading, readingWordCount } =
     await import("../src/reading.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   assert.equal(READINGS.length, 20);
   assert.equal(READING_STATS.totalTexts, 20);
   assert.equal(READING_STATS.totalWords, 3758);
@@ -1059,14 +1060,14 @@ test("r38 Reading Corner bacaan bertingkat A1-C1 satu pintu", async () => {
   assert.ok(app.includes('id === "reading" || id === "daily-reading"'));
   assert.ok(app.includes('title: "Reading Corner"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r39 Writing Studio menulis bebas A1-C1 satu pintu", async () => {
   const { WRITING_TASKS, WRITING_LEVELS, WRITING_STATS, checkWriting, nextWriting } =
     await import("../src/writing.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   assert.equal(WRITING_STATS.totalTasks, 30);
   assert.equal(WRITING_STATS.totalModelWords, 2825);
   assert.equal(WRITING_STATS.totalReviewPhrases, 90);
@@ -1106,19 +1107,19 @@ test("r39 Writing Studio menulis bebas A1-C1 satu pintu", async () => {
   const ai = readFileSync(new URL("../api/ai.js", import.meta.url), "utf8");
   assert.ok(ai.includes('body.kind === "writing"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
-test("r40+r43+r44+r45 kosakata dalam cerita: 160 cerita, 1.280 kata dipakai di kalimat, SRS jujur", async () => {
+test("r40+r43+r44+r45+r46 kosakata dalam cerita: 200 cerita, 1.600 kata dipakai di kalimat, SRS jujur", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
   const { TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
     await import("../src/exercises.ts");
   const kata = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata");
-  assert.equal(kata.length, 160);
-  assert.equal(Object.keys(VOCAB_STORIES).length, 160);
+  assert.equal(kata.length, 200);
+  assert.equal(Object.keys(VOCAB_STORIES).length, 200);
   const allWords = [];
   for (const cp of kata) {
     const story = VOCAB_STORIES[cp.id];
@@ -1140,7 +1141,7 @@ test("r40+r43+r44+r45 kosakata dalam cerita: 160 cerita, 1.280 kata dipakai di k
     assert.equal(tags.filter((x) => x === "vocab-write").length, 8, cp.id);
     for (const e of ex) assert.ok(e.answer, `${cp.id}: ${e.prompt}`);
   }
-  assert.equal(new Set(allWords).size, 1280);
+  assert.equal(new Set(allWords).size, 1600);
   // SRS r40: salah lalu benar tidak melompat interval; kata baru
   // diajarkan masuk ulangan sekarang tanpa dicatat benar.
   const item = { en: "friend", id: "teman", type: "vocab", lessonId: "" };
@@ -1159,7 +1160,7 @@ test("r40+r43+r44+r45 kosakata dalam cerita: 160 cerita, 1.280 kata dipakai di k
   assert.ok(app.includes("Cerita & kata"));
   assert.ok(app.includes("onWordUsed"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r41 Listening Studio: 20 audio A1-C1, dengar tanpa teks, dikte, kata sulit SRS", async () => {
@@ -1168,7 +1169,7 @@ test("r41 Listening Studio: 20 audio A1-C1, dengar tanpa teks, dikte, kata sulit
     listeningWordCount, nextListening,
   } = await import("../src/listening.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   assert.equal(LISTENING_STATS.totalItems, 20);
   assert.equal(LISTENING_STATS.totalWords, 1906);
   assert.equal(LISTENING_STATS.totalGloss, 100);
@@ -1241,7 +1242,7 @@ test("r41 Listening Studio: 20 audio A1-C1, dengar tanpa teks, dikte, kata sulit
   assert.ok(studio.includes("Transkrip masih tertutup"));
   assert.ok(studio.includes("Buka Transkrip & Kata Sulit"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pintu lazy", async () => {
@@ -1250,7 +1251,7 @@ test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pi
     checkTranslation, nextTranslator, translatorWordCount,
   } = await import("../src/translator.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   assert.equal(TRANSLATOR_STATS.totalTasks, 36);
   assert.equal(TRANSLATOR_STATS.totalSourceWords, 936);
   assert.equal(TRANSLATOR_STATS.totalUnits, 185);
@@ -1309,12 +1310,12 @@ test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pi
   assert.ok(!studio.includes("@hatch/space-sdk"));
   assert.ok(studio.includes("maxLength: 2600"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r43 gelombang kosakata: 48 sesi cerita baru tersebar, kata muncul lagi, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   const { CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1372,12 +1373,12 @@ test("r43 gelombang kosakata: 48 sesi cerita baru tersebar, kata muncul lagi, la
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r44 gelombang B1: 40 sesi cerita tersebar, kata muncul lagi, bentuk kata, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const {
@@ -1392,12 +1393,12 @@ test("r44 gelombang B1: 40 sesi cerita tersebar, kata muncul lagi, bentuk kata, 
   // angka di bawah sesudah gelombang B2 r45.
   const pelajaran = new Set(ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const semua = new Set([...pelajaran, ...BANK_WORDS.map((w) => w.en.toLowerCase())]);
-  assert.equal(semua.size, 2440);
-  assert.equal(3000 - semua.size, 560);
+  assert.equal(semua.size, 2760);
+  assert.equal(3000 - semua.size, 240);
   const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const kataSemua = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
     .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
-  assert.equal(new Set([...core, ...kataSemua]).size, 1726);
+  assert.equal(new Set([...core, ...kataSemua]).size, 2046);
   // Gelombang B1: 320 kata baru, tidak dobel, 177 kata kerja verb 2/3.
   const b1 = FREQ_BANK_WORDS.slice(512, 832);
   assert.equal(b1.length, 320);
@@ -1484,12 +1485,12 @@ test("r44 gelombang B1: 40 sesi cerita tersebar, kata muncul lagi, bentuk kata, 
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });
 
 test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.22-r45");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
   const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1502,15 +1503,15 @@ test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, l
   // pintu 1.406 (46,9%) -> 1.726 (57,5% dari ±3.000, sisa 1.274).
   const pelajaran = new Set(ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const semua = new Set([...pelajaran, ...BANK_WORDS.map((w) => w.en.toLowerCase())]);
-  assert.equal(semua.size, 2440);
-  assert.equal(3000 - semua.size, 560);
+  assert.equal(semua.size, 2760);
+  assert.equal(3000 - semua.size, 240);
   const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
   const kataSemua = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
     .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
-  assert.equal(new Set([...core, ...kataSemua]).size, 1726);
+  assert.equal(new Set([...core, ...kataSemua]).size, 2046);
   assert.equal(3000 - 1726, 1274);
   // Gelombang B2: 320 kata baru, tidak dobel, 149 kata kerja verb 2/3.
-  const b2 = FREQ_BANK_WORDS.slice(832);
+  const b2 = FREQ_BANK_WORDS.slice(832, 1152);
   assert.equal(b2.length, 320);
   assert.equal(bankWords("B2", FREQ_THEME_ID).length, 320);
   assert.equal(b2.filter((w) => w.v2).length, 149);
@@ -1528,7 +1529,7 @@ test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, l
   }
   // 40 sesi baru tersebar satu per pelajaran inti 41..80.
   const baru = TEACHER_CHECKPOINTS
-    .filter((c) => c.kind === "kata" && (c.freqIndex ?? -1) >= 104)
+    .filter((c) => c.kind === "kata" && (c.freqIndex ?? -1) >= 104 && c.freqIndex < 144)
     .sort((a, b) => a.freqIndex - b.freqIndex);
   assert.equal(baru.length, 40);
   assert.deepEqual(
@@ -1587,9 +1588,117 @@ test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, l
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("TAUGHT_WORD_TOTAL"));
   assert.ok(app.includes("Materi kata jalur satu pintu"));
-  assert.ok(app.includes("Gelombang B2 terakhir menambah 320 kata"));
+  assert.ok(app.includes("Gelombang C1 terakhir menambah 320 kata"));
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.22-r45"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
+});
+
+test("r46 gelombang C1: 40 sesi cerita tersebar, pengukuran 68,2%, kata muncul lagi, lazy", async () => {
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2026.12.23-r46");
+  const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
+    await import("../src/curriculum.ts");
+  const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
+    await import("../src/exercises.ts");
+  const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
+  const { BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords } =
+    await import("../src/wordbank.ts");
+  const { pronounceGuide } = await import("../src/pronounce.ts");
+  // Sebelum-sesudah: unik 2.440 -> 2.760 (sisa 240), diajarkan satu
+  // pintu 1.726 (57,5%) -> 2.046 (68,2% dari ±3.000, sisa 954).
+  const pelajaran = new Set(ALL_LESSONS.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+  const semua = new Set([...pelajaran, ...BANK_WORDS.map((w) => w.en.toLowerCase())]);
+  assert.equal(semua.size, 2760);
+  assert.equal(3000 - semua.size, 240);
+  const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
+  const kataSemua = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
+    .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
+  assert.equal(new Set([...core, ...kataSemua]).size, 2046);
+  assert.equal(3000 - 2046, 954);
+  assert.equal(Math.round((2046 / 3000) * 1000) / 10, 68.2);
+  // Gelombang C1: 320 kata baru, tidak dobel, 159 kata kerja verb 2/3.
+  const c1 = FREQ_BANK_WORDS.slice(1152);
+  assert.equal(c1.length, 320);
+  assert.equal(bankWords("C1", FREQ_THEME_ID).length, 320);
+  assert.equal(c1.filter((w) => w.v2).length, 159);
+  const lamaSet = new Set([
+    ...pelajaran,
+    ...BANK_WORDS.filter((w) => !(w.themeId === FREQ_THEME_ID && w.level === "C1"))
+      .map((w) => w.en.toLowerCase()),
+  ]);
+  for (const w of c1) {
+    assert.ok(!lamaSet.has(w.en.toLowerCase()), w.en);
+    assert.ok(w.id.length > 0 && w.exampleId.length > 8, w.en);
+    assert.ok(w.example.toLowerCase().includes(w.en.toLowerCase()), w.en);
+    assert.ok(pronounceGuide(w.en).length > 0, w.en);
+    if (w.v2) assert.ok(w.v3, w.en);
+  }
+  // 40 sesi baru tersebar satu per pelajaran inti 41..80.
+  const baru = TEACHER_CHECKPOINTS
+    .filter((c) => c.kind === "kata" && (c.freqIndex ?? -1) >= 144)
+    .sort((a, b) => a.freqIndex - b.freqIndex);
+  assert.equal(baru.length, 40);
+  assert.deepEqual(
+    baru.map((cp) => CORE_PATH_IDS.indexOf(cp.atLessonId)),
+    Array.from({ length: 40 }, (_, i) => i + 41));
+  assert.equal(CORE_PATH.length, 81);
+  // Kata checkpoint lama tidak bergeser satu pun (progres aman).
+  const lama = TEACHER_CHECKPOINTS
+    .filter((c) => c.kind === "kata" && (c.freqIndex ?? 9999) < 144)
+    .sort((a, b) => a.freqIndex - b.freqIndex)
+    .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase()));
+  assert.deepEqual(lama, FREQ_BANK_WORDS.slice(0, 1152).map((w) => w.en.toLowerCase()));
+  for (const cp of baru) {
+    const story = VOCAB_STORIES[cp.id];
+    assert.ok(story, cp.id);
+    const words = kataFrekuensiWords(cp);
+    assert.equal(words.length, 8, cp.id);
+    assert.ok(words.every((w) => w.level === "C1"), cp.id);
+    words.forEach((w, i) => {
+      assert.ok(textContainsWord(story.sentences[Math.floor(i / 2)][0], w.en),
+        `${cp.id}: ${w.en}`);
+    });
+    const exs = kataFrekuensiExercises(cp, story);
+    assert.equal(exs.length, 19, cp.id);
+    assert.equal(exs[0].tag, "vocab-story", cp.id);
+    assert.equal(exs.filter((e) => e.tag === "vocab-shadow").length, 4, cp.id);
+    assert.equal(exs.filter((e) => e.tag === "vocab-write").length, 8, cp.id);
+    assert.equal(exs.filter((e) => e.tag === "vocab-speak").length, 4, cp.id);
+    assert.equal(exs.filter((e) => e.tag === "vocab-conversation").length, 1, cp.id);
+    assert.equal(exs.filter((e) => e.tag === "vocab-writing").length, 1, cp.id);
+    assert.ok(!exs.some((e) => e.type === "vocab" || e.type === "match"), cp.id);
+    for (const e of exs.filter((x) => x.tag === "vocab-write")) {
+      assert.ok(e.prompt.includes("____"), cp.id);
+      assert.equal(e.options, undefined, cp.id);
+    }
+  }
+  // 320 kata C1 muncul lagi terukur: reading 38, writing 20,
+  // listening 17; kata fokus SRS diprioritaskan di ketiga studio.
+  const { READINGS, nextReading } = await import("../src/reading.ts");
+  const { WRITING_TASKS, nextWriting } = await import("../src/writing.ts");
+  const { LISTENINGS, nextListening, listeningFocusWords } =
+    await import("../src/listening.ts");
+  const gelombang = c1.map((w) => w.en);
+  const cov = (data) =>
+    gelombang.filter((w) => textContainsWord(JSON.stringify(data), w)).length;
+  assert.equal(cov(READINGS), 38);
+  assert.equal(cov(WRITING_TASKS), 20);
+  assert.equal(cov(LISTENINGS), 17);
+  assert.equal(nextReading([], "C1", ["capacity"]).id, "r-c1-1");
+  assert.equal(nextWriting([], "C1", ["label"]).id, "w-c1-1");
+  const audio = nextListening([], "C1", ["technique"]);
+  assert.equal(audio.id, "l-c1-3");
+  assert.deepEqual(listeningFocusWords(audio, ["technique"]), ["technique"]);
+  // Pengukuran terlihat di dashboard Profil + cerita tetap lazy.
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("TAUGHT_WORD_TOTAL"));
+  assert.ok(app.includes("Materi kata jalur satu pintu"));
+  assert.ok(app.includes("Gelombang C1 terakhir menambah 320 kata"));
+  assert.ok(app.includes('import("./vocabstories")'));
+  assert.ok(!app.includes('from "./vocabstories"'));
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r46"));
 });

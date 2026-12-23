@@ -47,7 +47,7 @@ import { listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnab
 // sehingga offline tetap jalan; di Muse isinya sama, hanya dimuat
 // saat layarnya pertama dibuka.
 // Pengukuran materi kata jalur satu pintu menuju target ±3.000 kata
-// diajarkan (r45): dihitung dari data kurikulum sendiri (kosakata
+// diajarkan (r45, diperbarui r46): dihitung dari data kurikulum sendiri (kosakata
 // 81 pelajaran inti + seluruh checkpoint kata), bukan angka tempelan.
 // Ini jumlah materi yang DIAJARKAN di jalur, bukan kata yang sudah
 // dikuasai pengguna (itu angka "Kosakata dikuasai" di dashboard).
@@ -57,7 +57,7 @@ const TAUGHT_WORD_TOTAL = new Set([
     .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
 ]).size;
 const TAUGHT_WORD_TARGET = 3000;
-// Gelombang terakhir (B2, r45) menambah 320 kata: sebelum -> sesudah.
+// Gelombang terakhir (C1, r46) menambah 320 kata: sebelum -> sesudah.
 const TAUGHT_WORD_BEFORE_WAVE = TAUGHT_WORD_TOTAL - 320;
 const fmtId = (n: number) => n.toLocaleString("id-ID");
 const pctId = (n: number) =>
@@ -4421,7 +4421,7 @@ function ProfileScreen({
           </div>
           <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
             Sisa {fmtId(TAUGHT_WORD_TARGET - TAUGHT_WORD_TOTAL)} kata menuju target.
-            Gelombang B2 terakhir menambah 320 kata: {fmtId(TAUGHT_WORD_BEFORE_WAVE)} ({pctId(TAUGHT_WORD_BEFORE_WAVE)}%)
+            Gelombang C1 terakhir menambah 320 kata: {fmtId(TAUGHT_WORD_BEFORE_WAVE)} ({pctId(TAUGHT_WORD_BEFORE_WAVE)}%)
             {" "}→ {fmtId(TAUGHT_WORD_TOTAL)} ({pctId(TAUGHT_WORD_TOTAL)}%), diajarkan lewat cerita,
             dengar-tirukan, tulis dan ucapkan dari ingatan, percakapan, dan ulangan berjeda.
             Ini materi yang diajarkan di jalur, bukan kata yang sudah kamu kuasai.
