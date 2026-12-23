@@ -2062,3 +2062,28 @@ test("r54 tahap 2 spesifikasi Unit 1: urutan soal 1-10", async () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.23-r54"));
 });
+
+test("r54 pengecoh dengar hanya materi yang sudah diajarkan", async () => {
+  const unit1 = ["u1l1", "u1l2", "u1l3"]
+    .map((id) => ALL_LESSONS.find((l) => l.id === id));
+  for (const lesson of unit1) {
+    const diajarkan = unit1.slice(0, unit1.indexOf(lesson) + 1);
+    const kalimatEn = new Set(diajarkan.flatMap((l) => [
+      ...l.sentences.map((s) => s.en),
+      ...l.examples.map((e) => e.en.replace(/[.!?]+$/, "")),
+    ]));
+    const kalimatId = new Set(diajarkan.flatMap((l) => [
+      ...l.sentences.map((s) => s.id),
+      ...l.examples.map((e) => e.id.replace(/[.!?]+$/, "")),
+    ]));
+    for (let seed = 0; seed < 60; seed++) {
+      const soal = lessonExercises(lesson, `-${seed * 31}`);
+      for (const opt of soal.find((e) => e.langkah === 1)?.options ?? []) {
+        assert.ok(kalimatId.has(opt), `${lesson.id}: ${opt}`);
+      }
+      for (const opt of soal.find((e) => e.langkah === 8)?.options ?? []) {
+        assert.ok(kalimatEn.has(opt), `${lesson.id}: ${opt}`);
+      }
+    }
+  }
+});
