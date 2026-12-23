@@ -1162,6 +1162,42 @@ export const WRITING_TASKS: WritingTask[] = [
       { en: "What I can offer instead is", id: "Yang bisa saya tawarkan sebagai gantinya adalah" },
     ],
   },
+  {
+    id: "w-c1-7", level: "C1", genre: "pendapat",
+    title: "Three Thousand Words", titleId: "Pendapat: tiga ribu kata",
+    promptId: "Tulis pendapatmu: apakah 3.000 kata cukup untuk bicara bahasa Inggris sungguhan? Pakai frasa penghubung dan kolokasi: take into account, as a result, on the other hand, make a decision, in conclusion.",
+    minWords: 120, maxWords: 190, minSentences: 8, minParagraphs: 3, minutes: 15,
+    formula: "In my opinion, … . Take into account … . As a result, … . On the other hand, … . In conclusion, … .",
+    formulaId: "Pendapat, pertimbangan, akibat, sisi lain, kesimpulan.",
+    steps: ["Pendapat jelas di awal", "Pertimbangan dengan take into account", "Sisi lain dengan on the other hand", "Kesimpulan dengan in conclusion"],
+    model: "In my opinion, three thousand words are enough to speak real English, provided they are the right words. Take into account daily life: family, work, money, health, and travel return again and again. As a result, a learner who masters common words and phrases can handle most conversations without waiting for perfect vocabulary.\n\nOn the other hand, three thousand words will not make anyone a translator overnight. Academic writing, law, and medicine demand precision that only wider reading can build. Even though the door opens early, the house behind it is large.\n\nIn conclusion, the wise learner makes a decision: first reach three thousand words through stories and conversation, then keep reading to grow beyond them. Small daily progress, honestly measured, beats rare words memorised and forgotten.",
+    modelId: "Menurut saya, tiga ribu kata cukup untuk bicara bahasa Inggris sungguhan asalkan kata yang tepat. Pertimbangkan hidup harian: keluarga, kerja, uang, kesehatan, perjalanan berulang terus. Akibatnya pembelajar kata umum bisa menangani kebanyakan percakapan. Di sisi lain, tiga ribu kata tidak langsung menjadikan penerjemah; tulisan akademik butuh ketepatan. Kesimpulannya, capai dulu tiga ribu kata lewat cerita dan percakapan, lalu terus membaca.",
+    checklist: [
+      { label: "Pendapat jelas", anyOf: ["in my opinion", "i believe", "i think"] },
+      { label: "Pertimbangan", anyOf: ["take into account", "in terms of"] },
+      { label: "Akibat", anyOf: ["as a result", "therefore"] },
+      { label: "Sisi lain", anyOf: ["on the other hand", "in contrast", "even though"] },
+      { label: "Kesimpulan", anyOf: ["in conclusion", "to conclude"] },
+    ],
+    starters: [
+      { en: "In my opinion, three thousand words", id: "Menurut saya, tiga ribu kata" },
+      { en: "Take into account daily life", id: "Pertimbangkan hidup harian" },
+      { en: "On the other hand", id: "Di sisi lain" },
+      { en: "In conclusion, the wise learner", id: "Kesimpulannya, pembelajar bijak" },
+    ],
+    wordBank: [
+      { en: "take into account", id: "mempertimbangkan" }, { en: "as a result", id: "akibatnya" },
+      { en: "on the other hand", id: "di sisi lain" }, { en: "make a decision", id: "membuat keputusan" },
+      { en: "in conclusion", id: "kesimpulannya" }, { en: "make progress", id: "membuat kemajuan" },
+    ],
+    connectors: ["as a result", "on the other hand", "even though", "in conclusion", "provided"],
+    requiredConnectors: 3,
+    review: [
+      { en: "Take into account daily life", id: "Pertimbangkan hidup harian" },
+      { en: "On the other hand", id: "Di sisi lain" },
+      { en: "In conclusion, make a decision", id: "Kesimpulannya, buatlah keputusan" },
+    ],
+  },
 ];
 
 // ============================ BANTUAN & STATISTIK ============================

@@ -222,6 +222,13 @@ body {
   contain-intrinsic-size: auto 64px;
 }
 
+/* Kartu unit Perpustakaan (119 unit): tetap semua di halaman dan
+   terlihat saat digeser, browser melewati render yang di luar layar. */
+.eq-cv-unit {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+
 @layer base {
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
     min-height: 2.25rem;

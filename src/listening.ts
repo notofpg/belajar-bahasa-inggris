@@ -972,6 +972,39 @@ export const LISTENINGS: GradedListening[] = [
     dictation: "Saving a language, ultimately, means saving a community's memory of itself.",
     dictationId: "Menyelamatkan bahasa, pada akhirnya, berarti menyelamatkan ingatan masyarakat tentang dirinya.",
   },
+  {
+    id: "l-c1-5", level: "C1", kind: "percakapan",
+    title: "The Last Three Thousand", titleId: "Tiga Ribu Terakhir",
+    topic: "Belajar bahasa & target",
+    lines: [
+      { speaker: "Sari", en: "Budi, you look tired of waiting for fluency. What changed this month?", id: "Budi, kamu tampak lelah menunggu kelancaran. Apa yang berubah bulan ini?" },
+      { speaker: "Budi", en: "I made a decision. Instead of collecting rare words, I take into account the words I need every day.", id: "Saya membuat keputusan. Alih-alih mengumpulkan kata langka, saya mempertimbangkan kata yang kubutuhkan setiap hari." },
+      { speaker: "Sari", en: "As a result, you speak more, even though you still make a mistake in almost every sentence.", id: "Akibatnya kamu bicara lebih banyak, meskipun masih membuat kesalahan hampir tiap kalimat." },
+      { speaker: "Budi", en: "Exactly. I learn from mistakes, keep in mind my goal, and pay attention to feedback.", id: "Tepat. Saya belajar dari kesalahan, mengingat tujuan, dan memperhatikan masukan." },
+      { speaker: "Sari", en: "On the other hand, three thousand words will not make you a translator tomorrow.", id: "Di sisi lain, tiga ribu kata tidak menjadikanmu penerjemah besok." },
+      { speaker: "Budi", en: "True, but they help me get a job, support a family, and have a conversation without fear.", id: "Benar, tetapi kata itu membantuku mendapat pekerjaan, menghidupi keluarga, dan bercakap-cakap tanpa takut." },
+      { speaker: "Sari", en: "So the plan is to set priorities, take a break when stressed, and stay focused.", id: "Jadi rencananya menetapkan prioritas, beristirahat saat stres, dan tetap fokus." },
+      { speaker: "Sari", en: "And when you deal with problems at work, do these words really help you solve a problem calmly?", id: "Dan saat menghadapi masalah di kerja, apakah kata ini benar membantumu menyelesaikan masalah dengan tenang?" },
+      { speaker: "Budi", en: "They do. I can explain the problem, offer a solution, and reach an agreement without losing confidence or patience.", id: "Benar. Saya bisa menjelaskan masalah, menawarkan solusi, dan mencapai kesepakatan tanpa kehilangan kepercayaan diri atau kesabaran." },
+      { speaker: "Sari", en: "Then keep in touch with your teacher, receive feedback every week, and make the most of every conversation you join.", id: "Kalau begitu tetaplah berhubungan dengan gurumu, terima masukan tiap minggu, dan manfaatkan setiap percakapan yang kamu ikuti." },
+      { speaker: "Budi", en: "In conclusion, small daily progress beats perfect plans that never start.", id: "Kesimpulannya, kemajuan harian kecil mengalahkan rencana sempurna yang tidak pernah mulai." },
+    ],
+    gloss: [
+      { en: "tired of waiting", id: "lelah menunggu", example: "You look tired of waiting for fluency.", exampleId: "Kamu tampak lelah menunggu kelancaran." },
+      { en: "take into account", id: "mempertimbangkan", example: "I take into account the words I need every day.", exampleId: "Saya mempertimbangkan kata yang kubutuhkan setiap hari." },
+      { en: "learn from mistakes", id: "belajar dari kesalahan", example: "I learn from mistakes and keep in mind my goal.", exampleId: "Saya belajar dari kesalahan dan mengingat tujuan." },
+      { en: "on the other hand", id: "di sisi lain", example: "On the other hand, three thousand words will not make you a translator tomorrow.", exampleId: "Di sisi lain, tiga ribu kata tidak menjadikanmu penerjemah besok." },
+      { en: "in conclusion", id: "kesimpulannya", example: "In conclusion, small daily progress beats perfect plans.", exampleId: "Kesimpulannya, kemajuan harian kecil mengalahkan rencana sempurna." },
+    ],
+    questions: [
+      { q: "What decision did Budi make?", options: ["To focus on everyday words instead of rare words", "To stop speaking English", "To memorise a dictionary", "To wait for fluency"], answer: "To focus on everyday words instead of rare words", why: "\"Instead of collecting rare words, I take into account the words I need every day\"." },
+      { q: "What happens as a result?", options: ["He speaks more despite mistakes", "He never makes mistakes", "He becomes a translator tomorrow", "He stops needing feedback"], answer: "He speaks more despite mistakes", why: "\"you speak more, even though you still make a mistake\"." },
+      { q: "What do three thousand words help Budi do?", options: ["Get a job, support a family, and converse without fear", "Avoid all work", "Skip daily practice", "Forget his goal"], answer: "Get a job, support a family, and converse without fear", why: "\"they help me get a job, support a family, and have a conversation without fear\"." },
+      { q: "What is Budi's conclusion?", options: ["Small daily progress beats perfect plans that never start", "Perfect plans matter most", "Rare words come first", "Stress means stop learning"], answer: "Small daily progress beats perfect plans that never start", why: "\"In conclusion, small daily progress beats perfect plans that never start\"." },
+    ],
+    dictation: "In conclusion, small daily progress beats perfect plans that never start.",
+    dictationId: "Kesimpulannya, kemajuan harian kecil mengalahkan rencana sempurna yang tidak pernah mulai.",
+  },
 ];
 
 export const LISTENING_STATS = (() => {

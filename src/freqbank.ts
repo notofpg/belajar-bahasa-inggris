@@ -1,4 +1,4 @@
-// Kata Frekuensi (r35 + r43 + r44 + r45 + r46): kata bahasa Inggris PALING sering
+// Kata Frekuensi (r35 + r43 + r44 + r45 + r46 + r48): kata bahasa Inggris PALING sering
 // dipakai yang belum ada di Bank Kata lama. Audit r34: seluruh
 // aplikasi hanya 1.288 kata unik dan bank lama miring ke frasa
 // akademik, sementara kata dasar seperti day, way, thing, world,
@@ -14,8 +14,11 @@
 // berikutnya (policy, economy, university, vaccine, emission,
 // acknowledge, debate, ...). r46: gelombang C1 320 kata berikutnya
 // (abstract, notion, framework, assumption, phenomenon, criterion,
-// mechanism, dimension, ...); seluruh 1.472 kata kini diajarkan
-// berurutan lewat cerita kata satu pintu, bukan daftar hafalan.
+// mechanism, dimension, ...). r48 gelombang penutup 320 frasa
+// kolokasi dan penghubung yang paling sering dipakai bicara dan
+// menulis (take into account, as a result, make a decision,
+// keep in mind, ...); seluruh 1.792 kata kini diajarkan berurutan
+// lewat cerita kata satu pintu, bukan daftar hafalan.
 //
 // Format baris: inggris|arti|contoh|contoh Indonesia[|verb2|verb3]
 // Baris ini digabung ke BANK_WORDS (wordbank.ts) sebagai tema
@@ -1518,5 +1521,326 @@ attorney|pengacara|An attorney defends clients in court.|Pengacara membela klien
 audit|audit / memeriksa keuangan|An audit keeps public money honest.|Audit menjaga uang publik tetap jujur.|audited|audited
 augment|menambah / memperbesar|Reading will augment your vocabulary.|Membaca akan menambah kosakatamu.|augmented|augmented
 axis|poros / sumbu|The earth turns on its axis.|Bumi berputar pada porosnya.
+
+take into account|mempertimbangkan|Take into account the rain before you travel.|Pertimbangkan hujan sebelum kamu bepergian.
+in terms of|dalam hal / dari segi|In terms of price, this phone is better.|Dalam hal harga, telepon ini lebih baik.
+as a result|akibatnya / hasilnya|He practised daily; as a result, he speaks well.|Dia berlatih harian; akibatnya, dia bicara dengan baik.
+on the other hand|di sisi lain|On the other hand, village life is calm.|Di sisi lain, hidup di desa itu tenang.
+in contrast|sebaliknya / berbeda dengan itu|In contrast, the city is noisy at night.|Sebaliknya, kota berisik di malam hari.
+for instance|misalnya|For instance, Budi studies before dawn.|Misalnya, Budi belajar sebelum subuh.
+in addition|selain itu / tambahan|In addition, we need clean water.|Selain itu, kami butuh air bersih.
+as well as|serta / juga|She speaks English as well as Javanese.|Dia bicara bahasa Inggris serta bahasa Jawa.
+due to|karena / disebabkan oleh|The delay was due to heavy rain.|Keterlambatan itu karena hujan deras.
+instead of|alih-alih / bukan|Walk instead of riding a motorbike.|Berjalanlah alih-alih naik motor.
+in order to|agar / supaya|Study in order to get a better job.|Belajarlah agar mendapat pekerjaan lebih baik.
+as long as|selama / asalkan|As long as you try, you will improve.|Selama kamu mencoba, kamu akan membaik.
+even though|meskipun / walaupun|Even though it rained, we went to school.|Meskipun hujan, kami pergi ke sekolah.
+in spite of|meskipun / kendati|In spite of fear, she spoke on stage.|Meskipun takut, dia bicara di panggung.
+rather than|daripada|Read rather than scrolling all night.|Membacalah daripada menggulir layar semalaman.
+such as|seperti / misalnya|Fruits such as mango help health.|Buah seperti mangga membantu kesehatan.
+at least|setidaknya / paling sedikit|Study at least ten minutes daily.|Belajarlah setidaknya sepuluh menit harian.
+at most|paling banyak|At most five students join today.|Paling banyak lima siswa ikut hari ini.
+in general|secara umum|In general, farmers wake up early.|Secara umum, petani bangun pagi-pagi.
+in particular|khususnya / terutama|I love fruit, in particular mango.|Saya suka buah, khususnya mangga.
+on purpose|sengaja|He left the door open on purpose.|Dia membiarkan pintu terbuka dengan sengaja.
+by accident|tidak sengaja / kebetulan|We met by accident at the market.|Kami bertemu tidak sengaja di pasar.
+in advance|sebelumnya / di muka|Book tickets in advance for Lebaran.|Pesan tiket sebelumnya untuk Lebaran.
+at once|sekaligus / segera|Do not do everything at once.|Jangan lakukan semuanya sekaligus.
+right away|segera / sekarang juga|Call the doctor right away.|Telepon dokter segera.
+so far|sejauh ini|So far, your English is improving.|Sejauh ini, bahasa Inggrismu membaik.
+up to date|terkini / mutakhir|Keep your skills up to date.|Jaga keterampilanmu tetap terkini.
+out of date|kedaluwarsa / ketinggalan zaman|This map is out of date.|Peta ini ketinggalan zaman.
+in charge of|bertanggung jawab atas / memimpin|She is in charge of the class.|Dia bertanggung jawab atas kelas itu.
+responsible for|bertanggung jawab atas|Parents are responsible for children.|Orang tua bertanggung jawab atas anak.
+interested in|tertarik pada|I am interested in English songs.|Saya tertarik pada lagu bahasa Inggris.
+good at|pandai dalam|Budi is good at mathematics.|Budi pandai dalam matematika.
+afraid of|takut pada|She is afraid of speaking English.|Dia takut bicara bahasa Inggris.
+proud of|bangga pada|We are proud of our village.|Kami bangga pada desa kami.
+similar to|mirip dengan|This word is similar to that one.|Kata ini mirip dengan kata itu.
+different from|berbeda dari|City life is different from village life.|Hidup kota berbeda dari hidup desa.
+full of|penuh dengan|The basket is full of mangoes.|Keranjang itu penuh dengan mangga.
+ready for|siap untuk|Are you ready for the exam?|Apakah kamu siap untuk ujian?
+late for|terlambat untuk|Do not be late for school.|Jangan terlambat untuk sekolah.
+aware of|sadar akan / mengetahui|Be aware of your mistakes.|Sadarilah kesalahanmu.
+capable of|mampu / sanggup|You are capable of speaking English.|Kamu mampu bicara bahasa Inggris.
+familiar with|akrab dengan / mengenal|I am familiar with this road.|Saya akrab dengan jalan ini.
+satisfied with|puas dengan|She is satisfied with her progress.|Dia puas dengan kemajuannya.
+worried about|khawatir tentang|Parents are worried about prices.|Orang tua khawatir tentang harga.
+excited about|bersemangat tentang|We are excited about the trip.|Kami bersemangat tentang perjalanan itu.
+tired of|bosan / lelah dengan|I am tired of waiting.|Saya lelah menunggu.
+keen on|sangat suka / berminat|He is keen on football.|Dia sangat suka sepak bola.
+fond of|gemar / suka|Grandmother is fond of tea.|Nenek gemar teh.
+dependent on|tergantung pada|Farmers are dependent on rain.|Petani tergantung pada hujan.
+independent of|tidak tergantung pada|Learning is independent of age.|Belajar tidak tergantung pada usia.
+based on|berdasarkan|This story is based on real life.|Cerita ini berdasarkan kehidupan nyata.
+related to|berkaitan dengan|Health is related to food.|Kesehatan berkaitan dengan makanan.
+connected to|terhubung dengan|The village is connected to the city.|Desa itu terhubung dengan kota.
+concerned about|prihatin tentang|Teachers are concerned about attendance.|Guru prihatin tentang kehadiran.
+involved in|terlibat dalam|She is involved in village activities.|Dia terlibat dalam kegiatan desa.
+committed to|berkomitmen pada|We are committed to daily practice.|Kami berkomitmen pada latihan harian.
+dedicated to|berdedikasi untuk|He is dedicated to teaching children.|Dia berdedikasi untuk mengajar anak.
+opposed to|menentang|Many are opposed to corruption.|Banyak yang menentang korupsi.
+accustomed to|terbiasa dengan|I am accustomed to waking early.|Saya terbiasa bangun pagi-pagi.
+grateful for|bersyukur atas|I am grateful for your help.|Saya bersyukur atas bantuanmu.
+sorry for|menyesal / minta maaf atas|I am sorry for being late.|Saya minta maaf atas keterlambatan.
+famous for|terkenal karena|Bali is famous for its beaches.|Bali terkenal karena pantainya.
+known for|dikenal karena|She is known for her kindness.|Dia dikenal karena kebaikannya.
+suitable for|cocok untuk|This book is suitable for beginners.|Buku ini cocok untuk pemula.
+essential for|penting untuk|Water is essential for life.|Air penting untuk kehidupan.
+necessary for|perlu untuk|Practice is necessary for fluency.|Latihan perlu untuk kelancaran.
+available for|tersedia untuk|Seats are available for students.|Kursi tersedia untuk siswa.
+eligible for|berhak / memenuhi syarat untuk|She is eligible for a scholarship.|Dia berhak atas beasiswa.
+qualified for|memenuhi kualifikasi untuk|He is qualified for the job.|Dia memenuhi kualifikasi untuk pekerjaan itu.
+get a job|mendapat pekerjaan|English helps you get a job.|Bahasa Inggris membantumu mendapat pekerjaan.
+look forward to|menantikan|I look forward to your visit.|Saya menantikan kunjunganmu.
+get rid of|menyingkirkan / membuang|Get rid of bad habits slowly.|Singkirkan kebiasaan buruk perlahan.
+start a business|memulai usaha|They start a business selling coffee.|Mereka memulai usaha menjual kopi.
+put up with|menahan / bersabar menghadapi|We put up with slow internet.|Kami bersabar menghadapi internet lambat.
+run out of|kehabisan|We run out of rice today.|Kami kehabisan beras hari ini.
+keep up with|mengikuti perkembangan|Keep up with new technology.|Ikutilah perkembangan teknologi baru.
+catch up with|mengejar ketertinggalan|Study to catch up with friends.|Belajarlah untuk mengejar ketertinggalan teman.
+get along with|rukun dengan|Try to get along with neighbours.|Dia rukun dengan tetangga.
+work together|bekerja sama|Villagers work together at harvest.|Warga desa bekerja sama saat panen.
+run a business|menjalankan usaha|Learn to run a business from home.|Bibiku menjalankan usaha dari rumah.
+make a decision|membuat keputusan|Make a decision and start today.|Buatlah keputusan dan mulailah hari ini.
+make progress|membuat kemajuan|Small steps make progress daily.|Langkah kecil membuat kemajuan harian.
+make an effort|berusaha|Make an effort to speak English.|Berusahalah bicara bahasa Inggris.
+make a mistake|membuat kesalahan|Everyone can make a mistake.|Semua orang bisa membuat kesalahan.
+make sense|masuk akal|Your words must make sense to listeners.|Penjelasanmu masuk akal.
+make sure|memastikan|Make sure the door is locked.|Pastikan pintunya terkunci.
+make a difference|membuat perbedaan / berdampak|Teachers make a difference.|Guru membuat perbedaan.
+take part in|ikut serta dalam|Students take part in the festival.|Siswa ikut serta dalam festival.
+take advantage of|memanfaatkan|Take advantage of free lessons.|Manfaatkan pelajaran gratis.
+take responsibility|mengambil tanggung jawab|Take responsibility for your learning.|Ambillah tanggung jawab atas belajarmu.
+take action|mengambil tindakan|Take action before prices rise.|Ambillah tindakan sebelum harga naik.
+take notes|mencatat|Take notes during the lesson.|Catatlah selama pelajaran.
+take a break|beristirahat sebentar|Take a break after studying.|Beristirahatlah sebentar sesudah belajar.
+take a risk|mengambil risiko|Take a risk and speak English.|Ambillah risiko dan bicaralah bahasa Inggris.
+take turns|bergantian|Children take turns reading aloud.|Anak-anak bergantian membaca keras.
+pay attention|memperhatikan|Pay attention to the teacher.|Perhatikan guru.
+pay a visit|berkunjung|We pay a visit to grandmother.|Kami berkunjung ke nenek.
+pay respect|memberi hormat|Pay respect to your parents.|Berilah hormat kepada orang tuamu.
+give advice|memberi nasihat|Teachers give advice kindly.|Guru memberi nasihat dengan ramah.
+give permission|memberi izin|Parents give permission to travel.|Orang tua memberi izin bepergian.
+give a speech|berpidato|She will give a speech tomorrow.|Dia akan berpidato besok.
+give birth|melahirkan|The cat will give birth soon.|Kucing itu akan melahirkan segera.
+give a hand|membantu|Give a hand to your neighbour.|Bantulah tetanggamu.
+do research|melakukan penelitian|Students do research on rice farming.|Siswa melakukan penelitian pertanian padi.
+do business|berbisnis|They do business with honesty.|Mereka berbisnis dengan jujur.
+do your best|melakukan yang terbaik|Do your best in the exam.|Lakukan yang terbaik dalam ujian.
+do harm|menyakiti / merugikan|Lies do harm to trust.|Kebohongan merugikan kepercayaan.
+do damage|merusak|Floods do damage to houses.|Banjir merusak rumah.
+do a favour|membantu / menolong|Do a favour for your friend.|Tolonglah temanmu.
+have an effect|berpengaruh|Sleep can have an effect on memory.|Tidur berpengaruh pada ingatan.
+have access to|memiliki akses ke|Villages have access to internet now.|Desa memiliki akses ke internet sekarang.
+have confidence|memiliki kepercayaan diri|Have confidence when you speak.|Miliki kepercayaan diri saat bicara.
+have difficulty|mengalami kesulitan|I have difficulty with pronunciation.|Saya mengalami kesulitan pengucapan.
+have a chance|memiliki kesempatan|You have a chance to study abroad.|Kamu memiliki kesempatan belajar di luar negeri.
+have an opportunity|memiliki peluang|She may have an opportunity to teach.|Dia memiliki peluang mengajar.
+have a conversation|bercakap-cakap|Have a conversation in English daily.|Bercakap-cakaplah bahasa Inggris harian.
+have an argument|bertengkar / berdebat|They have an argument about money.|Mereka bertengkar soal uang.
+keep in mind|mengingat / memperhatikan|Keep in mind your goal.|Ingatlah tujuanmu.
+keep a secret|menyimpan rahasia|Friends keep a secret well.|Teman menyimpan rahasia dengan baik.
+keep a promise|menepati janji|Always keep a promise.|Selalu tepati janji.
+keep track of|memantau / mencatat perkembangan|Keep track of your expenses.|Pantaulah pengeluaranmu.
+keep quiet|diam / tenang|Keep quiet during the exam.|Diamlah selama ujian.
+keep calm|tetap tenang|Keep calm and breathe slowly.|Tetaplah tenang dan bernapas pelan.
+break a promise|mengingkari janji|Do not break a promise.|Jangan mengingkari janji.
+break the law|melanggar hukum|Never break the law.|Jangan pernah melanggar hukum.
+break a record|memecahkan rekor|She can break a record today.|Dia bisa memecahkan rekor hari ini.
+break the news|menyampaikan kabar|Break the news gently to mother.|Sampaikan kabar itu lembut kepada ibu.
+catch a cold|masuk angin / flu|Wear a jacket or catch a cold.|Pakai jaket atau masuk angin.
+catch fire|terbakar / menyala|Dry grass can catch fire.|Rumput kering bisa terbakar.
+catch attention|menarik perhatian|Bright colours catch attention.|Warna cerah menarik perhatian.
+catch a bus|naik / mengejar bus|Hurry to catch a bus.|Cepatlah mengejar bus.
+miss a chance|kehilangan kesempatan|Do not miss a chance to learn.|Jangan kehilangan kesempatan belajar.
+miss a deadline|melewatkan tenggat|Never miss a deadline at work.|Jangan melewatkan tenggat di kerja.
+miss a flight|ketinggalan pesawat|Traffic made him miss a flight.|Lalu lintas membuatnya ketinggalan pesawat.
+miss the point|gagal memahami maksud|Do not miss the point of the story.|Jangan gagal memahami maksud cerita.
+raise awareness|meningkatkan kesadaran|Posters raise awareness about health.|Poster meningkatkan kesadaran kesehatan.
+raise a question|mengajukan pertanyaan|Raise a question in class.|Ajukan pertanyaan di kelas.
+raise funds|menggalang dana|Villagers raise funds for the mosque.|Warga menggalang dana untuk masjid.
+raise children|membesarkan anak|Parents raise children with love.|Orang tua membesarkan anak dengan cinta.
+reach a conclusion|mencapai kesimpulan|Read carefully to reach a conclusion.|Bacalah teliti untuk mencapai kesimpulan.
+reach an agreement|mencapai kesepakatan|Both sides reach an agreement.|Kedua pihak mencapai kesepakatan.
+reach a goal|mencapai tujuan|Daily practice helps reach a goal.|Latihan harian membantu mencapai tujuan.
+reach a decision|mencapai keputusan|The team will reach a decision tonight.|Tim akan mencapai keputusan malam ini.
+meet a deadline|memenuhi tenggat|Plan well to meet a deadline.|Rencanakan baik untuk memenuhi tenggat.
+meet expectations|memenuhi harapan|Good work should meet expectations.|Kerja bagus memenuhi harapan.
+meet requirements|memenuhi persyaratan|Documents meet requirements for school.|Dokumen memenuhi persyaratan sekolah.
+meet a challenge|menghadapi tantangan|Meet a challenge with courage.|Hadapilah tantangan dengan berani.
+face a problem|menghadapi masalah|Face a problem calmly.|Hadapilah masalah dengan tenang.
+face a challenge|menghadapi tantangan|Farmers face a challenge in drought.|Petani menghadapi tantangan saat kekeringan.
+face reality|menghadapi kenyataan|Face reality and keep learning.|Hadapilah kenyataan dan terus belajar.
+face consequences|menghadapi konsekuensi|Actions face consequences later.|Tindakan menghadapi konsekuensi nanti.
+solve a problem|menyelesaikan masalah|Together we solve a problem.|Bersama kita menyelesaikan masalah.
+solve a mystery|memecahkan misteri|Children solve a mystery in the story.|Anak-anak memecahkan misteri dalam cerita.
+solve an equation|menyelesaikan persamaan|Students solve an equation in maths.|Siswa menyelesaikan persamaan matematika.
+solve a conflict|menyelesaikan konflik|Dialogue can solve a conflict.|Dialog bisa menyelesaikan konflik.
+gain experience|mendapat pengalaman|Work helps gain experience.|Kerja membantu mendapat pengalaman.
+gain knowledge|mendapat pengetahuan|Reading helps gain knowledge.|Membaca membantu mendapat pengetahuan.
+gain confidence|mendapat kepercayaan diri|Practice helps gain confidence.|Latihan membantu mendapat kepercayaan diri.
+gain access|mendapat akses|Students gain access to the library.|Siswa mendapat akses ke perpustakaan.
+lose confidence|kehilangan kepercayaan diri|Do not lose confidence after mistakes.|Jangan kehilangan kepercayaan diri sesudah kesalahan.
+lose patience|kehilangan kesabaran|Do not lose patience with children.|Jangan kehilangan kesabaran dengan anak.
+lose control|kehilangan kendali|Anger makes people lose control.|Kemarahan membuat orang kehilangan kendali.
+lose weight|menurunkan berat badan|Walking helps lose weight.|Berjalan membantu menurunkan berat badan.
+save time|menghemat waktu|Planning helps save time.|Perencanaan membantu menghemat waktu.
+save energy|menghemat energi|Turn off lights to save energy.|Matikan lampu untuk menghemat energi.
+study abroad|belajar di luar negeri|She wants to study abroad.|Dia ingin belajar di luar negeri.
+save a life|menyelamatkan nyawa|Quick help can save a life.|Bantuan cepat bisa menyelamatkan nyawa.
+spend time|menghabiskan waktu|Spend time with family.|Habiskan waktu bersama keluarga.
+pass an exam|lulus ujian|Study hard to pass an exam.|Belajarlah giat untuk lulus ujian.
+waste time|membuang waktu|Do not waste time scrolling.|Jangan membuang waktu menggulir layar.
+tell the truth|mengatakan kebenaran|Always tell the truth.|Selalu katakan kebenaran.
+earn a living|mencari nafkah|Farmers earn a living from rice.|Petani mencari nafkah dari padi.
+earn respect|mendapat hormat|Honesty helps earn respect.|Kejujuran membantu mendapat hormat.
+earn a degree|mendapat gelar|She will earn a degree next year.|Dia akan mendapat gelar tahun depan.
+earn trust|mendapat kepercayaan|Consistency helps earn trust.|Konsistensi membantu mendapat kepercayaan.
+build trust|membangun kepercayaan|Honest words build trust.|Kata jujur membangun kepercayaan.
+build confidence|membangun kepercayaan diri|Practice helps build confidence daily.|Latihan membangun kepercayaan diri harian.
+build a career|membangun karier|English helps build a career.|Bahasa Inggris membantu membangun karier.
+build relationships|membangun hubungan|Kindness helps build relationships.|Kebaikan membangun hubungan.
+develop skills|mengembangkan keterampilan|Courses develop skills for work.|Kursus mengembangkan keterampilan kerja.
+develop a habit|mengembangkan kebiasaan|Develop a habit of reading.|Kembangkan kebiasaan membaca.
+develop a plan|menyusun rencana|Develop a plan before starting.|Susunlah rencana sebelum mulai.
+develop a product|mengembangkan produk|They develop a product for farmers.|Mereka mengembangkan produk untuk petani.
+improve quality|meningkatkan kualitas|Training helps improve quality of work.|Pelatihan meningkatkan kualitas kerja.
+improve performance|meningkatkan kinerja|Sleep helps improve performance.|Tidur meningkatkan kinerja.
+improve health|meningkatkan kesehatan|Vegetables improve health.|Sayuran meningkatkan kesehatan.
+improve communication|meningkatkan komunikasi|Listening helps improve communication.|Mendengarkan meningkatkan komunikasi.
+increase awareness|meningkatkan kesadaran|Campaigns increase awareness about waste.|Kampanye meningkatkan kesadaran sampah.
+increase sales|meningkatkan penjualan|Good service helps increase sales.|Layanan bagus meningkatkan penjualan.
+increase productivity|meningkatkan produktivitas|Rest helps increase productivity.|Istirahat meningkatkan produktivitas.
+increase income|meningkatkan penghasilan|Skills increase income.|Keterampilan meningkatkan penghasilan.
+reduce costs|mengurangi biaya|Planning helps reduce costs.|Perencanaan mengurangi biaya.
+reduce stress|mengurangi stres|Walking helps reduce stress.|Berjalan mengurangi stres.
+reduce waste|mengurangi sampah|Sorting helps reduce waste.|Memilah mengurangi sampah.
+reduce pollution|mengurangi polusi|Trees reduce pollution.|Pohon mengurangi polusi.
+protect the environment|melindungi lingkungan|Plant trees to protect the environment.|Tanam pohon untuk melindungi lingkungan.
+protect privacy|melindungi privasi|Passwords protect privacy.|Kata sandi melindungi privasi.
+protect rights|melindungi hak|Law should protect rights.|Hukum harus melindungi hak.
+protect children|melindungi anak|Adults protect children online.|Orang dewasa melindungi anak daring.
+support a family|menghidupi keluarga|He works to support a family.|Dia bekerja menghidupi keluarga.
+support a cause|mendukung tujuan mulia|Donations support a cause.|Donasi mendukung tujuan mulia.
+support research|mendukung penelitian|Funds support research on health.|Dana mendukung penelitian kesehatan.
+support local business|mendukung usaha lokal|Buy local to support local business.|Belilah lokal untuk mendukung usaha lokal.
+create opportunities|menciptakan kesempatan|Education helps create opportunities.|Pendidikan menciptakan kesempatan.
+create jobs|menciptakan lapangan kerja|Small business helps create jobs.|Usaha kecil menciptakan lapangan kerja.
+create value|menciptakan nilai|Good service helps create value.|Layanan bagus menciptakan nilai.
+create content|membuat konten|Teachers create content for students.|Guru membuat konten untuk siswa.
+provide support|memberi dukungan|Friends provide support in hardship.|Teman memberi dukungan saat sulit.
+provide information|memberi informasi|The office must provide information clearly.|Kantor memberi informasi dengan jelas.
+provide access|memberi akses|Libraries provide access to books.|Perpustakaan memberi akses ke buku.
+provide services|memberi layanan|Clinics provide services for villages.|Klinik memberi layanan untuk desa.
+offer help|menawarkan bantuan|Offer help to elderly neighbours.|Tawarkan bantuan kepada tetangga lansia.
+offer advice|menawarkan nasihat|Mentors offer advice kindly.|Mentor menawarkan nasihat dengan ramah.
+offer a discount|menawarkan diskon|Shops offer a discount today.|Toko menawarkan diskon hari ini.
+offer a solution|menawarkan solusi|Engineers offer a solution.|Insinyur menawarkan solusi.
+receive support|menerima dukungan|Students receive support from teachers.|Siswa menerima dukungan dari guru.
+receive training|menerima pelatihan|Workers receive training monthly.|Pekerja menerima pelatihan bulanan.
+receive feedback|menerima masukan|Writers receive feedback gladly.|Penulis menerima masukan dengan senang.
+receive an award|menerima penghargaan|She will receive an award tomorrow.|Dia akan menerima penghargaan besok.
+achieve success|meraih kesuksesan|Patience helps achieve success.|Kesabaran membantu meraih kesuksesan.
+achieve a goal|meraih tujuan|Daily steps achieve a goal.|Langkah harian meraih tujuan.
+achieve balance|mencapai keseimbangan|Rest helps achieve balance.|Istirahat membantu mencapai keseimbangan.
+achieve results|meraih hasil|Teamwork helps achieve results.|Kerja tim meraih hasil.
+overcome obstacles|mengatasi rintangan|Courage helps overcome obstacles.|Keberanian membantu mengatasi rintangan.
+learn from mistakes|belajar dari kesalahan|Wise people learn from mistakes.|Orang bijak belajar dari kesalahan.
+overcome challenges|mengatasi tantangan|Farmers overcome challenges together.|Petani mengatasi tantangan bersama.
+overcome difficulties|mengatasi kesulitan|Support helps overcome difficulties.|Dukungan membantu mengatasi kesulitan.
+deal with stress|menghadapi stres|Exercise helps deal with stress.|Olahraga membantu menghadapi stres.
+deal with problems|menghadapi masalah|Calm minds deal with problems.|Pikiran tenang menghadapi masalah.
+deal with customers|melayani pelanggan|Shopkeepers deal with customers kindly.|Penjaga toko melayani pelanggan ramah.
+deal with change|menghadapi perubahan|Learning helps deal with change.|Belajar membantu menghadapi perubahan.
+cope with stress|bertahan menghadapi stres|Sleep helps cope with stress.|Tidur membantu bertahan menghadapi stres.
+cope with loss|bertahan menghadapi kehilangan|Family helps cope with loss.|Keluarga membantu bertahan menghadapi kehilangan.
+cope with pressure|bertahan menghadapi tekanan|Breathing helps cope with pressure.|Bernapas membantu bertahan menghadapi tekanan.
+cope with change|bertahan menghadapi perubahan|Flexibility helps cope with change.|Fleksibilitas membantu bertahan menghadapi perubahan.
+adapt to change|beradaptasi dengan perubahan|Workers adapt to change slowly.|Pekerja beradaptasi dengan perubahan perlahan.
+adapt to a new culture|beradaptasi dengan budaya baru|Students adapt to a new culture abroad.|Siswa beradaptasi dengan budaya baru di luar negeri.
+adjust to life|menyesuaikan diri dengan hidup|New parents adjust to life with a baby.|Orang tua baru menyesuaikan diri hidup dengan bayi.
+respond to feedback|menanggapi masukan|Respond to feedback politely.|Tanggapilah masukan dengan sopan.
+react to news|bereaksi terhadap berita|Markets react to news quickly.|Pasar bereaksi terhadap berita dengan cepat.
+reply to an email|membalas email|Reply to an email politely.|Balaslah email dengan sopan.
+listen to advice|mendengarkan nasihat|Listen to advice from elders.|Dengarkan nasihat dari tetua.
+belong to a group|termasuk kelompok|Students belong to a group for projects.|Siswa termasuk kelompok untuk proyek.
+in my opinion|menurut pendapat saya|In my opinion, practice beats talent.|Menurut pendapat saya, latihan mengalahkan bakat.
+depend on others|bergantung pada orang lain|Do not depend on others fully.|Jangan bergantung penuh pada orang lain.
+rely on support|mengandalkan dukungan|Families rely on support in hardship.|Keluarga mengandalkan dukungan saat sulit.
+focus on goals|fokus pada tujuan|Focus on goals, not noise.|Fokuslah pada tujuan, bukan kebisingan.
+concentrate on work|berkonsentrasi pada kerja|Concentrate on work for one hour.|Berkonsentrasilah pada kerja satu jam.
+insist on quality|bersikeras pada kualitas|Customers insist on quality.|Pelanggan bersikeras pada kualitas.
+persist in trying|tekun mencoba|Persist in trying after failure.|Tekunlah mencoba sesudah kegagalan.
+succeed in life|berhasil dalam hidup|Honesty helps succeed in life.|Kejujuran membantu berhasil dalam hidup.
+participate in events|berpartisipasi dalam acara|Students participate in events weekly.|Siswa berpartisipasi dalam acara mingguan.
+engage in conversation|terlibat percakapan|Engage in conversation daily.|Terlibatlah percakapan harian.
+invest in education|berinvestasi pendidikan|Parents invest in education.|Orang tua berinvestasi pendidikan.
+believe in yourself|percaya pada dirimu|Believe in yourself and practise.|Percayalah pada dirimu dan berlatih.
+specialise in teaching|mengkhususkan diri mengajar|She will specialise in teaching children.|Dia akan mengkhususkan diri mengajar anak.
+result in success|menghasilkan kesuksesan|Effort can result in success.|Usaha bisa menghasilkan kesuksesan.
+lead to change|mengarah pada perubahan|Small habits lead to change.|Kebiasaan kecil mengarah pada perubahan.
+contribute to society|berkontribusi pada masyarakat|Teachers contribute to society.|Guru berkontribusi pada masyarakat.
+refer to a book|merujuk buku|Refer to a book for details.|Rujuklah buku untuk detail.
+apply to university|mendaftar universitas|Students apply to university online.|Siswa mendaftar universitas daring.
+belong in a team|cocok dalam tim|Every player can belong in a team.|Setiap pemain bisa cocok dalam tim.
+set a goal|menetapkan tujuan|Set a goal for this month.|Tetapkan tujuan bulan ini.
+set an example|memberi contoh|Parents set an example daily.|Orang tua memberi contoh harian.
+set a deadline|menetapkan tenggat|Set a deadline for homework.|Tetapkan tenggat untuk PR.
+set priorities|menetapkan prioritas|Set priorities before work.|Tetapkan prioritas sebelum kerja.
+set boundaries|menetapkan batasan|Set boundaries with your phone.|Tetapkan batasan dengan teleponmu.
+break habits|memutus kebiasaan|Break habits that waste time.|Putuslah kebiasaan membuang waktu.
+form habits|membentuk kebiasaan|Form habits through repetition.|Bentuklah kebiasaan lewat pengulangan.
+change habits|mengubah kebiasaan|Change habits one by one.|Ubahlah kebiasaan satu-satu.
+quit smoking|berhenti merokok|He wants to quit smoking.|Dia ingin berhenti merokok.
+give up smoking|menyerah merokok / berhenti merokok|Support helps give up smoking.|Dukungan membantu berhenti merokok.
+cut down on sugar|mengurangi gula|Cut down on sugar for health.|Kurangi gula demi kesehatan.
+look after health|menjaga kesehatan|Look after health with sleep.|Jagalah kesehatan dengan tidur.
+stay healthy|tetap sehat|Walk daily to stay healthy.|Berjalanlah harian agar tetap sehat.
+stay positive|tetap positif|Stay positive during hardship.|Tetaplah positif saat sulit.
+stay focused|tetap fokus|Stay focused on one task.|Tetaplah fokus pada satu tugas.
+stay motivated|tetap termotivasi|Goals help stay motivated.|Tujuan membantu tetap termotivasi.
+stay in touch|tetap berhubungan|Stay in touch with old friends.|Tetaplah berhubungan dengan teman lama.
+keep in touch|menjaga hubungan|Keep in touch after graduation.|Jagalah hubungan sesudah lulus.
+get in touch|menghubungi|Get in touch with the teacher.|Hubungilah guru.
+lose touch|kehilangan hubungan|Do not lose touch with family.|Jangan kehilangan hubungan dengan keluarga.
+make friends|berteman / mendapat teman|Smiling helps make friends.|Tersenyum membantu mendapat teman.
+make a living|mencari nafkah|He must make a living as a driver.|Dia mencari nafkah sebagai sopir.
+make a profit|mendapat untung|Honest shops make a profit.|Toko jujur mendapat untung.
+make a loss|mengalami kerugian|Careless business can make a loss.|Usaha ceroboh bisa mengalami kerugian.
+make an appointment|membuat janji temu|Make an appointment with the doctor.|Buatlah janji temu dengan dokter.
+make a reservation|membuat reservasi|Make a reservation for dinner.|Buatlah reservasi untuk makan malam.
+make a phone call|menelepon|Make a phone call to mother.|Teleponlah ibu.
+make a complaint|mengajukan keluhan|Customers make a complaint politely.|Pelanggan mengajukan keluhan sopan.
+make a suggestion|memberi saran|Make a suggestion in the meeting.|Berilah saran dalam rapat.
+make a request|mengajukan permintaan|Make a request clearly.|Ajukan permintaan dengan jelas.
+make an offer|memberi penawaran|Shops make an offer today.|Toko memberi penawaran hari ini.
+make a payment|melakukan pembayaran|Make a payment before Friday.|Lakukan pembayaran sebelum Jumat.
+make a donation|berdonasi|Make a donation for flood victims.|Berdonasilah untuk korban banjir.
+make a contribution|memberi kontribusi|Everyone can make a contribution.|Semua orang bisa memberi kontribusi.
+make an announcement|membuat pengumuman|The school will make an announcement.|Sekolah akan membuat pengumuman.
+make a presentation|melakukan presentasi|Students make a presentation weekly.|Siswa melakukan presentasi mingguan.
+make a speech|berpidato|Leaders make a speech clearly.|Pemimpin berpidato dengan jelas.
+make a choice|membuat pilihan|Make a choice and commit.|Buatlah pilihan dan berkomitmen.
+make a plan|membuat rencana|Make a plan for tomorrow.|Buatlah rencana untuk besok.
+make a list|membuat daftar|Make a list before shopping.|Buatlah daftar sebelum belanja.
+make room for|memberi ruang untuk|Make room for new students.|Berilah ruang untuk siswa baru.
+make use of|memanfaatkan|Make use of free time wisely.|Manfaatkan waktu luang bijak.
+make fun of|mengejek|Do not make fun of beginners.|Jangan mengejek pemula.
+make the most of|memanfaatkan sebaik-baiknya|Make the most of today.|Manfaatkan hari ini sebaik-baiknya.
+in conclusion|kesimpulannya|In conclusion, practice works.|Kesimpulannya, latihan berhasil.
+take a seat|duduk / silakan duduk|Please take a seat here.|Silakan duduk di sini.
+take a shower|mandi shower|Take a shower before work.|Mandilah sebelum kerja.
+take a walk|berjalan-jalan|Take a walk after dinner.|Berjalan-jalanlah sesudah makan malam.
+take a nap|tidur sebentar|Take a nap at noon.|Tidurlah sebentar di siang hari.
+take a test|mengikuti tes|Students take a test monthly.|Siswa mengikuti tes bulanan.
+take an exam|mengikuti ujian|Take an exam with confidence.|Ikutilah ujian dengan percaya diri.
+take a course|mengambil kursus|Take a course in English.|Ambillah kursus bahasa Inggris.
+take a lesson|mengambil pelajaran|Take a lesson every day.|Ambillah pelajaran setiap hari.
+as soon as possible|sesegera mungkin|Reply as soon as possible.|Balaslah sesegera mungkin.
+take your time|santai saja / tidak usah buru-buru|Take your time and breathe.|Santai saja dan bernapas.
+take it easy|santai saja|Take it easy after work.|Santai saja sesudah kerja.
+take seriously|menanggapi serius|Take seriously your health.|Tanggapilah kesehatanmu serius.
+take for granted|menganggap remeh / tidak menghargai|Do not take for granted your parents.|Jangan menganggap remeh orang tuamu.
 `,
 };

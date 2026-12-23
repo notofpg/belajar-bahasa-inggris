@@ -2,7 +2,7 @@
 //
 // Sebelum r38 bacaan di jalur inti hanya 11 teks, 339 kata, rata-rata
 // 31 kata — terlalu pendek untuk melatih membaca sungguhan. Di sini
-// 20 teks orisinal, 4 per level, panjang naik bertahap: A1 66-68 kata, A2 117-132, B1 165-197, B2 238-273, C1 286-336.
+// 21 teks orisinal, 4 per level + 1 C1 penutup r48, panjang naik bertahap: A1 66-68 kata, A2 117-132, B1 165-197, B2 238-273, C1 286-336.
 // Setiap teks: kata sulit diajarkan DULU (arti + contoh bersuara),
 // lalu teks dibaca sambil didengar per paragraf, pertanyaan
 // pemahaman, dan simpulan. Kata sulitnya masuk SRS (Review Ingatan)
@@ -1175,6 +1175,40 @@ export const READINGS: GradedReading[] = [
     modelSummary: "North-coast families are adapting to a slow, irreversible sea rise with mangroves and raised houses, but who pays and who must move remain moral questions.",
     modelSummaryId: "Keluarga pesisir utara beradaptasi dengan kenaikan laut yang lambat dan tak terbalikkan lewat bakau dan rumah yang ditinggikan, tetapi siapa membayar dan siapa harus pindah tetap pertanyaan moral.",
   },
+  {
+    id: "r-c1-5", level: "C1",
+    title: "Three Thousand Words, One Door", titleId: "Tiga Ribu Kata, Satu Pintu",
+    topic: "Belajar bahasa & kebiasaan",
+    paragraphs: [
+      "A learner who wants to speak English must take into account a simple truth: in terms of daily life, a few thousand words carry almost every conversation. As a result, the wisest plan is not to collect rare words, but to make a decision, set a goal, and make progress every day. On the other hand, progress that depends only on motivation rarely survives a busy week. In contrast, a small habit, repeated at the same hour, quietly builds confidence.",
+      "For instance, a farmer who studies ten minutes before dawn will, in addition, hear English while working and take notes on his phone. He may make a mistake in every sentence, yet he learns from mistakes instead of hiding from them. Even though his neighbours laugh at first, he keeps in mind why he started: to get a job, support a family, and tell the truth about his own ability. In spite of slow weeks, he does not give up.",
+      "Such learners also protect their attention. They set priorities, set boundaries with their phones, and take a break before stress makes them lose patience. They pay attention to feedback, respond to feedback politely, and focus on goals rather than noise. When they deal with problems, they solve a problem step by step; when they cope with pressure, they keep calm and breathe. In general, they treat English as a tool for life, not as a performance for other people.",
+      "In conclusion, three thousand words are not a wall but a door. Whoever walks through it daily, as long as they persist in trying, will gain experience, gain knowledge, and one day realise that the language has become part of how they think. The most important step is never the hardest word; it is the decision to take action today and make the most of it.",
+    ],
+    gloss: [
+      { en: "account", id: "mempertimbangkan (take into account)", example: "Take into account a simple truth.", exampleId: "Pertimbangkan kebenaran sederhana." },
+      { en: "result", id: "akibatnya (as a result)", example: "As a result, the wisest plan is daily progress.", exampleId: "Akibatnya, rencana terbijak adalah kemajuan harian." },
+      { en: "decision", id: "keputusan (make a decision)", example: "Make a decision and set a goal.", exampleId: "Buat keputusan dan tetapkan tujuan." },
+      { en: "mistakes", id: "kesalahan (learn from mistakes)", example: "He learns from mistakes instead of hiding.", exampleId: "Dia belajar dari kesalahan alih-alih bersembunyi." },
+      { en: "boundaries", id: "batasan (set boundaries)", example: "Set boundaries with their phones.", exampleId: "Tetapkan batasan dengan telepon mereka." },
+      { en: "conclusion", id: "kesimpulan (in conclusion)", example: "In conclusion, three thousand words are a door.", exampleId: "Kesimpulannya, tiga ribu kata adalah pintu." },
+    ],
+    questions: [
+      { q: "What must a learner take into account?", options: ["A few thousand words carry almost every conversation", "Rare words matter most", "Motivation alone is enough", "Neighbours must approve first"], answer: "A few thousand words carry almost every conversation", why: "Teks: in terms of daily life, a few thousand words carry almost every conversation." },
+      { q: "What does the farmer do with mistakes?", options: ["He learns from mistakes instead of hiding", "He hides from them", "He stops studying", "He blames his neighbours"], answer: "He learns from mistakes instead of hiding", why: "Teks: he learns from mistakes instead of hiding from them." },
+      { q: "How do such learners protect attention?", options: ["They set priorities and boundaries with phones", "They scroll all night", "They avoid feedback", "They chase noise"], answer: "They set priorities and boundaries with phones", why: "Teks: set priorities, set boundaries with their phones." },
+      { q: "What is the most important step?", options: ["The decision to take action today", "The hardest word", "A perfect accent", "A new phone"], answer: "The decision to take action today", why: "Teks: the decision to take action today and make the most of it." },
+    ],
+    summary: {
+      q: "Which summary is the most accurate?",
+      options: ["Three thousand daily words, learned through habit, feedback, and persistence, open the door to real English", "Motivation alone guarantees fluency", "Rare words should come first", "Mistakes mean a learner should stop"],
+      answer: "Three thousand daily words, learned through habit, feedback, and persistence, open the door to real English",
+      why: "Ringkasan mencakup kata harian, kebiasaan, masukan, dan ketekunan.",
+    },
+    modelSummary: "A few thousand everyday words, practised daily through habit and feedback, are enough to open real English conversation.",
+    modelSummaryId: "Beberapa ribu kata sehari-hari, dilatih harian lewat kebiasaan dan masukan, cukup membuka percakapan bahasa Inggris sungguhan.",
+  },
+
 ];
 
 // ============================ BANTUAN ============================
