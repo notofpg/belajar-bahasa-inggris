@@ -478,7 +478,7 @@ export function scenarioExercises(scenario: SpeakingScenario): Exercise[] {
     id: `sc-${scenario.id}-${i}`,
     type: "speaking" as const,
     instruction: `${scenario.title}: ucapkan kalimat ini`,
-    ajar: "Langkahnya: 1) ketuk \"Dengarkan contoh\", 2) tirukan keras-keras, 3) baru ketuk mikrofon. Kalimat dan artinya tertulis di bawah.",
+    ajar: "Ketuk \"Dengarkan contoh\", tirukan, lalu ketuk mikrofon. Kalimat + artinya ada di bawah.",
     prompt: line.en,
     sub: line.id,
     answer: line.en,

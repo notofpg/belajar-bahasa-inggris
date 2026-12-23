@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-Check, Loader2, Mic, Square, Turtle, Volume2, X,
+Check, ChevronDown, Lightbulb, Loader2, Mic, Square, Turtle, Volume2, X,
 } from "lucide-react";
-import { answerMatches, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
+import { ajarTampilTerbuka, answerMatches, kunciAjar, ringkasAjar, speechBreakdown, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
 import { GUIDE_INFO, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
@@ -75,8 +75,9 @@ export function LessonRunner({
   const [speechStarted, setSpeechStarted] = useState(false);
   // r19: bantuan terbuka, dan tulisan soal suara bila TTS tidak bunyi.
   const [dibantu, setDibantu] = useState(false);
-  // r51: kotak ajar panjang dilipat 3 baris dulu supaya soal pendek
-  // pas satu layar HP; isinya tetap bisa dibuka penuh di tempat.
+  // r52: ajaran hanya terbuka ringkas saat materinya benar-benar
+  // baru di sesi ini; soal berikutnya cukup bar petunjuk satu baris.
+  // State ini = petunjuk/detail sedang dibuka pengguna (diketuk).
   const [ajarTerbuka, setAjarTerbuka] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [teksSuara, setTeksSuara] = useState(false);
@@ -301,6 +302,45 @@ export function LessonRunner({
     || ex.type === "reading"
     || (ex.type === "translate" && ex.prompt !== ex.speakText);
 
+  // r52 pola sesi umum: ajaran terbuka ringkas hanya untuk materi
+  // yang benar-benar baru di sesi ini; selain itu bar petunjuk satu
+  // baris yang bisa diketuk. Membuka petunjuk gratis; tombol
+  // Bantuan (jawaban/contoh) tetap dicatat jujur belum bisa sendiri.
+  const ajarBaru = !exam && Boolean(ex.ajar)
+    && ajarTampilTerbuka(ex, queue.slice(0, index));
+  const ringkasanAjar = ex.ajar ? ringkasAjar(ex.ajar) : "";
+  const ajarAdaDetail = Boolean(ex.ajar && ringkasanAjar.length < ex.ajar.length);
+  const kunci = kunciAjar(ex);
+  const labelPetunjuk =
+    kunci.startsWith("rumus:") ? "Petunjuk rumusnya"
+    : kunci.startsWith("aturan:") ? "Petunjuk aturannya"
+    : kunci.startsWith("kata:") ? "Petunjuk kata ini"
+    : kunci === "cara:speaking" ? "Petunjuk cara ucap"
+    : kunci === "cara:listening" ? "Petunjuk cara dengar"
+    : kunci === "cara:builder" ? "Petunjuk cara susun"
+    : kunci === "cara:reading" ? "Petunjuk bacaan"
+    : "Petunjuk soal ini";
+  const buatTombolBantuan = (bukaPetunjuk: boolean) =>
+    feedback === null && !dibantu && !ex.tanpaBantuan && !exam ? (
+      <button
+        type="button"
+        aria-label={materiBaru ? "Lihat contoh lagi" : "Belum ingat? Lihat bantuan"}
+        onClick={() => {
+          setDibantu(true);
+          if (bukaPetunjuk) setAjarTerbuka(true);
+        }}
+        className="shrink-0 rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1.5 font-display text-[13px] font-bold text-[var(--blue-dark)]"
+      >
+        {materiBaru ? "Contoh lagi" : "Bantuan"}
+      </button>
+    ) : null;
+  const bantuanTerbuka = dibantu && feedback === null ? (
+    <p className="mt-2 rounded-xl bg-[var(--surface)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
+      {ex.explain}
+      <span className="text-[var(--dim)]"> Ini belum dihitung bisa sendiri — diulang lagi nanti supaya nempel.</span>
+    </p>
+  ) : null;
+
   return (
     <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
       {/* Header sesi */}
@@ -346,56 +386,128 @@ export function LessonRunner({
             <h2 className="break-words font-display text-[19px] font-bold leading-snug">{ex.instruction}</h2>
           )}
 
-          {!exam && ex.ajar && (
-            <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2">
-              <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">
+          {!exam && ex.ajar && ajarBaru && (
+            // Materi benar-benar baru di sesi ini: ajaran ringkas
+            // terbuka (1-3 baris), detail lengkapnya satu ketukan.
+            <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2.5">
+              <p className="flex items-center gap-1.5 font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">
+                <Lightbulb size={14} aria-hidden="true" />
                 {materiBaru ? "Pelajari dulu" : "Dulu, ingat ini"}
               </p>
-              <p className={`mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)] ${ex.ajar.length > 170 && !ajarTerbuka ? "line-clamp-3" : ""}`}>{ex.ajar}</p>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-              {ex.ajar.length > 170 && (
+              <p className="mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)]">
+                {ajarTerbuka ? ex.ajar : ringkasanAjar}
+              </p>
+              {(ajarAdaDetail || buatTombolBantuan(false)) && (
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {ajarAdaDetail && (
+                    <button
+                      type="button"
+                      aria-expanded={ajarTerbuka}
+                      aria-label={ajarTerbuka ? "Lipat ajaran" : "Baca selengkapnya"}
+                      onClick={() => setAjarTerbuka(!ajarTerbuka)}
+                      className="rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1.5 font-display text-[13px] font-bold text-[var(--blue-dark)]"
+                    >
+                      {ajarTerbuka ? "Lipat" : "Selengkapnya"}
+                    </button>
+                  )}
+                  {buatTombolBantuan(false)}
+                </div>
+              )}
+              {bantuanTerbuka}
+            </div>
+          )}
+
+          {!exam && ex.ajar && !ajarBaru && (
+            // Soal berikutnya: cukup bar petunjuk satu baris. Ketuk
+            // untuk membuka ajaran lengkapnya; Bantuan tetap satu
+            // ketuk di bar yang sama.
+            <div className="mt-2.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-expanded={ajarTerbuka}
+                  aria-label={`${labelPetunjuk}, ketuk untuk ${ajarTerbuka ? "melipat" : "membuka"}`}
                   onClick={() => setAjarTerbuka(!ajarTerbuka)}
-                  className="rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1 font-display text-[13px] font-bold text-[var(--blue-dark)]"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left"
                 >
-                  {ajarTerbuka ? "Lipat" : "Baca selengkapnya"}
+                  <Lightbulb size={17} className="shrink-0 text-[var(--blue)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-display text-[13.5px] font-bold text-[var(--dim)]">
+                    {labelPetunjuk}
+                  </span>
+                  <ChevronDown
+                    size={17}
+                    aria-hidden="true"
+                    className={`shrink-0 text-[var(--dim)] transition-transform ${ajarTerbuka ? "rotate-180" : ""}`}
+                  />
                 </button>
-              )}
-              {feedback === null && !dibantu && !ex.tanpaBantuan && (
-                <button
-                  type="button"
-                  onClick={() => setDibantu(true)}
-                  className="rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1 font-display text-[13px] font-bold text-[var(--blue-dark)]"
-                >
-                  {materiBaru ? "Lihat contoh lagi" : "Belum ingat? Lihat bantuan"}
-                </button>
-              )}
+                {buatTombolBantuan(true)}
               </div>
-              {dibantu && feedback === null && (
-                <p className="mt-2 rounded-xl bg-[var(--surface)] px-3 py-2 font-semibold leading-snug" role="status">
-                  Bantuannya: {ex.explain}
-                  {" Sekarang jawab ya. Jujur saja: soal ini belum dihitung bisa sendiri dan nanti diulang lagi supaya nempel — bukan hukuman."}
-                </p>
+              {ajarTerbuka && (
+                <div className="mt-2 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2.5">
+                  <p className="text-[14px] font-semibold leading-snug text-[var(--info-text)]">{ex.ajar}</p>
+                  {bantuanTerbuka}
+                </div>
               )}
             </div>
           )}
 
           {exam && (
-            // r25: ujian memang tanpa kartu "Dulu, ingat ini" (itu
-            // akan membocorkan jawaban), tapi layarnya tidak boleh
-            // kosong tanpa konteks. Kartu ini menjelaskan caranya
-            // dan jalan jujurnya, tanpa memberi jawaban apa pun.
-            <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2">
-              <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">Ujian · jawab dari ingatanmu</p>
-              <p className="mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)]">
-                Ini materi yang sudah kamu pelajari. Hasil dan pembahasan lengkap muncul setelah semua soal selesai.
-                {ex.type === "listening"
-                  ? " Ketuk tombol biru besar untuk mendengarnya; kalau suaranya tidak keluar, tulisannya bisa ditampilkan."
-                  : " Kalau benar-benar belum ingat, ketuk Lewati di bawah — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya dijadwalkan diulang, bukan hukuman, dan tidak mengunci belajar berikutnya."}
-              </p>
-            </div>
+            // Ujian tanpa kartu ajaran (membocorkan jawaban), tapi
+            // konteksnya tetap ada: soal pertama ringkas terbuka,
+            // soal berikutnya bar satu baris yang sama polanya.
+            index === 0 && !ajarTerbuka ? (
+              <div className="mt-2.5 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2.5">
+                <p className="flex items-center gap-1.5 font-display text-[12px] font-black uppercase tracking-wide text-[var(--blue-dark)]">
+                  <Lightbulb size={14} aria-hidden="true" />
+                  Ujian · jawab dari ingatanmu
+                </p>
+                <p className="mt-0.5 text-[14px] font-semibold leading-snug text-[var(--info-text)]">
+                  Hasil + pembahasan muncul setelah semua soal selesai.
+                  {ex.type === "listening"
+                    ? " Ketuk tombol biru untuk dengar."
+                    : " Belum ingat? Ketuk Lewati saja."}
+                </p>
+                <button
+                  type="button"
+                  aria-expanded={false}
+                  aria-label="Baca selengkapnya tentang ujian ini"
+                  onClick={() => setAjarTerbuka(true)}
+                  className="mt-1.5 rounded-full border-2 border-[var(--blue)] bg-[var(--surface)] px-3 py-1.5 font-display text-[13px] font-bold text-[var(--blue-dark)]"
+                >
+                  Selengkapnya
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5">
+                <button
+                  type="button"
+                  aria-expanded={ajarTerbuka}
+                  aria-label={`Ujian, jawab dari ingatanmu, ketuk untuk ${ajarTerbuka ? "melipat" : "membuka"}`}
+                  onClick={() => setAjarTerbuka(!ajarTerbuka)}
+                  className="flex w-full min-w-0 items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left"
+                >
+                  <Lightbulb size={17} className="shrink-0 text-[var(--blue)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-display text-[13.5px] font-bold text-[var(--dim)]">
+                    Ujian · jawab dari ingatanmu
+                  </span>
+                  <ChevronDown
+                    size={17}
+                    aria-hidden="true"
+                    className={`shrink-0 text-[var(--dim)] transition-transform ${ajarTerbuka ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {ajarTerbuka && (
+                  <div className="mt-2 rounded-2xl border-2 border-[var(--blue)] bg-[var(--info-bg)] px-3 py-2.5">
+                    <p className="text-[14px] font-semibold leading-snug text-[var(--info-text)]">
+                      Ini materi yang sudah kamu pelajari. Hasil + pembahasan lengkap muncul setelah semua soal selesai.
+                      {ex.type === "listening"
+                        ? " Ketuk tombol biru besar untuk mendengarnya; kalau suaranya tidak keluar, tulisannya bisa ditampilkan."
+                        : " Belum ingat? Ketuk Lewati — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya diulang lagi, bukan hukuman."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )
           )}
 
           {ex.type === "reading" && ex.sub && (
@@ -631,9 +743,7 @@ export function LessonRunner({
                 ))}
               </div>
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                {exam
-                  ? "Ketuk kata untuk menyusun kalimatnya."
-                  : "Ketuk kata untuk menyusun. Ketuk tombol suara kecil untuk mendengar bunyi kata itu."}
+                Ketuk kata untuk menyusun kalimatnya.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {ex.words.map((w, wi) => {
@@ -760,9 +870,8 @@ export function LessonRunner({
                     </p>
                   )}
                   {micError && <p className="text-center font-semibold text-[var(--red)]">{micError}</p>}
-                  <p className="max-w-sm text-center text-sm font-semibold text-[var(--dim)]">
-                    Dinilai dari kata yang dikenali mikrofon — bukan nilai pengucapan per bunyi (fonetik).
-                    Kamu boleh mencoba lagi sebelum menekan Periksa.
+                  <p className="text-center text-sm font-semibold text-[var(--dim)]">
+                    Dinilai dari kata yang dikenali mic. Boleh coba lagi sebelum Periksa.
                   </p>
                 </div>
               ) : (
@@ -918,7 +1027,7 @@ export function LessonRunner({
                 <p className={`font-display text-xl font-bold ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam
                     ? feedback.skipped ? "Dilewati, tidak apa-apa." : "Jawaban tercatat."
-                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.helped ? "Bagus, jujur itu hebat. Ini belum dihitung bisa sendiri — nanti diulang lagi supaya nempel." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
+                    : feedback.skipped ? "Tidak apa-apa, lanjut!" : feedback.helped ? "Bagus, jujur itu hebat. Nanti diulang lagi supaya nempel." : feedback.correct ? "Benar! Kerja bagus!" : "Belum tepat — tidak apa-apa, kita belajar dari sini."}
                 </p>
                 {exam ? (
                   <p className="font-semibold text-[var(--info-text)]">

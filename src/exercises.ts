@@ -53,6 +53,107 @@ export type Exercise = {
   tanpaBantuan?: boolean;
 };
 
+/**
+ * r52: kotak "Pelajari dulu" tidak lagi besar di SETIAP soal (keluhan
+ * pengguna di HP asli: panjang banget, makan separuh layar, teks yang
+ * sama diulang-ulang). Pola sesi umumnya sekarang:
+ * - ajaran ringkas terbuka hanya saat materinya benar-benar baru di
+ *   sesi ini: aturan/rumus pertama atau kata baru pertama kali
+ *   ditemui (cara mengerjakan tipe soal bukan materi: instruksi dan
+ *   tombolnya sudah tertulis di layar, jadi cukup petunjuk);
+ * - soal berikutnya cukup bar petunjuk satu baris yang bisa diketuk
+ *   untuk membuka ajaran lengkapnya (gratis, tidak dihitung dibantu);
+ * - soal pengulangan (recall) dan ulangan soal salah selalu bar
+ *   petunjuk, bukan diajarkan ulang panjang-panjang.
+ * Isi ajar tidak dibuang: yang berubah hanya kapan ia terbuka.
+ */
+
+/** Ringkasan ajar 1-3 baris: kalimat utuh sebisa mungkin, tanpa potong kata. */
+export function ringkasAjar(ajar: string, maks = 150): string {
+  const teks = ajar.trim().replace(/\s+/g, " ");
+  if (teks.length <= maks) return teks;
+  const kalimat = teks.split(/(?<=[.!?])\s+/).filter(Boolean);
+  let hasil = "";
+  for (const k of kalimat) {
+    const calon = hasil ? `${hasil} ${k}` : k;
+    if (calon.length > maks) break;
+    hasil = calon;
+  }
+  if (hasil) return hasil;
+  // Satu kalimat pertama saja sudah kepanjangan: potong di batas kata.
+  const potong = teks.slice(0, maks);
+  const spasi = potong.lastIndexOf(" ");
+  return `${(spasi > 40 ? potong.slice(0, spasi) : potong).trimEnd()}…`;
+}
+
+function normalAjar(teks: string): string {
+  return teks.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Identitas materi sebuah ajaran di dalam sesi. Rumus yang sama,
+ * cara mengerjakan tipe soal yang sama, dan kata yang sama dilatih
+ * berkali-kali berbagi kunci yang sama, jadi hanya kemunculan
+ * pertamanya yang diajarkan terbuka.
+ */
+export function kunciAjar(ex: Exercise): string {
+  const ajar = (ex.ajar ?? "").trim();
+  if (!ajar) return "";
+  if (ex.tag === "rumus" || /^Rumus(nya| pelajaran ini):/.test(ajar)) {
+    return `rumus:${normalAjar(ajar.split(/(?<=[.!?])\s+/)[0] ?? ajar)}`;
+  }
+  if (ajar.startsWith("Aturannya:")) {
+    return `aturan:${normalAjar(ajar.split("Bagian ___")[0] ?? ajar)}`;
+  }
+  if (ajar.startsWith("Orang Indonesia sering keliru")) {
+    return `aturan:${normalAjar(ajar)}`;
+  }
+  // Cara mengerjakan tipe soal (langkah dengar-tirukan, tombol biru,
+  // urutan susun kata, cara membaca teks): diajarkan sekali per sesi,
+  // bukan diulang di setiap soal sejenis.
+  if (
+    /^Langkahnya:/.test(ajar)
+    || /^Ketuk "Dengarkan contoh"/.test(ajar)
+    || ajar.includes("tombol biru besar")
+    || ajar.startsWith("Urutan bahasa Inggris: siapa")
+    || ajar.startsWith("Jawabannya ada di dalam teks")
+    || ajar.startsWith("Baca teks dari pelajaran")
+  ) {
+    return `cara:${ex.type}`;
+  }
+  // Kata yang sama: contoh kata pertama kali diajarkan, latihan kata
+  // itu berikutnya (isi, dengar, tulis, ucap) cukup petunjuk.
+  const kata = (ex.mistakeEn ?? "").trim();
+  if (
+    kata && kata.split(/\s+/).length <= 3
+    && (ex.tag?.startsWith("vocab") || ex.type === "vocab"
+      || (ex.type === "translate" && ex.answer.split(/\s+/).length <= 3))
+  ) {
+    return `kata:${kata.toLowerCase()}`;
+  }
+  return `ajar:${normalAjar(ajar)}`;
+}
+
+/**
+ * Apakah ajaran soal ini tampil terbuka (ringkas) di sesi ini, atau
+ * cukup bar petunjuk satu baris. `sebelumnya` = soal-soal sesi yang
+ * sudah lewat sebelum soal ini.
+ */
+export function ajarTampilTerbuka(ex: Exercise, sebelumnya: Exercise[]): boolean {
+  if (!ex.ajar || ex.recall || ex.id.endsWith("-retry")) return false;
+  const kunci = kunciAjar(ex);
+  if (!kunci) return false;
+  if (sebelumnya.some((s) => kunciAjar(s) === kunci)) return false;
+  // Yang dibuka hanya materi yang benar-benar baru: rumus, aturan,
+  // kata baru, situasi percakapan baru, dan gloss kata baru cerita.
+  // Cara mengerjakan tipe soal dan latihan kalimat biasa (isi/ketik/
+  // susun kalimat yang sudah diajarkan) cukup petunjuk satu baris.
+  return kunci.startsWith("rumus:") || kunci.startsWith("aturan:")
+    || kunci.startsWith("kata:")
+    || ex.type === "conversation" || ex.type === "grammar"
+    || ex.tag === "vocab-story";
+}
+
 /** Kecepatan suara per level: pemula lebih pelan agar jelas. */
 export function cefrRate(cefr: string): number {
   if (cefr === "A1") return 0.8;
@@ -434,7 +535,7 @@ function listeningExerciseFor(
   return {
     id, type: "listening",
     instruction: "Dengarkan suaranya, lalu pilih artinya",
-    ajar: `Nara mengucapkan ${useSentence ? "satu kalimat" : "satu kata"} bahasa Inggris dari pelajaran "${lesson.title}". Ketuk tombol biru besar, boleh berkali-kali. Kalau tidak bunyi, tulisannya ditampilkan — tidak ada layar kosong.`,
+    ajar: `Ketuk tombol biru besar untuk dengar ${useSentence ? "kalimatnya" : "katanya"}, boleh berkali-kali. Kalau tidak bunyi, tulisannya ditampilkan.`,
     prompt: "",
     sub: "Tekan tombol suara untuk mendengar",
     answer: item.id,
@@ -460,7 +561,7 @@ function builderExerciseFor(
   return {
     id, type: "builder",
     instruction: "Susun kata menjadi kalimat yang benar",
-    ajar: `Urutan bahasa Inggris: siapa atau apa dulu, baru kata kerjanya, lalu sisanya. Contoh: "I am happy" = "Saya senang". Kalimat yang kamu susun artinya "${sent.id}", dan semua katanya sudah disediakan di bawah.`,
+    ajar: `Urutan bahasa Inggris: siapa/apa, kata kerja, lalu sisanya. Contoh: "I am happy" = "Saya senang".`,
     prompt: sent.id,
     answer: sent.en,
     words: shuffled,
@@ -551,7 +652,7 @@ function speakingExerciseFor(lesson: FlatLesson, sent: Vocab, id: string): Exerc
   return {
     id, type: "speaking",
     instruction: "Ucapkan kalimat ini dengan lantang",
-    ajar: `Langkahnya: 1) ketuk "Dengarkan contoh", 2) tirukan keras-keras, 3) baru ketuk mikrofon dan ucapkan sendiri. Kalimat dan artinya tertulis di bawah, tidak perlu menghafal dulu.`,
+    ajar: `Ketuk "Dengarkan contoh", tirukan, lalu ketuk mikrofon. Kalimat + artinya ada di bawah.`,
     prompt: sent.en,
     sub: sent.id,
     answer: sent.en,
@@ -955,7 +1056,7 @@ export function teacherTestExercises(
         id: `t${out.length}`, type: "listening", tag: "ujian-dengar",
         lessonId: l.id, recall: true,
         instruction: "Dengarkan suaranya, lalu pilih artinya",
-        ajar: `Satu kalimat bahasa Inggris dari pelajaran "${l.title}" akan diucapkan. Ketuk tombol biru besar, boleh berkali-kali. Kalau tidak bunyi, tulisannya ditampilkan — tidak ada layar kosong.`,
+        ajar: `Ketuk tombol biru besar untuk dengar kalimatnya, boleh berkali-kali. Kalau tidak bunyi, tulisannya ditampilkan.`,
         prompt: "", sub: "Tekan tombol suara untuk mendengar",
         answer: x.id,
         options: optionsFor(x.id, kalimat.map((k) => k.x.id), rand),
@@ -1661,7 +1762,7 @@ function bankExerciseFor(
       // r25: ajar bawaan menulis kalimat contoh utuh persis yang
       // harus disusun — urutannya tinggal disalin.
       return { ...base, type: "builder", instruction: "Susun kata menjadi kalimat yang benar",
-        ajar: `Urutan bahasa Inggris: siapa atau apa dulu, baru kata kerjanya, lalu sisanya. Contoh: "I am happy" = "Saya senang". Kalimat yang kamu susun artinya "${exampleId}", dan semua katanya sudah disediakan di bawah.`,
+        ajar: `Urutan bahasa Inggris: siapa/apa, kata kerja, lalu sisanya. Contoh: "I am happy" = "Saya senang".`,
         prompt: exampleId, answer: example, words: shuffled, speakText: example,
         explain: `Kalimat yang benar: "${example}" = "${exampleId}".` };
     }
