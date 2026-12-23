@@ -61,6 +61,13 @@ const DICT: Record<string, string> = {
   charge: "carj",
   // Kata fungsi & sapaan
   hello: "he-lou", name: "neim", please: "pliz", thank: "thengk",
+  // Unit 1 (r58): diaudit satu-satu, aturan ejaan saja salah untuk
+  // kata-kata ini (I bukan "i", live bukan "laiv", village/country).
+  i: "ai", my: "mai", am: "em", is: "iz", are: "ar", you: "yu",
+  he: "hi", she: "syi", we: "wi", they: "dhei", hi: "hai",
+  goodbye: "gud-bai", meet: "mit", nice: "nais", very: "ve-ri",
+  fine: "fain", and: "end", live: "liv", from: "from", in: "in",
+  village: "vil-ij", city: "si-ti", country: "kan-tri", a: "e",
   thanks: "thengks", sorry: "so-ri", yes: "yes", no: "nou", what: "wot",
   where: "wer", when: "wen", why: "wai", how: "hau", who: "hu",
   this: "dhis", that: "dhet", there: "dher", here: "hir",

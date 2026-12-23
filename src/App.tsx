@@ -140,6 +140,7 @@ type FinishInfo = {
   reduced?: boolean;
   newVocab: number;
   boosted: boolean;
+  lessonId?: string;
   /** Unit baru saja tuntas: Ujian Pengulangan terbuka. */
   unitExam?: { unitId: string; title: string };
 };
@@ -533,7 +534,11 @@ export function App() {
   const quests = dailyQuests(state);
   const weak = weakestType(state);
   const doneCount = Object.keys(state.completed).length;
-  const progressPct = Math.round((doneCount / ALL_LESSONS.length) * 100);
+  // r58: SATU angka kemajuan di semua layar = pelajaran jalur kursus
+  // selesai (dasar yang sama dengan Beranda & Peta Kursus), bukan
+  // persen dari 357 pelajaran Perpustakaan yang opsional.
+  const coreNow = coreProgress(state);
+  const progressPct = coreNow.total ? Math.round((coreNow.done / coreNow.total) * 100) : 0;
 
   // ---------- sesi belajar ----------
   function startLesson(lesson: FlatLesson) {
@@ -1327,6 +1332,7 @@ export function App() {
       nextTitle: nextL?.title,
       nextLessonId: nextL?.id,
       newVocab,
+      lessonId: lesson?.id,
       boosted,
       reduced,
       unitExam: unitJustDone && lesson
@@ -1426,12 +1432,15 @@ export function App() {
       <WelcomeScreen
         character={state.playerCharacter}
         onChooseCharacter={(id) => update((s) => ({ ...s, playerCharacter: id }))}
-        onStartFromZero={() => {
-          update((s) => ({ ...s, levelChecked: true, difficulty: 0, jumpIndex: 0 }));
+        onStartFromZero={(minutes) => {
+          update((s) => ({ ...s, levelChecked: true, difficulty: 0, jumpIndex: 0, dailyMinutes: minutes }));
           setTab("home");
           setIntro(ALL_LESSONS[0] as FlatLesson);
         }}
-        onCheckLevel={(variant) => startPlacement(variant)}
+        onCheckLevel={(variant, minutes) => {
+          update((s) => ({ ...s, dailyMinutes: minutes }));
+          startPlacement(variant);
+        }}
       />
     );
   }
@@ -1732,6 +1741,16 @@ export function App() {
           onExam={(unitId) => {
             setFinish(null);
             startExam(unitId);
+          }}
+          onBackup={() => {
+            const payload = JSON.stringify(makeProgressExport(stateRef.current), null, 2);
+            const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `progres-belajar-bahasa-inggris-${todayKey()}.json`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            pushToast("Cadangan progres diunduh", "Simpan file-nya baik-baik. Nanti bisa dimuat lagi di Profil → Pengaturan.", "sparkles");
           }}
         />
       )}
@@ -2315,10 +2334,12 @@ function WelcomeScreen({
 }: {
   character: PlayerCharacterId;
   onChooseCharacter: (id: PlayerCharacterId) => void;
-  onStartFromZero: () => void;
-  onCheckLevel: (variant: "sedikit" | "bisa") => void;
+  onStartFromZero: (minutes: number) => void;
+  onCheckLevel: (variant: "sedikit" | "bisa", minutes: number) => void;
 }) {
   const [choice, setChoice] = useState<"nol" | "sedikit" | "bisa">("nol");
+  // r58: pengguna baru memilih target awal, bawaan 10 menit.
+  const [minutes, setMinutes] = useState(10);
   // Dua langkah pendek, masing-masing satu layar satu tombol utama:
   // 1) pilih karakter Kamu, 2) bahasa Inggrismu sudah sampai mana.
   const [step, setStep] = useState<1 | 2>(1);
@@ -2407,10 +2428,37 @@ function WelcomeScreen({
                 })}
               </div>
 
+              <div className="mt-3" role="group" aria-label="Target belajar per hari">
+                <p className="text-center font-display text-[15px] font-bold">
+                  Targetku per hari
+                </p>
+                <div className="mt-1.5 flex justify-center gap-1.5">
+                  {DAILY_MINUTE_CHOICES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={minutes === m}
+                      aria-label={`Target ${m} menit per hari`}
+                      onClick={() => setMinutes(m)}
+                      className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
+                        minutes === m
+                          ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+                      }`}
+                    >
+                      {m} mnt
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-center text-[13px] font-semibold text-[var(--dim)]">
+                  Sedikit tapi tiap hari. Belum tercapai tidak apa-apa, tidak ada hukuman.
+                </p>
+              </div>
+
               <button
                 type="button"
                 data-sound="primary"
-                onClick={() => (choice === "nol" ? onStartFromZero() : onCheckLevel(choice))}
+                onClick={() => (choice === "nol" ? onStartFromZero(minutes) : onCheckLevel(choice, minutes))}
                 aria-label={choice === "nol"
                   ? "Mulai dari pelajaran pertama"
                   : choice === "sedikit"
@@ -3181,7 +3229,7 @@ function CourseScreen({
                   <p className="mt-0.5 line-clamp-2 text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
                 </div>
                 <span className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-[12px] font-black">
-                  {stageDone}/{nodes.length}
+                  {stageDone}/{nodes.length} langkah tahap ini
                 </span>
               </div>
               <div
@@ -3387,8 +3435,10 @@ function LearnScreen({
         <div className="min-w-0">
           <h2 className="font-display text-[24px] font-bold leading-tight">Perpustakaan</h2>
           <p className="text-sm font-semibold text-[var(--dim)]">
-            {UNITS.length} unit · {ALL_LESSONS.length} pelajaran opsional · dari atas
-            (A1) turun ke bawah (C1), jalur utamamu tetap Peta Kursus
+            Jalur kursusmu: {coreProgress(state).done}/{coreProgress(state).total} pelajaran
+            selesai (angka yang sama dengan Beranda &amp; Peta Kursus).
+            Perpustakaan ini {UNITS.length} unit · {ALL_LESSONS.length} pelajaran
+            opsional tambahan, dari atas (A1) turun ke bawah (C1).
           </p>
         </div>
         <button
@@ -4200,7 +4250,6 @@ function TutorScreen({
   const [confirmClear, setConfirmClear] = useState(false);
   const [failedText, setFailedText] = useState("");
   const [via, setVia] = useState<"gemini" | "builtin" | "server" | null>(null);
-  const [lastLatency, setLastLatency] = useState<{ ms: number; model: string | null } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const level = cefrEstimate(state);
   const canMic = useMemo(() => recognitionSupported(), []);
@@ -4217,8 +4266,6 @@ function TutorScreen({
       }),
     onSuccess: (data, message) => {
       setVia(data.via);
-      setLastLatency(data.ok && data.latency_ms
-        ? { ms: data.latency_ms, model: data.model } : null);
       setMessages((prev) => [...prev, data.message]);
       if (data.ok) {
         setFailedText("");
@@ -4288,10 +4335,7 @@ function TutorScreen({
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--dim)]">
           Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
-          {via === "gemini" && " Memakai AI dari API key milikmu."}
-          {via === "server" && " Memakai AI bawaan website (key pemilik di server, bukan di HP-mu)."}
-          {lastLatency && ` Jawaban terakhir ${(lastLatency.ms / 1000).toFixed(1).replace(".", ",")} detik${lastLatency.model ? ` (${lastLatency.model})` : ""}.`}
-          {via === "builtin" && " Memakai koreksi pola offline di website ini — bukan AI (atur API key di Profil bila mau)."}
+          {via === "builtin" && " Mode koreksi pola di website ini (bukan AI)."}
         </p>
         {messages.length > 0 && !confirmClear && (
           <button
@@ -4575,7 +4619,7 @@ function ProfileScreen({
   const stats = [
     { label: "Total XP (progres)", value: state.xp.toLocaleString("id-ID"), icon: Zap, color: "var(--blue)" },
     { label: "Streak hari", value: `${state.streak}`, icon: Flame, color: "#ff9600" },
-    { label: "Pelajaran selesai", value: `${doneCount}/${ALL_LESSONS.length}`, icon: GraduationCap, color: "#00c2a8" },
+    { label: "Pelajaran jalur selesai", value: `${coreProgress(state).done}/${coreProgress(state).total}`, icon: GraduationCap, color: "#00c2a8" },
   ];
 
   return (
@@ -4618,7 +4662,7 @@ function ProfileScreen({
         </div>
         <h2 className="mt-1 font-display text-[22px] font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
         <p className="font-semibold text-[var(--dim)]">
-          Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% peta selesai
+          Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% jalur kursus selesai
           {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
         </p>
         <div className="mx-auto mt-3 max-w-sm">
@@ -4643,6 +4687,15 @@ function ProfileScreen({
           );
         })}
       </section>
+
+      <p className="mt-2 text-center text-[13px] font-semibold leading-snug text-[var(--dim)]">
+        Angka yang sama di Beranda, Peta Kursus, dan Perpustakaan: pelajaran
+        jalur kursus yang selesai. XP adalah poin usaha dari jawaban dan
+        latihan; streak menyala bila target menit hari ini tercapai; kata
+        baru dihitung sekali saat pertama diajarkan; review adalah materi
+        lama yang jatuh tempo untuk diulang. Perpustakaan opsional tidak
+        mengubah angka jalur ini.
+      </p>
 
       {/* Karakter Kamu: cowok/cewek, ganti kapan saja, gratis */}
       <section className="mt-5" aria-label="Karakter Kamu">
@@ -5605,7 +5658,7 @@ function LessonIntro({
 // Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.
 
 function FinishScreen({
-  info, nextStepTitle, onClose, onNext, onPractice, onExam,
+  info, nextStepTitle, onClose, onNext, onPractice, onExam, onBackup,
 }: {
   info: FinishInfo;
   /** Langkah satu pintu berikutnya — sama persis dengan Beranda. */
@@ -5614,18 +5667,24 @@ function FinishScreen({
   onNext: () => void;
   onPractice: () => void;
   onExam: (unitId: string) => void;
+  onBackup: () => void;
 }) {
   const unitExam = info.unitExam;
+  // r58: pujian hanya untuk usaha nyata dan sesuai buktinya — satu
+  // sesi belum berarti menguasai, dan yang dilewati tidak dipuji
+  // seolah dikerjakan.
   const praise =
-    info.accuracy === 100 && info.skipped > 0
-      ? "Semua yang kamu jawab benar! Yang dilewati bisa dicoba lagi nanti."
-      : info.accuracy === 100
-        ? "Sempurna! Tanpa satu pun kesalahan."
-      : info.accuracy >= 80
-        ? "Hebat! Kamu menguasai materi ini."
-        : info.accuracy >= 60
-          ? "Bagus! Sedikit lagi menuju sempurna."
-          : "Kamu sudah berusaha, itu yang terpenting. Materinya sudah dijadwalkan di Review Ingatan, menu Latihan.";
+    info.total === 0
+      ? "Sesi ini selesai. Materinya tetap dijadwalkan untuk diulang nanti."
+      : info.accuracy === 100 && info.skipped > 0
+        ? `Semua ${info.correct} soal yang kamu jawab benar. Yang dilewati bisa dicoba lagi nanti.`
+        : info.accuracy === 100
+          ? "Sempurna! Semua soal benar, tanpa dilewati."
+          : info.accuracy >= 80
+            ? `Kerja bagus — ${info.correct} dari ${info.total} soal benar.`
+            : info.accuracy >= 60
+              ? `${info.correct} dari ${info.total} soal benar. Yang masih salah akan muncul lagi di ulangan.`
+              : `Kamu menyelesaikan sesi ini (${info.correct} dari ${info.total} benar). Materinya dijadwalkan di Review Ingatan, menu Latihan, supaya nempel pelan-pelan.`;
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       <Confetti />
@@ -5651,7 +5710,7 @@ function FinishScreen({
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            +{info.xp} XP{info.boosted ? " (2x boost)" : ""} · {info.correct}/{info.total} yang dijawab benar ({info.accuracy}%)
+            +{info.xp} XP{info.boosted ? " (bonus 2×)" : ""} · {info.correct}/{info.total} yang dijawab benar ({info.accuracy}%)
             {info.skipped > 0 ? ` · ${info.skipped} dilewati` : ""} · +{info.coins} koin
             {info.newVocab > 0 ? ` · +${info.newVocab} kata baru` : ""}
           </p>
@@ -5677,7 +5736,7 @@ function FinishScreen({
                 {unitExam.unitId === "u1"
                   ? `8 tugas dengan teman baru yang belum pernah kamu temui, hasil + pembahasan di akhir.`
                   : `12 soal campuran unit ${unitExam.title}, hasil + pembahasan di akhir.`}
-                Tidak wajib dan tidak mengunci belajar — tapi bikin ingatanmu nempel lama.
+                {" "}Tidak wajib dan tidak mengunci belajar — tapi bikin ingatanmu nempel lama.
               </p>
               <button
                 type="button"
@@ -5691,11 +5750,33 @@ function FinishScreen({
             </div>
           )}
 
+          {info.lessonId === "u1l1" && (
+            <div className="mt-5 w-full rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] p-4 text-left">
+              <p className="font-display text-[16px] font-bold leading-snug">
+                Kemajuanmu tersimpan di browser/HP ini
+              </p>
+              <p className="mt-1 text-sm font-semibold leading-snug text-[var(--dim)]">
+                Kalau ganti HP atau browser dibersihkan, kemajuan bisa hilang.
+                Simpan file cadangannya sekarang, atau kapan saja di
+                Profil → Pengaturan → Cadangan Progres.
+              </p>
+              <button
+                type="button"
+                onClick={onBackup}
+                aria-label="Cadangkan progres, unduh file cadangan sekarang"
+                className="btn3d mt-3 flex h-11 w-full items-center justify-center rounded-2xl bg-[var(--blue)] px-4 font-display font-bold text-white"
+                style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+              >
+                Cadangkan Progres
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             data-sound="primary"
             onClick={onNext}
-            className={`btn3d ${unitExam ? "mt-3" : "mt-8"} flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white`}
+            className={`btn3d ${unitExam || info.lessonId === "u1l1" ? "mt-3" : "mt-8"} flex h-14 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white`}
           >
             {`Lanjut: ${nextStepTitle}`}
           </button>

@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r57";
+export const APP_VERSION = "2026.12.23-r58";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -61,8 +61,9 @@ export type GameState = {
   boost: boolean;
   dailyGoal: number;
   /** Target menit belajar aktif per hari (5/10/15/30). Api streak hari
-   *  ini menyala saat target ini tercapai. Bawaan 30 sesuai permintaan,
-   *  bisa dikecilkan satu ketukan di Beranda/Profil. */
+   *  ini menyala saat target ini tercapai. Pengguna baru memilih di
+   *  sambutan dengan bawaan 10 menit (r58); target pengguna lama
+   *  dipertahankan apa adanya, bisa diganti di Beranda/Profil. */
   dailyMinutes: number;
   sound: boolean;
   /** Musik latar (backsound) orisinal; mulai setelah ketukan pertama. */
@@ -219,7 +220,7 @@ export function defaultState(): GameState {
     freeze: 0,
     boost: false,
     dailyGoal: 30,
-    dailyMinutes: 30,
+    dailyMinutes: 10,
     sound: true,
     music: true,
     musicVolume: 35,
@@ -395,10 +396,11 @@ export function normalizeState(raw: unknown): GameState {
     freeze: clampInt(r.freeze, 0, 99, 0),
     boost: r.boost === true,
     dailyGoal: [15, 30, 50].includes(dailyGoalRaw) ? dailyGoalRaw : base.dailyGoal,
-    // Progres lama belum punya target menit: bawaan 30, streak lama utuh
-    // (hari yang sudah menyala di aturan lama tetap menyala).
-    dailyMinutes: [5, 10, 15, 30].includes(clampInt(r.dailyMinutes, 1, 600, 30))
-      ? clampInt(r.dailyMinutes, 1, 600, 30) : 30,
+    // Target menit: pilihan tersimpan selalu dipertahankan. State lama
+    // berprogres yang belum punya field ini tetap 30 seperti tampilannya
+    // dulu (streak lama utuh); pengguna yang benar-benar baru bawaan 10.
+    dailyMinutes: [5, 10, 15, 30].includes(clampInt(r.dailyMinutes, 1, 600, 0))
+      ? clampInt(r.dailyMinutes, 1, 600, 0) : hasProgress ? 30 : 10,
     sound: r.sound !== false,
     // Progres lama belum punya field musik: ikuti pengaturan suara yang
     // sudah ada (suara mati = musik ikut mati sampai dinyalakan sendiri).

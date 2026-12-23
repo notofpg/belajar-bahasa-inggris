@@ -382,11 +382,19 @@ export function VideoTutorial({
     ? VIDEO_TUTORIAL
     : VIDEO_TUTORIAL.filter((v) => v.level === level);
   const topikAda = VIDEO_TOPIK.filter((t) => selevel.some((v) => v.topik === t));
+  // r58: video pendek sebelum video 10 menit — di dalam tiap topik
+  // urut dari yang paling pendek, dan kelompok topiknya pun dibuka
+  // oleh video terpendeknya, supaya pemula tidak disambut video
+  // 10 menit duluan. Video langkah ini (fokus) tidak diubah.
+  const pendekDulu = (daftar: VideoTutorialItem[]) =>
+    [...daftar].sort((a, b) => a.detik - b.detik);
   const kelompok = fokus && fokus.length > 0
     ? [{ topik: "Video langkah ini", daftar: fokus }]
     : pilih === "semua" || !topikAda.includes(pilih as (typeof VIDEO_TOPIK)[number])
-    ? topikAda.map((t) => ({ topik: t as string, daftar: selevel.filter((v) => v.topik === t) }))
-    : [{ topik: pilih, daftar: selevel.filter((v) => v.topik === pilih) }];
+    ? topikAda
+        .map((t) => ({ topik: t as string, daftar: pendekDulu(selevel.filter((v) => v.topik === t)) }))
+        .sort((a, b) => (a.daftar[0]?.detik ?? 0) - (b.daftar[0]?.detik ?? 0))
+    : [{ topik: pilih, daftar: pendekDulu(selevel.filter((v) => v.topik === pilih)) }];
 
   return (
     <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
