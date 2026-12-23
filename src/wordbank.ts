@@ -176,7 +176,7 @@ export const BANK_WORDS_RAW: Record<string, Partial<Record<BankLevel, BankRow[]>
       ["married", "menikah / sudah menikah", "They got married two years ago.", "Mereka menikah dua tahun lalu."],
       ["visit", "mengunjungi", "We visit our grandmother every Sunday.", "Kami mengunjungi nenek setiap hari Minggu.", "visited", "visited"],
       ["grow up", "tumbuh dewasa", "I grew up in a farming family.", "Saya tumbuh di keluarga petani.", "grew up", "grown up"],
-      ["take care of", "merawat / menjaga", "She takes care of her little brother.", "Dia merawat adik laki-lakinya.", "took care of", "taken care of"],
+      ["take care of", "merawat / menjaga", "She takes care of her little brother.", "Dia merawat adik laki-lakinya.", "took care of", "have taken care of"],
       ["proud", "bangga", "My parents are proud of me.", "Orang tua saya bangga pada saya."],
       ["birthday", "ulang tahun", "My birthday is in August.", "Ulang tahun saya di bulan Agustus."],
     ],

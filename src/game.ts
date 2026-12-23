@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.23-r60";
+export const APP_VERSION = "2026.12.23-r61";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -177,6 +177,36 @@ export type GameState = {
    * tanpa field ini mulai -1 dan progresnya tidak berubah.
    */
   lastReviewGate: number;
+  /**
+   * r61: progres sesi yang sedang berjalan (soal, posisi, jawaban,
+   * umpan balik) tersimpan bersama state/XP. Keluar lalu masuk lagi
+   * melanjutkan di tempat yang sama, bukan mengulang dari soal 1.
+   * Bentuk detailnya milik LessonRunner/App; di sini disimpan sebagai
+   * data JSON tervalidasi dangkal agar tidak ada impor melingkar.
+   */
+  activeSession: ActiveSessionSnapshot | null;
+};
+
+export type ActiveSessionSnapshot = {
+  key: string;
+  title: string;
+  kind: string;
+  practiceId?: string;
+  lessonId?: string;
+  examUnitId?: string;
+  vocabWords?: { en: string; id: string }[];
+  queue: unknown[];
+  index: number;
+  records: unknown[];
+  selected: string;
+  typed: string;
+  built: number[];
+  feedback: { correct: boolean; skipped?: boolean; helped?: boolean; note?: string } | null;
+  matched: string[];
+  matchErrors: number;
+  transcript: string;
+  dibantu: boolean;
+  updatedAt: number;
 };
 
 export type ExamRecord = {
@@ -256,6 +286,7 @@ export function defaultState(): GameState {
     listenings: {},
     translations: {},
     lastReviewGate: -1,
+    activeSession: null,
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -599,6 +630,42 @@ export function normalizeState(raw: unknown): GameState {
       return out;
     })(),
     lastReviewGate: clampInt(r.lastReviewGate, -1, 1000000000, -1),
+    activeSession: (() => {
+      const a = asRecord(r.activeSession);
+      const key = asString(a.key, 120);
+      const queue = Array.isArray(a.queue) ? a.queue.slice(0, 80) : [];
+      if (!key || queue.length === 0) return null;
+      const fb = asRecord(a.feedback);
+      return {
+        key,
+        title: asString(a.title, 160),
+        kind: asString(a.kind, 30) || "practice",
+        practiceId: asString(a.practiceId, 120) || undefined,
+        lessonId: asString(a.lessonId, 60) || undefined,
+        examUnitId: asString(a.examUnitId, 60) || undefined,
+        vocabWords: (Array.isArray(a.vocabWords) ? a.vocabWords : [])
+          .map((v) => { const w = asRecord(v); return { en: asString(w.en, 80), id: asString(w.id, 120) }; })
+          .filter((w) => w.en && w.id).slice(0, 40),
+        queue,
+        index: clampInt(a.index, 0, Math.max(0, queue.length - 1), 0),
+        records: Array.isArray(a.records) ? a.records.slice(0, 80) : [],
+        selected: asString(a.selected, 600),
+        typed: asString(a.typed, 2600),
+        built: (Array.isArray(a.built) ? a.built : [])
+          .filter((v): v is number => typeof v === "number")
+          .map((v) => clampInt(v, 0, 100, 0)).slice(0, 40),
+        feedback: typeof fb.correct === "boolean"
+          ? { correct: fb.correct, skipped: fb.skipped === true,
+              helped: fb.helped === true, note: asString(fb.note, 400) || undefined }
+          : null,
+        matched: (Array.isArray(a.matched) ? a.matched : [])
+          .filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 120)).slice(0, 40),
+        matchErrors: clampInt(a.matchErrors, 0, 100, 0),
+        transcript: asString(a.transcript, 1200),
+        dibantu: a.dibantu === true,
+        updatedAt: clampInt(a.updatedAt, 0, Date.now() + 86400000, 0),
+      };
+    })(),
   };
 }
 

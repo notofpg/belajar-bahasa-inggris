@@ -7,10 +7,10 @@
 
 const DICT: Record<string, string> = {
   // Keluarga & orang
-  mother: "ma-der", father: "fa-der", brother: "bra-der", sister: "sis-ter",
-  grandmother: "gren-ma-der", grandfather: "gren-fa-der", child: "caild",
+  mother: "ma-dhe", father: "fa-dhe", brother: "bra-dhe", sister: "sis-ter",
+  grandmother: "gren-ma-dhe", grandfather: "gren-fa-dhe", child: "caild",
   children: "cil-dren", husband: "has-ben", wife: "waif", woman: "wu-men",
-  women: "wi-men", people: "pi-pel", friend: "frend", together: "tu-ge-der",
+  women: "wi-men", people: "pi-pel", friend: "frend", together: "tu-ge-dhe",
   young: "yang", daughter: "do-ter", neighbour: "nei-ber",
   // Makanan & minuman
   water: "wo-ter", bread: "bred", egg: "eg", chicken: "ci-ken", fish: "fisy",
@@ -60,7 +60,7 @@ const DICT: Record<string, string> = {
   send: "send", watch: "woc", listen: "li-sen", battery: "be-te-ri",
   charge: "carj",
   // Kata fungsi & sapaan
-  hello: "he-lou", name: "neim", please: "pliz", thank: "thengk",
+  hello: "he-lou", name: "neim", please: "pliz", thank: "thengk", now: "nau",
   // Unit 1 (r58): diaudit satu-satu, aturan ejaan saja salah untuk
   // kata-kata ini (I bukan "i", live bukan "laiv", village/country).
   i: "ai", my: "mai", am: "em", is: "iz", are: "ar", you: "yu",
@@ -232,7 +232,7 @@ function guideWord(raw: string): string {
 }
 
 /**
- * Panduan bunyi sederhana untuk satu kata/frasa, mis. "mother" -> "ma-der".
+ * Panduan bunyi sederhana untuk satu kata/frasa, mis. "mother" -> "ma-dhe".
  * Frasa dipandu kata per kata. Kembalikan "" bila tidak ada huruf.
  */
 export function pronounceGuide(en: string): string {

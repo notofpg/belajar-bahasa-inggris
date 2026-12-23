@@ -17,9 +17,25 @@ export type AnswerRecord = {
   given?: string;
 };
 
+export type LessonProgressSnapshot = {
+  queue: Exercise[];
+  index: number;
+  records: AnswerRecord[];
+  selected: string;
+  typed: string;
+  built: number[];
+  feedback: { correct: boolean; skipped?: boolean; helped?: boolean; note?: string } | null;
+  matched: string[];
+  matchErrors: number;
+  transcript: string;
+  dibantu: boolean;
+};
+
 type Props = {
   title: string;
   exercises: Exercise[];
+  initialProgress?: LessonProgressSnapshot | null;
+  onProgress?: (snapshot: LessonProgressSnapshot) => void;
   sound: boolean;
   onAnswer: (rec: AnswerRecord) => void;
   onFinish: (records: AnswerRecord[]) => void;
@@ -124,31 +140,36 @@ function BarisBicara({
 }
 
 export function LessonRunner({
-  title, exercises, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic,
+  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic,
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
-  const [queue, setQueue] = useState<Exercise[]>(exercises);
-  const [index, setIndex] = useState(0);
-  const [selected, setSelected] = useState<string>("");
-  const [typed, setTyped] = useState("");
-  const [built, setBuilt] = useState<number[]>([]);
+  // r61: bila ada progres tersimpan, sesi dibuka persis di soal dan
+  // jawaban terakhir, bukan dari awal.
+  const awal = initialProgress && initialProgress.queue.length > 0
+    ? initialProgress : null;
+  const [queue, setQueue] = useState<Exercise[]>(awal?.queue ?? exercises);
+  const [index, setIndex] = useState(awal?.index ?? 0);
+  const [selected, setSelected] = useState<string>(awal?.selected ?? "");
+  const [typed, setTyped] = useState(awal?.typed ?? "");
+  const [built, setBuilt] = useState<number[]>(awal?.built ?? []);
   const [feedback, setFeedback] = useState<null | {
     correct: boolean; skipped?: boolean; helped?: boolean; note?: string;
-  }>(null);
-  const [records, setRecords] = useState<AnswerRecord[]>([]);
+  }>(awal?.feedback ?? null);
+  const [records, setRecords] = useState<AnswerRecord[]>(awal?.records ?? []);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [shake, setShake] = useState(false);
   // match
   const [matchLeft, setMatchLeft] = useState<string>("");
-  const [matched, setMatched] = useState<string[]>([]);
-  const [matchErrors, setMatchErrors] = useState(0);
+  const [matched, setMatched] = useState<string[]>(awal?.matched ?? []);
+  const [matchErrors, setMatchErrors] = useState(awal?.matchErrors ?? 0);
   const [wrongPair, setWrongPair] = useState<string>("");
   // speaking
   const [listening, setListening] = useState(false);
-  const [transcript, setTranscript] = useState("");
+  const [transcript, setTranscript] = useState(awal?.transcript ?? "");
   const [micError, setMicError] = useState("");
   const stopRef = useRef<(() => void) | null>(null);
-  const recordedRef = useRef<Set<number>>(new Set());
+  const recordedRef = useRef<Set<number>>(new Set(
+    awal ? awal.records.map((_, i) => i) : []));
   const finishedRef = useRef(false);
   const [lastScore, setLastScore] = useState<SpeechBreakdown | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -157,7 +178,7 @@ export function LessonRunner({
   // agar pengguna tahu ketukannya diterima walau TTS perangkat telat.
   const [speechStarted, setSpeechStarted] = useState(false);
   // r19: bantuan terbuka, dan tulisan soal suara bila TTS tidak bunyi.
-  const [dibantu, setDibantu] = useState(false);
+  const [dibantu, setDibantu] = useState(awal?.dibantu ?? false);
   // r52: ajaran hanya terbuka ringkas saat materinya benar-benar
   // baru di sesi ini; soal berikutnya cukup bar petunjuk satu baris.
   // State ini = petunjuk/detail sedang dibuka pengguna (diketuk).
@@ -176,6 +197,16 @@ export function LessonRunner({
   const ex = queue[index];
   const total = queue.length;
   const isRetry = Boolean(ex?.id.endsWith("-retry"));
+  useEffect(() => {
+    onProgress?.({
+      queue, index, records, selected, typed, built, feedback,
+      matched, matchErrors, transcript, dibantu,
+    });
+    // onProgress identitasnya berubah tiap render App; snapshot
+    // dikirim saat isi sesi berubah saja.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue, index, records, selected, typed, built, feedback,
+    matched, matchErrors, transcript, dibantu]);
   const canSpeak = useMemo(() => recognitionSupported(), []);
   const hasTts = useMemo(() => ttsSupported(), []);
 
@@ -185,7 +216,12 @@ export function LessonRunner({
   // pengguna "pas baru masuk soal malah dari bawah padahal mulai
   // dari atas" — dan umpan balik soal lama ikut berkedip. Sekarang
   // frame pertama soal baru sudah bersih dan mulai dari atas.
+  const restoredFirstRef = useRef(Boolean(awal));
   useLayoutEffect(() => {
+    if (restoredFirstRef.current) {
+      restoredFirstRef.current = false;
+      return undefined;
+    }
     setSelected("");
     setTyped("");
     setBuilt([]);
@@ -296,6 +332,20 @@ export function LessonRunner({
     }
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
+      const diketik = !transcript.trim() && Boolean(typed.trim());
+      if (diketik) {
+        // r61: ketik bukan bicara. Dinilai sebagai latihan ketik,
+        // tanpa persen kelancaran/kejelasan palsu.
+        setLastScore(null);
+        const benar = ex.perkenalanSendiri === "bicara"
+          ? perkenalanSendiriMatches(spoken, "bicara")
+          : ex.openAnswerPrefixes
+            ? openAnswerMatches(spoken, ex.openAnswerPrefixes)
+            : typingAnswerVerdict(ex, spoken).correct;
+        record(benar, false, spoken,
+          "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.");
+        return;
+      }
       if (ex.perkenalanSendiri === "bicara") {
         // r56 ujian akhir Unit 1: bicara perkenalan tanpa teks
         // jadi — nama + kabar + asal/tempat tinggal sendiri.
@@ -1034,7 +1084,7 @@ export function LessonRunner({
                     autoCapitalize="sentences"
                     autoComplete="off"
                     aria-label="Ketik perkenalan dua baris dengan datamu sendiri"
-                    className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
+                    className="w-full min-w-0 scroll-mx-4 eq-card px-4 py-3 text-left text-base font-semibold outline-none focus:border-[var(--blue)]"
                   />
                 ) : (
                   <input
@@ -1046,7 +1096,7 @@ export function LessonRunner({
                     onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
                     autoCapitalize="sentences"
                     autoComplete="off"
-                    className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
+                    className="w-full min-w-0 scroll-mx-4 eq-card px-4 py-3 text-left text-base font-semibold outline-none focus:border-[var(--blue)]"
                   />
                 )}
               </label>
@@ -1124,7 +1174,7 @@ export function LessonRunner({
                 </div>
               ) : (
                 <p className="mt-4 rounded-2xl bg-[var(--surface2)] px-4 py-3 text-center font-semibold">
-                  Mikrofon tidak tersedia di browser ini. Ucapkan kalimatnya dengan lantang, lalu ketik kalimatnya di bawah untuk memeriksa.
+                  Mikrofon tidak tersedia di browser ini. Ini jadi latihan ketik: ucapkan lantang untuk dirimu, lalu ketik untuk memeriksa kalimatnya. Kelancaran bicara tidak dinilai dari ketikan.
                 </p>
               )}
               {(!canSpeak || micError) && (
@@ -1134,11 +1184,11 @@ export function LessonRunner({
                   value={typed}
                   disabled={feedback !== null}
                   onChange={(e) => setTyped(e.target.value)}
-                  placeholder="Ketik kalimatnya di sini sebagai ganti mikrofon…"
+                  placeholder="Latihan ketik: tulis kalimatnya di sini…"
                   onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
                   autoCapitalize="sentences"
                   autoComplete="off"
-                  className="w-full eq-card px-4 py-3 text-base font-semibold outline-none focus:border-[var(--blue)]"
+                  className="w-full min-w-0 scroll-mx-4 eq-card px-4 py-3 text-left text-base font-semibold outline-none focus:border-[var(--blue)]"
                 />
               </label>
               )}

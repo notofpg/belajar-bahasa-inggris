@@ -71,7 +71,7 @@ export function EvaluationCard({ session }: { session: CoachSession }) {
     { label: "Grammar", value: ev.grammar_label, note: ev.grammar_note },
     { label: "Kosakata", value: ev.vocab_label, note: ev.vocab_note },
     { label: "Struktur kalimat", value: ev.structure_label, note: ev.structure_note },
-    { label: "Kejelasan", value: ev.clarity_label, note: ev.clarity_note },
+    { label: "Kejelasan teks", value: ev.clarity_label, note: ev.clarity_note },
   ];
   return (
     <section className="border-t-2 border-[var(--border)] pt-4" aria-label="Evaluasi Qori">
@@ -81,7 +81,7 @@ export function EvaluationCard({ session }: { session: CoachSession }) {
           <h4 className="font-display text-lg font-bold leading-tight">Evaluasi Qori</h4>
           <p className="font-semibold text-[var(--dim)]">{ev.summary_id}</p>
           <p className="mt-0.5 text-xs font-bold text-[var(--dim)]">
-            Dinilai dari teks hasil pengenalan suara{session.via === "gemini" ? " oleh AI dari API key milikmu" : session.via === "server" ? " oleh AI bawaan website" : " oleh koreksi pola offline website ini (bukan AI)"}.
+            Dinilai dari teksnya saja. Bila kamu mengetik, ini latihan ketik: kelancaran dan kejelasan bicara tidak dinilai.
             Pengucapan per bunyi (fonetik) dan aksen tidak dinilai dari teks.
           </p>
         </div>
@@ -97,7 +97,7 @@ export function EvaluationCard({ session }: { session: CoachSession }) {
           </div>
         ))}
         <div className="rounded-2xl bg-[var(--surface2)] p-3">
-          <p className="font-display font-bold">Kelancaran (dari teks)</p>
+          <p className="font-display font-bold">Kelancaran teks</p>
           <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">{ev.fluency_note}</p>
         </div>
       </div>
@@ -158,12 +158,13 @@ function SpeakBox({
   placeholder: string;
 }) {
   const [recording, setRecording] = useState(false);
+  const [diketikManual, setDiketikManual] = useState(false);
   const [note, setNote] = useState("");
   const [ownAudio, setOwnAudio] = useState<string>("");
   const stopRef = useRef<(() => void) | null>(null);
   const recorderRef = useRef<{ stop: () => void } | null>(null);
   const canMic = useMemo(() => recognitionSupported(), []);
-  const breakdown = target && value.trim() ? speechBreakdown(value, target) : null;
+  const breakdown = target && value.trim() && !diketikManual ? speechBreakdown(value, target) : null;
 
   useEffect(() => () => { if (ownAudio) URL.revokeObjectURL(ownAudio); }, [ownAudio]);
 
@@ -204,8 +205,8 @@ function SpeakBox({
     setNote("");
     stopSpeaking();
     const stop = listenStream(
-      (text) => onChange(text),
-      (text) => onChange(text),
+      (text) => { setDiketikManual(false); onChange(text); },
+      (text) => { setDiketikManual(false); onChange(text); },
       (msg) => {
         setNote(msg);
         setRecording(false);
@@ -218,7 +219,7 @@ function SpeakBox({
       setRecording(true);
       void startOwnRecording();
     } else {
-      setNote("Browser/perangkat ini tidak mendukung pengenalan suara. Ketik jawabanmu di kotak ini — tetap bisa dievaluasi Qori.");
+      setNote("Mikrofon tidak didukung di sini. Ini jadi latihan ketik: Qori menilai kalimatnya, bukan kelancaran/kejelasan bicaramu.");
     }
   }
 
@@ -247,6 +248,11 @@ function SpeakBox({
               ? "Ketuk mikrofon, lalu mulai berbicara"
               : "Mikrofon tidak didukung di sini — ketik jawabanmu"}
         </p>
+        {diketikManual && value.trim() && (
+          <p className="w-full rounded-2xl bg-[var(--info-bg)] px-3.5 py-2.5 text-sm font-semibold text-[var(--info-text)]">
+            Latihan ketik: kalimatmu bisa dievaluasi, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.
+          </p>
+        )}
         {breakdown !== null && (
           <div className="w-full rounded-2xl bg-[var(--surface2)] px-3.5 py-2.5 text-sm font-semibold text-[var(--dim)]" aria-label="Rincian speaking jujur">
             <p><strong className="text-[var(--text)]">Kata dikenali {breakdown.recognized}%</strong> · Kelengkapan {breakdown.completeness}% ({breakdown.matched}/{breakdown.total} kata)</p>
@@ -279,7 +285,7 @@ function SpeakBox({
         </span>
         <textarea
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => { setDiketikManual(true); onChange(e.target.value); }}
           placeholder={placeholder}
           rows={3}
           maxLength={2000}
@@ -933,7 +939,7 @@ export function SpeakingStudio({
                     {s.evaluation && (
                       <span className="mt-1 block text-sm font-semibold">
                         Grammar {s.evaluation.grammar_label} · Kosakata {s.evaluation.vocab_label} ·
-                        Struktur {s.evaluation.structure_label} · Kejelasan {s.evaluation.clarity_label}
+                        Struktur {s.evaluation.structure_label} · Kejelasan teks {s.evaluation.clarity_label}
                       </span>
                     )}
                   </summary>

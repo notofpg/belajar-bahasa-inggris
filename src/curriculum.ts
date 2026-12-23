@@ -465,7 +465,7 @@ UNITS.push(
       },
       {
         id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",
-        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Kata panjang pakai more/most: more expensive, the most expensive.",
+        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Kata panjang pakai more/most: more expensive, the most expensive. Kata milik berdiri sendiri: yours = milikmu, his = miliknya (laki-laki), hers = miliknya (perempuan), ours = milik kami/kita, theirs = milik mereka. Jadi yours bukan untuknya.",
         examples: ex([
           ["Jakarta is bigger than my village.", "Jakarta lebih besar dari desa saya.", "Bigger + than."],
           ["This is the cheapest phone.", "Ini HP paling murah.", "The + cheapest."],
@@ -499,11 +499,11 @@ UNITS.push(
           ["Have you ever flown in a plane?", "Pernahkah kamu naik pesawat?", "\"Ever\" = pernah (dalam pertanyaan)."],
           ["She has visited three countries.", "Dia sudah mengunjungi tiga negara.", "She has + verb 3."],
         ]),
-        vocab: v([["ever", "pernah"], ["never", "tidak pernah"], ["visited", "mengunjungi (verb 3)"], ["eaten", "makan (verb 3)"], ["seen", "melihat (verb 3)"], ["experience", "pengalaman"]]),
+        vocab: v([["ever", "pernah"], ["never", "tidak pernah"], ["visited", "mengunjungi (verb 3)"], ["eaten", "makan (verb 3)"], ["seen", "melihat (verb 3; have seen = sudah melihat/pergi)"], ["experience", "pengalaman"]]),
         sentences: v([
           ["I have visited Bali twice", "Saya sudah mengunjungi Bali dua kali"],
           ["Have you ever eaten sushi", "Pernahkah kamu makan sushi"],
-          ["She has never flown before", "Dia belum pernah naik pesawat sebelumnya"],
+          ["I have seen a doctor", "Saya sudah pergi ke dokter"],
           ["We have seen that film", "Kami sudah menonton film itu"],
         ]),
         grammar: { q: "I have ___ sushi before.", options: ["eaten", "ate", "eat", "eating"], answer: "eaten", why: "Setelah have, pakai verb 3: eaten." },

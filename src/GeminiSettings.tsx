@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check, Eye, EyeOff, KeyRound, Loader2, Plug, RefreshCw, Shield,
+  Check, KeyRound, Loader2, Plug, RefreshCw, Shield,
   Sparkles, Trash2, TriangleAlert,
 } from "lucide-react";
 import { api, type ApiResponse } from "./api";
@@ -49,7 +49,6 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
   const queryClient = useQueryClient();
   const keysQuery = useQuery({ queryKey: ["gemini-keys"], queryFn: () => api.geminiList({}) });
   const [input, setInput] = useState("");
-  const [show, setShow] = useState(false);
   const [inputError, setInputError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -66,7 +65,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
     mutationFn: (key: string) => api.geminiAdd({ key }),
     onSuccess: (data) => {
       setInput("");
-      setShow(false);
+      
       refresh();
       if (data.key.status === "connected") {
         onToast(`${data.key.providerLabel} terhubung!`, `Model otomatis: ${data.key.model ?? "-"}. Key ini langsung menjadi key aktif, Qori sekarang memakai AI milikmu.`);
@@ -126,19 +125,19 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
   }
 
   return (
-    <section className="mt-4 eq-card p-4" aria-label="AI Connection, semua API key">
+    <section className="mt-4 eq-card p-4" aria-label="Kunci rahasia AI">
       <h3 className="flex items-center gap-2 font-display text-lg font-bold">
-        <Sparkles size={20} className="text-[var(--blue)]" /> AI Connection — Semua API Key
+        <Sparkles size={20} className="text-[var(--blue)]" /> Kunci rahasia AI
       </h3>
       <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
         {active
           ? active.status === "connected"
             ? `Qori memakai ${active.providerLabel} milikmu (model ${active.model ?? "otomatis"}).`
             : "Key aktifmu sedang error. Aplikasi mencoba key terhubung lainmu dan memberitahu sebab errornya; perbaiki key-nya atau hapus supaya Qori memakai AI bawaan website."
-          : "Belum ada key aktif, jadi Qori memakai AI bawaan website (key pemilik di server Vercel, dibatasi supaya kuotanya awet). Tempel API key milikmu bila ingin tanpa antre dan tanpa batas bawaan."}
+          : "Belum ada key aktif, jadi Qori memakai AI bawaan website (dibatasi supaya kuotanya awet). Tempel kunci rahasia milikmu bila ingin tanpa antre dan tanpa batas bawaan."}
       </p>
       <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-        Cukup tempel key: provider dan model terdeteksi serta diuji otomatis.
+        Cukup tempel kunci: provider dan model terdeteksi serta diuji otomatis.
         Key baru yang terhubung langsung aktif; bila gagal, Qori pindah ke key
         terhubung lainmu. Key milikmu selalu didahulukan dari AI bawaan. Key disimpan di
         localStorage Chrome ini dan tidak ikut export progres.
@@ -153,30 +152,22 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
       </div>
 
       <label className="mt-4 block">
-        <span className="font-display font-bold">API key</span>
+        <span className="font-display font-bold">Kunci rahasia AI (tersamar)</span>
         <span className="mt-1 flex gap-2">
           <span className="relative min-w-0 flex-1">
             <input
               {...FIELDS.geminiAdd.key}
-              type={show ? "text" : "password"}
+              type="password"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Tempel API key di sini"
+              placeholder="Tempel kunci rahasia di sini"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              aria-label="API key"
+              aria-label="Kunci rahasia AI, selalu tersamar"
               className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-4 py-3 pr-12 font-semibold outline-none focus:border-[var(--blue)]"
             />
-            <button
-              type="button"
-              aria-label={show ? "Sembunyikan API key" : "Tampilkan API key"}
-              onClick={() => setShow((v) => !v)}
-              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dim)]"
-            >
-              {show ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
           </span>
           <button
             type="button"

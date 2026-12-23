@@ -42,10 +42,6 @@ const ADAPTERS = ["App.tsx", "Mascot.tsx", "GeminiSettings.tsx", "api.ts", "main
 // terakhirnya koreksi pola offline (AI bawaan website sendiri berlabel
 // via "server"), jadi labelnya diganti teks jujur setiap sinkronisasi.
 const WEBSITE_TEXT_PATCHES = {
-  "SpeakingStudio.tsx": [[
-    ': " oleh AI bawaan"',
-    ': " oleh koreksi pola offline website ini (bukan AI)"',
-  ]],
   // Di Muse batas textarea datang dari skema action lewat macro SDK;
   // di website batas yang sama ditulis lokal (2600 karakter).
   "WritingStudio.tsx": [[

@@ -3468,6 +3468,12 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
     || /\b(i am|i feel) (very )?(fine|good|well|okay|ok)\b/.test(awal);
   const konteksAsal = /dari mana|asal|from/.test(prompt)
     || /\b(am|is|are) from\b/.test(awal);
+  const konteksSapaan = /halo|hai|hello|hi\b|sapa/.test(prompt)
+    || /^(hello|hi|hey)$/.test(awal);
+  const konteksMinta = /minta|boleh.*minta|can i have|some bread|roti/.test(prompt)
+    || /^can i have\b/.test(awal);
+  const diaTanpaGender = /\bdia\b/.test(prompt)
+    && !/perempuan|laki-laki|wanita|pria/.test(prompt);
   let frontier = [awal];
   for (let putaran = 0; putaran < 3; putaran++) {
     const berikut: string[] = [];
@@ -3502,6 +3508,30 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
       if (!/sopan|please|tolong/.test(prompt)) {
         tambah(kalimat.replace(/ please$/, ""));
       }
+      // Sapaan alami: Hello/Hi/Hey sama-sama benar untuk halo.
+      if (konteksSapaan && /^(hello|hi|hey)$/.test(kalimat)) {
+        tambah("hello"); tambah("hi"); tambah("hey");
+      }
+      // Minta dengan sopan: Can/Could/May I have ... please.
+      if (konteksMinta) {
+        tambah(kalimat.replace(/^can i have /, "could i have "));
+        tambah(kalimat.replace(/^can i have /, "may i have "));
+        tambah(kalimat.replace(/^could i have /, "can i have "));
+        tambah(kalimat.replace(/^may i have /, "can i have "));
+        tambah(kalimat.replace(/ some /, " "));
+        tambah(kalimat.replace(/ bread( please)?$/, " a piece of bread$1"));
+        tambah(kalimat.replace(/ a piece of bread( please)?$/, " bread$1"));
+        if (!kalimat.endsWith(" please")) tambah(`${kalimat} please`);
+      }
+      // Probably boleh sebelum/sesudah will; dia tanpa gender
+      // menerima he maupun she.
+      tambah(kalimat.replace(/^(\w+) will probably /, "$1 probably will "));
+      tambah(kalimat.replace(/^(\w+) probably will /, "$1 will probably "));
+      tambah(kalimat.replace(/^(\w+) will probably (\w+)$/, "probably $1 will $2"));
+      if (diaTanpaGender) {
+        tambah(kalimat.replace(/^she\b/, "he"));
+        tambah(kalimat.replace(/^he\b/, "she"));
+      }
       // Asal: I am from X = I come from X.
       if (konteksAsal) {
         tambah(kalimat.replace(/^i am from /, "i come from "));
@@ -3533,6 +3563,12 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         if (w === "ill") ganti("sick");
         if (w === "happy") ganti("glad");
         if (w === "glad") ganti("happy");
+        // Enak: tasty/delicious/yummy wajar untuk makanan.
+        if (["tasty", "delicious", "yummy"].includes(w)) {
+          for (const lain of ["tasty", "delicious", "yummy"]) {
+            if (lain !== w) ganti(lain);
+          }
+        }
         const sebelumBenda = i + 1 < kata.length
           && !["today", "tomorrow", "yesterday"].includes(kata[i + 1] ?? "");
         if (sebelumBenda && w === "small") ganti("little");

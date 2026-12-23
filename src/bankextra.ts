@@ -314,8 +314,8 @@ export const BANK_EXTRA_RAW: Record<string, Partial<Record<string, BankRow[]>>> 
       ["bicycle", "sepeda", "I ride a bicycle to school.", "Saya naik sepeda ke sekolah."],
       ["street", "jalan raya", "The street is busy today.", "Jalan raya ramai hari ini."],
       ["village road", "jalan desa", "The village road is narrow.", "Jalan desanya sempit."],
-      ["go home", "pulang", "We go home at five.", "Kami pulang jam lima.", "went home", "gone home"],
-      ["come here", "kemari / datang ke sini", "Come here, please.", "Kemari, tolong.", "came here", "come here"],
+      ["go home", "pulang", "We go home at five.", "Kami pulang jam lima.", "went home", "have gone home"],
+      ["come here", "kemari / datang ke sini", "Come here, please.", "Kemari, tolong.", "came here", "have come here"],
       ["turn left", "belok kiri", "Turn left at the mosque.", "Belok kiri di masjid.", "turned left", "turned left"],
     ],
     A2: [
@@ -361,17 +361,17 @@ export const BANK_EXTRA_RAW: Record<string, Partial<Record<string, BankRow[]>>> 
   kesehatan: {
     A1: [
       ["eye pain", "sakit mata", "Eye pain makes reading hard.", "Sakit mata membuat membaca sulit."],
-      ["drink water", "minum air", "Drink water when you are thirsty.", "Minum air saat kamu haus.", "drank water", "drunk water"],
+      ["drink water", "minum air", "Drink water when you are thirsty.", "Minum air saat kamu haus.", "drank water", "have drunk water"],
       ["wash hands", "mencuci tangan", "Wash hands before eating.", "Cuci tangan sebelum makan.", "washed hands", "washed hands"],
       ["good sleep", "tidur nyenyak", "Good sleep helps you learn.", "Tidur nyenyak membantumu belajar."],
       ["feel sick", "merasa sakit", "I feel sick today.", "Saya merasa sakit hari ini.", "felt sick", "felt sick"],
-      ["see a doctor", "pergi ke dokter", "See a doctor if fever continues.", "Pergi ke dokter bila demam berlanjut.", "saw a doctor", "seen a doctor"],
+      ["see a doctor", "pergi ke dokter", "See a doctor if fever continues.", "Pergi ke dokter bila demam berlanjut.", "saw a doctor", "have seen a doctor"],
       ["healthy food", "makanan sehat", "Healthy food gives energy.", "Makanan sehat memberi energi."],
     ],
     A2: [
       ["sore throat", "sakit tenggorokan", "Warm water helps a sore throat.", "Air hangat membantu sakit tenggorokan."],
       ["stomach ache", "sakit perut", "He has a stomach ache after lunch.", "Dia sakit perut setelah makan siang."],
-      ["take medicine", "minum obat", "Take medicine after meals.", "Minum obat setelah makan.", "took medicine", "taken medicine"],
+      ["take medicine", "minum obat", "Take medicine after meals.", "Minum obat setelah makan.", "took medicine", "have taken medicine"],
       ["blood pressure", "tekanan darah", "Check your blood pressure monthly.", "Periksa tekanan darahmu tiap bulan."],
       ["daily exercise", "olahraga harian", "Daily exercise keeps the heart strong.", "Olahraga harian menjaga jantung kuat."],
       ["health clinic", "klinik kesehatan", "The health clinic opens at eight.", "Klinik kesehatan buka jam delapan."],
@@ -520,8 +520,8 @@ export const BANK_EXTRA_RAW: Record<string, Partial<Record<string, BankRow[]>>> 
     ],
     A2: [
       ["play guitar", "bermain gitar", "I play guitar every evening.", "Saya bermain gitar setiap sore.", "played guitar", "played guitar"],
-      ["take photos", "mengambil foto", "Tourists take photos of the temple.", "Wisatawan mengambil foto candi.", "took photos", "taken photos"],
-      ["go fishing", "pergi memancing", "Father goes fishing on Sundays.", "Ayah pergi memancing hari Minggu.", "went fishing", "gone fishing"],
+      ["take photos", "mengambil foto", "Tourists take photos of the temple.", "Wisatawan mengambil foto candi.", "took photos", "have taken photos"],
+      ["go fishing", "pergi memancing", "Father goes fishing on Sundays.", "Ayah pergi memancing hari Minggu.", "went fishing", "have gone fishing"],
       ["ride a bicycle", "naik sepeda", "We ride a bicycle to the lake.", "Kami naik sepeda ke danau.", "rode a bicycle", "ridden a bicycle"],
       ["join a club", "bergabung dengan klub", "Join a club to meet friends.", "Bergabunglah dengan klub untuk bertemu teman.", "joined a club", "joined a club"],
       ["free time activity", "kegiatan waktu luang", "Reading is my free time activity.", "Membaca adalah kegiatan waktu luang saya."],
@@ -562,7 +562,7 @@ export const BANK_EXTRA_RAW: Record<string, Partial<Record<string, BankRow[]>>> 
     A1: [
       ["mobile phone", "telepon genggam", "My mobile phone is old but works.", "Telepon genggam saya tua tapi berfungsi."],
       ["send a message", "mengirim pesan", "Send a message to your mother.", "Kirim pesan ke ibumu.", "sent a message", "sent a message"],
-      ["take a photo", "mengambil foto", "Take a photo of the sunset.", "Ambil foto matahari terbenam.", "took a photo", "taken a photo"],
+      ["take a photo", "mengambil foto", "Take a photo of the sunset.", "Ambil foto matahari terbenam.", "took a photo", "have taken a photo"],
       ["watch video", "menonton video", "Children watch video after study.", "Anak-anak menonton video setelah belajar.", "watched video", "watched video"],
       ["charge the phone", "mengisi daya telepon", "Charge the phone before sleeping.", "Isi daya telepon sebelum tidur.", "charged the phone", "charged the phone"],
       ["good signal", "sinyal bagus", "We have good signal today.", "Sinyal kami bagus hari ini."],
