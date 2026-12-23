@@ -121,6 +121,9 @@ html { background-color: var(--bg); }
 
 body {
   overflow-x: clip;
+  /* r50: halaman pas lebar HP — tidak bisa di-zoom/digeser menyamping. */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
   font-family: var(--font-body);
   background-color: var(--bg);
   /* Titik-titik lembut seperti kertas permainan: layar terasa hidup,
@@ -219,7 +222,7 @@ body {
    baris di luar layar sampai digeser mendekat. */
 .eq-cv {
   content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
+  contain-intrinsic-size: auto 88px;
 }
 
 /* Kartu unit Perpustakaan (119 unit): tetap semua di halaman dan
