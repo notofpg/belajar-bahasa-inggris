@@ -420,7 +420,7 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
     margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .eq-home-streak { padding-top: 6px; padding-bottom: 6px; }
-  .eq-home-tile { height: 46px; }
+  .eq-home-tile { height: 48px; min-height: 48px; }
 }
 
 @container (max-height: 405px) {
@@ -430,7 +430,7 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
      utama, streak, dan pintu dua aplikasi tetap semuanya tampil. */
   .eq-home-flow, .eq-home-caption { display: none; }
   .eq-home-cta { height: 48px; margin-top: 6px; }
-  .eq-home-tile { height: 44px; }
+  .eq-home-tile { height: 46px; min-height: 46px; }
 }
 
 /* HP terpendek di dalam Muse (ruang isi sekitar 320px): keterangan
@@ -442,5 +442,5 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .eq-home-title { font-size: 19px; }
   .eq-home-cta { height: 46px; margin-top: 5px; }
   .eq-home-streak { padding-top: 4px; padding-bottom: 4px; }
-  .eq-home-tile { height: 40px; }
+  .eq-home-tile { height: 44px; min-height: 44px; }
 }

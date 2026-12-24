@@ -136,6 +136,10 @@ type FinishInfo = {
   wrong: number;
   /** Soal bicara dilewati: belum dinilai, tanpa pujian/bintang. */
   skippedSpeaking: number;
+  /** Soal bicara dijawab ketik: bintang adil, bicara belum dinilai. */
+  typedSpeaking: number;
+  /** Penyebut skor yang sama dengan persen tampil (satu sumber). */
+  scoredTotal: number;
   stars: number;
   isLesson: boolean;
   nextTitle?: string;
@@ -156,7 +160,10 @@ type ExamResultInfo = {
   cefr: string;
   score: number;
   correct: number;
+  /** Penyebut skor (soal yang dinilai). */
   total: number;
+  /** Semua soal ujian termasuk yang dilewati (satu sumber angka). */
+  totalSemua: number;
   passed: boolean;
   best: number;
   attempts: number;
@@ -1209,6 +1216,11 @@ export function App() {
     const semua = records.filter((r) => !r.retry);
     const skippedSpeaking = records.filter(
       (r) => r.skipped && !r.retry && r.exercise.type === "speaking").length;
+    // r68: soal bicara yang dijawab ketik bintang-nya adil, tetapi
+    // kemampuan bicaranya belum dinilai — hasil tidak disebut
+    // Sempurna dan tidak dihitung pelajaran sempurna.
+    const typedSpeaking = records.filter(
+      (r) => r.typedSpeaking && !r.retry && !r.skipped).length;
     // r66 keluhan pengguna di luar rumah: soal bicara yang dilewati
     // (atau dijawab dengan Ketik kali ini) tidak menghukum bintang
     // dan skor. Kemampuan bicara dinyatakan belum dinilai terpisah;
@@ -1283,6 +1295,7 @@ export function App() {
         // Dulu melewati 3 soal bicara tetap dihitung pelajaran
         // sempurna + pencapaian "tanpa salah" (skor 8/8 = 100%).
         perfectLessons: s.perfectLessons + (isLesson && accuracy === 100 && scored.length >= 5
+          && typedSpeaking === 0
           && !records.some((r) => r.skipped && !r.retry) ? 1 : 0),
       };
       if (sess.examUnitId) {
@@ -1370,6 +1383,7 @@ export function App() {
         score: accuracy,
         correct,
         total: examScored.length,
+        totalSemua: semua.length,
         passed: accuracy >= EXAM_PASS_SCORE,
         best: record.best,
         attempts: record.attempts,
@@ -1405,6 +1419,8 @@ export function App() {
       skipped: records.filter((r) => r.skipped && !r.retry).length,
       wrong: scored.filter((r) => !r.correct).length,
       skippedSpeaking,
+      typedSpeaking,
+      scoredTotal: total,
       stars,
       isLesson: Boolean(isLesson),
       nextTitle: nextL?.title,
@@ -2815,22 +2831,25 @@ function HomeScreen({
         )}
       </section>
 
-      {/* Aplikasi lain: promosi kecil satu baris, tidak bersaing
-          dengan tombol Lanjut. Progresnya terpisah. */}
-      <p className="shrink-0 text-center text-[11px] font-black uppercase tracking-wider text-[var(--dim)]">Aplikasi lain</p>
+      {/* Aplikasi lain: promosi satu baris, tidak bersaing dengan
+          tombol Lanjut. r68 aksesibilitas: target sentuh minimal
+          48px dan teks terbaca, bukan ubin 42px huruf 11px.
+          Progresnya terpisah dan itu tertulis, bukan cuma di
+          aria-label. */}
+      <p className="shrink-0 text-center text-[12px] font-black uppercase tracking-wider text-[var(--dim)]">Aplikasi lain · progres terpisah</p>
       <div className="grid shrink-0 grid-cols-2 gap-2">
         <a
           href="https://belajar-public-speaking-id.vercel.app"
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-          className="eq-home-tile eq-tile flex h-[42px] items-center gap-1.5 bg-[var(--surface)] px-2 py-1 text-left [@media(max-height:610px)]:h-[40px]"
+          className="eq-home-tile eq-tile flex min-h-[52px] items-center gap-2 bg-[var(--surface)] px-2.5 py-1.5 text-left"
           style={{ borderBottomColor: "#4338ca" }}
         >
-          <BiboAvatar size={28} />
+          <BiboAvatar size={32} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[12px] font-bold leading-tight text-[var(--text)]">Public Speaking</span>
-            <span className="block text-[11px] font-bold leading-tight text-[#4338ca]">bareng Bibo</span>
+            <span className="block whitespace-nowrap font-display text-[14px] font-bold leading-tight text-[var(--text)]">Public Speaking</span>
+            <span className="block text-[12px] font-bold leading-tight text-[#4338ca]">berani bicara bareng Bibo</span>
           </span>
         </a>
         <a
@@ -2838,13 +2857,13 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
-          className="eq-home-tile eq-tile flex h-[42px] items-center gap-1.5 bg-[var(--surface)] px-2 py-1 text-left [@media(max-height:610px)]:h-[40px]"
+          className="eq-home-tile eq-tile flex min-h-[52px] items-center gap-2 bg-[var(--surface)] px-2.5 py-1.5 text-left"
           style={{ borderBottomColor: "#6d28d9" }}
         >
-          <SakaAvatar size={28} />
+          <SakaAvatar size={32} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[12px] font-bold leading-tight text-[var(--text)]">Psikologi</span>
-            <span className="block text-[11px] font-bold leading-tight text-[#6d28d9]">bareng Saka</span>
+            <span className="block whitespace-nowrap font-display text-[14px] font-bold leading-tight text-[var(--text)]">Psikologi</span>
+            <span className="block text-[12px] font-bold leading-tight text-[#6d28d9]">kuliah psikologi bareng Saka</span>
           </span>
         </a>
       </div>
@@ -3083,6 +3102,17 @@ function CourseScreen({
         block: "center",
         behavior: smooth ? "smooth" : "auto",
       });
+      // Peta kosong total tidak boleh terjadi: sesudah mendarat,
+      // simpul saat ini wajib benar-benar terlihat di layar. Bila
+      // scroll mendarat di ruang kosong (di bawah Titik mulai atau
+      // di atas simpul terakhir), tarik kembali ke simpulnya.
+      const el = currentRef.current;
+      requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          el.scrollIntoView({ block: "center", behavior: "auto" });
+        }
+      });
     } else {
       // Peta tidak boleh mendarat di ruang kosong: bila simpul saat
       // ini tidak ketemu, kembali ke kepala peta yang berisi judul,
@@ -3117,7 +3147,7 @@ function CourseScreen({
   ];
 
   return (
-    <div className="min-w-0 overflow-x-clip py-3 pb-60">
+    <div className="min-w-0 overflow-x-clip py-3 pb-28">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
@@ -3168,8 +3198,8 @@ function CourseScreen({
           { bg: "#7c3aed", fg: "#fff", icon: <GraduationCap size={13} />, label: "Ungu = ujian tahap" },
           { bg: "var(--surface)", fg: "var(--accent-dark)", icon: <Star size={13} fill="currentColor" />, label: "Putih = terbuka" },
         ].map((l) => (
-          <span key={l.label} role="listitem" className="flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1 pl-1 pr-2.5 text-[12px] font-bold">
-            <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full" style={{ background: l.bg, color: l.fg }}>{l.icon}</span>
+          <span key={l.label} role="listitem" className="flex min-h-[36px] items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-[13px] font-bold">
+            <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: l.bg, color: l.fg }}>{l.icon}</span>
             {l.label}
           </span>
         ))}
@@ -3498,8 +3528,9 @@ function CourseScreen({
 
       {/* Satu pintu melayang r50: hanya Posisi saya + Lanjut, ramping
           dan di dalam margin layar; Perpustakaan cukup dari tab di
-          atas peta. Isi peta diberi ruang bawah besar (pb-60) supaya
-          kartu/node terakhir tidak tertutup bar ini. */}
+          atas peta. Isi peta diberi ruang bawah secukupnya (pb-28)
+          supaya kartu/node terakhir tidak tertutup bar ini, tanpa
+          menyisakan area kosong besar di bawah Titik mulai. */}
       <div
         className="pointer-events-none fixed inset-x-0 z-40"
         style={{ bottom: "calc(4.9rem + var(--eq-bottom-clearance))" }}
@@ -4360,7 +4391,7 @@ function PracticeScreen({
                 type="button"
                 aria-pressed={freeSkill === skill.id}
                 onClick={() => setFreeSkill(skill.id)}
-                className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
+                className={`min-h-[44px] rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
                   freeSkill === skill.id
                     ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                     : "border-[var(--border)] bg-[var(--surface)]"
@@ -4590,7 +4621,7 @@ function TutorScreen({
             type="button"
             aria-label="Hapus riwayat chat"
             onClick={() => setConfirmClear(true)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
           >
             <Trash2 size={20} />
           </button>
@@ -4624,7 +4655,7 @@ function TutorScreen({
       )}
 
       <details className="mt-2 border-b-2 border-[var(--border)]">
-        <summary className="flex cursor-pointer list-none items-center justify-between py-2.5 font-display font-bold [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between py-2.5 font-display font-bold [&::-webkit-details-marker]:hidden">
           Ganti mode Qori
           <span className="flex items-center gap-1 text-sm font-semibold text-[var(--dim)]">
             {TUTOR_MODES.find((m) => m.id === mode)?.label}
@@ -4640,7 +4671,7 @@ function TutorScreen({
                 aria-pressed={mode === m.id}
                 aria-label={`Mode ${m.label}: ${m.desc}`}
                 onClick={() => onModeChange(m.id)}
-                className={`rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
+                className={`min-h-[44px] rounded-full border-2 border-b-4 px-3.5 py-2 font-display text-sm font-bold ${
                   mode === m.id
                     ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                     : "border-[var(--border)] bg-[var(--surface)]"
@@ -4663,14 +4694,14 @@ function TutorScreen({
             type="button"
             onClick={() => submit(q)}
             disabled={send.isPending}
-            className="rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold"
+            className="min-h-[44px] rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-bold"
           >
             {q}
           </button>
         ))}
       </div>
 
-      <div className="mt-5 grid gap-3" aria-live="polite">
+      <div className="mt-5 grid gap-3" role="log" aria-live="polite" aria-label="Riwayat chat dengan Qori">
         {messages.length === 0 && !send.isPending && (
           <div className="py-2 text-center">
             <div className="flex items-end justify-center gap-3">
@@ -4701,7 +4732,7 @@ function TutorScreen({
                   type="button"
                   aria-label="Dengarkan balasan Qori"
                   onClick={() => speak(m.text, 0.92)}
-                  className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-[var(--blue)]"
+                  className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-sm font-bold text-[var(--blue)]"
                 >
                   <Volume2 size={15} /> Dengarkan
                 </button>
@@ -4713,7 +4744,7 @@ function TutorScreen({
                       type="button"
                       aria-label="Dengarkan kalimat yang benar"
                       onClick={() => speak(m.correction as string)}
-                      className="mt-0.5 inline-flex items-center gap-1 text-sm font-bold text-[var(--good-text)]"
+                      className="mt-0.5 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-sm font-bold text-[var(--good-text)]"
                     >
                       <Volume2 size={15} /> Dengarkan
                     </button>
@@ -6018,20 +6049,27 @@ function FinishScreen({
   // r58: pujian hanya untuk usaha nyata dan sesuai buktinya — satu
   // sesi belum berarti menguasai, dan yang dilewati tidak dipuji
   // seolah dikerjakan.
+  // r68: angka yang tampil satu sumber — penyebutnya scoredTotal,
+  // penyebut yang sama dengan persen skor. Hasil ketik tidak
+  // disebut Sempurna bila bicara belum dinilai (dilewati atau
+  // dijawab dengan Ketik kali ini).
+  const bicaraBelumDinilai = info.skippedSpeaking + info.typedSpeaking;
   const praise =
     info.skipped > info.skippedSpeaking
-      ? `${info.correct} dari ${info.total} soal benar (${info.accuracy}%). Yang dilewati belum dinilai, bukan dikuasai.`
+      ? `${info.correct} dari ${info.scoredTotal} soal yang dinilai benar (${info.accuracy}%). Yang dilewati belum dinilai, bukan dikuasai.`
       : info.total === 0
       ? "Sesi ini selesai. Materinya tetap dijadwalkan untuk diulang nanti."
-      : info.accuracy === 100 && info.skipped > 0
-        ? `Semua ${info.correct} soal yang kamu jawab benar. Yang dilewati bisa dicoba lagi nanti.`
-        : info.accuracy === 100
-          ? "Sempurna! Semua soal benar, tanpa dilewati."
-          : info.accuracy >= 80
-            ? `Kerja bagus — ${info.correct} dari ${info.total} soal benar.`
-            : info.accuracy >= 60
-              ? `${info.correct} dari ${info.total} soal benar. Yang masih salah akan muncul lagi di ulangan.`
-              : `Kamu menyelesaikan sesi ini (${info.correct} dari ${info.total} benar). Materinya dijadwalkan di Review Ingatan, menu Latihan, supaya nempel pelan-pelan.`;
+      : info.accuracy === 100 && bicaraBelumDinilai > 0
+        ? `Semua ${info.correct} soal yang kamu kerjakan benar.`
+        : info.accuracy === 100 && info.skipped > 0
+          ? `Semua ${info.correct} soal yang kamu jawab benar. Yang dilewati bisa dicoba lagi nanti.`
+          : info.accuracy === 100
+            ? "Sempurna! Semua soal benar, tanpa dilewati."
+            : info.accuracy >= 80
+              ? `Kerja bagus — ${info.correct} dari ${info.scoredTotal} soal yang dinilai benar.`
+              : info.accuracy >= 60
+                ? `${info.correct} dari ${info.scoredTotal} soal yang dinilai benar. Yang masih salah akan muncul lagi di ulangan.`
+                : `Kamu menyelesaikan sesi ini (${info.correct} dari ${info.scoredTotal} soal yang dinilai benar). Materinya dijadwalkan di Review Ingatan, menu Latihan, supaya nempel pelan-pelan.`;
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
       {info.skipped - info.skippedSpeaking === 0 && info.correct > 0 && <Confetti />}
@@ -6056,10 +6094,18 @@ function FinishScreen({
             ))}
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
-          {info.skippedSpeaking > 0 && (
+          {bicaraBelumDinilai > 0 && (
             <p className="mt-1.5 font-semibold text-[var(--dim)]">
               Kemampuan bicara belum dinilai — bintang dari soal yang
-              kamu kerjakan, termasuk ketik.
+              kamu kerjakan, termasuk ketik. Bicara bisa dibuktikan
+              kapan saja saat keadaanmu memungkinkan.
+            </p>
+          )}
+          {info.skipped > 0 && (
+            <p className="mt-1.5 text-sm font-semibold text-[var(--dim)]">
+              Dilewati atau terlewat artinya belum dinilai — bukan
+              salah dan bukan dikuasai. Materinya dijadwalkan muncul
+              lagi di Review Ingatan.
             </p>
           )}
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
@@ -6418,9 +6464,18 @@ function ExamResultScreen({
             <span className="text-2xl text-[var(--dim)]">/100</span>
           </p>
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            {info.correct} benar · {wrong.length} salah · {skipped.length} dilewati · dari {info.total} soal · +{info.xp} XP · +{info.coins} koin
+            {info.correct} benar · {wrong.length} salah · {skipped.length} dilewati · dari {info.totalSemua} soal · +{info.xp} XP · +{info.coins} koin
             {" "}· skor terbaik {info.best} · percobaan ke-{info.attempts}
           </p>
+          {skipped.length > 0 && (
+            <p className="mt-1 max-w-md text-sm font-semibold text-[var(--dim)]">
+              Dilewati atau terlewat artinya belum dinilai — bukan
+              salah dan bukan dikuasai.
+              {info.total !== info.totalSemua
+                ? ` Skor dihitung dari ${info.total} soal yang dinilai.`
+                : ""}
+            </p>
+          )}
           <p className="mt-3 max-w-md font-semibold text-[var(--dim)]">
             {stageExam
               ? info.passed

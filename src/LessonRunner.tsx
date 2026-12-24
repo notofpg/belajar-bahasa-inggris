@@ -15,6 +15,13 @@ export type AnswerRecord = {
   retry?: boolean;
   /** Jawaban yang diberikan pengguna (untuk pembahasan ujian). */
   given?: string;
+  /**
+   * r68: soal bicara dijawab dengan ketik (Ketik kali ini / mode
+   * ketik). Bintang tetap adil dari ketikannya, tetapi kemampuan
+   * bicara belum dinilai — hasil sesi tidak boleh disebut Sempurna
+   * seolah bicara sudah terbukti.
+   */
+  typedSpeaking?: boolean;
 };
 
 export type LessonProgressSnapshot = {
@@ -207,7 +214,14 @@ export function LessonRunner({
   const keyboard = useKeyboardInset();
 
   const ex = queue[index];
-  const total = queue.length;
+  // r68 progres angka satu sumber: penyebut "Soal X dari Y" dibekukan
+  // sejak sesi dibuka. Soal ulangan yang ditambah di akhir tidak
+  // lagi menggeser Y di tengah sesi (dulu 8 bisa jadi 9, 10, ...);
+  // ulangan berlabel sendiri.
+  const [totalAwal] = useState(() => (awal?.queue ?? exercises).length);
+  const total = totalAwal;
+  const jumlahUlangan = Math.max(0, queue.length - totalAwal);
+  const diUlangan = index >= totalAwal;
   const isRetry = Boolean(ex?.id.endsWith("-retry"));
   useEffect(() => {
     onProgress?.({
@@ -296,7 +310,7 @@ export function LessonRunner({
 
   function record(
     correct: boolean, skipped = false, given?: string, note?: string,
-    exerciseOverride?: Exercise,
+    exerciseOverride?: Exercise, typedSpeaking = false,
   ) {
     if (!ex) return;
     // Penjaga klik ganda: satu soal hanya tercatat sekali.
@@ -310,7 +324,7 @@ export function LessonRunner({
     const finalCorrect = helped ? false : correct;
     const rec: AnswerRecord = {
       exercise: exerciseOverride ?? ex, correct: finalCorrect, skipped,
-      retry: isRetry, given,
+      retry: isRetry, given, typedSpeaking: typedSpeaking || undefined,
     };
     setRecords((r) => [...r, rec]);
     // r63: total soal tidak menyusut diam-diam di tengah sesi
@@ -349,14 +363,25 @@ export function LessonRunner({
       record(false, true, "", "Soal bicara dimatikan di Pengaturan, jadi dilewati dan belum dinilai.");
       return;
     }
-    if (ex.type === "builder") record(answerMatches(builtSentence, ex.answer), false, builtSentence);
+    // r68 kunci benar tidak ditolak berulang: susun kata dinilai
+    // dengan varian wajar yang sama seperti ketik (another = one
+    // more, just = only, keterangan waktu di awal/akhir), bukan
+    // urutan persis kunci saja.
+    if (ex.type === "builder") {
+      const verdict = typingAnswerVerdict(ex, builtSentence);
+      record(verdict.correct || answerMatches(builtSentence, ex.answer),
+        false, builtSentence, verdict.note);
+    }
     // r54: isian satu kata menerima kalimat penuh yang benar juga.
     // r60 A3: jawaban lain yang wajar secara makna diterima juga
     // ("i am good today" untuk baik-baik saja), dengan catatan
     // pendek di umpan balik, bukan ditolak mentah-mentah.
     else if (ex.type === "typing") {
       const verdict = typingAnswerVerdict(ex, typed);
-      record(verdict.correct, false, typed.trim(), verdict.note);
+      // Soal bicara yang diubah jadi ketik sejak awal (mode Ketik
+      // saja di Pengaturan) tetap bicara yang belum dinilai.
+      record(verdict.correct, false, typed.trim(), verdict.note,
+        undefined, ex.instruction.startsWith("Latihan ketik:"));
     }
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
@@ -373,7 +398,8 @@ export function LessonRunner({
         record(benar, false, spoken,
           "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.",
           { ...ex, type: "typing" as const,
-            instruction: `Latihan ketik: ${ex.instruction}` });
+            instruction: `Latihan ketik: ${ex.instruction}` },
+          true);
         return;
       }
       if (ex.perkenalanSendiri === "bicara") {
@@ -414,7 +440,9 @@ export function LessonRunner({
   function next() {
     hentikanSuaraSoal();
     // Hearts unlimited: sesi tidak pernah berhenti karena nyawa.
-    if (index >= total - 1) {
+    // Selesai hanya sesudah soal ulangan terakhir juga dikerjakan;
+    // penyebut tampil (total) tetap angka awal sesi.
+    if (index >= queue.length - 1) {
       if (finishedRef.current) return;
       finishedRef.current = true;
       onFinish(records);
@@ -650,13 +678,15 @@ export function LessonRunner({
           <div
             className="h-4 flex-1 overflow-hidden rounded-full bg-[var(--border)]"
             role="progressbar"
-            aria-valuenow={index}
+            aria-valuenow={Math.min(index, total)}
             aria-valuemax={total}
-            aria-label={`Kemajuan pelajaran ${index} dari ${total}`}
+            aria-label={diUlangan
+              ? `Soal utama selesai, ulangan soal yang tadi belum bisa ${index - total + 1} dari ${jumlahUlangan}`
+              : `Kemajuan pelajaran ${index} dari ${total}`}
           >
             <div
               className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
-              style={{ width: `${((index + (feedback ? 1 : 0)) / total) * 100}%` }}
+              style={{ width: `${Math.min(100, ((index + (feedback ? 1 : 0)) / total) * 100)}%` }}
             />
           </div>
           {onToggleMusic && (
@@ -676,7 +706,9 @@ export function LessonRunner({
           )}
         </div>
         <p className="mx-auto w-full max-w-xl break-words px-4 text-[11px] font-bold uppercase leading-tight tracking-wide text-[var(--dim)]">
-          {title} · Soal {index + 1} dari {total}
+          {title} · {diUlangan
+            ? `Ulangan soal tadi ${index - total + 1} dari ${jumlahUlangan}`
+            : `Soal ${index + 1} dari ${total}`}
         </p>
       </div>
 
@@ -1395,7 +1427,7 @@ export function LessonRunner({
                 </p>
                 <p className={`font-semibold leading-snug ${exam || feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}>
                   {exam
-                    ? index >= total - 1
+                    ? index >= queue.length - 1
                       ? "Ketuk Selesai untuk hasil dan pembahasannya."
                       : "Hasil dan pembahasan muncul setelah semua soal selesai."
                     : ringkasUmpanBalik(ex, {
@@ -1422,7 +1454,7 @@ export function LessonRunner({
             <div className="mx-auto w-full max-w-xl px-4 pb-3">
               <button
                 type="button"
-                data-sound={index >= total - 1 ? "none" : "primary"}
+                data-sound={index >= queue.length - 1 ? "none" : "primary"}
                 onClick={next}
                 className="btn3d w-full rounded-2xl px-4 py-3 font-display text-lg font-bold uppercase tracking-wide text-white"
                 style={{
@@ -1430,7 +1462,7 @@ export function LessonRunner({
                   "--btn-shadow": "var(--accent-dark)",
                 } as React.CSSProperties}
               >
-                {index >= total - 1 ? "Selesai" : "Lanjut"}
+                {index >= queue.length - 1 ? "Selesai" : "Lanjut"}
               </button>
             </div>
           </div>

@@ -309,11 +309,23 @@ function taughtLessons(lesson: FlatLesson): FlatLesson[] {
     .slice(0, at < 0 ? lesson.unit.lessons.length : at + 1)
     .map((l) => ALL_LESSONS.find((x) => x.id === l.id) as FlatLesson);
 }
+const unitPoolCache = new Map<string, { vocab: Vocab[]; sentences: Vocab[] }>();
+function unitPool(lesson: FlatLesson): { vocab: Vocab[]; sentences: Vocab[] } {
+  const cached = unitPoolCache.get(lesson.id);
+  if (cached) return cached;
+  const lessons = taughtLessons(lesson);
+  const pool = {
+    vocab: lessons.flatMap((l) => l.vocab),
+    sentences: lessons.flatMap((l) => lessonSentences(l)),
+  };
+  unitPoolCache.set(lesson.id, pool);
+  return pool;
+}
 function unitVocab(lesson: FlatLesson): Vocab[] {
-  return taughtLessons(lesson).flatMap((l) => l.vocab);
+  return unitPool(lesson).vocab;
 }
 function unitSentences(lesson: FlatLesson): Vocab[] {
-  return taughtLessons(lesson).flatMap((l) => lessonSentences(l));
+  return unitPool(lesson).sentences;
 }
 
 // ---- r60 A2: kata yang benar-benar sudah diajarkan di satu titik ----
@@ -416,6 +428,14 @@ const KATA_INDONESIA = new Set([
   "empat", "menunggu", "nyeri", "kesehatan", "sama", "bersama",
   "sana", "enam", "bau", "lutut", "cabai", "kelapa",
   "nanas", "pepaya", "kucing", "tadi",
+  // r68: pilihan/jawaban bacaan arah Indonesia di ujian tahap
+  // bukan kata Inggris belum diajarkan.
+  "pabrik", "mempekerjakan", "dibandingkan", "lalu", "tumbuh",
+  "seharusnya", "memberitahu", "sebenarnya", "pengangguran",
+  "permintaan", "beras", "raya", "pasokan", "turun", "bersabarlah",
+  "dirimu", "kesimpulannya", "membahas", "dituturkan", "kesabaran",
+  "mencapai", "tujuanmu", "seandainya", "mobil", "jarak",
+  "memungkinkannya", "baterainya", "hampir", "habis",
 ]);
 
 function tokenInggris(text: string): string[] {
@@ -466,19 +486,15 @@ function tambahPelajaranDiajarkan(set: Set<string>, lesson: FlatLesson) {
   }
 }
 
-function tambahCheckpointKata(set: Set<string>, sebelumIndeksInti: number) {
-  for (const cp of TEACHER_CHECKPOINTS) {
-    if (cp.kind !== "kata") continue;
-    const at = CORE_PATH_IDS.indexOf(cp.atLessonId);
-    if (at < 0 || at >= sebelumIndeksInti) continue;
-    for (const w of kataFrekuensiWords(cp)) tambahKataDiajarkan(set, w.en);
-  }
-}
-
 const taughtTokenCache = new Map<string, Set<string>>();
 
 /** Kata Inggris yang sudah diajarkan sampai pelajaran ini (termasuk). */
 export function taughtTokensForLesson(lesson: FlatLesson): Set<string> {
+  const coreAt = coreIndexOfLesson(lesson);
+  // Checkpoint kata yang menempel di pelajaran ini berjalan SEBELUM
+  // pelajarannya, jadi kata ceritanya sudah diajarkan di titik ini:
+  // himpunan pelajaran jalur = himpunan sampai sesudah pelajaran itu.
+  if (coreAt >= 0) return taughtTokensUpToCore(coreAt + 1);
   const cached = taughtTokenCache.get(lesson.id);
   if (cached) return cached;
   const set = new Set<string>();
@@ -486,27 +502,39 @@ export function taughtTokensForLesson(lesson: FlatLesson): Set<string> {
     tambahKataDiajarkan(set, w);
   }
   for (const l of taughtLessons(lesson)) tambahPelajaranDiajarkan(set, l);
-  const coreAt = coreIndexOfLesson(lesson);
-  // Checkpoint kata yang menempel di pelajaran ini berjalan SEBELUM
-  // pelajarannya, jadi kata ceritanya sudah diajarkan di titik ini.
-  if (coreAt >= 0) tambahCheckpointKata(set, coreAt + 1);
   taughtTokenCache.set(lesson.id, set);
   return set;
 }
 
-/** Kata yang sudah diajarkan sebelum indeks inti tertentu. */
+/**
+ * Kata yang sudah diajarkan sebelum indeks inti tertentu.
+ * r68: dibangun inkremental dari titik sebelumnya (gerbang kata
+ * sekarang berlaku seluruh jalur, jadi himpunan ini dipakai di
+ * setiap pelajaran; membangun dari nol tiap titik membuat sesi
+ * terasa berat di HP kelas bawah).
+ */
 export function taughtTokensUpToCore(endExclusive: number): Set<string> {
   const key = `core:${endExclusive}`;
   const cached = taughtTokenCache.get(key);
   if (cached) return cached;
-  const set = new Set<string>();
-  for (const w of [...NAMA_DIAJARKAN, ...KATA_FUNGSI_DIAJARKAN]) {
-    tambahKataDiajarkan(set, w);
+  const set = endExclusive > 0
+    ? new Set(taughtTokensUpToCore(endExclusive - 1))
+    : new Set<string>();
+  if (endExclusive === 0) {
+    for (const w of [...NAMA_DIAJARKAN, ...KATA_FUNGSI_DIAJARKAN]) {
+      tambahKataDiajarkan(set, w);
+    }
+  } else {
+    const lesson = CORE_PATH[endExclusive - 1] as FlatLesson;
+    tambahPelajaranDiajarkan(set, lesson);
+    // Checkpoint kata yang menempel di pelajaran terakhir rentang
+    // ini berjalan sebelum pelajarannya.
+    for (const cp of TEACHER_CHECKPOINTS) {
+      if (cp.kind !== "kata") continue;
+      if (CORE_PATH_IDS.indexOf(cp.atLessonId) !== endExclusive - 1) continue;
+      for (const w of kataFrekuensiWords(cp)) tambahKataDiajarkan(set, w.en);
+    }
   }
-  for (const l of CORE_PATH.slice(0, endExclusive)) {
-    tambahPelajaranDiajarkan(set, l);
-  }
-  tambahCheckpointKata(set, endExclusive);
   taughtTokenCache.set(key, set);
   return set;
 }
@@ -517,31 +545,51 @@ export function unknownEnglishTokens(
   taught: ReadonlySet<string>,
   extra: readonly string[] = [],
 ): string[] {
-  const extraSet = new Set<string>();
-  for (const e of extra) tambahKataDiajarkan(extraSet, e);
+  // Himpunan ekstra yang sama (mis. kunci jawaban) dipakai berulang
+  // untuk tiap calon pengecoh; bangun sekali saja.
+  const kunciExtra = extra.join("\u0000");
+  let extraSet = extraTokenCache.get(kunciExtra);
+  if (!extraSet) {
+    extraSet = new Set<string>();
+    for (const e of extra) tambahKataDiajarkan(extraSet, e);
+    extraTokenCache.set(kunciExtra, extraSet);
+  }
   return [...new Set(tokenInggris(text).filter((token) =>
     !taught.has(token) && !extraSet.has(token) && !KATA_INDONESIA.has(token)))];
 }
 
-function tahap1(lesson: FlatLesson): boolean {
-  const at = coreIndexOfLesson(lesson);
-  return at >= 0 && at < 20;
+const extraTokenCache = new Map<string, Set<string>>();
+
+/**
+ * r68 temuan vision: gerbang kata belum diajarkan berlaku di SELURUH
+ * jalur kursus, bukan hanya Tahap 1. Di tahap berikutnya vision
+ * masih menemukan kata yang belum dibuka ikut dites sebagai
+ * pengecoh/konteks (may, since, so, him, who/which, kata absurd
+ * seperti accord/lazy). Pelajaran Perpustakaan opsional di luar
+ * jalur tetap memakai materi levelnya sendiri.
+ */
+function diJalur(lesson: FlatLesson): boolean {
+  return coreIndexOfLesson(lesson) >= 0;
 }
 
 /**
- * Pilihan jawaban Tahap 1 hanya memakai kata yang sudah diajarkan.
- * Pengecoh tulisan tangan yang memuat kata baru (doesn't, yesterday,
- * birds) dibuang dan diganti pengecoh dari materi yang sudah
- * diajarkan, supaya soal tidak menguji kata yang belum dibuka.
+ * Pilihan jawaban jalur kursus hanya memakai kata yang sudah
+ * diajarkan (r68: seluruh jalur, dulu hanya Tahap 1). Pengecoh
+ * tulisan tangan yang memuat kata baru (doesn't, yesterday, birds,
+ * may, since, accord) dibuang dan diganti pengecoh dari materi yang
+ * sudah diajarkan, supaya soal tidak menguji kata yang belum dibuka.
+ * Penggantinya dipilih selevel: panjangnya sedekat mungkin dengan
+ * kunci, jadi soal kalimat tidak diganti pengecoh satu kata dan
+ * sebaliknya.
  */
 function opsiDiajarkan(
   lesson: FlatLesson,
   options: readonly string[],
   answer: string,
   rand: () => number,
-  fallback: readonly string[],
+  fallback: readonly string[] | (() => readonly string[]),
 ): string[] {
-  if (!tahap1(lesson)) return shuffle([...options], rand);
+  if (!diJalur(lesson)) return shuffle([...options], rand);
   const taught = taughtTokensForLesson(lesson);
   const kept: string[] = [];
   for (const option of options) {
@@ -551,9 +599,17 @@ function opsiDiajarkan(
     }
   }
   if (!kept.includes(answer)) kept.unshift(answer);
-  for (const candidate of shuffle([...fallback], rand)) {
+  if (kept.length >= 4) return shuffle(kept.slice(0, 4), rand);
+  const kataKunci = answer.split(/\s+/).filter(Boolean).length;
+  const kolam = typeof fallback === "function" ? fallback() : fallback;
+  const pengganti = shuffle([...kolam], rand)
+    .sort((a, b) =>
+      Math.abs(a.split(/\s+/).filter(Boolean).length - kataKunci)
+      - Math.abs(b.split(/\s+/).filter(Boolean).length - kataKunci));
+  for (const candidate of pengganti) {
     if (kept.length >= 4) break;
     if (candidate === answer || kept.includes(candidate)) continue;
+    if (kept.some((k) => k.toLowerCase() === candidate.toLowerCase())) continue;
     if (unknownEnglishTokens(candidate, taught, [answer]).length > 0) continue;
     kept.push(candidate);
   }
@@ -576,7 +632,10 @@ function kataBantu(lesson: FlatLesson, text = ""): string {
   return `Kata bantu: ${list.map((w) => `${w.en} = ${w.id}`).join(" · ")}.`;
 }
 function petunjukKata(en: string): string {
-  const bersih = en.replace(/[^A-Za-z ]/g, "");
+  // Huruf petunjuk harus huruf pertama kata isinya sendiri (ear = e),
+  // bukan artikel/frasa di depannya (the ear bukan huruf t, apalagi c).
+  const bersih = en.replace(/[^A-Za-z ]/g, "").trim()
+    .replace(/^(a|an|the) /i, "");
   const bunyi = pronounceGuide(en);
   // Panduan bunyi yang sama persis dengan ejaannya (desk -> desk)
   // adalah jawaban tertulis, bukan petunjuk (r25/r34).
@@ -628,9 +687,19 @@ const IRREGULAR_FORMS: Map<string, string[]> = (() => {
   return map;
 })();
 
+const wordFormsCache = new Map<string, string[]>();
+
 /** Bentuk kata yang mungkin muncul di kalimat (drink -> drinks/drinking). */
 export function wordForms(en: string): string[] {
   const base = en.toLowerCase().trim();
+  const cached = wordFormsCache.get(base);
+  if (cached) return cached;
+  const hasil = wordFormsUncached(base);
+  wordFormsCache.set(base, hasil);
+  return hasil;
+}
+
+function wordFormsUncached(base: string): string[] {
   const irregular = IRREGULAR_FORMS.get(base) ?? [];
   const parts = base.split(/\s+/);
   // Frasa: kata pertama yang berubah bentuk ("taste good" ->
@@ -644,9 +713,18 @@ export function wordForms(en: string): string[] {
   }
   const forms = new Set([
     base, `${base}s`, `${base}es`, `${base}d`, `${base}ed`, `${base}ing`,
+    // r68: bentuk perbandingan kata sifat yang sudah diajarkan
+    // (fast -> faster/fastest, tall -> tallest, hard -> harder)
+    // bukan kata baru; tanpa ini gerbang kata menolak pengecoh
+    // perbandingan yang sah di pelajaran perbandingan itu sendiri.
+    `${base}er`, `${base}est`,
     ...irregular,
   ]);
-  if (base.endsWith("e")) forms.add(`${base.slice(0, -1)}ing`);
+  if (base.endsWith("e")) {
+    forms.add(`${base.slice(0, -1)}ing`);
+    forms.add(`${base}r`);
+    forms.add(`${base}st`);
+  }
   if (base.endsWith("ie")) forms.add(`${base.slice(0, -2)}ying`);
   if (base.endsWith("y")) {
     forms.add(`${base.slice(0, -1)}ies`);
@@ -667,10 +745,25 @@ export function wordForms(en: string): string[] {
   return [...forms];
 }
 
+const textTokenCache = new Map<string, { tokens: Set<string>; normal: string }>();
+
 export function textContainsWord(text: string, en: string): boolean {
+  // Teks yang sama diperiksa untuk banyak kata (cerita, cakupan
+  // bacaan): tokenisasi sekali, bukan regex per bentuk kata.
+  let entry = textTokenCache.get(text);
+  if (!entry) {
+    const normal = ` ${text.toLowerCase().replace(/[^a-z']+/g, " ")} `;
+    entry = { tokens: new Set(normal.split(" ").filter(Boolean)), normal };
+    if (textTokenCache.size >= 16) textTokenCache.clear();
+    textTokenCache.set(text, entry);
+  }
   const lower = text.toLowerCase();
-  if (wordForms(en).some((form) =>
-    new RegExp(`(^|[^a-z])${escapeRegExp(form)}([^a-z]|$)`).test(lower))) {
+  if (wordForms(en).some((raw) => {
+    const form = raw.replace(/[^a-z']+/g, " ").trim();
+    return form.includes(" ")
+      ? entry.normal.includes(` ${form} `)
+      : entry.tokens.has(form);
+  })) {
     return true;
   }
   // Phrasal verb bisa dipisah objek: "cheer up" -> "cheer you up".
@@ -737,7 +830,7 @@ function vocabContextForUncached(lesson: FlatLesson, word: Vocab): VocabContext 
   // "Vegetables are cheap today" sebelum vegetables diajarkan, atau
   // "Come to my house tomorrow" sebelum tomorrow, tidak dipakai;
   // soal jatuh ke arti kata saja daripada kalimat asing.
-  const strict = tahap1(lesson)
+  const strict = diJalur(lesson)
     || (coreIndexOfLesson(lesson) < 0 && lesson.unit.cefr === "A1");
   const taught = strict ? taughtTokensForLesson(lesson) : null;
   const konteksAman = (example: string) =>
@@ -1120,7 +1213,7 @@ function grammarExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
     ajar: `Aturannya: ${lesson.grammar.why} Bagian ___ di kalimat bawah diisi satu kata dari pilihan.`,
     prompt: lesson.grammar.q,
     answer: lesson.grammar.answer,
-    options: opsiDiajarkan(lesson, lesson.grammar.options, lesson.grammar.answer, rand, unitVocab(lesson).map((w) => w.en)),
+    options: opsiDiajarkan(lesson, lesson.grammar.options, lesson.grammar.answer, rand, () => [...unitVocab(lesson).map((w) => w.en), ...unitSentences(lesson).map((x) => x.en)]),
     speakRate: cefrRate(lesson.unit.cefr),
     explain: lesson.grammar.why,
     mistakeEn: lesson.grammar.q.replace("___", lesson.grammar.answer),
@@ -1141,7 +1234,7 @@ function dialogueExerciseFor(lesson: FlatLesson, rand: () => number, id: string)
     sub: lesson.dialogue.lineId,
     speaker: lesson.dialogue.speaker,
     answer: lesson.dialogue.answer,
-    options: opsiDiajarkan(lesson, lesson.dialogue.options, lesson.dialogue.answer, rand, unitSentences(lesson).map((x) => x.en)),
+    options: opsiDiajarkan(lesson, lesson.dialogue.options, lesson.dialogue.answer, rand, () => unitSentences(lesson).map((x) => x.en)),
     speakText: lesson.dialogue.line, speakRate: cefrRate(lesson.unit.cefr),
     explain: lesson.dialogue.why,
     mistakeEn: lesson.dialogue.line,
@@ -1158,7 +1251,7 @@ function readingExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
     prompt: lesson.reading.q,
     sub: lesson.reading.text,
     answer: lesson.reading.answer,
-    options: opsiDiajarkan(lesson, lesson.reading.options, lesson.reading.answer, rand, unitSentences(lesson).map((x) => x.en)),
+    options: opsiDiajarkan(lesson, lesson.reading.options, lesson.reading.answer, rand, () => unitSentences(lesson).map((x) => x.en)),
     speakText: lesson.reading.text, speakRate: cefrRate(lesson.unit.cefr),
     explain: `Jawaban yang benar: "${lesson.reading.answer}".`,
     mistakeEn: `${lesson.reading.text} — ${lesson.reading.q}`,
@@ -1235,9 +1328,10 @@ function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: str
   if (!at) return null;
   const item = (INDONESIAN_ERRORS[at[0]] ?? [])[at[1]];
   if (!item) return null;
-  // r60 A2: koreksi Tahap 1 tidak boleh memakai kata yang belum
-  // diajarkan di titik itu (dulu She goes to school di u3l1).
-  if (tahap1(lesson)) {
+  // r60 A2 + r68: koreksi di jalur kursus tidak boleh memakai kata
+  // yang belum diajarkan di titik itu (dulu She goes to school di
+  // u3l1, him di u8l3 sebelum kata ganti objek diajarkan).
+  if (diJalur(lesson)) {
     const taught = taughtTokensForLesson(lesson);
     if (unknownEnglishTokens(`${item.wrong} ${item.right}`, taught).length > 0) {
       return null;
@@ -1282,7 +1376,7 @@ function rumusBuatExercise(
 ): Exercise {
   // r60 A2: target buat kalimat Tahap 1 hanya memakai kata yang
   // sudah diajarkan (dulu "She eats bread" sebelum bread dibuka).
-  const buatAman = tahap1(lesson)
+  const buatAman = diJalur(lesson)
     ? r.buat.filter((b) =>
       unknownEnglishTokens(b.en, taughtTokensForLesson(lesson)).length === 0)
     : r.buat;
@@ -1344,12 +1438,12 @@ export function teacherTestExercises(
   };
   const rumusList = shuffle(
     RUMUS.filter((r) => lessons.some((l) => l.id === r.lessonId))
-      // r60 A2: ulangan/ujian Tahap 1 hanya menguji rumus yang
-      // kata targetnya sudah diajarkan sampai akhir rentang.
-      .filter((r) => to > 20
-        || (unknownEnglishTokens(r.isian.en, taughtTokensUpToCore(to)).length === 0
-          && r.buat.some((b) =>
-            unknownEnglishTokens(b.en, taughtTokensUpToCore(to)).length === 0))),
+      // r60 A2 + r68: ulangan/ujian semua tahap hanya menguji rumus
+      // yang kata targetnya sudah diajarkan sampai akhir rentang.
+      .filter((r) =>
+        unknownEnglishTokens(r.isian.en, taughtTokensUpToCore(to)).length === 0
+        && r.buat.some((b) =>
+          unknownEnglishTokens(b.en, taughtTokensUpToCore(to)).length === 0)),
     rand);
   const lessonOf = (r: Rumus) =>
     lessons.find((l) => l.id === r.lessonId) ?? (lessons[0] as FlatLesson);
@@ -1609,12 +1703,12 @@ export function kataFrekuensiExercises(
   const glossLengkap = kataLain
     ? `${gloss}. Kata lain di cerita ini: ${kataLain}`
     : gloss;
-  // r60 A2: pengecoh cerita Tahap 1 hanya memakai kata yang sudah
-  // diajarkan sebelum checkpoint ini atau yang muncul di cerita
-  // yang baru dibaca di awal sesi yang sama.
+  // r60 A2 + r68: pengecoh cerita di semua tahap hanya memakai kata
+  // yang sudah diajarkan sebelum checkpoint ini atau yang muncul di
+  // cerita yang baru dibaca di awal sesi yang sama.
   const atCore = CORE_PATH_IDS.indexOf(cp.atLessonId);
   const taughtCerita = new Set<string>();
-  if (atCore >= 0 && atCore < 20) {
+  if (atCore >= 0) {
     for (const w of taughtTokensUpToCore(atCore)) taughtCerita.add(w);
     for (const [en] of cerita.sentences) tambahKataDiajarkan(taughtCerita, en);
     for (const w of words) tambahKataDiajarkan(taughtCerita, w.en);
@@ -1647,8 +1741,10 @@ export function kataFrekuensiExercises(
   const baca: Exercise = {
     id: "k-baca", type: "reading", tag: "vocab-story",
     lessonId: cp.atLessonId, cefr: level,
-    instruction: `Baca cerita pendeknya: ${cerita.title}`,
-    ajar: `Delapan kata baru hidup di dalam cerita ini, bukan daftar hafalan: ${glossLengkap}. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu jawab pertanyaannya. Sesudah ini kata yang sama kamu tirukan, tulis, dan ucapkan.`,
+    // r68 ajar dulu judul dan kata: judul Inggris tidak lagi tampil
+    // tanpa arti, dan instruksi menyebut urutan kerjanya jelas.
+    instruction: `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}" (${cerita.titleId})`,
+    ajar: `Judulnya "${cerita.title}" artinya "${cerita.titleId}". Delapan kata baru hidup di dalam cerita ini, bukan daftar hafalan: ${glossLengkap}. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
     prompt: cerita.question,
     sub: cerita.sentences.map(([en]) => en).join(" "),
     answer: cerita.answer,
@@ -1718,15 +1814,27 @@ export function kataFrekuensiExercises(
 
   const convWord = words.find((w) =>
     textContainsWord(cerita.conversation.answer, w.en)) ?? (words[0] as BankWord);
+  // r68 pengecoh jelas selevel: pengecoh lama banyak yang absurd
+  // ("Only last night is tired.", "The client is employment.") —
+  // kalimat rusak tidak mengajar apa-apa dan jawaban benar jadi
+  // ketebak dari bentuknya saja. Pengecoh sekarang kalimat cerita
+  // itu sendiri: bahasa Inggris yang benar, level dan kata yang
+  // sama persis dengan yang baru diajarkan, tapi bukan balasan yang
+  // cocok untuk ucapan lawan bicara.
+  const pengecohCerita = shuffle(
+    cerita.sentences.map(([en]) => en).filter((en) =>
+      en !== cerita.conversation.answer && en !== cerita.conversation.line),
+    rand,
+  ).slice(0, 2);
   const percakapan: Exercise = {
     id: "k-ngobrol", type: "conversation", tag: "vocab-conversation",
     lessonId: cp.atLessonId, cefr: level, speaker: "friend",
-    instruction: "Ngobrol: pilih balasan yang memakai kata barumu",
-    ajar: `Kata baru dipakai ngobrol sungguhan, bukan cuma diingat. ${cerita.conversation.why}`,
+    instruction: "Ngobrol: pilih balasan yang paling cocok untuk ucapan ini",
+    ajar: `Kata baru dipakai ngobrol sungguhan, bukan cuma diingat. Baca ucapan lawan bicaramu, lalu pilih balasan yang nyambung. ${cerita.conversation.why}`,
     prompt: cerita.conversation.line,
     answer: cerita.conversation.answer,
     options: opsiCerita(
-      [cerita.conversation.answer, ...cerita.conversation.wrong],
+      [cerita.conversation.answer, ...pengecohCerita],
       cerita.conversation.answer),
     speakText: cerita.conversation.line, speakRate: rate,
     explain: cerita.conversation.why,
@@ -3691,6 +3799,22 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
       tambah(kalimat.replace(/\bi would like to\b/g, "i want to"));
       tambah(kalimat.replace(/\bwall clock\b/g, "clock"));
       tambah(kalimat.replace(/\bclock\b/g, "wall clock"));
+      // Ejaan Amerika/Inggris sama-sama benar: gray = grey.
+      tambah(kalimat.replace(/\bgrey\b/g, "gray"));
+      tambah(kalimat.replace(/\bgray\b/g, "grey"));
+      tambah(kalimat.replace(/\bcolour\b/g, "color"));
+      tambah(kalimat.replace(/\bcolor\b/g, "colour"));
+      // Ke dokter: see a doctor = go to the doctor = go to doctor.
+      // Inti frasanya saja juga diterima, seperti have another cup.
+      tambah(kalimat.replace(/\bsee a doctor\b/g, "go to the doctor"));
+      tambah(kalimat.replace(/\bsee a doctor\b/g, "go to doctor"));
+      tambah(kalimat.replace(/\bgo to (the )?doctor\b/g, "see a doctor"));
+      tambah(kalimat.replace(/\bvisit (a |the )?doctor\b/g, "go to doctor"));
+      if (/\b(see a doctor|go to (the )?doctor|visit (a |the )?doctor)\b/.test(kalimat)) {
+        tambah("go to doctor");
+        tambah("go to the doctor");
+        tambah("see a doctor");
+      }
       tambah(kalimat.replace(/\bgrandmother\b/g, "grandma"));
       tambah(kalimat.replace(/\bgrandma\b/g, "grandmother"));
       tambah(kalimat.replace(/\bsing a song\b/g, "sing songs"));
@@ -3719,7 +3843,20 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         tambah(kalimat.replace(/ some bread( please)?$/, " a piece of bread$1"));
         tambah(kalimat.replace(/ some bread( please)?$/, " a loaf of bread$1"));
         if (!kalimat.endsWith(" please")) tambah(`${kalimat} please`);
+        // r68 temuan vision: "have another cup" disalahkan padahal
+        // wajar. Inti permintaannya boleh ditulis tanpa "Can I" di
+        // depan (isian/ketik pendek), dan isi cangkirnya boleh
+        // disebut atau tidak: another cup = another cup of tea.
+        tambah(kalimat.replace(/^(can|could|may) i /, ""));
+        tambah(kalimat.replace(/\b(cup|glass) of (tea|coffee|water)\b/g, "$1"));
+        // Secangkir lagi di warung wajar disebut isinya sekalian.
+        tambah(kalimat.replace(/\bcup\b(?! of)/g, "cup of tea"));
+        tambah(kalimat.replace(/\bcup\b(?! of)/g, "cup of coffee"));
       }
+      // r68: another = one more di depan kata benda (another cup =
+      // one more cup, judul cerita "One More Cup" itu sendiri).
+      tambah(kalimat.replace(/\banother (?=\w)/g, "one more "));
+      tambah(kalimat.replace(/\bone more (?=\w)/g, "another "));
       // Pulang: went home = came home sama-sama wajar; earlier
       // boleh ikut bila soal menyebut lebih awal.
       if (konteksPulang) {
@@ -3813,6 +3950,34 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         if (konteksGigi && w === "hurt") ganti("hurts");
         if (konteksSore && w === "afternoon") ganti("evening");
         if (konteksSore && w === "evening") ganti("afternoon");
+        // r68 temuan vision: "just" ditolak maunya "only" padahal
+        // keduanya berarti hanya di posisi ini (only five minutes =
+        // just five minutes, I only want tea = I just want tea).
+        // Penjaganya: bukan "the only ..." (satu-satunya, kata
+        // sifat) dan bukan "have/has just + verb 3" (baru saja:
+        // I have just finished tidak boleh jadi only finished).
+        const sebelum = kata[i - 1] ?? "";
+        const sesudah = kata[i + 1] ?? "";
+        const angkaAtauJumlah = /^(one|two|three|four|five|six|seven|eight|nine|ten|a|an|some|few|little|\d+)$/
+          .test(sesudah);
+        if (w === "only"
+          && !["the", "a", "an", "my", "your", "his", "her", "our", "their"]
+            .includes(sebelum)
+          && sesudah !== "") {
+          ganti("just");
+        }
+        const sesudahLampau = /(ed|en)$/.test(sesudah)
+          || ["went", "came", "ate", "saw", "took", "gave", "bought",
+            "thought", "brought", "left", "met", "spoke", "wrote",
+            "read", "began", "drank", "slept", "woke", "got", "made",
+            "said", "told", "found", "lost", "knew", "grew"].includes(sesudah);
+        if (w === "just"
+          && !( ["have", "has", "had"].includes(sebelum)
+            && !angkaAtauJumlah )
+          && !sesudahLampau
+          && sesudah !== "") {
+          ganti("only");
+        }
       });
     }
     frontier = berikut;

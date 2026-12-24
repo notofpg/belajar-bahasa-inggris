@@ -406,7 +406,7 @@ UNITS.push(
       },
       {
         id: "u6l3", title: "Bisa & Harus", goal: "Can, must, dan should",
-        explain: "\"Can\" = bisa: I can swim. \"Must\" = harus (wajib): You must wear a helmet. \"Should\" = sebaiknya (saran): You should rest. Setelah ketiganya, verb 1 tanpa to.",
+        explain: "\"Can\" = bisa: I can swim. \"Must\" = harus (wajib): You must wear a helmet. \"Should\" = sebaiknya (saran): You should rest. \"May\" = boleh, untuk minta izin sopan: May I sit here? Setelah keempatnya, verb 1 tanpa to.",
         examples: ex([
           ["I can speak a little English.", "Saya bisa bicara sedikit bahasa Inggris.", "\"A little\" = sedikit."],
           ["You must stop here.", "Kamu harus berhenti di sini.", "Must untuk aturan wajib."],
@@ -465,7 +465,7 @@ UNITS.push(
       },
       {
         id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",
-        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Kata panjang pakai more/most: more expensive, the most expensive. Kata milik berdiri sendiri: yours = milikmu, his = miliknya (laki-laki), hers = miliknya (perempuan), ours = milik kami/kita, theirs = milik mereka. Jadi yours bukan untuknya.",
+        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Contoh kata dasarnya: \"fast\" = cepat, \"faster\" = lebih cepat, \"the fastest\" = paling cepat; \"tall\" = tinggi, \"the tallest\" = paling tinggi. Kata panjang pakai more/most: more expensive, the most expensive. Kata milik berdiri sendiri: yours = milikmu, his = miliknya (laki-laki), hers = miliknya (perempuan), ours = milik kami/kita, theirs = milik mereka. Jadi yours bukan untuknya. Kata ganti objek sesudah verb: \"me\" = saya, \"him\" = dia laki-laki, \"her\" = dia perempuan, \"us\" = kami/kita, \"them\" = mereka, misalnya I saw him yesterday (saya melihat dia kemarin).",
         examples: ex([
           ["Jakarta is bigger than my village.", "Jakarta lebih besar dari desa saya.", "Bigger + than."],
           ["This is the cheapest phone.", "Ini HP paling murah.", "The + cheapest."],
@@ -884,7 +884,7 @@ UNITS.push(
       },
       {
         id: "u14l3", title: "Ujian Akhir: Mahir!", goal: "Menggabungkan semua kemampuanmu",
-        explain: "Di level C1 kamu bisa: berargumen dengan bukti, memahami nuansa dan idiom, menulis formal, dan berbicara spontan. Kuncinya tetap sama seperti hari pertama: sedikit demi sedikit, setiap hari. Kamu sudah jauh dari titik awal!",
+        explain: "Di level C1 kamu bisa: berargumen dengan bukti, memahami nuansa dan idiom, menulis formal, dan berbicara spontan. Satu kata untuk bacaan terakhir: \"learner\" = orang yang belajar, jamaknya \"learners\". Kuncinya tetap sama seperti hari pertama: sedikit demi sedikit, setiap hari. Kamu sudah jauh dari titik awal!",
         examples: ex([
           ["Despite the challenges, she succeeded.", "Meskipun ada tantangan, dia berhasil.", "\"Despite\" + kata benda."],
           ["The more you practice, the better you become.", "Semakin banyak berlatih, semakin baik kamu.", "Pola the more... the better..."],
@@ -1018,7 +1018,7 @@ UNITS.push(
       },
       {
         id: "u16l3", title: "Menginap & Bertanya Tempat", goal: "Check-in penginapan dan bertanya fasilitas",
-        explain: "Di penginapan: \"I have a reservation\" (saya sudah pesan), \"Do you have a room for tonight?\" (ada kamar untuk malam ini?). Kata reservation = pemesanan, tonight = malam ini.",
+        explain: "Di penginapan: \"I have a reservation\" (saya sudah pesan), \"Do you have a room for tonight?\" (ada kamar untuk malam ini?). Kata reservation = pemesanan, tonight = malam ini. Lama menginap memakai \"for\" + lama waktu: for two nights (selama dua malam). Beda dengan \"since\" + titik awal: since Monday (sejak Senin).",
         examples: ex([
           ["I have a reservation for tonight.", "Saya sudah pesan untuk malam ini.", "Kalimat check-in."],
           ["Do you have a room with a bathroom?", "Ada kamar dengan kamar mandi?", "Bertanya fasilitas."],
@@ -1311,7 +1311,7 @@ UNITS.push(
           ["Tension falls when people feel heard", "Ketegangan turun saat orang merasa didengar"],
         ]),
         grammar: { q: "What do you need ___ forward?", options: ["to move", "move yesterday", "moves", "moving to"], answer: "to move", why: "Need to + verb 1: need to move." },
-        dialogue: { line: "Your team keeps missing deadlines.", speaker: "teacher", answer: "You are right. Let us look at the causes and fix the schedule together.", options: ["You are right. Let us look at the causes and fix the schedule together.", "Deadlines are dates.", "My team is lazy only.", "Yes, yesterday."], why: "Mengakui masalah lalu mengajak memperbaiki bersama." },
+        dialogue: { line: "Your team keeps missing deadlines.", speaker: "teacher", answer: "You are right. Let us look at the causes and fix the schedule together.", options: ["You are right. Let us look at the causes and fix the schedule together.", "That is not my problem. The team can fix it alone.", "Deadlines do not matter if the work is good.", "We will finish everything tomorrow, I promise."], why: "Mengakui masalah lalu mengajak memperbaiki bersama." },
       },
       {
         id: "u21l3", title: "Negosiasi Lanjut", goal: "Tawar-menawar dengan kepentingan, bukan posisi",
@@ -1427,7 +1427,7 @@ UNITS.push(
           ["Privacy is a human right", "Privasi adalah hak manusia"],
         ]),
         grammar: { q: "Companies must be accountable ___ their algorithms.", options: ["for", "to algorithm", "with algorithm", "by algorithm"], answer: "for", why: "Accountable for + hal yang dipertanggungjawabkan." },
-        dialogue: { line: "Should schools ban phones entirely?", speaker: "friend", answer: "Not entirely. Clear rules teach responsible use better than bans.", options: ["Not entirely. Clear rules teach responsible use better than bans.", "Phones are evil only.", "Schools are big.", "Yes, yesterday."], why: "Jawaban bernuansa dengan alasan pendidikan." },
+        dialogue: { line: "Should schools ban phones entirely?", speaker: "friend", answer: "Not entirely. Clear rules teach responsible use better than bans.", options: ["Not entirely. Clear rules teach responsible use better than bans.", "Yes. Phones have no use in learning at all.", "No. Students should use phones in every lesson.", "Maybe. I have not thought about it before."], why: "Jawaban bernuansa dengan alasan pendidikan." },
       },
       {
         id: "u23l3", title: "Masa Depan & Harapan", goal: "Berbicara tentang masa depan dengan optimisme realistis",
@@ -1495,7 +1495,7 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "must / should", explain: "Must = harus (kuat), should = sebaiknya (saran). Keduanya diikuti verb 1.", q: "You ___ rest when you are sick.", options: ["should", "shoulds", "should to", "should resting"], answer: "should", why: "Should + verb 1 untuk saran." },
     { title: "Seberapa sering", explain: "Always (selalu), usually (biasanya), sometimes (kadang), never (tidak pernah) ditaruh sebelum verb utama.", q: "I ___ drink coffee at night.", options: ["never", "never to", "am never drink", "never drinks"], answer: "never", why: "Never sebelum verb: I never drink." },
     { title: "some / any", explain: "Some untuk kalimat positif, any untuk pertanyaan dan negatif: \"I have some rice. Do you have any?\"", q: "Do you have ___ questions?", options: ["any", "some", "a", "much of"], answer: "any", why: "Dalam pertanyaan biasanya any." },
-    { title: "because (karena)", explain: "\"Because\" memberi alasan: \"I stayed home because I was sick.\"", q: "I was late ___ the bus was slow.", options: ["because", "but", "so", "and then"], answer: "because", why: "Bagian kedua adalah alasan, jadi because." },
+    { title: "because (karena)", explain: "\"Because\" = karena, memberi alasan: \"I stayed home because I was sick.\" Kata sambung lain: \"but\" = tetapi, \"so\" = jadi, \"and then\" = lalu.", q: "I was late ___ the bus was slow.", options: ["because", "but", "so", "and then"], answer: "because", why: "Bagian kedua adalah alasan, jadi because." },
     { title: "Sedang (present continuous)", explain: "Sedang terjadi sekarang: am/is/are + verb-ing. \"She is cooking now.\"", q: "Look! The baby ___ .", options: ["is sleeping", "sleep", "sleeps yesterday", "sleeping is"], answer: "is sleeping", why: "Sedang tidur sekarang: is sleeping." },
     { title: "will (janji/prediksi)", explain: "\"Will\" untuk janji dan prediksi: I will help you. It will rain.", q: "I ___ help you tomorrow, I promise.", options: ["will", "will to", "am will", "wills"], answer: "will", why: "Janji memakai will + verb 1." },
     { title: "was / were", explain: "Bentuk lampau be: I/he/she was, you/we/they were. Yesterday I was sick.", q: "They ___ at home last night.", options: ["were", "was", "are yesterday", "be"], answer: "were", why: "They + were untuk masa lalu." },
@@ -1515,7 +1515,7 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "might (mungkin)", explain: "\"Might\" artinya mungkin (belum pasti), diikuti verb 1: \"It might rain later.\"", q: "Take an umbrella. It ___ rain.", options: ["might", "might to", "mights", "might raining"], answer: "might", why: "Might + verb 1 untuk kemungkinan." },
     { title: "will vs going to", explain: "Keputusan spontan/janji = will. Rencana sudah diputuskan = going to.", q: "Watch out! You ___ drop the glass.", options: ["are going to", "will yesterday", "drop to", "drops"], answer: "are going to", why: "Kejadian yang terlihat akan terjadi: going to." },
     { title: "who / which", explain: "Who untuk orang, which untuk benda: \"the teacher who helps us\", \"the book which I read\".", q: "The woman ___ sells vegetables is my aunt.", options: ["who", "which", "where", "when"], answer: "who", why: "Untuk orang memakai who." },
-    { title: "Relative clause: where", explain: "Where untuk tempat: the village where I was born.", q: "This is the school ___ I studied.", options: ["where", "which place is", "who", "when place"], answer: "where", why: "School adalah tempat, jadi where." },
+    { title: "Relative clause: where", explain: "\"Where\" untuk tempat: the village where I was born. \"Who\" untuk orang, \"which\" untuk benda.", q: "This is the school ___ I studied.", options: ["where", "which", "who", "when"], answer: "where", why: "School adalah tempat, jadi where." },
     { title: "although (walaupun)", explain: "\"Although\" menunjukkan pertentangan: \"Although it rained, we went out.\"", q: "___ he was tired, he finished the work.", options: ["Although", "Because", "So", "And"], answer: "Although", why: "Capek tapi tetap selesai: pertentangan, although." },
     { title: "Kalimat pasif dasar", explain: "Pasif: be + verb 3, fokus pada benda. \"Rice is grown in this village.\"", q: "English ___ in many countries.", options: ["is spoken", "speaks", "spoke yesterday", "speaking"], answer: "is spoken", why: "Pasif: is + verb 3 (spoken)." },
     { title: "Passive lampau", explain: "Was/were + verb 3 untuk pasif lampau: The bridge was built in 1990.", q: "The house ___ built fifty years ago.", options: ["was", "is build", "were build", "builds"], answer: "was", why: "Pasif lampau tunggal: was built." },
@@ -1536,7 +1536,7 @@ const GRAMMAR_PATTERNS: Record<BankLevel, GrammarPattern[]> = {
     { title: "Mixed conditional", explain: "Syarat lampau, akibat sekarang: If I had studied, I would be fluent now.", q: "If she had saved money, she ___ rich now.", options: ["would be", "will be yesterday", "is be", "would have been yesterday"], answer: "would be", why: "Akibat sekarang dari syarat lampau: would be." },
     { title: "Inversion: Never have I", explain: "Penekanan formal: Never have I seen such rain. Kata bantu mendahului subjek.", q: "Never ___ such a beautiful village.", options: ["have I seen", "I have seen never", "seen I have", "I seen have"], answer: "have I seen", why: "Setelah never, urutannya have I seen." },
     { title: "Participle clause", explain: "Klausa ringkas: Walking home, she met an old friend.", q: "___ tired, he went to bed early.", options: ["Feeling", "Feel to", "Felt yesterday he", "Feels"], answer: "Feeling", why: "Klausa ringkas memakai verb-ing: Feeling tired..." },
-    { title: "Cleft sentence", explain: "Penekanan: It was Budi who helped me. What I need is rest.", q: "___ I need is a good rest.", options: ["What", "Which thing is", "That what", "It what"], answer: "What", why: "What I need is... menekankan kebutuhan." },
+    { title: "Cleft sentence", explain: "Penekanan: It was Budi who helped me. \"What I need is rest\" = yang saya butuhkan adalah istirahat. \"Which\" dipakai untuk memilih dari pilihan yang jelas.", q: "___ I need is a good rest.", options: ["What", "Which", "That", "It"], answer: "What", why: "What I need is... menekankan kebutuhan." },
     { title: "Modal deduction", explain: "Kesimpulan pasti: must be. Mustahil: can't be. Mungkin: might be.", q: "He has worked all day. He ___ be exhausted.", options: ["must", "can't to", "must to", "should yesterday"], answer: "must", why: "Kesimpulan sangat pasti: must be exhausted." },
     { title: "Reported question sopan", explain: "Could you tell me where the station is? Urutan kalimat biasa setelahnya.", q: "Could you tell me where the station ___?", options: ["is", "is it", "does be", "be"], answer: "is", why: "Pertanyaan tidak langsung: where the station is." },
     { title: "Future perfect", explain: "Akan sudah selesai pada waktu tertentu: By June, I will have finished.", q: "By next year, we ___ this course.", options: ["will have finished", "will finish yesterday", "finish will", "finished will"], answer: "will have finished", why: "Selesai sebelum titik masa depan: will have finished." },
