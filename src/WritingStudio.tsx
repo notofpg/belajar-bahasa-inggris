@@ -134,6 +134,9 @@ export function WritingStudio({
 
   function backToList() {
     stopSpeaking();
+    // r70: draf parsial disimpan SEKETIKA saat keluar, tidak
+    // menunggu debounce 700ms yang bisa hilang bila layar ditutup.
+    if (current && step !== "selesai") onDraft(current, text);
     setCurrent(null);
   }
 
@@ -184,7 +187,9 @@ export function WritingStudio({
     }
   }
 
-  function buildReviewItems(task: WritingTask): WritingReviewItem[] {
+  function buildReviewItems(
+    task: WritingTask, hasilAkhir?: WritingCheckResult,
+  ): WritingReviewItem[] {
     // Kata ulangan yang benar-benar dipakai di tulisan akhir dihitung
     // sebagai ingatan yang terbukti, jadi jadwal SRS-nya diperbarui.
     const usedFocus = focusItems
@@ -194,7 +199,8 @@ export function WritingStudio({
       ...usedFocus,
       ...task.review.map((r) => ({ en: r.en, id: r.id, correct: true })),
     ];
-    const finalIds = new Set((finalResult?.issues ?? []).map((i) => i.id));
+    const finalIds = new Set(
+      ((hasilAkhir ?? finalResult)?.issues ?? []).map((i) => i.id));
     for (const issue of firstResult?.issues ?? []) {
       if (!issue.wrong || !issue.correct) continue;
       if (issue.id.startsWith("missing-")) continue;
@@ -226,16 +232,32 @@ export function WritingStudio({
   }
 
   function finishTask() {
-    if (!current || !finalResult) return;
+    if (!current) return;
+    // r70 temuan vision r69: Menulis "hariku" macet tanpa tombol
+    // selesai karena tombolnya hanya muncul sesudah periksa ulang
+    // DAN syarat panjang terpenuhi. Sekarang tombol selesai selalu
+    // ada di langkah umpan balik/revisi; skor dihitung jujur dari
+    // tulisan apa adanya (pendek = skor lebih kecil, bukan macet),
+    // dan progresnya tersimpan. Satu-satunya penahan: menyalin
+    // contoh persis, yang memang belum menulis sendiri.
+    const hasil = checkWriting(current, text);
+    setFinalResult(hasil);
+    setRechecked(true);
+    if (hasil.copiedModel) {
+      // Jangan diam: bawa ke revisi, peringatan menyalin contoh
+      // tampil di sana dan tulisan bisa diubah dengan milik sendiri.
+      setStep("revisi");
+      return;
+    }
     if (!finishedRef.current.has(current.id)) {
       finishedRef.current.add(current.id);
       const result = onFinish({
         task: current,
         text,
-        firstScore: firstResult?.score ?? finalResult.score,
-        finalScore: finalResult.score,
+        firstScore: firstResult?.score ?? hasil.score,
+        finalScore: hasil.score,
         checkpointId,
-        reviewItems: buildReviewItems(current),
+        reviewItems: buildReviewItems(current, hasil),
       });
       setXpGained(result.xp);
       setReviewCount(result.reviewCount);
@@ -846,6 +868,15 @@ export function WritingStudio({
               >
                 Perbaiki &amp; Tulis Ulang
               </button>
+              {/* r70: jalan selesai selalu terlihat, tidak menunggu
+                  revisi/syarat panjang. Skor jujur apa adanya. */}
+              <button
+                type="button"
+                onClick={finishTask}
+                className="mt-3 w-full rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 font-display text-lg font-bold"
+              >
+                Selesai &amp; Simpan Sekarang
+              </button>
             </div>
           )}
 
@@ -874,8 +905,8 @@ export function WritingStudio({
                   {!finalResult.canFinish && (
                     <p className="mt-3 rounded-2xl bg-[var(--warn-bg)] px-4 py-3 font-semibold leading-snug text-[var(--warn-text)]">
                       {finalResult.copiedModel
-                        ? "Tulisan masih terlalu mirip contoh. Ubah orang, tempat, dan kejadiannya dengan milikmu dulu."
-                        : `Tambah isi dulu sampai minimal ${Math.max(10, Math.ceil(current.minWords * 0.7))} kata dan ${Math.ceil(current.minSentences * 0.7)} kalimat, lalu periksa ulang.`}
+                        ? "Tulisan masih terlalu mirip contoh. Ubah orang, tempat, dan kejadiannya dengan milikmu dulu, baru bisa selesai."
+                        : `Tulisanmu masih pendek (target ${current.minWords} kata, ${current.minSentences} kalimat). Tambah isi supaya skornya naik — atau ketuk Selesai & Simpan di bawah, progresmu tetap tersimpan dengan skor apa adanya.`}
                     </p>
                   )}
                 </section>
@@ -892,15 +923,21 @@ export function WritingStudio({
               >
                 Periksa Ulang
               </button>
-              {rechecked && finalResult?.canFinish && (
-                <button
-                  type="button"
-                  onClick={finishTask}
-                  className="btn3d anim-slide-up mt-3 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
-                >
-                  Selesai &amp; Simpan
-                </button>
-              )}
+              {/* r70: tombol selesai SELALU ada di revisi, sebelum
+                  periksa ulang pun. Dulu ia hanya muncul sesudah
+                  periksa ulang + syarat panjang, jadi tulisan pendek
+                  terasa macet tanpa jalan selesai. */}
+              <button
+                type="button"
+                onClick={finishTask}
+                className="btn3d mt-3 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              >
+                Selesai &amp; Simpan
+              </button>
+              <p className="mt-2 text-center text-sm font-bold text-[var(--dim)]">
+                Boleh selesai kapan saja; skor dihitung jujur dari
+                tulisanmu dan progresnya tersimpan.
+              </p>
             </div>
           )}
 

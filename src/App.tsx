@@ -269,6 +269,13 @@ export function App() {
   const [messages, setMessages] = useState<TutorMessage[]>([]);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
+  // r70 temuan vision r69: sesi yang sudah selesai tidak boleh
+  // dibangkitkan lagi oleh snapshot onProgress yang terlambat
+  // (layar kosong + penyelesaian terasa dibuang). Kunci sesi yang
+  // baru selesai diingat; onProgress untuk kunci itu diabaikan
+  // sampai sesi yang sama dibuka lagi dengan sengaja.
+  const finishedSessionKeys = useRef<Set<string>>(new Set());
+  const progressSaveMark = useRef("");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevLevel = useRef(1);
   // Cermin state terbaru yang diperbarui sinkron: mencegah klik ganda
@@ -561,6 +568,9 @@ export function App() {
       : sess.examUnitId
         ? `exam:${sess.examUnitId}`
         : `practice:${sess.practiceId ?? sess.title}`;
+    // Dibuka lagi dengan sengaja = sesi baru/ulangan, bukan
+    // snapshot terlambat; tanda selesai untuk kunci ini dibersihkan.
+    finishedSessionKeys.current.delete(key);
     const saved = stateRef.current.activeSession;
     if (saved && saved.key === key && saved.queue.length > 0) {
       setSession({
@@ -1174,6 +1184,7 @@ export function App() {
     if (!sess) return;
     // Konsumsi sesi segera: klik ganda tombol Selesai tidak memberi hadiah dua kali.
     sessionRef.current = null;
+    if (sess.key) finishedSessionKeys.current.add(sess.key);
     const current = stateRef.current;
     if (sess.kind === "placement") {
       const result = scorePlacement(records);
@@ -1187,6 +1198,9 @@ export function App() {
         // pengguna di layar hasil.
         difficulty: cefrIndexOf(result.level),
       }));
+      // r70: penyelesaian disimpan SEKETIKA, tidak menunggu
+      // debounce 1,5 detik yang bisa hilang bila aplikasi ditutup.
+      enqueueSave(stateRef.current);
       playSound("finish", current.sound);
       setSession(null);
       setPlacementResult(result);
@@ -1360,6 +1374,11 @@ export function App() {
       next = applyDailyTarget(next);
       return next;
     });
+
+    // r70: penyelesaian (pelajaran/ujian/latihan) disimpan
+    // SEKETIKA. Dulu hanya debounce 1,5 detik: selesai lalu
+    // aplikasi ditutup/dimuat ulang = penyelesaian dibuang.
+    enqueueSave(stateRef.current);
 
     playSound("finish", current.sound);
     if (sess.examUnitId) {
@@ -1813,6 +1832,9 @@ export function App() {
           onProgress={(snap) => {
             const key = session.key;
             if (!key) return;
+            // r70: snapshot terlambat dari sesi yang sudah selesai
+            // tidak membangkitkan activeSession-nya lagi.
+            if (finishedSessionKeys.current.has(key)) return;
             update((st) => ({
               ...st,
               activeSession: {
@@ -1837,6 +1859,15 @@ export function App() {
                 updatedAt: Date.now(),
               },
             }), { silentAchievements: true });
+            // r70: progres parsial disimpan seketika tiap soal
+            // berpindah/jawaban tercatat (bukan tiap ketikan),
+            // jadi menutup aplikasi di tengah sesi tidak
+            // membuang kemajuan terakhir.
+            const mark = `${key}:${snap.index}:${snap.records.length}`;
+            if (mark !== progressSaveMark.current) {
+              progressSaveMark.current = mark;
+              enqueueSave(stateRef.current);
+            }
           }}
           sound={state.sound}
           speakingMode={state.speakingMode}
@@ -2221,6 +2252,7 @@ export function App() {
                   ].slice(0, 50),
                 });
               });
+              enqueueSave(stateRef.current);
               playSound("finish", stateRef.current.sound);
               return { xp, reviewCount: reviewItems.length };
             }}
@@ -2379,6 +2411,7 @@ export function App() {
                   ].slice(0, 50),
                 });
               });
+              enqueueSave(stateRef.current);
               playSound("finish", stateRef.current.sound);
               return { xp, reviewCount: reviewItems.length };
             }}

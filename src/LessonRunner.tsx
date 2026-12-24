@@ -163,7 +163,15 @@ export function LessonRunner({
           instruction: `Latihan ketik: ${e.instruction}` }
       : e);
   });
-  const [index, setIndex] = useState(awal?.index ?? 0);
+  // r70 temuan vision r69: Verb 2 selesai tapi layar kosong dan
+  // penyelesaiannya dibuang. Indeks pulihan dijepit ke antrean
+  // yang ada; indeks di luar antrean tidak lagi merender null.
+  const [index, setIndex] = useState(() => {
+    const antrean = awal?.queue ?? exercises;
+    const i = awal?.index ?? 0;
+    return antrean.length === 0 ? 0
+      : Math.min(Math.max(0, i), antrean.length - 1);
+  });
   const [selected, setSelected] = useState<string>(awal?.selected ?? "");
   const [typed, setTyped] = useState(awal?.typed ?? "");
   const [built, setBuilt] = useState<number[]>(awal?.built ?? []);
@@ -171,6 +179,11 @@ export function LessonRunner({
     correct: boolean; skipped?: boolean; helped?: boolean; note?: string;
   }>(awal?.feedback ?? null);
   const [records, setRecords] = useState<AnswerRecord[]>(awal?.records ?? []);
+  // r70: cermin sinkron records. Tombol selesai membaca ref ini,
+  // bukan closure render, jadi jawaban terakhir (termasuk soal
+  // match yang tercatat lewat setTimeout) tidak pernah tertinggal
+  // dari penyelesaian yang diserahkan ke onFinish.
+  const recordsRef = useRef<AnswerRecord[]>(awal?.records ?? []);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [shake, setShake] = useState(false);
   // match
@@ -297,7 +310,50 @@ export function LessonRunner({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (!ex) return null;
+  // r70: antrean kosong/indeks habis BUKAN layar kosong. Jalan
+  // selesai selalu ada dan catatan yang sudah terkumpul tetap
+  // diserahkan ke onFinish, tidak dibuang.
+  if (!ex) {
+    return (
+      <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+        <div className="pt-safe">
+          <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-10 text-center">
+            <h2 className="font-display text-2xl font-bold leading-tight">
+              {records.length > 0
+                ? "Sesi ini sudah selesai dikerjakan"
+                : "Soal sesi ini belum siap"}
+            </h2>
+            <p className="mt-2 font-semibold text-[var(--dim)]">
+              {records.length > 0
+                ? `${records.length} jawabanmu tersimpan. Ketuk tombol di bawah untuk menyimpan hasilnya.`
+                : "Tidak ada soal yang bisa ditampilkan. Kembali dulu, lalu buka lagi pelajarannya."}
+            </p>
+            {records.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (finishedRef.current) return;
+                  finishedRef.current = true;
+                  onFinish(records);
+                }}
+                className="btn3d mt-5 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              >
+                Selesai &amp; Simpan Hasil
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onQuit}
+                className="btn3d mt-5 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
+              >
+                Kembali
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const builtSentence = built.map((i) => ex.words?.[i] ?? "").join(" ");
 
@@ -326,7 +382,8 @@ export function LessonRunner({
       exercise: exerciseOverride ?? ex, correct: finalCorrect, skipped,
       retry: isRetry, given, typedSpeaking: typedSpeaking || undefined,
     };
-    setRecords((r) => [...r, rec]);
+    recordsRef.current = [...recordsRef.current, rec];
+    setRecords(recordsRef.current);
     // r63: total soal tidak menyusut diam-diam di tengah sesi
     // (dulu 13 bisa jadi 10 karena soal sejenis dibuang sesudah
     // 3 benar beruntun). Volume sudah dipersingkat di awal sesi;
@@ -445,7 +502,7 @@ export function LessonRunner({
     if (index >= queue.length - 1) {
       if (finishedRef.current) return;
       finishedRef.current = true;
-      onFinish(records);
+      onFinish(recordsRef.current);
     } else setIndex(index + 1);
   }
 

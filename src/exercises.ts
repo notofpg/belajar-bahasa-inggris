@@ -4252,6 +4252,135 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         tambah(kalimat.replace(/\bday off\b/g, "holiday"));
         if (/\b(day off|holiday)\b/.test(kalimat)) tambah("day off");
       }
+      // r70 temuan vision r69: sun, seven, lesson, wooden, iron,
+      // this, greet, start working, sleeping ditolak padahal wajar.
+      // Polanya sama: inti kata/frasa dari kunci yang lebih panjang,
+      // bentuk kata yang sama (sleep/sleeping, greet/greeting),
+      // angka kata = angka digit, dan bahan (wood = wooden,
+      // made of iron = iron). Soal bentuk verb yang memang menuntut
+      // bentuk persis (verb 2/3, kemarin, sudah) tidak dilonggarkan.
+      const soalBentukVerb = /verb [123]|bentuk (kemarin|sudah|lampau)|kemarin menjadi|sudah\/pernah/
+        .test(prompt);
+      // Angka: seven = 7, juga di dalam frasa (7 o'clock).
+      const angkaKata: Record<string, string> = {
+        zero: "0", one: "1", two: "2", three: "3", four: "4",
+        five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+        ten: "10", eleven: "11", twelve: "12", thirteen: "13",
+        fourteen: "14", fifteen: "15", sixteen: "16",
+        seventeen: "17", eighteen: "18", nineteen: "19",
+        twenty: "20", thirty: "30", forty: "40", fifty: "50",
+        sixty: "60", seventy: "70", eighty: "80", ninety: "90",
+        hundred: "100",
+      };
+      for (const [kataAngka, digit] of Object.entries(angkaKata)) {
+        tambah(kalimat.replace(new RegExp(`\\b${kataAngka}\\b`, "g"), digit));
+        tambah(kalimat.replace(new RegExp(`\\b${digit}\\b`, "g"), kataAngka));
+      }
+      // Tujuh bukan ketujuh: ordinal hanya ditukar bila soal tidak
+      // menyebut urutan (ke-), supaya "seventh" tetap dinilai urutan.
+      if (!/ke-|ketujuh|urutan|ordinal/.test(prompt)) {
+        tambah(kalimat.replace(/\bseventh\b/g, "seven"));
+        tambah(kalimat.replace(/\bfirst\b/g, "one"));
+        tambah(kalimat.replace(/\bsecond\b/g, "two"));
+        tambah(kalimat.replace(/\bthird\b/g, "three"));
+      }
+      // Matahari di kalimat penuh: intinya sun bila soal memang
+      // tentang matahari/cerah (seperti weather di r69).
+      if (/matahari|cerah|sun|sunny|cuaca|weather/.test(prompt)
+        && /\b(sun|sunny|sunshine|sunlight)\b/.test(kalimat)) {
+        tambah("sun");
+      }
+      if (/matahari/.test(prompt) && !/terbit|terbenam|sunrise|sunset/.test(prompt)) {
+        tambah(kalimat.replace(/\b(sunrise|sunset)\b/g, "sun"));
+      }
+      // Pelajaran: lesson = lessons, dan lesson = class dalam
+      // konteks pelajaran/kelas (English lesson = English class).
+      tambah(kalimat.replace(/\blessons\b/g, "lesson"));
+      tambah(kalimat.replace(/\blesson\b(?!s)/g, "lessons"));
+      if (/pelajaran|kelas|lesson|class|sekolah|school/.test(prompt)
+        || /\b(lesson|class)\b/.test(kalimat)) {
+        tambah(kalimat.replace(/\blesson\b/g, "class"));
+        tambah(kalimat.replace(/\bclass\b/g, "lesson"));
+        if (/\b(lesson|class)\b/.test(kalimat) && kata.length <= 4) {
+          tambah("lesson");
+          tambah("class");
+        }
+      }
+      // Bahan: wood = wooden; made of wood/iron intinya bahannya.
+      // Besi: iron, dan metal/steel diterima hanya konteks besi.
+      tambah(kalimat.replace(/\bwooden\b/g, "wood"));
+      tambah(kalimat.replace(/\bwood\b(?!en)/g, "wooden"));
+      if (/\bmade of (wood|iron|metal|steel)\b/.test(kalimat)) {
+        const bahan = /\bmade of (wood|iron|metal|steel)\b/.exec(kalimat)?.[1];
+        if (bahan) {
+          tambah(bahan);
+          if (bahan === "wood") tambah("wooden");
+        }
+      }
+      if (/kayu|wood/.test(prompt) && /\b(wood|wooden)\b/.test(kalimat)
+        && kata.length <= 5) {
+        tambah("wooden");
+        tambah("wood");
+      }
+      if (/besi|iron/.test(prompt) && /\b(iron|metal|steel)\b/.test(kalimat)) {
+        tambah(kalimat.replace(/\b(metal|steel)\b/g, "iron"));
+        if (kata.length <= 5) tambah("iron");
+      }
+      // Ini/itu: this/that adalah inti yang sah bila soal memang
+      // menanyakan ini/itu (this one, this book -> this).
+      if (/\bini\b|\bitu\b|this|that/.test(prompt)) {
+        tambah(kalimat.replace(/\bthis one\b/g, "this"));
+        tambah(kalimat.replace(/\bthat one\b/g, "that"));
+        if (/^this\b/.test(kalimat) && kata.length <= 3) tambah("this");
+        if (/^that\b/.test(kalimat) && kata.length <= 3) tambah("that");
+        if (kalimat === "this") tambah("this one");
+        if (kalimat === "that") tambah("that one");
+      }
+      // Menyapa: greet = greets/greeting; say hello intinya greet
+      // dalam konteks sapa.
+      if (!soalBentukVerb) {
+        tambah(kalimat.replace(/\bgreeting\b/g, "greet"));
+        tambah(kalimat.replace(/\bgreets\b/g, "greet"));
+        tambah(kalimat.replace(/\bgreet\b(?!s|ing)/g, "greeting"));
+        if (/menyapa|sapa|greet|hello|halo/.test(prompt)
+          && /\b(greet|greeting|say hello)\b/.test(kalimat)) {
+          tambah("greet");
+        }
+        // Tidur: sleep = sleeping = sleeps; is sleeping intinya
+        // sleeping; go to sleep/asleep dalam konteks tidur.
+        tambah(kalimat.replace(/\bsleeping\b/g, "sleep"));
+        tambah(kalimat.replace(/\bsleeps\b/g, "sleep"));
+        tambah(kalimat.replace(/\bsleep\b(?!s|ing)/g, "sleeping"));
+        tambah(kalimat.replace(/\b(am|is|are) sleeping\b/g, "sleeping"));
+        tambah(kalimat.replace(/\b(am|is|are) sleeping\b/g, "sleep"));
+        if (/tidur|sleep/.test(prompt)
+          && /\b(sleep|sleeping|asleep)\b/.test(kalimat)) {
+          tambah("sleeping");
+          tambah("sleep");
+        }
+        // Mulai bekerja: starts/begins working, start working at
+        // seven intinya start working; begin = start di awal frasa.
+        tambah(kalimat.replace(/\b(starts|begins) ([a-z]+)ing\b/g,
+          "start $2ing"));
+        tambah(kalimat.replace(/\b(start|begin) ([a-z]+)ing\b/g,
+          "start $2ing"));
+        tambah(kalimat.replace(/\b(start|begin) ([a-z]+)ing\b/g,
+          "begin $2ing"));
+        if (/\b(start|begin|starts|begins) [a-z]+ing\b/.test(kalimat)) {
+          const intiKerja = /\b(?:start|begin|starts|begins) ([a-z]+ing)\b/
+            .exec(kalimat)?.[1];
+          if (intiKerja) {
+            tambah(`start ${intiKerja}`);
+            tambah(`begin ${intiKerja}`);
+          }
+        }
+        if (/mulai|start|begin/.test(prompt)
+          && /\b(started|began) [a-z]+ing\b/.test(kalimat)) {
+          const intiLampau = /\b(?:started|began) ([a-z]+ing)\b/
+            .exec(kalimat)?.[1];
+          if (intiLampau) tambah(`start ${intiLampau}`);
+        }
+      }
       // Verb orang ketiga: makes = make dalam konteks he/she,
       // makes money = earns money, keeps promise tanpa his.
       tambah(kalimat.replace(/\bmakes money\b/g, "earns money"));
@@ -4395,7 +4524,10 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         if (sebelumBenda && w === "little") ganti("small");
         if (sebelumBenda && w === "big") ganti("large");
         if (sebelumBenda && w === "large") ganti("big");
-        const posisiVerb = ["i", "you", "he", "she", "we", "they", "to",
+        // r70: verb di AWAL frasa (start working, greet ...) juga
+        // posisi verb; dulu hanya sesudah subjek/to/modal, jadi
+        // begin working ditolak untuk kunci start working.
+        const posisiVerb = i === 0 || ["i", "you", "he", "she", "we", "they", "to",
           "can", "will", "must", "should"].includes(kata[i - 1] ?? "");
         if (posisiVerb && w === "start") ganti("begin");
         if (posisiVerb && w === "begin") ganti("start");
