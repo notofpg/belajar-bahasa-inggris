@@ -22,7 +22,7 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 checkpointReady, courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, MateriDibacakan, fokusDiAtasKeyboard, useKeyboardInset, type AnswerRecord, type LessonProgressSnapshot } from "./LessonRunner";
@@ -4091,8 +4091,8 @@ function PracticeScreen({
             id: "review", title: "Review Ingatan",
             desc: due > 0
               ? `${due} materi jatuh tempo: kata muncul lagi dalam kalimat, cerita, dan percakapan.`
-              : (state.srs ?? []).length > 0
-                ? `${(state.srs ?? []).length} materi terjadwal (${SRS_SCHEDULE_LABEL}), belum ada yang jatuh tempo`
+              : (state.srs ?? []).filter((m) => reviewItemUsable(m)).length > 0
+                ? `${(state.srs ?? []).filter((m) => reviewItemUsable(m)).length} materi terjadwal (${SRS_SCHEDULE_LABEL}), belum ada yang jatuh tempo`
                 : `Semua materi yang kamu jawab dijadwalkan diulang ${SRS_SCHEDULE_LABEL}`,
             meta: "±5 menit",
             color: "#ff4b4b", dark: "#d33131", icon: RotateCcw,

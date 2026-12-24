@@ -357,13 +357,13 @@ export function SpeakingStudio({
     : mode === "debate" ? DEBATE_MODULES
     : [];
   const visibleModules = modules.filter(
-    (m) => (LEVEL_RANK[m.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+    (m) => (LEVEL_RANK[m.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0),
   );
   const scenarios = SPEAKING_SCENARIOS.filter(
-    (s) => (LEVEL_RANK[s.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+    (s) => (LEVEL_RANK[s.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0),
   );
   const interpItems = INTERPRETER_ITEMS.filter(
-    (i) => (LEVEL_RANK[i.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0) + 1,
+    (i) => (LEVEL_RANK[i.cefr] ?? 0) <= (LEVEL_RANK[level] ?? 0),
   );
   const interp = interpItems[interpIndex % Math.max(1, interpItems.length)];
 
@@ -521,7 +521,7 @@ export function SpeakingStudio({
           </p>
 
           <div className="mt-3 flex items-center gap-2">
-            <span className="font-display text-sm font-bold text-[var(--dim)]">Tingkat</span>
+            <span className="font-display text-sm font-bold text-[var(--dim)]">Sampai tingkat</span>
             <div className="chip-row" role="group" aria-label="Tingkat kesulitan bicara">
               {LEVELS.map((lv) => (
                 <button
@@ -640,7 +640,7 @@ export function SpeakingStudio({
 
           {mode !== "free" && mode !== "academy" && (
             <div className="mt-3 flex items-center gap-2">
-              <span className="font-display text-sm font-bold text-[var(--dim)]">Tingkat</span>
+              <span className="font-display text-sm font-bold text-[var(--dim)]">Sampai tingkat</span>
               <div className="chip-row" role="group" aria-label="Tingkat kesulitan bicara">
                 {LEVELS.map((lv) => (
                   <button
