@@ -1,7 +1,8 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
+import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.24-r64";
+export const APP_VERSION = "2026.12.24-r65";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -395,10 +396,13 @@ export function normalizeState(raw: unknown): GameState {
     })
     .filter((m): m is SrsItem => m !== null);
   // Migrasi progres lama: bank kesalahan lama masuk jadwal SRS, tidak hilang.
-  const srsByKey = new Map(srsRaw.map((m) => [m.key, m]));
+  // r65: identitas materi adalah pasangan Inggris-Indonesia, bukan
+  // kata Inggrisnya saja. Kunci lama yang sama untuk dua pasangan
+  // berbeda tidak lagi membuat satu materi menimpa materi lain.
+  const srsByKey = new Map(srsRaw.map((m) => [reviewPairKey(m.en, m.id), m]));
   for (const m of mistakes) {
-    if (!srsByKey.has(m.key)) {
-      srsByKey.set(m.key, {
+    if (!srsByKey.has(reviewPairKey(m.en, m.id))) {
+      srsByKey.set(reviewPairKey(m.en, m.id), {
         key: m.key, en: m.en, id: m.id, type: m.type, lessonId: m.lessonId,
         box: Math.min(5, m.box ?? 0), due: m.due ?? 0,
         seen: m.count, correct: 0, wrong: m.count,
@@ -870,47 +874,160 @@ export function nextLesson(s: GameState): FlatLesson {
 }
 
 /**
- * r63 karantina review cacat — SATU predikat untuk semua layar.
- * Butir hanya boleh dihitung di antrean dan ditampilkan sebagai soal
- * bila prompt lengkapnya bisa tampil dan kuncinya bisa disimpulkan
- * dari prompt itu. Butir cacat (sumber hilang, kunci tidak nyambung
- * dengan petunjuk, nama orang jadi soal) tidak dihitung, tidak
- * ditampilkan, dan tidak berulang; ia menunggu sampai datanya utuh.
+ * r65 karantina review cacat — SATU predikat untuk semua layar.
+ *
+ * Uji ulang r64 membuktikan karantina lama masih bocor: soal grammar
+ * hanya menampilkan alasan ("Untuk she pakai has") tanpa kalimatnya,
+ * soal verb menampilkan "pergi · go → went → gone" lalu menanyakan
+ * "go", dan percakapan hanya menampilkan kalimat Inggris tanpa arti
+ * atau pilihan balasan. Butir seperti itu sekarang hanya boleh masuk
+ * antrean bila sumber lengkapnya benar-benar bisa direkonstruksi di
+ * layar review (dialog/bacaan/grammar dengan pilihan aslinya, atau
+ * verb menjadi soal have/has + verb 3). Sisanya harus berupa pasangan
+ * terjemahan utuh: prompt Indonesia lengkap dan kunci Inggrisnya
+ * bisa disimpulkan dari prompt itu. Penjelasan aturan, potongan
+ * kalimat, nama orang, dan pasangan yang tidak nyambung dikarantina:
+ * tidak dihitung, tidak ditampilkan, dan tidak berulang.
  */
+export function reviewPairKey(en: string, id: string): string {
+  const norm = (x: string) => x.trim().toLowerCase()
+    .replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+  return `${norm(en)}\n${norm(id)}`;
+}
+
+export type ReviewReconstruction = "dialogue" | "reading" | "grammar" | "verb-forms";
+
+const reviewNorm = (x: string) => x.trim().toLowerCase()
+  .replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+
+let knownReviewPairs: Set<string> | null = null;
+function knownPair(en: string, id: string): boolean {
+  if (!knownReviewPairs) {
+    knownReviewPairs = new Set<string>();
+    for (const lesson of ALL_LESSONS) {
+      for (const pair of [...lesson.vocab, ...lesson.sentences, ...lesson.examples]) {
+        knownReviewPairs.add(reviewPairKey(pair.en, pair.id));
+      }
+    }
+    for (const verb of VERBS) {
+      knownReviewPairs.add(reviewPairKey(verb.v1, verb.id));
+      knownReviewPairs.add(reviewPairKey(verb.example, verb.exampleId));
+    }
+  }
+  return knownReviewPairs.has(reviewPairKey(en, id));
+}
+
+/** Sumber lengkap yang bisa dibangun ulang persis di layar review. */
+export function reviewReconstructionKind(
+  m: Pick<SrsItem, "en" | "id" | "type">,
+): ReviewReconstruction | null {
+  const en = m.en.trim();
+  const id = m.id.trim();
+  if (m.type === "conversation" && ALL_LESSONS.some((l) =>
+    l.dialogue && reviewNorm(l.dialogue.line) === reviewNorm(en)
+    && reviewNorm(l.dialogue.answer) === reviewNorm(id)
+    && l.dialogue.options.includes(l.dialogue.answer))) {
+    return "dialogue";
+  }
+  if (m.type === "reading" && ALL_LESSONS.some((l) =>
+    l.reading && reviewNorm(l.reading.answer) === reviewNorm(id)
+    && (reviewNorm(l.reading.text) === reviewNorm(en)
+      || reviewNorm(`${l.reading.text} — ${l.reading.q}`) === reviewNorm(en))
+    && l.reading.options.includes(l.reading.answer))) {
+    return "reading";
+  }
+  if (m.type === "grammar" && ALL_LESSONS.some((l) =>
+    reviewNorm(l.grammar.q.replace("___", l.grammar.answer)) === reviewNorm(en)
+    && reviewNorm(l.grammar.why) === reviewNorm(id)
+    && l.grammar.options.includes(l.grammar.answer))) {
+    return "grammar";
+  }
+  const verb = VERBS.find((v) => reviewNorm(v.v1) === reviewNorm(en));
+  if (verb && id.includes("→")
+    && id.includes(verb.v1) && id.includes(verb.v2) && id.includes(verb.v3)) {
+    return "verb-forms";
+  }
+  return null;
+}
+
 export function reviewItemUsable(m: SrsItem): boolean {
   const en = m.en.trim();
   const id = m.id.trim();
   if (!en || !id) return false;
-  // Kunci tidak bisa disimpulkan dari petunjuk: "I am" -> "senang".
-  if (/^(i am|i|you|he|she|we|they)$/i.test(en)
-    && /happy|senang/i.test(id)) return false;
-  // Nama orang bukan materi: "Emma" -> "Andi" tidak mengajarkan apa pun.
-  if (/^[A-Z][a-z]+$/.test(en) && /^[A-Z][a-z]+$/.test(id)) return false;
+  if (reviewReconstructionKind(m)) return true;
+
+  const enWords = en.split(/\s+/).filter(Boolean);
+  const idWords = id.split(/\s+/).filter(Boolean);
+  const known = knownPair(en, id);
+
+  // Potongan soal/penjelasan bukan pasangan terjemahan. Ini menangkap
+  // butir Writing/Translator lama berbentuk Bukan "salah" — alasan,
+  // grammar tanpa kalimat sumber, dan daftar bentuk verb tanpa kata
+  // kerja yang dikenal.
+  if (/_{2,}|…|\.\.\./.test(en) || /_{2,}|…|\.\.\./.test(id)) return false;
+  if (/^bukan\s+["“]/i.test(id) || id.includes("→") || en.includes("→")) return false;
+  if (/^kalimat sumber\s*:/i.test(id)) return false;
+  if (!known && (/\b(dipakai|digunakan|pasangannya|kata kerja|kata sifat|kata benda|verb\s*[123]|verb-ing|bentuk tidaknya|jamak|tunggal|diawali bunyi|jangan hilangkan|urutannya kebalik|sebelum nama|setelah kata|untuk he\/she)\b/i.test(id)
+    || /["“][^"”]+["”]\s+(artinya|berarti)\b/i.test(id))) {
+    return false;
+  }
+  // Prompt yang memuat kunci Inggrisnya utuh bukan soal ingatan.
+  if (!known && enWords.length >= 2
+    && reviewNorm(id).includes(reviewNorm(en))) return false;
+  if (!known && enWords.length === 1
+    && new RegExp(`(^|[\\s"“(])${en.replace(/[.*+?^${"{}"}()|[\]\\]/g, "\\$&")}([\\s"”)=.:,]|$)`, "i").test(id)) {
+    return false;
+  }
+
+  // Nama orang/kota satu kata bukan materi yang bisa disimpulkan dari
+  // petunjuk umum ("Emma" -> "Andi", "Andi" -> "nama orang").
+  if (/^[A-Z][a-z]+$/.test(en)
+    && (!known || reviewNorm(id).includes(reviewNorm(en))
+      || /^(nama orang|nama|orang|kota|negara)$/i.test(id))) {
+    return false;
+  }
   // Petunjuk Indonesia yang sama persis dengan kunci Inggrisnya
   // (kecuali kata yang memang sama ejaannya, mis. "film"/"video")
   // berarti terjemahannya hilang.
   if (en.toLowerCase() === id.toLowerCase()
-    && !/^(film|video|hotel|radio|bus|taxi|pizza|salad|internet|online|menu|sofa|piano|guitar|doctor|problem|idea|area|data|media|final|total|normal|special|general|natural|modern|popular|regular|similar|popular)$/i.test(en)) {
+    && !/^(film|video|hotel|radio|bus|taxi|pizza|salad|internet|online|menu|sofa|piano|guitar|doctor|problem|idea|area|data|media|final|total|normal|special|general|natural|modern|popular|regular|similar|vitamin|novel|digital|visa|bank)$/i.test(en)) {
     return false;
   }
-  if (m.type === "conversation") {
-    // Sumber percakapan harus benar-benar ada di kurikulum supaya
-    // kalimat sumbernya tampil utuh di soal.
-    return ALL_LESSONS.some((l) => l.dialogue?.line === en);
+  // Kunci tidak bisa disimpulkan dari petunjuk: "I am" -> "senang".
+  if (/^(i am|i|you|he|she|we|they)$/i.test(en)
+    && /happy|senang/i.test(id)) return false;
+
+  // Tipe yang prompt aslinya bukan pasangan terjemahan hanya lolos
+  // lewat rekonstruksi sumber di atas atau pasangan kata/kalimat yang
+  // benar-benar dikenal kurikulum.
+  if (["conversation", "reading", "grammar"].includes(m.type) && !known) {
+    return false;
   }
-  if (m.type === "reading") {
-    return ALL_LESSONS.some((l) => l.reading?.text === en);
+  if (!["vocab", "typing", "translate", "listening", "speaking",
+    "builder", "fill", "conversation", "reading", "grammar"].includes(m.type)) {
+    return false;
   }
-  if (m.type === "grammar") {
-    // Soal grammar lama yang petunjuknya bukan kalimat sumber utuh
-    // tidak bisa dijawab dari petunjuknya saja.
-    if (!/_{2,}|…|\.\.\./.test(id) && en.split(/\s+/).length > 4
-      && id.split(/\s+/).length < 3) return false;
+
+  // Prompt harus cukup lengkap untuk menyimpulkan kunci. Kalimat
+  // Inggris panjang dengan petunjuk Indonesia sangat pendek hampir
+  // selalu berarti terjemahan sumbernya hilang; kata Inggris satu
+  // dengan penjelasan Indonesia panjang adalah definisi/aturan,
+  // bukan arti yang diajarkan.
+  if (enWords.length >= 3 && idWords.length < Math.ceil(enWords.length / 3)) {
+    return false;
   }
-  // Kalimat Inggris panjang dengan petunjuk Indonesia sangat pendek
-  // hampir selalu berarti terjemahan sumbernya hilang.
-  if (en.split(/\s+/).length >= 6 && id.split(/\s+/).length <= 2
-    && m.type !== "vocab") return false;
+  if (!known && enWords.length === 1 && idWords.length > 8) return false;
+  if (!known && enWords.length === 2 && idWords.length > 10) return false;
+
+  // Pasangan terbalik / prompt masih bahasa Inggris: balasan dialog
+  // atau kalimat Inggris tidak boleh tampil sebagai petunjuk lalu
+  // menanyakan kalimat Inggris lain yang tidak bisa disimpulkan.
+  const idEnglish = /\b(the|a|an|is|are|was|were|i|you|he|she|we|they|my|your|please|thank|hello|what|where|when|how)\b/i.test(id);
+  const idIndonesian = /\b(saya|kamu|dia|kami|kita|mereka|ini|itu|yang|dan|atau|tidak|bukan|ada|di|ke|dari|untuk|dengan|pada|adalah|nama|halo|terima|tolong|silakan|selamat|pagi|siang|sore|malam|hari|kemarin|besok|sudah|belum|akan|bisa|harus|ingin|mau|suka|pergi|makan|minum|rumah|sekolah|buku|air|nasi|kucing|kursi|meja|merah|besar|kecil)\b/i.test(id);
+  if (!known && enWords.length >= 3 && idEnglish && !idIndonesian) return false;
+  const enIndonesian = /\b(saya|kamu|tidak|yang|dan|dari|untuk|dengan|adalah|nama|halo|terima kasih|tolong|selamat|kemarin|besok|sudah|belum|akan|bisa|harus|ingin)\b/i.test(en);
+  if (!known && enIndonesian && idEnglish) return false;
+
   return true;
 }
 
@@ -934,22 +1051,30 @@ export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
   const pos = coursePosition(s);
   // Bank kesalahan lama yang belum termigrasi ke SRS ikut antrean
   // yang sama (satu angka), sesudah karantina butir cacat.
-  const srsKeys = new Set((s.srs ?? []).map((m) => m.key));
+  const srsKeys = new Set((s.srs ?? []).map((m) => reviewPairKey(m.en, m.id)));
   const legacy: SrsItem[] = dueMistakes(s, now)
-    .filter((m) => !srsKeys.has(m.key))
+    .filter((m) => !srsKeys.has(reviewPairKey(m.en, m.id)))
     .map((m) => ({
       key: m.key, en: m.en, id: m.id, type: m.type, lessonId: m.lessonId,
       box: m.box ?? 0, due: m.due ?? 0, seen: m.count, correct: 0, wrong: m.count,
     }));
-  return [...dueSrs(s, now), ...legacy].filter((m) => reviewItemUsable(m)).filter((m) => {
-    // Materi Reading/Writing diajarkan di layarnya sendiri dan sudah
-    // selesai dikerjakan pengguna, jadi boleh diulang walau tidak
-    // menempel ke pelajaran inti (lessonId kosong).
-    if (!m.lessonId) return true;
-    const i = CORE_PATH_IDS.indexOf(m.lessonId);
-    if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
-    return pos.finished && Boolean(s.completed[m.lessonId]);
-  });
+  const seenPairs = new Set<string>();
+  return [...dueSrs(s, now), ...legacy]
+    .filter((m) => {
+      const pair = reviewPairKey(m.en, m.id);
+      if (seenPairs.has(pair)) return false;
+      seenPairs.add(pair);
+      return reviewItemUsable(m);
+    })
+    .filter((m) => {
+      // Materi Reading/Writing diajarkan di layarnya sendiri dan sudah
+      // selesai dikerjakan pengguna, jadi boleh diulang walau tidak
+      // menempel ke pelajaran inti (lessonId kosong).
+      if (!m.lessonId) return true;
+      const i = CORE_PATH_IDS.indexOf(m.lessonId);
+      if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
+      return pos.finished && Boolean(s.completed[m.lessonId]);
+    });
 }
 
 /** Gerbang di satu titik, urut seperti dijalankan satu pintu:
@@ -1450,7 +1575,8 @@ export function srsFocusWords(
 ): string[] {
   const seen = new Set<string>();
   return [...(s.srs ?? [])]
-    .filter((m) => m.en.trim().split(/\s+/).length <= 3
+    .filter((m) => reviewItemUsable(m)
+      && m.en.trim().split(/\s+/).length <= 3
       && !/[.!?]$/.test(m.en.trim()))
     .sort((a, b) =>
       Number(b.due <= now) - Number(a.due <= now)
@@ -1493,8 +1619,15 @@ export function recordSrsAnswer(
   opts: { now?: number; isReview?: boolean } = {},
 ): SrsItem[] {
   const now = opts.now ?? Date.now();
-  const key = item.en.toLowerCase();
-  const existing = srs.find((m) => m.key === key);
+  // r65: pasangan yang sama adalah materi yang sama walau tipe soalnya
+  // berganti; kata Inggris yang sama dengan arti/sumber berbeda adalah
+  // materi berbeda dan tidak boleh saling menimpa.
+  const existing = srs.find((m) =>
+    reviewPairKey(m.en, m.id) === reviewPairKey(item.en, item.id));
+  const key = existing?.key
+    ?? (srs.some((m) => m.key === item.en.toLowerCase())
+      ? `${item.en.toLowerCase()}::${item.id.toLowerCase()}`.slice(0, 600)
+      : item.en.toLowerCase());
   if (!existing) {
     const fresh: SrsItem = {
       key, en: item.en, id: item.id, type: item.type,
@@ -1506,7 +1639,7 @@ export function recordSrsAnswer(
     return [...srs, fresh].slice(-800);
   }
   return srs.map((m) => {
-    if (m.key !== key) return m;
+    if (m !== existing) return m;
     const base = {
       ...m, en: item.en, id: item.id, type: item.type,
       lessonId: item.lessonId || m.lessonId,
@@ -1541,8 +1674,11 @@ export function scheduleTaughtSrs(
   item: { en: string; id: string; type: string; lessonId?: string },
   now = Date.now(),
 ): SrsItem[] {
-  const key = item.en.toLowerCase();
-  if (srs.some((m) => m.key === key)) return srs;
+  if (srs.some((m) =>
+    reviewPairKey(m.en, m.id) === reviewPairKey(item.en, item.id))) return srs;
+  const key = srs.some((m) => m.key === item.en.toLowerCase())
+    ? `${item.en.toLowerCase()}::${item.id.toLowerCase()}`.slice(0, 600)
+    : item.en.toLowerCase();
   return [...srs, {
     key, en: item.en, id: item.id, type: item.type,
     // r63: kata yang baru diajarkan jatuh tempo 8 jam lagi (jadwal

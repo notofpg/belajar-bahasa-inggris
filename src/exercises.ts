@@ -1,5 +1,5 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, RUMUS, TEACHER_CHECKPOINTS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
-import { reviewItemUsable, type SrsItem } from "./game";
+import { reviewItemUsable, reviewPairKey, reviewReconstructionKind, type SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
 import { BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords, type BankWord } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
@@ -985,7 +985,7 @@ function speakingExerciseFor(lesson: FlatLesson, sent: Vocab, id: string): Exerc
     sub: sent.id,
     answer: sent.en,
     speakText: sent.en, speakRate: cefrRate(lesson.unit.cefr),
-    explain: `Bagus! "${sent.en}" artinya "${sent.id}".`,
+    explain: `"${sent.en}" artinya "${sent.id}".`,
     mistakeEn: sent.en, mistakeId: sent.id,
   };
 }
@@ -2694,7 +2694,7 @@ function bankExerciseFor(
         prompt: `${word.en} (verb 1) -> ___ (verb 2, kemarin)`,
         answer: word.v2 as string,
         options: optionsFor(word.v2 as string,
-          BANK_WORDS.filter((w) => w.v2).map((w) => w.v2 as string), rand),
+          [word.en, word.v3 as string, bentukIng(word.en), bentukS(word.en)], rand),
         speakText: word.v2,
         explain: `"${word.en}" (${word.id}): verb 1 ${word.en} untuk sekarang, verb 2 ${word.v2} untuk kemarin, verb 3 ${word.v3} untuk sudah/pernah (setelah have/has).` };
     case "verb3":
@@ -2704,7 +2704,7 @@ function bankExerciseFor(
         prompt: `I have ___ . (${word.en} = ${word.id})`,
         answer: word.v3 as string,
         options: optionsFor(word.v3 as string,
-          BANK_WORDS.filter((w) => w.v3).map((w) => w.v3 as string), rand),
+          [word.en, word.v2 as string, bentukIng(word.en), bentukS(word.en)], rand),
         speakText: word.v3,
         explain: `"${word.en}" (${word.id}): verb 3-nya ${word.v3}, dipakai setelah have/has untuk sudah/pernah. Verb 2-nya ${word.v2} untuk kemarin.` };
     default:
@@ -3091,15 +3091,99 @@ export function readingSet(lessons: FlatLesson[]): Exercise[] {
  * tetap dijawab dari ingatan tanpa pilihan.
  */
 export function reviewExercises(items: SrsItem[]): Exercise[] {
-  // r63: karantina yang sama dengan angka antrean di semua layar —
-  // butir cacat tidak ditampilkan dan tidak berulang.
-  const valid = items.filter((m) => reviewItemUsable(m));
+  // r65: karantina yang sama dengan angka antrean di semua layar.
+  // Butir yang sumbernya lengkap dibangun ulang utuh (dialog/bacaan/
+  // grammar dengan pilihan aslinya; verb menjadi have/has + verb 3),
+  // bukan ditampilkan sebagai potongan prompt yang kuncinya tidak
+  // bisa disimpulkan. Butir cacat tidak ditampilkan dan tidak berulang.
+  const seenPairs = new Set<string>();
+  const valid = items.filter((m) => {
+    const pair = reviewPairKey(m.en, m.id);
+    if (seenPairs.has(pair)) return false;
+    seenPairs.add(pair);
+    return reviewItemUsable(m);
+  });
   const sorted = [...valid].sort((a, b) => b.wrong - a.wrong || a.due - b.due).slice(0, 8);
   return sorted.map((m, i) => {
     const lesson = ALL_LESSONS.find((l) => l.id === m.lessonId);
-    const contextAnswer = m.type === "conversation" || m.type === "reading";
-    const isWord = !contextAnswer && m.type !== "grammar"
-      && m.en.trim().split(/\s+/).length <= 3;
+    const base = {
+      id: `rv${i}`,
+      lessonId: m.lessonId || undefined,
+      recall: true,
+      mistakeEn: m.en, mistakeId: m.id,
+    };
+    const reconstruction = reviewReconstructionKind(m);
+    if (reconstruction === "verb-forms") {
+      const verb = VERBS.find((v) => v.v1.toLowerCase() === m.en.trim().toLowerCase());
+      if (verb) {
+        const ex = verbExerciseFor(verb, "have-benar", rng(`review-verb-${m.key}-${m.box}`), `rv${i}`);
+        return {
+          ...ex, ...base, type: "fill" as const, tag: "verb",
+          instruction: "Ulangan: lengkapi have/has + verb 3",
+        };
+      }
+    }
+    if (reconstruction === "dialogue") {
+      const source = ALL_LESSONS.find((l) => l.dialogue
+        && reviewPairKey(l.dialogue.line, l.dialogue.answer)
+          === reviewPairKey(m.en, m.id));
+      if (source?.dialogue) {
+        const dialogue = source.dialogue;
+        return {
+          ...base, type: "conversation" as const, tag: "vocab-conversation",
+          instruction: "Ulangan percakapan: pilih balasan yang paling tepat",
+          ajar: `Situasinya: ${dialogue.why} ${kataBantu(source, dialogue.line)}`,
+          prompt: dialogue.line,
+          sub: dialogue.lineId ?? "Pilih balasan yang cocok dengan kalimat di atas.",
+          speaker: dialogue.speaker,
+          answer: dialogue.answer,
+          options: shuffle([...dialogue.options], rng(`review-dialogue-${m.key}-${m.box}`)),
+          speakText: dialogue.line, speakRate: cefrRate(source.unit.cefr),
+          explain: dialogue.why,
+        };
+      }
+    }
+    if (reconstruction === "reading") {
+      const source = ALL_LESSONS.find((l) => l.reading
+        && (reviewPairKey(l.reading.text, l.reading.answer)
+            === reviewPairKey(m.en, m.id)
+          || reviewPairKey(`${l.reading.text} — ${l.reading.q}`, l.reading.answer)
+            === reviewPairKey(m.en, m.id)));
+      if (source?.reading) {
+        const reading = source.reading;
+        return {
+          ...base, type: "reading" as const, tag: "vocab-story",
+          instruction: "Ulangan membaca: baca teksnya, lalu jawab",
+          ajar: `Jawabannya ada di dalam teks, tidak perlu paham semua kata. ${kataBantu(source, reading.text)}`,
+          prompt: reading.q,
+          sub: reading.text,
+          answer: reading.answer,
+          options: shuffle([...reading.options], rng(`review-reading-${m.key}-${m.box}`)),
+          speakText: reading.text, speakRate: cefrRate(source.unit.cefr),
+          explain: `Jawaban yang tepat: "${reading.answer}". Teksnya: "${reading.text}"`,
+        };
+      }
+    }
+    if (reconstruction === "grammar") {
+      const source = ALL_LESSONS.find((l) =>
+        reviewPairKey(l.grammar.q.replace("___", l.grammar.answer), l.grammar.why)
+          === reviewPairKey(m.en, m.id));
+      if (source) {
+        return {
+          ...base, type: "grammar" as const, tag: "grammar",
+          instruction: "Ulangan grammar: pilih kata untuk bagian kosong",
+          ajar: `Aturannya: ${source.grammar.why} Bagian ___ di kalimat bawah diisi satu kata dari pilihan.`,
+          prompt: source.grammar.q,
+          sub: `Dari pelajaran "${source.title}".`,
+          answer: source.grammar.answer,
+          options: shuffle([...source.grammar.options], rng(`review-grammar-${m.key}-${m.box}`)),
+          speakText: m.en, speakRate: cefrRate(source.unit.cefr),
+          explain: source.grammar.why,
+        };
+      }
+    }
+
+    const isWord = m.en.trim().split(/\s+/).length <= 3;
     // r60 A2: konteks pelajaran yang ditolak karena kata asing
     // tidak diganti diam-diam dengan konteks Bank Kata asing.
     const ctx = isWord
@@ -3107,12 +3191,6 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
         ? vocabContextFor(lesson, { en: m.en, id: m.id })
         : bankContextFor(m.en, m.id)
       : null;
-    const base = {
-      id: `rv${i}`,
-      lessonId: m.lessonId || undefined,
-      recall: true,
-      mistakeEn: m.en, mistakeId: m.id,
-    };
     if (ctx && ctx.exampleId
       && blankWordInSentence(ctx.example, m.en) !== ctx.example) {
       const mode = (m.box + i) % 5;
@@ -3186,29 +3264,6 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
       };
     }
     const speak = i % 2 === 1;
-    const dialogueLesson = m.type === "conversation"
-      ? (lesson?.dialogue?.line === m.en
-        ? lesson
-        : ALL_LESSONS.find((l) => l.dialogue?.line === m.en))
-      : undefined;
-    const readingLesson = m.type === "reading"
-      ? (lesson?.reading?.text === m.en
-        ? lesson
-        : ALL_LESSONS.find((l) => l.reading?.text === m.en))
-      : undefined;
-    const answer = dialogueLesson?.dialogue?.answer
-      ?? readingLesson?.reading?.answer
-      ?? (contextAnswer ? m.id : m.en);
-    const cue = contextAnswer
-      ? m.en
-      : m.type === "grammar"
-        ? `Kalimat sumber: ${m.id}`
-        : m.id;
-    const speaker = m.type === "conversation"
-      ? lesson?.dialogue?.line === m.en
-        ? lesson.dialogue.speaker
-        : ALL_LESSONS.find((l) => l.dialogue?.line === m.en)?.dialogue?.speaker
-      : undefined;
     return {
       ...base,
       type: speak ? "speaking" as const : "typing" as const,
@@ -3216,19 +3271,14 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
       instruction: speak
         ? "Ulangan: ucapkan bahasa Inggrisnya"
         : "Ulangan: ketik bahasa Inggrisnya",
-      ajar: `Ini materi yang sudah pernah kamu pelajari${lesson ? ` di pelajaran "${lesson.title}"` : ""}, muncul lagi supaya ingatanmu makin kuat. ${answer.includes(" ") ? petunjukKalimat(answer) : petunjukKata(answer)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
-      prompt: cue,
-      sub: contextAnswer
-        ? "Kalimat sumbernya tertulis di atas. Jawab sesuai kalimat itu."
-        : speak
-          ? "Ucapkan dari ingatanmu, jangan membaca jawaban."
-          : "Kalimat Indonesianya tertulis di atas.",
-      answer,
-      speakText: answer,
-      explain: contextAnswer
-        ? `Jawaban yang tepat: "${answer}".`
-        : `"${m.id}" = "${m.en}".`,
-      speaker,
+      ajar: `Ini materi yang sudah pernah kamu pelajari${lesson ? ` di pelajaran "${lesson.title}"` : ""}, muncul lagi supaya ingatanmu makin kuat. ${m.en.includes(" ") ? petunjukKalimat(m.en) : petunjukKata(m.en)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
+      prompt: m.id,
+      sub: speak
+        ? "Ucapkan dari ingatanmu, jangan membaca jawaban."
+        : "Kalimat Indonesianya tertulis di atas.",
+      answer: m.en,
+      speakText: m.en,
+      explain: `"${m.id}" = "${m.en}".`,
     };
   });
 }
@@ -3248,6 +3298,14 @@ function bentukIng(v1: string): string {
     return `${v1}${v1.slice(-1)}ing`;
   }
   return `${v1}ing`;
+}
+
+/** Bentuk he/she/it untuk pengecoh se-kata (watch -> watches). */
+function bentukS(v1: string): string {
+  if (v1 === "have") return "has";
+  if (/[^aeiou]y$/.test(v1)) return `${v1.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh|o)$/.test(v1)) return `${v1}es`;
+  return `${v1}s`;
 }
 
 /** Satu soal verb dari satu kata kerja dan satu variasi bentuk soal. */
@@ -3337,7 +3395,7 @@ function verbExerciseFor(
         // r63 pengecoh se-kata: bentuk lain kata yang sama, bukan
         // kata kerja lain yang mustahil ketebak salahnya.
         options: optionsFor(verb.v2,
-          [verb.v1, verb.v3, bentukIng(verb.v1), `${verb.v1}s`], rand),
+          [verb.v1, verb.v3, bentukIng(verb.v1), bentukS(verb.v1)], rand),
         speakText: verb.v2, speakRate: 0.85,
       };
     case "verb3":
@@ -3347,7 +3405,7 @@ function verbExerciseFor(
         prompt: `Verb 3 (sudah/pernah) dari "${verb.v1}" (${verb.id}) adalah…`,
         answer: verb.v3,
         options: optionsFor(verb.v3,
-          [verb.v1, verb.v2, bentukIng(verb.v1), `${verb.v1}s`], rand),
+          [verb.v1, verb.v2, bentukIng(verb.v1), bentukS(verb.v1)], rand),
         speakText: verb.v3, speakRate: 0.85,
       };
     case "isi":
@@ -3413,7 +3471,7 @@ function verbExerciseFor(
         sub: pakaiHas ? "She memakai has, bukan have." : "I memakai have, bukan has.",
         answer: verb.v3,
         options: optionsFor(verb.v3,
-          [verb.v1, verb.v2, bentukIng(verb.v1), `${verb.v1}s`], rand),
+          [verb.v1, verb.v2, bentukIng(verb.v1), bentukS(verb.v1)], rand),
         speakText: correct, speakRate: 0.85,
       };
     }
@@ -3445,9 +3503,11 @@ export function verbExercises(count = 8, mode: VerbMode = "campuran"): Exercise[
   const chosen = shuffle(pool, rand).slice(0, count);
   const patterns: Record<VerbMode, VerbVariant[]> = {
     dasar: ["arti", "terjemah", "dengar", "ketik"],
-    bentuk: ["verb2", "verb3", "have-benar", "ketik2", "balik", "have-benar", "verb2", "isi"],
-    kalimat: ["kalimat-benar", "isi", "verb2", "have-benar"],
-    campuran: ["verb2", "isi", "have-benar", "arti", "ketik2", "dengar", "balik", "ucap"],
+    // r65: have/has + verb 3 harus benar-benar ditemui, bukan
+    // menunggu soal ketiga. Soal 1 = I have, soal 4 = She has.
+    bentuk: ["have-benar", "verb2", "verb3", "have-benar", "ketik2", "balik", "isi", "verb2"],
+    kalimat: ["have-benar", "have-benar", "kalimat-benar", "isi"],
+    campuran: ["have-benar", "have-benar", "isi", "arti", "ketik2", "dengar", "balik", "ucap"],
   };
   const pattern = patterns[mode];
   return chosen.map((verb, i) =>
@@ -3905,8 +3965,15 @@ export function ringkasUmpanBalik(
   },
 ): string {
   const ekor = opts.retry ? " Soal ini muncul lagi di akhir sesi." : "";
+  // r65: yang dilewati/dibantu/salah tidak dipuji. Penjelasan lama
+  // yang diawali "Bagus!" tidak boleh tampil sebagai isi umpan balik
+  // skip pertama (temuan Sekolah), jadi pujiannya dilepas dan kalimat
+  // materinya yang ditampilkan.
+  const tanpaPujian = (teks: string) => (opts.correct && !opts.skipped && !opts.helped
+    ? teks
+    : teks.replace(/^(bagus|hebat|mantap|luar biasa|kerja bagus|sempurna)[!.,:]\s*/i, ""));
   if (opts.note) {
-    const note = opts.note.replace(/\s+/g, " ").trim();
+    const note = tanpaPujian(opts.note.replace(/\s+/g, " ").trim());
     const satu = note.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? note;
     return `${satu.length > 170 ? `${satu.slice(0, 167).trimEnd()}…` : satu}${ekor}`;
   }
@@ -3916,7 +3983,7 @@ export function ringkasUmpanBalik(
       : "";
     return `Kata dikenali ${opts.score.recognized}% · lengkap ${opts.score.matched}/${opts.score.total}.${hilang}${ekor}`;
   }
-  const explain = (ex.explain ?? "").replace(/\s+/g, " ").trim();
+  const explain = tanpaPujian((ex.explain ?? "").replace(/\s+/g, " ").trim());
   const kalimatPertama = explain.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? explain;
   const ringkas = kalimatPertama.length > 170
     ? `${kalimatPertama.slice(0, 167).trimEnd()}…`

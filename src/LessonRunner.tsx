@@ -175,6 +175,9 @@ export function LessonRunner({
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState(awal?.transcript ?? "");
   const [micError, setMicError] = useState("");
+  // r65: pilihan ketik per soal bicara, bukan hanya mode sejak awal
+  // di Pengaturan. Reset di tiap soal; tidak mengubah pengaturan.
+  const [ketikKaliIni, setKetikKaliIni] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
   const recordedRef = useRef<Set<number>>(new Set(
     awal ? awal.records.map((_, i) => i) : []));
@@ -240,6 +243,7 @@ export function LessonRunner({
     setMatchErrors(0);
     setTranscript("");
     setMicError("");
+    setKetikKaliIni(false);
     setLastScore(null);
     setSpeaking(false);
     setSpeechStarted(false);
@@ -290,7 +294,10 @@ export function LessonRunner({
     : ex.type === "match" ? false
     : selected.length > 0;
 
-  function record(correct: boolean, skipped = false, given?: string, note?: string) {
+  function record(
+    correct: boolean, skipped = false, given?: string, note?: string,
+    exerciseOverride?: Exercise,
+  ) {
     if (!ex) return;
     // Penjaga klik ganda: satu soal hanya tercatat sekali.
     if (recordedRef.current.has(index)) return;
@@ -301,7 +308,10 @@ export function LessonRunner({
     // dapat XP, dan jadwal ulangnya seolah sudah ingat.
     const helped = dibantu && !skipped;
     const finalCorrect = helped ? false : correct;
-    const rec: AnswerRecord = { exercise: ex, correct: finalCorrect, skipped, retry: isRetry, given };
+    const rec: AnswerRecord = {
+      exercise: exerciseOverride ?? ex, correct: finalCorrect, skipped,
+      retry: isRetry, given,
+    };
     setRecords((r) => [...r, rec]);
     // r63: total soal tidak menyusut diam-diam di tengah sesi
     // (dulu 13 bisa jadi 10 karena soal sejenis dibuang sesudah
@@ -361,7 +371,9 @@ export function LessonRunner({
             ? openAnswerMatches(spoken, ex.openAnswerPrefixes)
             : typingAnswerVerdict(ex, spoken).correct;
         record(benar, false, spoken,
-          "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.");
+          "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.",
+          { ...ex, type: "typing" as const,
+            instruction: `Latihan ketik: ${ex.instruction}` });
         return;
       }
       if (ex.perkenalanSendiri === "bicara") {
@@ -1168,6 +1180,22 @@ export function LessonRunner({
                   melewatinya — dinyatakan dilewati dan belum dinilai,
                   tanpa pujian dan tanpa bintang.
                 </p>
+              ) : canSpeak && ketikKaliIni ? (
+                <div className="mt-3 flex flex-col items-center gap-2">
+                  <p className="text-center font-semibold text-[var(--dim)]" role="status">
+                    Ketik kali ini: dinilai sebagai latihan ketik, bukan
+                    kelancaran bicara. Soal berikutnya kembali seperti biasa.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={feedback !== null}
+                    aria-label="Bicara lagi untuk soal ini"
+                    onClick={() => setKetikKaliIni(false)}
+                    className="rounded-full border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--dim)]"
+                  >
+                    Bicara lagi
+                  </button>
+                </div>
               ) : canSpeak ? (
                 <div className="mt-3 flex flex-col items-center gap-2">
                   <button
@@ -1200,13 +1228,26 @@ export function LessonRunner({
                       Dinilai dari kata yang dikenali mic. Boleh coba lagi sebelum Periksa.
                     </p>
                   )}
+                  <button
+                    type="button"
+                    disabled={feedback !== null}
+                    aria-label="Ketik kali ini untuk soal bicara ini"
+                    onClick={() => {
+                      stopRef.current?.();
+                      setListening(false);
+                      setKetikKaliIni(true);
+                    }}
+                    className="rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-2 font-display font-bold text-[var(--info-text)]"
+                  >
+                    Ketik kali ini
+                  </button>
                 </div>
               ) : (
                 <p className="mt-4 rounded-2xl bg-[var(--surface2)] px-4 py-3 text-center font-semibold">
                   Mikrofon tidak tersedia di browser ini. Ini jadi latihan ketik: ucapkan lantang untuk dirimu, lalu ketik untuk memeriksa kalimatnya. Kelancaran bicara tidak dinilai dari ketikan.
                 </p>
               )}
-              {speakingMode !== "mati" && (!canSpeak || micError) && (
+              {speakingMode !== "mati" && (!canSpeak || micError || ketikKaliIni) && (
               <label className="mt-3 block">
                 <span className="sr-only">Ketik kalimat yang kamu ucapkan</span>
                 <input

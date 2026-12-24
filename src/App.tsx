@@ -22,7 +22,7 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 checkpointReady, courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, MateriDibacakan, fokusDiAtasKeyboard, useKeyboardInset, type AnswerRecord, type LessonProgressSnapshot } from "./LessonRunner";
@@ -1068,7 +1068,9 @@ export function App() {
           };
         }
       }
-      const mistakeKey = rec.exercise.mistakeEn?.toLowerCase();
+      const mistakePair = rec.exercise.mistakeEn && rec.exercise.mistakeId
+        ? reviewPairKey(rec.exercise.mistakeEn, rec.exercise.mistakeId)
+        : null;
       // r30: soal ujian yang dilewati = jujur belum ingat, jadi
       // materinya masuk bank kesalahan + jadwal pengulangan seperti
       // jawaban salah. Dulu dilewati hilang begitu saja dan skor
@@ -1085,14 +1087,15 @@ export function App() {
         && !bicaraBelumTerverifikasi;
       if (!rec.correct && (!rec.skipped || examSkip)) {
         // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
-        if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakeKey) {
+        if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakePair) {
           // Salah di review: jeda 1 jam sebelum boleh diulang.
           // Kesalahan baru dari pelajaran: langsung bisa di-review setelah sesi.
           const dueAt = sess?.practiceId === "review" ? Date.now() + 3600000 : Date.now();
-          const existing = next.mistakes.find((m) => m.key === mistakeKey);
+          const existing = next.mistakes.find((m) =>
+            reviewPairKey(m.en, m.id) === mistakePair);
           if (existing) {
             next.mistakes = next.mistakes.map((m) =>
-              m.key === mistakeKey
+              m === existing
                 ? { ...m, count: rec.retry ? m.count : m.count + 1, box: 0, due: dueAt }
                 : m,
             );
@@ -1100,7 +1103,7 @@ export function App() {
             next.mistakes = [
               ...next.mistakes,
               {
-                key: mistakeKey,
+                key: rec.exercise.mistakeEn.toLowerCase(),
                 en: rec.exercise.mistakeEn,
                 id: rec.exercise.mistakeId,
                 type: rec.exercise.type,
@@ -1135,9 +1138,10 @@ export function App() {
         }, rec.correct, { isReview: sess?.practiceId === "review" });
         // Bank kesalahan lama tetap disinkronkan untuk hearts & teks lama:
         // materi yang sudah diingat benar saat jatuh tempo keluar dari bank.
-        if (rec.correct && mistakeKey) {
+        if (rec.correct && mistakePair) {
           next.mistakes = next.mistakes.filter(
-            (m) => m.key !== mistakeKey || (m.due ?? 0) > Date.now(),
+            (m) => reviewPairKey(m.en, m.id) !== mistakePair
+              || (m.due ?? 0) > Date.now(),
           );
         }
       }
@@ -1331,7 +1335,7 @@ export function App() {
           // Semua kata cerita terjadwal, juga bila soal tulisnya
           // dilewati/gagal: statusnya baru diajarkan, jatuh tempo
           // sekarang, bukan dicatat benar dan bukan naik interval.
-          if (!srs.some((m) => m.key === w.en.toLowerCase())) {
+          if (!srs.some((m) => reviewPairKey(m.en, m.id) === reviewPairKey(w.en, w.id))) {
             srs = scheduleTaughtSrs(srs, {
               en: w.en, id: w.id, type: "vocab", lessonId: "",
             });
@@ -2065,7 +2069,7 @@ export function App() {
                 const vocab = new Set(st.vocabLearned);
                 for (const g of reading.gloss) {
                   vocab.add(g.en.toLowerCase());
-                  if (!srs.some((m) => m.key === g.en.toLowerCase())) {
+                  if (!srs.some((m) => reviewPairKey(m.en, m.id) === reviewPairKey(g.en, g.id))) {
                     srs = recordSrsAnswer(srs, {
                       en: g.en, id: g.id, type: "vocab", lessonId: "",
                     }, true);
@@ -3052,11 +3056,13 @@ function TodayPanel({
 // ATAS naik tingkatan, seperti naik gunung — Titik mulai dan Tahap 1
 // di paling bawah, Tahap 2-5 makin ke atas, Puncak Tahap 6 Translator
 // di paling atas. Yang sudah selesai ada di bawah pengguna, tujuan di
-// atasnya. Semua 455 node tetap dirender (tidak ada placeholder garis
-// kosong seperti bug r46); baris ramping 64px + content-visibility
-// (eq-cv) membuat HP kelas bawah tetap ringan, dan layar mendarat
-// langsung di node "Kamu di sini" dengan satu tombol Lanjut melayang
-// yang selalu terlihat di atas menu bawah.
+// atasnya. Semua node tetap dirender (tidak ada placeholder garis
+// kosong seperti bug r46). r65: content-visibility dilepas dari
+// simpul peta dan kartu Perpustakaan — uji ulang r64 dua kali
+// melihat peta Belajar kosong sesudah scroll otomatis ke posisi
+// pengguna, menghalangi simpul Sekolah dan video. Simpul sekarang
+// selalu tergambar dan bisa diketuk; layar mendarat di node
+// "Kamu di sini" dengan tombol Lanjut melayang berlabel langkahnya.
 
 const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string }[] = [
   { stage: "Tahap 1 · Berani bicara", desc: "Nama, kabar, makan, keluarga — kalimat pendek yang dipakai tiap hari.", color: "#58cc02", dark: "#46a302" },
@@ -3087,18 +3093,43 @@ function CourseScreen({
   const currentAt = sequence.findIndex((n) => n.id === currentId);
   const currentRef = useRef<HTMLDivElement>(null);
   const scrollToCurrent = (smooth: boolean) => {
-    currentRef.current?.scrollIntoView({
-      block: "center",
-      behavior: smooth ? "smooth" : "auto",
-    });
+    if (currentRef.current) {
+      currentRef.current.scrollIntoView({
+        block: "center",
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } else {
+      // Peta tidak boleh mendarat di ruang kosong: bila simpul saat
+      // ini tidak ketemu, kembali ke kepala peta yang berisi judul,
+      // langkah berikutnya, dan tombol membuka langkah itu.
+      window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+    }
   };
   useLayoutEffect(() => {
     // Mendarat langsung di posisi pengguna sebelum layar sempat
-    // melompat: selesai di bawah, berikutnya di atas. Tombol
+    // melompat: selesai di bawah, berikutnya di atas. Diulang pada
+    // frame berikutnya dan sesudah font/ikon menetap, karena satu
+    // scrollIntoView awal pernah mendarat di area kosong. Tombol
     // "Posisi saya" membawa kembali ke sini sesudah menjelajah.
     scrollToCurrent(false);
+    const raf = requestAnimationFrame(() => scrollToCurrent(false));
+    const timer = window.setTimeout(() => scrollToCurrent(false), 250);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Tahap tak dikenal tidak boleh membuat simpul hilang dari peta.
+  const stages = [
+    ...COURSE_STAGES,
+    ...[...new Set(sequence.map((n) => n.stage))]
+      .filter((stage) => !COURSE_STAGES.some((s) => s.stage === stage))
+      .map((stage) => ({
+        stage, desc: "Langkah kursus berikutnya.",
+        color: "#58cc02", dark: "#46a302",
+      })),
+  ];
 
   return (
     <div className="min-w-0 overflow-x-clip py-3 pb-60">
@@ -3140,6 +3171,18 @@ function CourseScreen({
           </p>
         </SpeechRow>
       </div>
+
+      {(sequence.length === 0 || currentAt < 0) && (
+        <button
+          type="button"
+          onClick={onTeacherStep}
+          aria-label={`Buka langkah ini: ${step.title}`}
+          className="btn3d mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display text-[16px] font-bold text-white"
+        >
+          <Play size={19} fill="currentColor" aria-hidden="true" />
+          <span className="truncate">Buka langkah ini: {step.title}</span>
+        </button>
+      )}
 
       {/* r55: Ingat lagi dulu tombol tersendiri berlabel jujur, bukan
           menumpang simpul berikutnya. Mengetuk simpul Dengar/Bicara/
@@ -3207,8 +3250,8 @@ function CourseScreen({
         </button>
       </section>
 
-      {[...COURSE_STAGES].reverse().map(({ stage, desc, color, dark }) => {
-        const stageNumber = COURSE_STAGES.findIndex((s) => s.stage === stage) + 1;
+      {[...stages].reverse().map(({ stage, desc, color, dark }) => {
+        const stageNumber = stages.findIndex((s) => s.stage === stage) + 1;
         const nodes = sequence
           .map((node, at) => ({ node, at }))
           .filter(({ node }) => node.stage === stage);
@@ -3261,7 +3304,9 @@ function CourseScreen({
                   <div
                     key={node.id}
                     ref={isCurrent ? currentRef : undefined}
-                    className={`eq-cv relative flex items-start justify-center ${isCurrent ? "h-[112px]" : ujianTahap ? "mt-3 h-[122px]" : "h-[88px]"}`}
+                    data-course-node={node.id}
+                    data-current={isCurrent ? "true" : undefined}
+                    className={`relative flex items-start justify-center ${isCurrent ? "h-[112px]" : ujianTahap ? "mt-3 h-[122px]" : "h-[88px]"}`}
                   >
                     {isCurrent && (
                       <span
@@ -3439,7 +3484,9 @@ function CourseScreen({
             className="btn3d pointer-events-auto flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] px-3 font-display text-[16px] font-bold text-white shadow-lg"
           >
             <Play size={20} fill="currentColor" aria-hidden="true" />
-            <span className="truncate">{pos.done === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}</span>
+            <span className="truncate">
+              {pos.done === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}: {step.title}
+            </span>
           </button>
         </div>
       </div>
@@ -3730,7 +3777,7 @@ function LearnScreen({
                   <div
                     key={unit.id}
                     ref={isCurrentUnit ? currentUnitRef : undefined}
-                    className={`eq-card eq-cv-unit overflow-hidden ${
+                    className={`eq-card overflow-hidden ${
                       isCurrentUnit ? "border-[var(--accent)]" : ""}`}
                   >
                     <button
@@ -5201,9 +5248,10 @@ function ProfileScreen({
 
         <p className="mt-5 font-display font-bold">Soal bicara</p>
         <p className="text-sm font-semibold text-[var(--dim)]">
-          Pilih sejak awal. Ketik saja dinilai sebagai latihan ketik,
-          bukan kelancaran bicara. Mati berarti soal bicara dilewati
-          otomatis dan dinyatakan dilewati, bukan dipuji.
+          Ini pilihan bawaan sejak awal. Di tiap soal bicara juga ada
+          tombol Ketik kali ini untuk soal itu saja. Ketik dinilai
+          sebagai latihan ketik, bukan kelancaran bicara. Mati berarti
+          soal bicara dilewati otomatis dan dinyatakan dilewati, bukan dipuji.
         </p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Pilihan soal bicara">
           {([
@@ -5951,12 +5999,12 @@ function FinishScreen({
               : `Kamu menyelesaikan sesi ini (${info.correct} dari ${info.total} benar). Materinya dijadwalkan di Review Ingatan, menu Latihan, supaya nempel pelan-pelan.`;
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
-      {info.skippedSpeaking === 0 && <Confetti />}
+      {info.skipped === 0 && <Confetti />}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
           <div className="flex items-end justify-center gap-3">
-            <NamedAvatar guide="qori" mood={info.skippedSpeaking > 0 ? "think" : "celebrate"} size={92} />
-            <NamedAvatar guide="you" mood={info.skippedSpeaking > 0 ? "think" : "proud"} size={92} />
+            <NamedAvatar guide="qori" mood={info.skipped > 0 ? "think" : "celebrate"} size={92} />
+            <NamedAvatar guide="you" mood={info.skipped > 0 ? "think" : "proud"} size={92} />
           </div>
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
@@ -6336,14 +6384,16 @@ function ExamResultScreen({
           <p className="mt-3 max-w-md font-semibold text-[var(--dim)]">
             {stageExam
               ? info.passed
-                ? `${info.stageExamNext} sekarang terbuka. ${info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : skipped.length > 0 ? "Materi yang dilewati/salah tetap dijadwalkan di Review Ingatan biar makin nempel." : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
+                ? `${info.stageExamNext} sekarang terbuka. ${skipped.length > 0 ? "Materi yang dilewati/salah tetap dijadwalkan di Review Ingatan biar makin nempel." : info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
                 : `Butuh ${EXAM_PASS_SCORE}+ untuk membuka ${info.stageExamNext}, jadi tahap berikutnya belum terbuka dulu. Ini bukan hukuman: ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulas sebentar, lalu coba lagi kapan saja — soalnya berganti.`
               : info.passed
                 ? bicaraBelumTerverifikasi
                   ? "Kamu lulus tugas yang kamu kerjakan. Bicara perkenalannya belum terverifikasi karena dilewati — bukan gagal, tapi juga belum sempurna. Coba lagi kapan saja untuk membuktikannya, tokohnya akan berganti."
-                  : info.score >= 90
-                    ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
-                    : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
+                  : skipped.length > 0
+                    ? "Kamu lulus dari soal yang dikerjakan. Materi yang dilewati/salah tetap dijadwalkan di Review Ingatan biar makin nempel."
+                    : info.score >= 90
+                      ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
+                      : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."
                 : `Belum lulus (butuh ${EXAM_PASS_SCORE}+), tidak apa-apa — ini bukan hukuman. ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulangi materinya sebentar, lalu coba ujian lagi. Belajar berikutnya tetap terbuka.`}
           </p>
           {belumBisa.length > 0 && (

@@ -3,7 +3,7 @@
 // rencana belajar harian, dan rekomendasi latihan berdasarkan kelemahan.
 import { ALL_LESSONS, type SpeakerId } from "./curriculum";
 import type { Exercise } from "./exercises";
-import { courseDueSrs, reviewItemUsable, srsFocusWords, type CefrLevel, type GameState } from "./game";
+import { courseDueSrs, reviewItemUsable, reviewPairKey, srsFocusWords, type CefrLevel, type GameState } from "./game";
 
 export const CEFR_ORDER: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1"];
 
@@ -306,10 +306,10 @@ export function mastery(s: GameState, now = Date.now()): Mastery {
   // SRS semua materi: yang terjadwal & yang jatuh tempo hari ini.
   // Bank kesalahan lama ikut dihitung bila belum termigrasi ke SRS.
   const srs = (s.srs ?? []).filter((m) => reviewItemUsable(m));
-  const scheduledKeys = new Set(srs.map((m) => m.key));
+  const scheduledKeys = new Set(srs.map((m) => reviewPairKey(m.en, m.id)));
   // r63: satu angka antrean di semua layar — yang jatuh tempo dan
   // benar-benar akan ditampilkan sebagai soal review.
-  const dueKeys = new Set(courseDueSrs(s, now).map((m) => m.key));
+  const dueKeys = new Set(courseDueSrs(s, now).map((m) => reviewPairKey(m.en, m.id)));
   const completed = Object.values(s.completed);
   const skills = skillStats(s).filter((x) => x.pct !== null);
   const sorted = [...skills].sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0));

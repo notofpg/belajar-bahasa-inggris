@@ -20,8 +20,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 const LEVELS: { mode: VerbMode; title: string; desc: string }[] = [
   { mode: "dasar", title: "Level 1 · Verb Dasar", desc: "Kenal artinya dulu: go = pergi, eat = makan." },
-  { mode: "bentuk", title: "Level 2 · Verb 1, 2, 3", desc: "go → went → gone, dan kapan memakai tiap bentuk." },
-  { mode: "kalimat", title: "Level 3 · Benar atau Salah?", desc: "Pilih kalimat yang benar, hindari yang salah." },
+  { mode: "bentuk", title: "Level 2 · Verb 1, 2, 3", desc: "go → went → gone. Soal pertama langsung have/has + verb 3 dalam kalimat." },
+  { mode: "kalimat", title: "Level 3 · Benar atau Salah?", desc: "Mulai have/has + verb 3, lalu pilih kalimat yang benar." },
 ];
 
 export function VerbLab({
