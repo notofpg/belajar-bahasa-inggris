@@ -3815,6 +3815,81 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         tambah("go to the doctor");
         tambah("see a doctor");
       }
+      // Cari uang: earn money = make money.
+      tambah(kalimat.replace(/\bearn (money|a living)\b/g, "make $1"));
+      tambah(kalimat.replace(/\bmake (money|a living)\b/g, "earn $1"));
+      // Dua benda dihubungkan and: urutan boleh bertukar dan and
+      // boleh tidak ditulis pada jawaban pendek (leg knee).
+      tambah(kalimat.replace(
+        /\b([a-z]+) and ([a-z]+)\b/g,
+        (m, a: string, b: string) =>
+          /^(i|you|he|she|we|they|the|a|an|my|your|is|are|was|were)$/.test(a)
+            || /^(i|you|he|she|we|they|the|a|an|my|your|is|are|was|were)$/.test(b)
+            ? m : `${b} and ${a}`));
+      tambah(kalimat.replace(
+        /\b([a-z]+) and ([a-z]+)\b/g,
+        (m, a: string, b: string) =>
+          /^(i|you|he|she|we|they|the|a|an|my|your|is|are|was|were)$/.test(a)
+            || /^(i|you|he|she|we|they|the|a|an|my|your|is|are|was|were)$/.test(b)
+            ? m : `${a} ${b}`));
+      // Cuci tangan: wash your hands = wash hands, inti frasanya
+      // saja juga diterima.
+      tambah(kalimat.replace(/\bwash your hands\b/g, "wash hands"));
+      tambah(kalimat.replace(/\bwash hands\b/g, "wash your hands"));
+      if (/\bwash (your )?hands\b/.test(kalimat)) {
+        tambah("wash your hands");
+        tambah("wash hands");
+      }
+      // Inti dua benda saja: leg knee dari My leg and knee hurt.
+      const duaBenda = /\b([a-z]+) and ([a-z]+)\b/.exec(kalimat);
+      if (duaBenda && !/^(i|you|he|she|we|they|the|a|an|my|your)$/.test(duaBenda[1] as string)) {
+        tambah(`${duaBenda[1]} ${duaBenda[2]}`);
+        tambah(`${duaBenda[2]} ${duaBenda[1]}`);
+        tambah(`${duaBenda[1]} and ${duaBenda[2]}`);
+      }
+      // go doctor: bentuk pendek yang wajar dari go to the doctor.
+      tambah(kalimat.replace(/\bgo to (the )?doctor\b/g, "go doctor"));
+      tambah(kalimat.replace(/\bsee a doctor\b/g, "go doctor"));
+      if (/\b(see a doctor|go to (the )?doctor|go doctor)\b/.test(kalimat)) {
+        tambah("go doctor");
+      }
+      // Of course sebagai balasan: inti saja diterima, sure juga.
+      if (/^of course\b/.test(kalimat)) {
+        tambah("of course");
+        tambah("sure");
+        tambah("certainly");
+      }
+      if (/^(sure|certainly)$/.test(kalimat)) tambah("of course");
+      // Bawang merah: shallot = red onion; onion diterima hanya
+      // dalam konteks bawang merah/shallot.
+      tambah(kalimat.replace(/\bshallot\b/g, "red onion"));
+      tambah(kalimat.replace(/\bred onion\b/g, "shallot"));
+      if (/bawang merah|shallot/.test(prompt)) {
+        tambah(kalimat.replace(/\bonion\b/g, "shallot"));
+        tambah(kalimat.replace(/\bshallot\b/g, "onion"));
+      }
+      // Verb orang ketiga: makes = make dalam konteks he/she,
+      // makes money = earns money, keeps promise tanpa his.
+      tambah(kalimat.replace(/\bmakes money\b/g, "earns money"));
+      tambah(kalimat.replace(/\bearns money\b/g, "makes money"));
+      tambah(kalimat.replace(/\b(my|your|his|her|our|their) /g, ""));
+      if (/^[a-z]+$/.test(kalimat)) {
+        tambah(`${kalimat}s`);
+        if (kalimat.endsWith("s")) tambah(kalimat.slice(0, -1));
+      }
+      // start working = start to work = start work.
+      tambah(kalimat.replace(
+        /\b(start|begin) ([a-z]+)ing\b/g,
+        (_m, awal: string, dasar: string) => `${awal} to ${dasar}`));
+      tambah(kalimat.replace(
+        /\b(start|begin) ([a-z]+)ing\b/g,
+        (_m, awal: string, dasar: string) => `${awal} ${dasar}`));
+      tambah(kalimat.replace(
+        /\b(start|begin) to ([a-z]+)\b/g,
+        (_m, awal: string, dasar: string) => `${awal} ${dasar}ing`));
+      tambah(kalimat.replace(
+        /\b(start|begin) to ([a-z]+)\b/g,
+        (_m, awal: string, dasar: string) => `${awal} ${dasar}`));
       tambah(kalimat.replace(/\bgrandmother\b/g, "grandma"));
       tambah(kalimat.replace(/\bgrandma\b/g, "grandmother"));
       tambah(kalimat.replace(/\bsing a song\b/g, "sing songs"));

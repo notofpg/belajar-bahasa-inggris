@@ -1606,7 +1606,7 @@ export function App() {
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${berandaSatuLayar ? "eq-home-wrap min-h-0 flex-1" : "eq-main-bottom"}`}>
+      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${berandaSatuLayar ? "eq-home-wrap min-h-0 flex-1" : tab === "learn" ? "" : "eq-main-bottom"}`}>
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -3121,17 +3121,22 @@ function CourseScreen({
     }
   };
   useLayoutEffect(() => {
-    // Mendarat langsung di posisi pengguna sebelum layar sempat
-    // melompat: selesai di bawah, berikutnya di atas. Diulang pada
-    // frame berikutnya dan sesudah font/ikon menetap, karena satu
-    // scrollIntoView awal pernah mendarat di area kosong. Tombol
-    // "Posisi saya" membawa kembali ke sini sesudah menjelajah.
+    // Akar peta kosong sesudah reload/pindah tab: browser memulihkan
+    // posisi scroll lama (scroll restoration) SESUDAH peta mendarat
+    // di simpul saat ini, membuang pengguna ke area kosong di bawah
+    // Titik mulai. Restorasi dimatikan untuk layar ini dan
+    // pendaratan diulang sampai font/ikon menetap.
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
     scrollToCurrent(false);
     const raf = requestAnimationFrame(() => scrollToCurrent(false));
     const timer = window.setTimeout(() => scrollToCurrent(false), 250);
+    const timer2 = window.setTimeout(() => scrollToCurrent(false), 600);
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
+      window.clearTimeout(timer2);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -3684,7 +3689,7 @@ function LearnScreen({
   }
 
   return (
-    <div className="py-4">
+    <div className="py-4 pb-28">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[24px] font-bold leading-tight">Perpustakaan</h2>
