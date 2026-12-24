@@ -2491,3 +2491,23 @@ test("r69 lanjutan: sun pineapples pants friend weather + gloss for", async () =
   assert.equal(u8l2.vocab.find((w) => w.en === "for").id,
     "untuk / selama (lama waktu)");
 });
+
+test("r69 lanjutan lagi: earn rice start rice plate day off + gloss aman", async () => {
+  const ex = await import("../src/exercises.ts");
+  const soal = (prompt, answer) => ({
+    id: "r69c", type: "typing", instruction: "Ketik bahasa Inggrisnya",
+    prompt, answer, explain: "",
+  });
+  for (const [prompt, answer, given] of [
+    ["menghasilkan dari beras", "earn money from rice", "earn rice"],
+    ["mulai menanam padi", "start planting rice", "start rice"],
+    ["sepiring nasi", "a plate of rice", "plate"],
+    ["hari libur", "a day off", "day off"],
+  ]) {
+    assert.equal(ex.typingAnswerVerdict(soal(prompt, answer), given).correct, true);
+  }
+  const src = await import("node:fs").then((fs) =>
+    fs.readFileSync(new URL("../src/exercises.ts", import.meta.url), "utf8"));
+  assert.ok(src.includes('for: "untuk (selama, kalau lama waktu)"'));
+  assert.ok(src.includes('change: "berubah / perubahan / kembalian"'));
+});
