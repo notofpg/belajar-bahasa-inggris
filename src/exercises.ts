@@ -1952,7 +1952,7 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
       mistakeEn: "My name is Andi", mistakeId: "Nama saya Andi",
     });
   } else if (lesson.id === "u1l2") {
-    const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+    const kabar = ["fine", "good", "well", "happy", "tired", "hungry", "thirsty", "sick"];
     tambah(10, {
       id: "u1-10-bicara-sendiri", type: "speaking", tag: "vocab-speak",
       instruction: "Bicara: jawab kabarmu sendiri",
@@ -2045,7 +2045,7 @@ export function unit1ListeningExercises(): Exercise[] {
  */
 export function unit1SpeakingExercises(): Exercise[] {
   const rate = cefrRate("A1");
-  const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+  const kabar = ["fine", "good", "well", "happy", "tired", "hungry", "thirsty", "sick"];
   return [
     {
       id: "u1-bicara-nama", type: "speaking", tag: "vocab-speak",
@@ -2122,7 +2122,7 @@ export function unit1ExamExercises(attempt = 0): Exercise[] {
   ] as (typeof UNIT1_EXAM_CHARACTERS)[number];
   const lain = UNIT1_EXAM_CHARACTERS.filter((c) => c.name !== tokoh.name);
   const rate = cefrRate("A1");
-  const kabar = ["fine", "happy", "tired", "hungry", "thirsty", "sick"];
+  const kabar = ["fine", "good", "well", "happy", "tired", "hungry", "thirsty", "sick"];
   // Posisi jawaban benar bergeser tiap percobaan, tidak hafalan letak.
   const putar = (options: string[]): string[] => {
     const geser = ((attempt % options.length) + options.length) % options.length;
@@ -3583,7 +3583,7 @@ export function perkenalanSendiriMatches(
 ): boolean {
   const g = normalizeAnswer(given);
   if (!g) return false;
-  const kabar = "fine|happy|tired|hungry|thirsty|sick";
+  const kabar = "fine|good|well|okay|ok|happy|tired|hungry|thirsty|sick";
   const adaNama = /\bmy name is [a-z]+/.test(g)
     || new RegExp(`\\bi am (?!${kabar}|very|from\\b)[a-z]+`).test(g);
   const adaKabar = new RegExp(`\\bi am (very )?(${kabar})\\b`).test(g);
@@ -3615,8 +3615,9 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
   const awal = normalizeAnswer(expected);
   const hasil = new Set<string>([awal]);
   const prompt = `${ex.prompt} ${ex.instruction}`.toLowerCase();
-  const konteksKabar = /kabar|baik-baik|how are you|apa kabar/.test(prompt)
-    || /\b(i am|i feel) (very )?(fine|good|well|okay|ok)\b/.test(awal);
+  const konteksKabar = /kabar|baik|how are you|apa kabar/.test(prompt)
+    || /\b(i am|i feel) (very )?(fine|good|well|okay|ok)\b/.test(awal)
+    || /^(fine|good|well|okay|ok)$/.test(awal);
   const konteksAsal = /dari mana|asal|from/.test(prompt)
     || /\b(am|is|are) from\b/.test(awal);
   const konteksSapaan = /halo|hai|hello|hi\b|sapa/.test(prompt)
@@ -3772,8 +3773,9 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
         // sesudah be/feel, bukan untuk "bagus/enak" benda.
         if (["fine", "good", "well", "okay", "ok"].includes(w)
           && konteksKabar
-          && ["am", "is", "are", "feel", "feels", "very", "really"]
-            .includes(kata[i - 1] ?? "")) {
+          && (kata.length === 1
+            || ["am", "is", "are", "feel", "feels", "very", "really"]
+              .includes(kata[i - 1] ?? ""))) {
           for (const lain of ["fine", "good", "well", "okay", "ok"]) {
             if (lain !== w) ganti(lain);
           }

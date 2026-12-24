@@ -80,6 +80,8 @@ export function WritingStudio({
   // r55: contoh bisa disembunyikan (simpul Menulis Unit 1), supaya
   // menulis tiga baris sendiri tanpa membaca contoh terus.
   const [showModel, setShowModel] = useState(true);
+  // r66: satu contoh kalimat dulu; contoh lengkap hanya bila diminta.
+  const [showFullModel, setShowFullModel] = useState(false);
   const [xpGained, setXpGained] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
   const [rechecked, setRechecked] = useState(false);
@@ -124,6 +126,7 @@ export function WritingStudio({
     setAiNote("");
     setHelpTab(null);
     setShowModel(true);
+    setShowFullModel(false);
     setRechecked(false);
     setXpGained(0);
     setReviewCount(0);
@@ -550,14 +553,18 @@ export function WritingStudio({
   }
 
   function issueList(result: WritingCheckResult) {
+    // r66: umpan balik maksimal dua blok — satu kekuatan dan satu
+    // perbaikan terpenting dulu, bukan daftar panjang yang membingungkan.
+    const strengths = result.strengths.slice(0, 1);
+    const issues = result.issues.slice(0, strengths.length ? 1 : 2);
     return (
       <div className="grid gap-2.5">
-        {result.strengths.map((s) => (
+        {strengths.map((s) => (
           <p key={s} className="flex items-start gap-2 rounded-2xl bg-[var(--good-bg)] px-4 py-3 font-semibold leading-snug text-[var(--good-text)]">
             <Check size={19} className="mt-0.5 shrink-0" /> {s}
           </p>
         ))}
-        {result.issues.map((issue) => (
+        {issues.map((issue) => (
           <div key={issue.id} className="eq-card px-4 py-3">
             {issue.wrong && (
               <p className="font-semibold leading-snug">
@@ -658,8 +665,19 @@ export function WritingStudio({
                 {showModel ? (
                   <>
                     <p className="mt-1.5 whitespace-pre-line text-[16px] font-semibold leading-relaxed">
-                      {current.model}
+                      {showFullModel
+                        ? current.model
+                        : current.model.split(/(?<=[.!?])\s+/)[0]}
                     </p>
+                    {!showFullModel && current.model.split(/(?<=[.!?])\s+/).length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFullModel(true)}
+                        className="mt-1 font-display text-sm font-bold text-[var(--blue-dark)] underline"
+                      >
+                        Lihat contoh lengkapnya
+                      </button>
+                    )}
                     <MateriDibacakan
                       text={current.model}
                       lang="en"
@@ -669,8 +687,10 @@ export function WritingStudio({
                       {current.modelId}
                     </p>
                     <p className="mt-2 text-sm font-bold text-[var(--dim)]">
-                      Contoh ini kerangka, bukan jawaban. Tulisanmu harus berisi
-                      orang, tempat, dan kejadianmu sendiri.
+                      Satu contoh dulu. Tulis satu kalimat versimu sendiri,
+                      periksa, lalu tambah kalimat lain kalau mau — tidak
+                      wajib semuanya sekaligus, dan tidak harus persis sama
+                      dengan contoh. Huruf besar dan tanda baca ditoleransi.
                     </p>
                   </>
                 ) : (
@@ -699,7 +719,7 @@ export function WritingStudio({
               <div className="mt-4">{editor(10)}</div>
               <button
                 type="button"
-                disabled={wordCount < 5}
+                disabled={wordCount < 3}
                 onClick={() => {
                   setFirstResult(checkWriting(current, text));
                   setAi(null);
@@ -710,9 +730,10 @@ export function WritingStudio({
               >
                 Periksa Tulisanku
               </button>
-              {wordCount < 5 && (
+              {wordCount < 3 && (
                 <p className="mt-2 text-center text-sm font-bold text-[var(--dim)]">
-                  Tulis dulu minimal 5 kata, lalu periksa.
+                  Tulis satu kalimat dulu (minimal 3 kata), lalu periksa.
+                  Tambah kalimat lain sesudahnya kalau mau.
                 </p>
               )}
             </div>

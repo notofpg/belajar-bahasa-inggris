@@ -1177,8 +1177,8 @@ export function LessonRunner({
               {speakingMode === "mati" ? (
                 <p className="mt-4 rounded-2xl bg-[var(--surface2)] px-4 py-3 text-center font-semibold" role="status">
                   Soal bicara dimatikan di Pengaturan. Ketuk Periksa untuk
-                  melewatinya — dinyatakan dilewati dan belum dinilai,
-                  tanpa pujian dan tanpa bintang.
+                  melewatinya — kemampuan bicara dinyatakan belum dinilai,
+                  terpisah dari bintang pelajaranmu.
                 </p>
               ) : canSpeak && ketikKaliIni ? (
                 <div className="mt-3 flex flex-col items-center gap-2">
@@ -1237,10 +1237,14 @@ export function LessonRunner({
                       setListening(false);
                       setKetikKaliIni(true);
                     }}
-                    className="rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-4 py-2 font-display font-bold text-[var(--info-text)]"
+                    className="rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-6 py-3 font-display text-base font-bold text-[var(--info-text)]"
                   >
-                    Ketik kali ini
+                    Ketik kali ini — tanpa mikrofon
                   </button>
+                  <p className="text-center text-sm font-semibold text-[var(--dim)]">
+                    Di luar atau tidak bisa bicara? Ketik saja, bintang
+                    tetap dihitung dari jawaban ketikmu.
+                  </p>
                 </div>
               ) : (
                 <p className="mt-4 rounded-2xl bg-[var(--surface2)] px-4 py-3 text-center font-semibold">

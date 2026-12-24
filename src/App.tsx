@@ -1207,22 +1207,23 @@ export function App() {
         && r.exercise.type === "speaking"));
     const correct = scored.filter((r) => r.correct).length;
     const semua = records.filter((r) => !r.retry);
-    const total = Math.max(1, sess.examUnitId ? examScored.length : semua.length);
-    const accuracy = Math.round((correct / total) * 100);
     const skippedSpeaking = records.filter(
       (r) => r.skipped && !r.retry && r.exercise.type === "speaking").length;
-    // r60 temuan vision: bicara yang dilewati belum dinilai, jadi
-    // sesi tidak menerima bintang dan tidak dipuji seolah tuntas.
-    // Pelajaran tetap selesai dan progres tidak dikunci.
-    const stars = skippedSpeaking > 0
+    // r66 keluhan pengguna di luar rumah: soal bicara yang dilewati
+    // (atau dijawab dengan Ketik kali ini) tidak menghukum bintang
+    // dan skor. Kemampuan bicara dinyatakan belum dinilai terpisah;
+    // bintang dari soal yang benar-benar dikerjakan, termasuk ketik.
+    const total = Math.max(1, sess.examUnitId
+      ? examScored.length
+      : semua.length - skippedSpeaking);
+    const accuracy = Math.round((correct / total) * 100);
+    const stars = correct === 0
       ? 0
       : accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     const lesson = sess.kind === "lesson" ? sess.lesson : undefined;
     const isLesson = Boolean(lesson);
     const firstTime = lesson ? !current.completed[lesson.id] : false;
-    let xp = skippedSpeaking > 0
-      ? correct * 2
-      : isLesson
+    let xp = isLesson
         ? firstTime
           ? 20 + correct * 2
           : 10 + correct
@@ -1244,8 +1245,7 @@ export function App() {
       ? adjustDifficulty(current.difficulty, accuracy, scored.length)
       : current.difficulty;
     if (boosted) xp *= 2;
-    let coins = skippedSpeaking > 0 ? 0
-      : isLesson ? (firstTime ? 10 + stars * 5 : 5) : 5 + stars * 2;
+    let coins = isLesson ? (firstTime ? 10 + stars * 5 : 5) : 5 + stars * 2;
     if (reduced) coins = Math.max(2, Math.floor(coins / (repeatsToday + 1)));
     const sessionWords = lesson
       ? lesson.vocab
@@ -5754,9 +5754,10 @@ function LessonIntro({
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
                 Sesudah ini: baca cerita dan kalimatnya, kata baru hidup di dalamnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
-                Bintang: 3 bila skor 90+, 2 bila 70+, 1 bila selesai di bawah 70;
-                soal bicara dilewati berarti belum berbintang. Skor dihitung
-                dari semua soal, termasuk yang dilewati.
+                Bintang: 3 bila skor 90+, 2 bila 70+, 1 bila selesai di bawah 70.
+                Di luar dan tidak bisa bicara? Ketik saja per soal — bintang
+                tetap dari soal yang kamu kerjakan. Soal bicara yang dilewati
+                dinyatakan belum dinilai, terpisah dari bintang.
                 {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
               </p>
             </>
@@ -5984,8 +5985,8 @@ function FinishScreen({
   // sesi belum berarti menguasai, dan yang dilewati tidak dipuji
   // seolah dikerjakan.
   const praise =
-    info.skipped > 0
-      ? `Sesi selesai: ${info.correct} benar, ${info.wrong} salah, ${info.skipped} dilewati dari ${info.total} soal. Skor ${info.accuracy}% = ${info.correct} dari ${info.total}; yang dilewati belum dinilai, bukan dikuasai.${info.skippedSpeaking > 0 ? " Soal bicara yang dilewati: bintang belum diberikan." : ""}`
+    info.skipped > info.skippedSpeaking
+      ? `${info.correct} dari ${info.total} soal benar (${info.accuracy}%). Yang dilewati belum dinilai, bukan dikuasai.`
       : info.total === 0
       ? "Sesi ini selesai. Materinya tetap dijadwalkan untuk diulang nanti."
       : info.accuracy === 100 && info.skipped > 0
@@ -5999,12 +6000,12 @@ function FinishScreen({
               : `Kamu menyelesaikan sesi ini (${info.correct} dari ${info.total} benar). Materinya dijadwalkan di Review Ingatan, menu Latihan, supaya nempel pelan-pelan.`;
   return (
     <div className="eq-fixed-screen eq-dots fixed inset-0 z-40 overflow-y-auto">
-      {info.skipped === 0 && <Confetti />}
+      {info.skipped - info.skippedSpeaking === 0 && info.correct > 0 && <Confetti />}
       <div className="pt-safe">
         <div className="mx-auto flex w-full max-w-md flex-col items-center px-4 pb-16 pt-10 text-center">
           <div className="flex items-end justify-center gap-3">
-            <NamedAvatar guide="qori" mood={info.skipped > 0 ? "think" : "celebrate"} size={92} />
-            <NamedAvatar guide="you" mood={info.skipped > 0 ? "think" : "proud"} size={92} />
+            <NamedAvatar guide="qori" mood={info.skipped > info.skippedSpeaking ? "think" : "celebrate"} size={92} />
+            <NamedAvatar guide="you" mood={info.skipped > info.skippedSpeaking ? "think" : "proud"} size={92} />
           </div>
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
@@ -6021,9 +6022,14 @@ function FinishScreen({
             ))}
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
+          {info.skippedSpeaking > 0 && (
+            <p className="mt-1.5 font-semibold text-[var(--dim)]">
+              Kemampuan bicara belum dinilai — bintang dari soal yang
+              kamu kerjakan, termasuk ketik.
+            </p>
+          )}
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            +{info.xp} XP{info.boosted ? " (bonus 2×)" : ""} · {info.correct} benar · {info.wrong} salah
-            {info.skipped > 0 ? ` · ${info.skipped} dilewati` : ""} · dari {info.total} soal ({info.accuracy}%) · +{info.coins} koin
+            +{info.xp} XP{info.boosted ? " (bonus 2×)" : ""} · +{info.coins} koin
             {info.newVocab > 0 ? ` · +${info.newVocab} kata baru` : ""}
           </p>
           {info.reduced && (

@@ -71,11 +71,11 @@ export const WRITING_TASKS: WritingTask[] = [
     // Id tugas tidak berubah, draf/kemajuan lama tetap terbaca.
     id: "w-a1-1", level: "A1", genre: "kalimat",
     title: "Introduce Yourself", titleId: "Perkenalkan diriku",
-    promptId: "Tulis tiga baris perkenalanmu sendiri: namamu, asalmu, dan tempat tinggalmu. Pakai namamu dan tempatmu sendiri, bukan nama contoh.",
-    minWords: 12, maxWords: 25, minSentences: 3, minParagraphs: 1, minutes: 4,
+    promptId: "Mulai satu kalimat dulu: sapa dan sebut namamu. Sesudah diperiksa, kamu boleh tambah asal dan tempat tinggal — tidak wajib tiga sekaligus. Pakai namamu sendiri, bukan nama contoh.",
+    minWords: 4, maxWords: 25, minSentences: 1, minParagraphs: 1, minutes: 4,
     formula: "Hello, my name is … .\nI am from … .\nI live in … .",
-    formulaId: "Tiga baris: sapa + namamu, asalmu, lalu tempat tinggalmu.",
-    steps: ["Baris 1: sapa dan sebut namamu", "Baris 2: asalmu", "Baris 3: tempat tinggalmu", "Baca lagi tiga barismu keras-keras"],
+    formulaId: "Mulai baris 1 dulu: sapa + namamu. Baris 2 (asal) dan baris 3 (tempat tinggal) boleh ditambah sesudahnya, tidak wajib sekaligus.",
+    steps: ["Kalimat 1: sapa dan sebut namamu", "Periksa kalimat pertamamu", "Kalau mau, tambah asalmu", "Kalau mau, tambah tempat tinggalmu"],
     model: "Hello, my name is Sari. I am from Indonesia. I live in a small village.",
     modelId: "Halo, nama saya Sari. Saya dari Indonesia. Saya tinggal di desa kecil.",
     checklist: [
@@ -1460,13 +1460,18 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
     ? text.split(/\n\s*\n/).filter((p) => writingWords(p).length > 0).length
     : 0;
   const sentenceParts = text
-    .split(/[.!?]+/)
+    .split(/[.!?\n]+/)
     .filter((s) => writingWords(s).length >= 2);
   const sentences = sentenceParts.length;
 
   const checklist = task.checklist.map((c) => ({
     label: c.label,
-    ok: c.anyOf.some((p) => phraseIn(lower, p)),
+    // r66: fine/good/well sama-sama wajar untuk kabar; tulisan tidak
+    // harus persis sama dengan contoh.
+    ok: c.anyOf.some((p) => phraseIn(lower, p)
+      || (["fine", "good", "well"].some((w) => new RegExp(`\\b${w}\\b`).test(p))
+        && ["fine", "good", "well"].some((w) =>
+          phraseIn(lower, p.replace(/\b(fine|good|well)\b/, w))))),
   }));
   const connectorsUsed = task.connectors.filter((c) => phraseIn(lower, c));
 
@@ -1520,35 +1525,8 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
     strengths.push(`Kata penghubung dipakai: ${connectorsUsed.join(", ")}.`);
   }
 
-  // Huruf besar & tanda baca.
-  const firstAlpha = text.match(/[A-Za-z]/)?.[0];
-  if (firstAlpha && firstAlpha === firstAlpha.toLowerCase()) {
-    issues.push({
-      id: "capital-start", wrong: text.slice(0, 24),
-      correct: text.charAt(0).toUpperCase() + text.slice(1, 24),
-      whyId: "Kalimat pertama diawali huruf besar.",
-    });
-  }
-  const afterPeriod = text.match(/[.!?]\s+[a-z]/g) ?? [];
-  if (afterPeriod.length > 0) {
-    issues.push({
-      id: "capital-sentence", wrong: afterPeriod[0] as string,
-      correct: (afterPeriod[0] as string).toUpperCase(),
-      whyId: "Sesudah titik, kalimat baru diawali huruf besar.",
-    });
-  }
-  if (/\bi\b/.test(text)) {
-    issues.push({
-      id: "capital-i", wrong: "i", correct: "I",
-      whyId: "Kata I (saya) selalu huruf besar, di mana pun posisinya.",
-    });
-  }
-  if (text && !/[.!?]["']?$/.test(text) && task.genre !== "email") {
-    issues.push({
-      id: "end-punctuation", wrong: text.slice(-24), correct: `${text.slice(-23)}.`,
-      whyId: "Akhiri tulisan dengan tanda titik.",
-    });
-  }
+  // r66: huruf besar dan tanda baca ditoleransi — tidak mengurangi
+  // skor dan tidak jadi catatan. Yang dinilai isi dan polanya.
   const repeated = text.match(/\b(\w+)\s+\1\b/i);
   if (repeated && !/^(had|that)$/i.test(repeated[1] as string)) {
     issues.push({
@@ -1631,8 +1609,9 @@ export function checkWriting(task: WritingTask, rawText: string): WritingCheckRe
     issues,
     strengths,
     copiedModel,
-    canFinish: !copiedModel
-      && wordCount >= Math.max(10, Math.ceil(task.minWords * 0.7))
-      && sentences >= Math.ceil(task.minSentences * 0.7),
+    canFinish: !copiedModel && (task.genre === "kalimat"
+      ? sentences >= 1 && wordCount >= 3
+      : wordCount >= Math.max(10, Math.ceil(task.minWords * 0.7))
+        && sentences >= Math.ceil(task.minSentences * 0.7)),
   };
 }
