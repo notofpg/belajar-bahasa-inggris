@@ -510,13 +510,13 @@ UNITS.push(
       },
       {
         id: "u8l2", title: "Baru Saja & Sudah", goal: "Just, already, yet, since, for",
-        explain: "\"Just\" = baru saja: I have just finished. \"Already\" = sudah. \"Yet\" = belum (di akhir kalimat negatif/tanya). \"Since\" + titik waktu (since 2020), \"for\" + lama waktu (for three years).",
+        explain: "\"Just\" = baru saja: I have just finished. \"Already\" = sudah. \"Yet\" = belum (di akhir kalimat negatif/tanya). \"Since\" + titik waktu (since 2020), \"for\" + lama waktu (for three years = selama tiga tahun). Di luar lama waktu, \"for\" artinya untuk: this gift is for you = hadiah ini untukmu.",
         examples: ex([
           ["I have just finished my homework.", "Saya baru saja selesai PR.", "Just di tengah: have just finished."],
           ["Have you eaten yet?", "Apakah kamu sudah makan?", "Yet di akhir pertanyaan."],
           ["I have lived here for ten years.", "Saya sudah tinggal di sini selama sepuluh tahun.", "For + lama waktu."],
         ]),
-        vocab: v([["just", "baru saja"], ["already", "sudah"], ["yet", "belum / sudah (tanya)"], ["since", "sejak"], ["for", "selama"], ["finished", "selesai"]]),
+        vocab: v([["just", "baru saja"], ["already", "sudah"], ["yet", "belum / sudah (tanya)"], ["since", "sejak"], ["for", "untuk / selama (lama waktu)"], ["finished", "selesai"]]),
         sentences: v([
           ["I have just finished work", "Saya baru saja selesai bekerja"],
           ["Have you finished yet", "Apakah kamu sudah selesai"],
@@ -1843,6 +1843,41 @@ UNITS.sort((a, b) => (CEFR_RANK[a.cefr] ?? 9) - (CEFR_RANK[b.cefr] ?? 9));
       ["See you tomorrow evening", "Sampai jumpa besok sore"],
     ]),
   });
+  // r69 temuan vision r68: pelajaran Kesehatan isinya how many/
+  // much soal murid dan uang, bukan kesehatan — judul dan isi
+  // harus sesuai. Pola how many/much tetap diajarkan di titik
+  // jalur yang sama, tetapi seluruhnya dalam konteks kesehatan:
+  // gelas air, tidur, obat, dan badan yang sehat.
+  patchLesson("b-kesehatan-a1-2l1", {
+    title: "Kesehatan A1-2 · Kenali Kata",
+    goal: "Mengenal kata kesehatan: doctor, medicine, sleep, strong, healthy, pain",
+    explain: "Kata tema Kesehatan: doctor = dokter, medicine = obat, sleep = tidur, strong = kuat, healthy = sehat, pain = nyeri/rasa sakit. Ulangi juga body = tubuh, head = kepala, hand = tangan, sick = sakit. Untuk bertanya jumlah dalam kesehatan: How many glasses of water do you drink? = berapa gelas air yang kamu minum? (glasses bisa dihitung, jadi how many). How much sleep do you need? = berapa banyak tidur yang kamu butuhkan? (sleep dan water tidak dihitung satu-satu, jadi how much).",
+    // Kosakata/contoh/kalimat dipertahankan persis hasil bank
+    // (sudah tema kesehatan) supaya kolam kata checkpoint dan
+    // hitungan kata diajarkan tidak bergeser.
+    vocab: v([
+      ["doctor", "dokter"], ["medicine", "obat"], ["sleep", "tidur"],
+      ["strong", "kuat"], ["healthy", "sehat"], ["pain", "nyeri / rasa sakit"],
+      ["body", "tubuh / badan"],
+    ]),
+    examples: ex([
+      ["See a doctor if the fever continues.", "Pergi ke dokter kalau demam berlanjut.", "\"doctor\" artinya dokter."],
+      ["Take this medicine after meals.", "Minum obat ini setelah makan.", "\"medicine\" artinya obat."],
+      ["Children need enough sleep.", "Anak butuh tidur yang cukup.", "\"sleep\" artinya tidur."],
+    ]),
+    sentences: v([
+      ["He is strong from farm work", "Dia kuat karena kerja di sawah"],
+      ["Healthy food gives you energy", "Makanan sehat memberimu tenaga"],
+      ["I feel pain in my back", "Saya merasa nyeri di punggung"],
+      ["Exercise keeps your body strong", "Olahraga membuat tubuhmu kuat"],
+    ]),
+    grammar: {
+      q: "How ___ glasses of water do you drink every day?",
+      options: ["many", "much", "is", "do"],
+      answer: "many",
+      why: "Glasses bisa dihitung satu-satu, jadi how many. Untuk airnya sendiri: how much water.",
+    },
+  });
 }
 
 export type FlatLesson = Lesson & { unit: Unit; index: number };
@@ -2966,13 +3001,13 @@ export const RUMUS: Rumus[] = [
     jebakan: "Jangan \"Are you walk\" atau \"Do you walks\" — Do you + verb polos.",
     isian: { soal: "___ you walk to school?", jawab: "Do", en: "Do you walk to school", id: "Apakah kamu berjalan kaki ke sekolah?" },
     buat: [{ en: "Do you come here every day", id: "Apakah kamu datang ke sini setiap hari?" }, { en: "I don't walk to school", id: "Saya tidak berjalan kaki ke sekolah" }] },
-  { lessonId: "b-kesehatan-a1-2l1", judul: "Berapa banyak: how many, how much",
-    pola: "How many + benda jamak?  ·  How much + uang/air?",
-    arti: "How many untuk yang bisa dihitung satu-satu (students, books). How much untuk uang, air, dan harga.",
-    contoh: [{ en: "How many students are in your class?", id: "Berapa banyak murid di kelasmu?" }, { en: "How much money do you have?", id: "Berapa banyak uang yang kamu punya?" }],
-    jebakan: "Jangan \"how many money\" — money tidak dihitung satu-satu, jadi how much money.",
-    isian: { soal: "How ___ students are in your class?", jawab: "many", en: "How many students are in your class", id: "Berapa banyak murid di kelasmu?" },
-    buat: [{ en: "How much water do you drink", id: "Berapa banyak air yang kamu minum?" }, { en: "How many books do you have", id: "Berapa banyak buku yang kamu punya?" }] },
+  { lessonId: "b-kesehatan-a1-2l1", judul: "Kesehatan: air, tidur, dan obat",
+    pola: "How many glasses of water?  ·  How much sleep / water?",
+    arti: "Di pelajaran Kesehatan ini how many untuk yang bisa dihitung (glasses of water = gelas air), how much untuk yang tidak dihitung satu-satu (sleep = tidur, water = air). Kata kesehatannya: doctor = dokter, medicine = obat, healthy = sehat, pain = nyeri.",
+    contoh: [{ en: "How many glasses of water do you drink?", id: "Berapa gelas air yang kamu minum?" }, { en: "How much sleep do you need?", id: "Berapa banyak tidur yang kamu butuhkan?" }],
+    jebakan: "Jangan \"how many water\" — air tidak dihitung satu-satu, jadi how much water. Gelasnya bisa dihitung: how many glasses.",
+    isian: { soal: "How ___ glasses of water do you drink?", jawab: "many", en: "How many glasses of water do you drink", id: "Berapa gelas air yang kamu minum?" },
+    buat: [{ en: "How much water do you drink", id: "Berapa banyak air yang kamu minum?" }, { en: "I need sleep to stay healthy", id: "Saya butuh tidur supaya tetap sehat" }] },
   { lessonId: "b-waktu-a1-1l1", judul: "Bagian hari: in the morning, at night",
     pola: "in + the morning/afternoon  ·  at + night  ·  Today is + keterangan",
     arti: "Pagi dan siang/sore memakai in the, malam memakai at night. Today is a good day = hari ini hari yang baik.",

@@ -1692,6 +1692,10 @@ export function kataFrekuensiExercises(
       if (!artiKata.has(w.en.toLowerCase())) artiKata.set(w.en.toLowerCase(), w.id);
     }
   }
+  // r69 temuan vision: gloss "for = selama" menyesatkan di cerita
+  // yang for-nya berarti untuk. Arti umumnya untuk; selama hanya
+  // bila diikuti lama waktu (for three years).
+  artiKata.set("for", "untuk (selama, kalau lama waktu)");
   const targetSet = new Set(words.map((w) => w.en.toLowerCase()));
   const kataLain = [...new Set(
     cerita.sentences.flatMap(([en]) => tokenInggris(en)),
@@ -3867,6 +3871,94 @@ function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
       if (/bawang merah|shallot/.test(prompt)) {
         tambah(kalimat.replace(/\bonion\b/g, "shallot"));
         tambah(kalimat.replace(/\bshallot\b/g, "onion"));
+      }
+      // r69 temuan vision r68: coin, peanuts, wake, hang, sun, job
+      // ditolak padahal wajar. Sebabnya satu pola: kunci berupa
+      // frasa pendek (small coin, some peanuts, wake up, hang the
+      // towel, the sun, my job) dan jawaban intinya satu kata.
+      // Inti kata isi frasa pendek diterima; kalimat penuh (>3 kata)
+      // tidak lolos hanya dengan satu kata, dan kata sifat penjelas
+      // (small, hot, new...) bukan inti.
+      if (kata.length >= 2 && kata.length <= 3) {
+        const bukanInti = new Set([
+          "a", "an", "the", "my", "your", "his", "her", "our", "their",
+          "some", "any", "one", "two", "this", "that", "up", "out",
+          "small", "big", "large", "little", "hot", "cold", "new",
+          "good", "bad", "red", "blue", "green", "black", "white",
+        ]);
+        for (const w of kata) {
+          if (!bukanInti.has(w)) tambah(w);
+        }
+      }
+      // Bangun: wake up = wake = get up (rutinitas pagi).
+      tambah(kalimat.replace(/\bwake up\b/g, "wake"));
+      tambah(kalimat.replace(/\bwake\b(?! up)/g, "wake up"));
+      tambah(kalimat.replace(/\bwake up\b/g, "get up"));
+      tambah(kalimat.replace(/\bget up\b/g, "wake up"));
+      tambah(kalimat.replace(/\bget up\b/g, "wake"));
+      // Menggantung: hang the towel = hang; bentuk lampau hung
+      // diterima sebagai kata yang sama hanya bila soal memang
+      // tentang menggantung, bukan soal tense yang menuntut hung.
+      if (/gantung|hang|hung|towel|handuk/.test(prompt) && kata.length <= 3) {
+        tambah(kalimat.replace(/\bhung\b/g, "hang"));
+        tambah(kalimat.replace(/\bhang\b/g, "hung"));
+      }
+      tambah(kalimat.replace(/^hang (the|a|an|your|my) [a-z]+$/, "hang"));
+      // Koin & kacang: tunggal/jamak dan some/one/small boleh
+      // ikut atau tidak (coin = coins = a coin = small coin,
+      // peanuts = peanut = some peanuts).
+      tambah(kalimat.replace(/\bcoins\b/g, "coin"));
+      tambah(kalimat.replace(/\bcoin\b/g, "coins"));
+      tambah(kalimat.replace(/\b(small|one) coin\b/g, "coin"));
+      tambah(kalimat.replace(/\bpeanuts\b/g, "peanut"));
+      tambah(kalimat.replace(/\bpeanut\b(?!s)/g, "peanuts"));
+      tambah(kalimat.replace(/\bsome peanuts\b/g, "peanuts"));
+      // Matahari: the sun = sun; sunny diterima untuk cerah/
+      // matahari dan sebaliknya hanya dalam konteks itu.
+      tambah(kalimat.replace(/\bthe sun\b/g, "sun"));
+      if (/matahari|cerah|sun|sunny|cuaca|weather/.test(prompt)) {
+        tambah(kalimat.replace(/\bsunny\b/g, "sun"));
+        tambah(kalimat.replace(/\bsun\b(?!ny)/g, "sunny"));
+        tambah(kalimat.replace(/\bsunshine\b/g, "sun"));
+      }
+      // Pekerjaan: job = work sebagai kata benda (my job = my
+      // work, get a job = get work tidak dipakai; inti job dari
+      // get/find a job diterima), bukan work kata kerja.
+      tambah(kalimat.replace(/\b(my|your|his|her|our|their|this|that|new|good) job\b/g, "$1 work"));
+      tambah(kalimat.replace(/\b(my|your|his|her|our|their|this|that|new|good) work\b/g, "$1 job"));
+      if (/pekerjaan|job/.test(prompt) && /^[a-z]+$/.test(kalimat)) {
+        tambah(kalimat.replace(/\bjob\b/g, "work"));
+        tambah(kalimat.replace(/\bwork\b/g, "job"));
+      }
+      tambah(kalimat.replace(/^(get|find|have|has) (a|an|the|my|your|his|her) job$/, "job"));
+      tambah(kalimat.replace(/^(get|find) (a|an) job$/, "get a job"));
+      // r69 lanjutan temuan vision: sun, pineapples, pants, friend,
+      // weather juga ditolak padahal wajar — pola inti yang sama.
+      // Nanas: tunggal/jamak dan some boleh ikut atau tidak.
+      tambah(kalimat.replace(/\bpineapples\b/g, "pineapple"));
+      tambah(kalimat.replace(/\bpineapple\b(?!s)/g, "pineapples"));
+      tambah(kalimat.replace(/\bsome pineapples\b/g, "pineapples"));
+      // Celana: pants = trousers, a pair of pants intinya pants.
+      tambah(kalimat.replace(/\btrousers\b/g, "pants"));
+      tambah(kalimat.replace(/\bpants\b/g, "trousers"));
+      tambah(kalimat.replace(/\ba pair of pants\b/g, "pants"));
+      tambah(kalimat.replace(/\ba pair of trousers\b/g, "pants"));
+      // Teman: friend = friends, my friend intinya friend.
+      tambah(kalimat.replace(/\bfriends\b/g, "friend"));
+      tambah(kalimat.replace(/\bfriend\b(?!s)/g, "friends"));
+      tambah(kalimat.replace(/\b(my|your|his|her|our|their|good|best) friend\b/g, "friend"));
+      // Cuaca: the weather intinya weather; tanya cuaca boleh
+      // dijawab intinya saja pada soal pendek.
+      tambah(kalimat.replace(/\bthe weather\b/g, "weather"));
+      if (/cuaca|weather/.test(prompt) && kata.length <= 5) {
+        tambah("weather");
+      }
+      // Matahari lagi: sunshine/sunlight/sunny day intinya sun.
+      tambah(kalimat.replace(/\bsunshine\b/g, "sun"));
+      tambah(kalimat.replace(/\bsunlight\b/g, "sun"));
+      if (/\bsunny\b/.test(kalimat)) tambah("sun");
+      if (kalimat === "sun") {
+        tambah("sunny"); tambah("sunshine"); tambah("the sun");
       }
       // Verb orang ketiga: makes = make dalam konteks he/she,
       // makes money = earns money, keeps promise tanpa his.
