@@ -1573,7 +1573,7 @@ export function App() {
               }}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 px-2.5 py-1 font-display text-sm font-bold ${
                 state.music
-                  ? "border-[#a560d8] bg-[#f3e8ff] text-[#7c3aed]"
+                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
               }`}
             >
@@ -2687,9 +2687,7 @@ function HomeScreen({
   const menitPct = Math.min(100, Math.round((menitHariIni / state.dailyMinutes) * 100));
   const apiMenyala = menitTercapai && state.lastStudy === todayKey();
   const doneCount = Object.keys(state.completed).length;
-  const lesson = step.kind === "review" ? nextLesson(state) : step.lesson;
   const core = coreProgress(state);
-  const pos = coursePosition(state);
   // Nomor pelajaran dari POSISI, bukan jumlah selesai: pelajaran jauh
   // yang pernah selesai tidak boleh membuat Beranda bilang "ke-11"
   // padahal bintangnya di peta pelajaran ke-1.
@@ -2701,21 +2699,12 @@ function HomeScreen({
     : step.kind === "kata" ? "Cerita kata"
     : step.kind === "writing" ? "Menulis bebas"
     : "Pelajaran berikutnya";
-  const flow = step.kind === "lesson"
-    ? "Penjelasan → cerita & kata → tulis → ucapkan"
-    : step.kind === "review" ? "Kata muncul lagi dalam kalimat, cerita, dan percakapan"
-    : step.kind === "ulangan" ? "Rumus, kata, kalimat, bicara — tanpa pilihan"
-    : step.kind === "evaluasi" ? "Kata, pola, dengar, baca, tulis, ucap · lulus 70 membuka tahap berikutnya"
-    : step.kind === "video" ? "Tonton, tirukan keras-keras, lalu lanjut"
-    : step.kind === "kata" ? "Baca cerita → tulis kata → ucapkan → ngobrol"
-    : step.kind === "writing" ? "Contoh & rumus → tulis sendiri → perbaiki → tulis ulang"
-    : "Mulutmu yang dilatih, bukan cuma jarimu";
 
   return (
     <div className="eq-home flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
         className="eq-home-hero eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
-        style={{ background: step.kind === "review" ? "#e08600" : step.kind === "evaluasi" ? "#7c3aed" : step.kind === "ulangan" ? "#1899d6" : lesson.unit.color, boxShadow: `0 6px 0 ${step.kind === "review" ? "#b96a00" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#1273a3" : lesson.unit.dark}` }}
+        style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}
         aria-label="Langkah belajar berikutnya"
       >
         <div className="flex items-center justify-between gap-3">
@@ -2734,8 +2723,7 @@ function HomeScreen({
         <p className="eq-home-desc line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
           {step.desc}
         </p>
-        <p className="eq-home-flow mt-1.5 truncate text-[13px] font-bold opacity-90">{flow}</p>
-        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur guru ${core.done} dari ${core.total} pelajaran inti`}>
+        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur kursus ${core.done} dari ${core.total} pelajaran`}>
           <div className="h-full rounded-full bg-white" style={{ width: `${core.total ? Math.max(2, (core.done / core.total) * 100) : 0}%` }} />
         </div>
         <button
@@ -2743,20 +2731,16 @@ function HomeScreen({
           data-sound="primary"
           onClick={onStartNext}
           aria-label={`Lanjut belajar: ${kindLabel}, ${step.title}`}
-          className="eq-home-cta btn3d mx-auto mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-12"
-          style={{ color: step.kind === "review" ? "#8a5200" : step.kind === "evaluasi" ? "#5b21b6" : step.kind === "ulangan" ? "#0b5a80" : lesson.unit.dark, "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
+          className="eq-home-cta btn3d mx-auto mt-3 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-2xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-14"
+          style={{ color: "var(--accent-dark)", "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
         >
           <Play size={24} fill="currentColor" />{" "}
           {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
         </button>
         <p className="eq-home-caption mt-2 text-center text-[13px] font-bold opacity-90">
           {step.kind === "evaluasi"
-            ? `Gerbang ganti tahap · belum lulus boleh coba lagi, tanpa hukuman`
-            : step.kind === "lesson"
-            ? `Jalur kursus ${core.done}/${core.total} pelajaran selesai · bintang "Kamu di sini" di Peta Kursus`
-            : pos.finished
-              ? `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`
-              : `Sesudah langkah ini: ${pos.lesson.title} · bintangnya sudah terbuka di Peta`}
+            ? "Belum lulus boleh coba lagi, tanpa hukuman"
+            : "Satu langkah ini saja. Sisanya menunggu gilirannya."}
         </p>
       </section>
 
@@ -2794,7 +2778,7 @@ function HomeScreen({
                   : state.today.seconds > 0
                     ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi`
                     : "Belum mulai"}
-              {" · "}{goalReached ? `${state.today.xp} XP hari ini · target ${state.dailyGoal} tercapai` : `${state.today.xp}/${state.dailyGoal} XP hari ini`}
+
             </p>
           </div>
           <button
@@ -2819,7 +2803,7 @@ function HomeScreen({
                 onClick={() => { onSetMinutes(m); setAturTarget(false); }}
                 className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
                   state.dailyMinutes === m
-                    ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
+                    ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
                 }`}
               >
@@ -2831,21 +2815,22 @@ function HomeScreen({
         )}
       </section>
 
-      {/* Satu pintu masuk, tiga aplikasi terpisah — Bibo dan Saka
-          sejajar satu baris, progres masing-masing tidak dicampur. */}
-      <div className="grid shrink-0 grid-cols-2 gap-2.5">
+      {/* Aplikasi lain: promosi kecil satu baris, tidak bersaing
+          dengan tombol Lanjut. Progresnya terpisah. */}
+      <p className="shrink-0 text-center text-[11px] font-black uppercase tracking-wider text-[var(--dim)]">Aplikasi lain</p>
+      <div className="grid shrink-0 grid-cols-2 gap-2">
         <a
           href="https://belajar-public-speaking-id.vercel.app"
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[var(--surface2)] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[42px] items-center gap-1.5 bg-[var(--surface)] px-2 py-1 text-left [@media(max-height:610px)]:h-[40px]"
           style={{ borderBottomColor: "#4338ca" }}
         >
-          <BiboAvatar size={34} />
+          <BiboAvatar size={28} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[var(--text)] [@media(min-height:741px)]:text-[15px]">Public Speaking</span>
-            <span className="block text-[12px] font-bold leading-tight text-[#4338ca]">bareng Bibo</span>
+            <span className="block whitespace-nowrap font-display text-[12px] font-bold leading-tight text-[var(--text)]">Public Speaking</span>
+            <span className="block text-[11px] font-bold leading-tight text-[#4338ca]">bareng Bibo</span>
           </span>
         </a>
         <a
@@ -2853,13 +2838,13 @@ function HomeScreen({
           target="_blank"
           rel="noreferrer"
           aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
-          className="eq-home-tile eq-tile flex h-[50px] items-center gap-1.5 bg-[var(--surface2)] px-2 py-1 text-left [@media(max-height:610px)]:h-[46px] [@media(min-height:741px)]:h-[60px]"
+          className="eq-home-tile eq-tile flex h-[42px] items-center gap-1.5 bg-[var(--surface)] px-2 py-1 text-left [@media(max-height:610px)]:h-[40px]"
           style={{ borderBottomColor: "#6d28d9" }}
         >
-          <SakaAvatar size={34} />
+          <SakaAvatar size={28} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[13px] font-bold leading-tight text-[var(--text)] [@media(min-height:741px)]:text-[15px]">Psikologi</span>
-            <span className="block text-[12px] font-bold leading-tight text-[#6d28d9]">bareng Saka</span>
+            <span className="block whitespace-nowrap font-display text-[12px] font-bold leading-tight text-[var(--text)]">Psikologi</span>
+            <span className="block text-[11px] font-bold leading-tight text-[#6d28d9]">bareng Saka</span>
           </span>
         </a>
       </div>
@@ -2885,8 +2870,8 @@ function TodayPanel({
   const steps = planToday ? planSteps(planToday.minutes) : [];
   return (
     <section className="mt-6" aria-label="Quest harian, rencana, dan toko">
-      <h3 className="flex items-center gap-2 font-display text-xl font-bold">
-        <Swords size={20} className="text-[var(--blue)]" /> Quest Harian
+      <h3 className="flex items-center gap-2 font-display text-lg font-bold">
+        <Swords size={20} className="text-[var(--blue)]" /> Misi hari ini
       </h3>
       <div className="mt-2 grid gap-3">
         {quests.map((q) => {
@@ -3034,7 +3019,7 @@ function TodayPanel({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-display font-bold leading-tight">Toko Bu Sari</span>
-          <span className="block text-sm font-semibold text-[var(--dim)]">Streak freeze dan boost XP 2x, pakai koin ∞.</span>
+          <span className="block text-sm font-semibold text-[var(--dim)]">Pelindung streak dan XP 2x. Gratis, tidak wajib dibuka.</span>
         </span>
         <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--gold-dark)]">
           <Coins size={17} /> ∞
@@ -3172,6 +3157,24 @@ function CourseScreen({
         </SpeechRow>
       </div>
 
+      {/* Legenda warna simpul (r67 keluhan pengguna): setiap warna
+          punya arti yang sama di seluruh peta. */}
+      <div className="mt-2.5 flex flex-wrap gap-1.5" role="list" aria-label="Arti warna simpul peta">
+        {[
+          { bg: "var(--accent)", fg: "#fff", icon: <Check size={13} strokeWidth={3.5} />, label: "Hijau = pelajaran selesai" },
+          { bg: "#ff9600", fg: "#fff", icon: <Star size={13} fill="currentColor" />, label: "Oranye = kamu di sini" },
+          { bg: "var(--gold)", fg: "#5c4300", icon: <Sparkles size={13} />, label: "Kuning = bonus" },
+          { bg: "var(--locked)", fg: "var(--locked-icon)", icon: <Lock size={12} />, label: "Abu = terkunci" },
+          { bg: "#7c3aed", fg: "#fff", icon: <GraduationCap size={13} />, label: "Ungu = ujian tahap" },
+          { bg: "var(--surface)", fg: "var(--accent-dark)", icon: <Star size={13} fill="currentColor" />, label: "Putih = terbuka" },
+        ].map((l) => (
+          <span key={l.label} role="listitem" className="flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1 pl-1 pr-2.5 text-[12px] font-bold">
+            <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full" style={{ background: l.bg, color: l.fg }}>{l.icon}</span>
+            {l.label}
+          </span>
+        ))}
+      </div>
+
       {(sequence.length === 0 || currentAt < 0) && (
         <button
           type="button"
@@ -3250,7 +3253,7 @@ function CourseScreen({
         </button>
       </section>
 
-      {[...stages].reverse().map(({ stage, desc, color, dark }) => {
+      {[...stages].reverse().map(({ stage, desc }) => {
         const stageNumber = stages.findIndex((s) => s.stage === stage) + 1;
         const nodes = sequence
           .map((node, at) => ({ node, at }))
@@ -3293,6 +3296,36 @@ function CourseScreen({
                 const bintangBerikutnya = !pos.finished && !isCurrent && !locked
                   && node.kind === "lesson" && node.id === pos.lesson.id;
                 const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
+                const bonus = node.kind === "checkpoint" && !ujianTahap;
+                // r67: warna = status, bukan warna unit. Hijau selesai,
+                // oranye kamu di sini, kuning bonus, abu terkunci,
+                // ungu ujian tahap, putih terbuka berikutnya.
+                // Prioritas tunggal: terkunci abu, posisi sekarang
+                // oranye (walau sudah pernah selesai), ujian ungu,
+                // bonus kuning (centang bila selesai), pelajaran
+                // selesai hijau, terbuka berikutnya putih.
+                const nodeBg = locked ? "var(--locked)"
+                  : isCurrent ? "#ff9600"
+                  : ujianTahap ? "#7c3aed"
+                  : bonus ? "var(--gold)"
+                  : done ? "var(--accent)"
+                  : "var(--surface)";
+                const nodeFg = locked ? "var(--locked-icon)"
+                  : bonus && !isCurrent ? "#5c4300"
+                  : !done && !isCurrent && !ujianTahap && !bonus ? "var(--accent-dark)"
+                  : "#fff";
+                const nodeShadow = locked ? "var(--locked-shadow)"
+                  : isCurrent ? "#e08600"
+                  : ujianTahap ? "#5b21b6"
+                  : bonus ? "var(--gold-dark)"
+                  : done ? "var(--accent-dark)"
+                  : "var(--border)";
+                const statusLabel = locked ? "Terkunci"
+                  : isCurrent ? "Kamu di sini"
+                  : done ? (bonus ? "Bonus · selesai" : "Selesai")
+                  : ujianTahap ? "Ujian tahap"
+                  : bonus ? "Bonus"
+                  : "Terbuka";
                 const Icon = done ? Check : locked ? Lock
                   : node.kind === "checkpoint"
                     ? node.checkpoint.kind === "video" ? MonitorPlay
@@ -3306,7 +3339,7 @@ function CourseScreen({
                     ref={isCurrent ? currentRef : undefined}
                     data-course-node={node.id}
                     data-current={isCurrent ? "true" : undefined}
-                    className={`relative flex items-start justify-center ${isCurrent ? "h-[112px]" : ujianTahap ? "mt-3 h-[122px]" : "h-[88px]"}`}
+                    className={`relative flex items-start justify-center ${isCurrent ? "h-[122px]" : ujianTahap ? "mt-3 h-[132px]" : "h-[104px]"}`}
                   >
                     {isCurrent && (
                       <span
@@ -3359,15 +3392,11 @@ function CourseScreen({
                         className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
                           isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[60px] w-[60px]" : "h-[54px] w-[54px]"}`}
                         style={{
-                          background: locked ? "var(--locked)"
-                            : ujianTahap ? "#7c3aed"
-                            : node.kind === "checkpoint" ? "var(--gold)" : node.lesson.unit.color,
-                          color: locked ? "var(--locked-icon)"
-                            : ujianTahap ? "#fff"
-                            : node.kind === "checkpoint" ? "#5c4300" : "#fff",
-                          "--node-shadow": locked ? "var(--locked-shadow)"
-                            : ujianTahap ? "#5b21b6"
-                            : node.kind === "checkpoint" ? "var(--gold-dark)" : node.lesson.unit.dark,
+                          background: nodeBg,
+                          color: nodeFg,
+                          border: !locked && !done && !isCurrent && !ujianTahap && !bonus
+                            ? "3px solid var(--accent)" : undefined,
+                          "--node-shadow": nodeShadow,
                         } as React.CSSProperties}
                       >
                         <Icon
@@ -3377,9 +3406,17 @@ function CourseScreen({
                         />
                       </span>
                       <span className={`w-full line-clamp-2 text-center text-[11px] font-bold leading-tight ${
-                        isCurrent ? "text-[var(--accent-dark)]" : ujianTahap && !locked ? "text-[#7c3aed]" : "text-[var(--dim)]"}`}>
-                        {bintangBerikutnya ? "★ " : ""}{title}
+                        isCurrent ? "text-[#e08600]" : "text-[var(--dim)]"}`}>
+                        {title}
                       </span>
+                      {!isCurrent && (<span className={`rounded-full px-2 py-px text-[10px] font-black uppercase tracking-wide ${
+                        isCurrent ? "bg-[#ff9600] text-white"
+                        : done ? "bg-[var(--good-bg)] text-[var(--good-text)]"
+                        : bonus && !locked ? "bg-[#fff3c4] text-[#7a5b00]"
+                        : ujianTahap && !locked ? "bg-[#f3e8ff] text-[#7c3aed]"
+                        : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
+                        {statusLabel}
+                      </span>)}
                     </button>
                   </div>
                 );
@@ -3389,7 +3426,7 @@ function CourseScreen({
                 melewati gerbang ini dulu, baru node-node tahap ini. */}
             <div
               className="mt-1.5 rounded-2xl px-3 py-2.5 text-white"
-              style={{ background: dark, boxShadow: `0 4px 0 ${color}` }}
+              style={{ background: "var(--accent-dark)", boxShadow: "0 4px 0 var(--accent)" }}
             >
               <div className="flex items-center gap-2.5">
                 <span
@@ -3791,9 +3828,10 @@ function LearnScreen({
                         aria-hidden="true"
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold"
                         style={{
-                          background: anyOpen ? unit.color : "var(--locked)",
-                          color: anyOpen ? "#fff" : "var(--locked-icon)",
-                          boxShadow: `0 3px 0 ${anyOpen ? unit.dark : "var(--locked-shadow)"}`,
+                          background: unitComplete ? "var(--accent)" : isCurrentUnit ? "#ff9600" : anyOpen ? "var(--surface)" : "var(--locked)",
+                          color: unitComplete || isCurrentUnit ? "#fff" : anyOpen ? "var(--accent-dark)" : "var(--locked-icon)",
+                          border: anyOpen && !unitComplete && !isCurrentUnit ? "2px solid var(--accent)" : undefined,
+                          boxShadow: `0 3px 0 ${unitComplete ? "var(--accent-dark)" : isCurrentUnit ? "#e08600" : anyOpen ? "var(--border)" : "var(--locked-shadow)"}`,
                         }}
                       >
                         {nomor}
@@ -3859,9 +3897,10 @@ function LearnScreen({
                                   aria-hidden="true"
                                   className="node3d flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                                   style={{
-                                    background: done || unlocked ? unit.color : "var(--locked)",
-                                    color: done || unlocked ? "#fff" : "var(--locked-icon)",
-                                    "--node-shadow": done || unlocked ? unit.dark : "var(--locked-shadow)",
+                                    background: done ? "var(--accent)" : isCurrent ? "#ff9600" : unlocked ? "var(--surface)" : "var(--locked)",
+                                    color: done || isCurrent ? "#fff" : unlocked ? "var(--accent-dark)" : "var(--locked-icon)",
+                                    border: unlocked && !done && !isCurrent ? "2px solid var(--accent)" : undefined,
+                                    "--node-shadow": done ? "var(--accent-dark)" : isCurrent ? "#e08600" : unlocked ? "var(--border)" : "var(--locked-shadow)",
                                   } as React.CSSProperties}
                                 >
                                   <LessonIcon size={19} strokeWidth={2.6} />
@@ -4832,30 +4871,25 @@ function ProfileScreen({
     setPendingImport(imported);
   }
 
-  const stats = [
-    { label: "Total XP (progres)", value: state.xp.toLocaleString("id-ID"), icon: Zap, color: "var(--blue)" },
-    { label: "Streak hari", value: `${state.streak}`, icon: Flame, color: "#ff9600" },
-    { label: "Pelajaran jalur selesai", value: `${coreProgress(state).done}/${coreProgress(state).total}`, icon: GraduationCap, color: "#00c2a8" },
-  ];
+  const core = coreProgress(state);
 
   return (
     <div className="py-4">
       {/* Kepala Profil (r63 susunan vision): avatar + nama selalu di
           atas, sama di Ringkasan dan Pengaturan. */}
-      <section className="mb-3 flex items-center gap-3" aria-label="Profil kamu">
-        <NamedAvatar guide="you" mood="happy" size={64} />
+      <section className="eq-card mb-3 flex items-center gap-3 p-3.5" aria-label="Profil kamu">
+        <NamedAvatar guide="you" mood="happy" size={60} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-[22px] font-bold leading-tight">{state.name || "Petualang Bahasa Inggris"}</h2>
-          <p className="font-semibold text-[var(--dim)]">
-            Estimasi CEFR {cefrEstimate(state)} · {progressPct}% jalur kursus selesai
-            {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
+          <h2 className="break-words font-display text-[20px] font-bold leading-tight">{state.name || "Petualang Bahasa Inggris"}</h2>
+          <p className="text-sm font-bold text-[var(--dim)]">
+            Level {lvl.level} · kemampuan sekitar {cefrEstimate(state)}
           </p>
           <div className="mt-1.5">
-            <div className="flex justify-between font-display text-sm font-bold">
-              <span>Level {lvl.level}</span>
-              <span className="text-[var(--dim)]">{lvl.into}/{lvl.need} XP ke level {lvl.level + 1}</span>
-            </div>
-            <ProgressBar pct={lvl.pct} height={12} color="var(--accent)" />
+            <ProgressBar pct={lvl.pct} height={10} color="var(--accent)" />
+            <p className="mt-1 text-xs font-bold text-[var(--dim)]">
+              {lvl.into}/{lvl.need} XP menuju level berikutnya
+              {state.freeze > 0 ? ` · ${state.freeze} pelindung streak` : ""}
+            </p>
           </div>
         </div>
       </section>
@@ -4877,9 +4911,9 @@ function ProfileScreen({
               role="tab"
               aria-selected={active}
               onClick={() => setView(t.id)}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 font-display font-bold ${
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 font-display font-bold ${
                 active
-                  ? "bg-[var(--surface)] text-[var(--accent-dark)] shadow-sm"
+                  ? "bg-[var(--accent)] text-white shadow-sm"
                   : "text-[var(--dim)]"
               }`}
             >
@@ -4891,33 +4925,42 @@ function ProfileScreen({
 
       {view === "ringkasan" && (
         <>
-      <h3 className="font-display text-xl font-bold">Hari ini</h3>
-      <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
-        {Math.floor(state.today.seconds / 60)} dari {state.dailyMinutes} menit · {state.today.xp} XP hari ini · streak {state.streak} hari
-      </p>
-      <section className="mt-4 grid grid-cols-3 border-y-2 border-[var(--border)]" aria-label="Statistik belajar">
-        {stats.map((s, i) => {
-          const StatIcon = s.icon;
-          return (
-            <div key={s.label} className={`px-2 py-2.5 text-center ${i > 0 ? "border-l-2 border-[var(--border)]" : ""}`}>
-              <p className="flex items-center justify-center gap-1 font-display text-lg font-bold leading-none">
-                <StatIcon size={16} style={{ color: s.color }} /> {s.value}
-              </p>
-              <p className="mt-1 text-xs font-bold leading-tight text-[var(--dim)]">{s.label}</p>
-            </div>
-          );
-        })}
+      <section className="eq-card p-4" aria-label="Hari ini">
+        <h3 className="font-display text-xl font-bold">Hari ini</h3>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-[var(--surface2)] px-1 py-3">
+            <p className="font-display text-xl font-bold leading-none">{Math.floor(state.today.seconds / 60)}<span className="text-sm text-[var(--dim)]">/{state.dailyMinutes}</span></p>
+            <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--dim)]">Menit</p>
+          </div>
+          <div className="rounded-2xl bg-[var(--surface2)] px-1 py-3">
+            <p className="flex items-center justify-center gap-1 font-display text-xl font-bold leading-none"><Flame size={18} className="text-[#ff9600]" fill={dailyTargetReached(state) && state.lastStudy === todayKey() ? "currentColor" : "none"} />{state.streak}</p>
+            <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--dim)]">Hari beruntun</p>
+          </div>
+          <div className="rounded-2xl bg-[var(--surface2)] px-1 py-3">
+            <p className="font-display text-xl font-bold leading-none">{state.today.xp}</p>
+            <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--dim)]">XP hari ini</p>
+          </div>
+        </div>
+        <p className="mt-2.5 text-center text-sm font-semibold text-[var(--dim)]">
+          {dailyTargetReached(state) && state.lastStudy === todayKey()
+            ? "Target menit tercapai, api menyala."
+            : "Belum tercapai tidak apa-apa. Sedikit saja sudah dihitung."}
+        </p>
       </section>
 
-      <h3 className="mt-5 font-display text-xl font-bold">Kemajuan</h3>
-      <p className="mt-1 text-[13px] font-semibold leading-snug text-[var(--dim)]">
-        Angka yang sama di Beranda, Peta Kursus, dan Perpustakaan: pelajaran
-        jalur kursus yang selesai. XP adalah poin usaha dari jawaban dan
-        latihan; streak menyala bila target menit hari ini tercapai; kata
-        baru dihitung sekali saat pertama diajarkan; review adalah materi
-        lama yang jatuh tempo untuk diulang. Perpustakaan opsional tidak
-        mengubah angka jalur ini.
-      </p>
+      <section className="eq-card mt-3 p-4" aria-label="Kemajuan">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-display text-xl font-bold">Kemajuan</h3>
+          <p className="font-display font-bold text-[var(--accent-dark)]">{core.done}/{core.total} pelajaran</p>
+        </div>
+        <div className="mt-2">
+          <ProgressBar pct={progressPct} height={12} color="var(--accent)" />
+        </div>
+        <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+          {progressPct}% jalur kursus selesai · total {state.xp.toLocaleString("id-ID")} XP.
+          Angka yang sama di Beranda, Peta Kursus, dan Perpustakaan.
+        </p>
+      </section>
 
       {/* Karakter & Kostum terlipat (r63): seru-seruan tidak
           menenggelamkan kemajuan. Koin ∞ jujur: kostum gratis,
@@ -4931,13 +4974,10 @@ function ProfileScreen({
         </summary>
         <div className="pb-4">
       {/* Karakter Kamu: cowok/cewek, ganti kapan saja, gratis */}
-      <section className="mt-5" aria-label="Karakter Kamu">
-        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
-          <Smile size={20} className="text-[var(--accent-dark)]" /> Karakter Kamu
-        </h3>
-        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Ini avatar Kamu di pelajaran, percakapan, hasil, dan Profil.
-          Ganti kapan saja, gratis, progresmu tidak berubah.
+      <section aria-label="Karakter Kamu">
+        <p className="font-display font-bold">Karakter Kamu</p>
+        <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+          Avatar Kamu di semua layar. Ganti kapan saja, gratis.
         </p>
         <div className="mt-3">
           <PlayerCharacterPicker
@@ -4954,13 +4994,9 @@ function ProfileScreen({
 
       {/* Kostum Qori: gunanya koin ∞ yang jujur dan seru */}
       <section className="mt-5" aria-label="Kostum Qori">
-        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
-          <Coins size={20} className="text-[var(--gold-dark)]" /> Kostum Qori
-          <span className="rounded-full bg-[#fff3c4] px-2.5 py-0.5 text-sm font-black text-[#a97b00]">koin ∞</span>
-        </h3>
-        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Koin ∞ untuk ganti kostum Qori sepuasnya — gratis dan tidak pernah
-          habis. XP hanya penanda progres, hearts unlimited.
+        <p className="font-display font-bold">Kostum Qori</p>
+        <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+          Gratis sepuasnya. Koin tidak pernah habis, jadi tidak ada yang harus dikejar.
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Pilih kostum Qori">
           {COSTUMES.map((c) => {
@@ -5006,6 +5042,10 @@ function ProfileScreen({
           <ChevronDown size={20} className="text-[var(--dim)]" />
         </summary>
         <div className="pb-2">
+          <p className="pt-1 text-sm font-semibold text-[var(--dim)]">
+            Misi hanya penanda usaha hari ini, bukan hadiah yang harus dikejar.
+            Toko gratis karena koin tidak pernah habis.
+          </p>
       {/* Quest, rencana, tantangan mingguan, toko: fitur lanjutan di sini,
           bukan menumpuk di Beranda */}
       <TodayPanel
@@ -5186,19 +5226,19 @@ function ProfileScreen({
 
       {view === "pengaturan" && (
         <>
-      {/* Pengaturan umum */}
-      <section className="eq-card p-4" aria-label="Pengaturan">
-        <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Belajar</h3>
-        <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Pengaturan pemula: yang paling penting cuma target menit.
-          Sisanya boleh dibiarkan seperti bawaan aplikasi.
-        </p>
+      <p className="mb-3 text-sm font-semibold text-[var(--dim)]">
+        Yang paling penting cuma target menit. Sisanya boleh dibiarkan.
+        Pilihan yang sedang dipakai berwarna hijau.
+      </p>
+      {/* Kelompok 1: Belajar */}
+      <section className="eq-card p-4" aria-label="Pengaturan Belajar">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+          <BookOpen size={22} className="text-[var(--accent-dark)]" /> Belajar
+        </h3>
 
         <p className="mt-4 font-display font-bold">Target menit per hari</p>
         <p className="text-sm font-semibold text-[var(--dim)]">
-          Api streak hari ini menyala saat target ini tercapai. Yang dihitung waktu belajar aktif
-          (pelajaran, latihan, Bicara, Belajar Verb, Bank Kata, video) — bukan sekadar aplikasi dibuka,
-          dan berhenti sendiri saat layar terkunci atau kamu diam lama. Belum tercapai tidak menghukum apa pun.
+          Api menyala kalau target tercapai. Belum tercapai tidak dihukum.
         </p>
         <div className="mt-2 grid grid-cols-4 gap-2">
           {DAILY_MINUTE_CHOICES.map((m) => (
@@ -5208,9 +5248,9 @@ function ProfileScreen({
               aria-pressed={state.dailyMinutes === m}
               aria-label={`Target ${m} menit per hari`}
               onClick={() => onUpdate((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
-              className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
+              className={`whitespace-nowrap rounded-2xl border-2 border-b-4 px-1 py-2.5 font-display text-[15px] font-bold ${
                 state.dailyMinutes === m
-                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
+                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5219,15 +5259,11 @@ function ProfileScreen({
           ))}
         </div>
         <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          Hari ini: {Math.floor(state.today.seconds / 60)} dari {state.dailyMinutes} menit
-          {dailyTargetReached(state) && state.lastStudy === todayKey() ? ` · api streak menyala (${state.streak} hari)` : " · api hari ini belum menyala, pelan saja"}
+          Hari ini sudah {Math.floor(state.today.seconds / 60)} menit.
+          Yang dihitung waktu belajar sungguhan, bukan aplikasi dibuka saja.
         </p>
 
-        <p className="mt-4 font-display font-bold">Target XP harian (opsional)</p>
-        <p className="text-sm font-semibold text-[var(--dim)]">
-          XP hanya poin usaha. Streak memakai target menit di atas,
-          bukan target XP ini.
-        </p>
+        <p className="mt-5 font-display font-bold">Target XP harian <span className="text-sm font-semibold text-[var(--dim)]">(boleh diabaikan)</span></p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {[15, 30, 50].map((g) => (
             <button
@@ -5237,7 +5273,7 @@ function ProfileScreen({
               onClick={() => onUpdate((s) => ({ ...s, dailyGoal: g }))}
               className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                 state.dailyGoal === g
-                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
+                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5248,10 +5284,8 @@ function ProfileScreen({
 
         <p className="mt-5 font-display font-bold">Soal bicara</p>
         <p className="text-sm font-semibold text-[var(--dim)]">
-          Ini pilihan bawaan sejak awal. Di tiap soal bicara juga ada
-          tombol Ketik kali ini untuk soal itu saja. Ketik dinilai
-          sebagai latihan ketik, bukan kelancaran bicara. Mati berarti
-          soal bicara dilewati otomatis dan dinyatakan dilewati, bukan dipuji.
+          Lagi di luar dan tidak bisa ngomong? Pilih Ketik saja.
+          Di tiap soal juga ada tombol Ketik kali ini.
         </p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Pilihan soal bicara">
           {([
@@ -5266,7 +5300,7 @@ function ProfileScreen({
               onClick={() => onUpdate((s) => ({ ...s, speakingMode: m.id }))}
               className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                 state.speakingMode === m.id
-                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
+                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5275,10 +5309,14 @@ function ProfileScreen({
           ))}
         </div>
 
-        <h3 className="mt-6 border-t-2 border-[var(--border)] pt-4 text-xs font-black uppercase tracking-wider text-[var(--dim)]">
-          Tampilan &amp; Suara
+      </section>
+
+      {/* Kelompok 2: Tampilan & Suara */}
+      <section className="eq-card mt-3 p-4" aria-label="Pengaturan Tampilan dan Suara">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+          <Volume2 size={22} className="text-[var(--accent-dark)]" /> Tampilan &amp; Suara
         </h3>
-        <p className="mt-3 font-display font-bold">Tema</p>
+        <p className="mt-4 font-display font-bold">Tema layar</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(
             [
@@ -5323,13 +5361,12 @@ function ProfileScreen({
           <span className="flex items-center gap-2">
             {state.sound ? <Volume2 size={20} /> : <VolumeX size={20} />} Suara tombol &amp; efek
           </span>
-          <span className={`rounded-full px-3 py-1 text-sm ${state.sound ? "bg-[var(--good-bg)] text-[var(--good-text)]" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
+          <span className={`rounded-full px-3 py-1 text-sm ${state.sound ? "bg-[var(--accent)] text-white" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
             {state.sound ? "Nyala" : "Mati"}
           </span>
         </button>
         <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          Pop lembut saat ketuk tombol dan menjawab. Suara listening tetap bisa
-          diputar lewat tombol suaranya.
+          Bunyi lembut saat ketuk tombol dan menjawab.
         </p>
 
         <button
@@ -5347,11 +5384,11 @@ function ProfileScreen({
         >
           <span className="flex items-center gap-2">
             {state.music
-              ? <span className="music-bars text-[#7c3aed]" aria-hidden="true"><span /><span /><span /></span>
+              ? <span className="music-bars text-[var(--accent-dark)]" aria-hidden="true"><span /><span /><span /></span>
               : <Music size={20} className="text-[var(--dim)]" />}
-            Musik latar (backsound)
+            Musik latar
           </span>
-          <span className={`rounded-full px-3 py-1 text-sm ${state.music ? "bg-[#f3e8ff] text-[#7c3aed]" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
+          <span className={`rounded-full px-3 py-1 text-sm ${state.music ? "bg-[var(--accent)] text-white" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
             {state.music ? "Nyala" : "Mati"}
           </span>
         </button>
@@ -5398,9 +5435,7 @@ function ProfileScreen({
           />
         </label>
         <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
-          Musik mulai setelah ketukan pertamamu dan otomatis pelan saat
-          listening, mikrofon, dan Qori bicara. Bawaan aplikasinya lagu
-          orisinal “Belajar Santai”.
+          Musik otomatis pelan saat kamu mendengar atau bicara.
         </p>
 
         <Suspense
@@ -5420,12 +5455,13 @@ function ProfileScreen({
       </section>
 
       {/* Cadangan progres + versi: progres tidak boleh hilang diam-diam */}
-      <section className="mt-4 eq-card p-4" aria-label="Akun dan data">
-        <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Akun &amp; Data</h3>
-        <p className="mt-3 font-display font-bold">Karakter Kamu</p>
+      <section className="mt-3 eq-card p-4" aria-label="Akun dan data">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+          <User size={22} className="text-[var(--accent-dark)]" /> Akun &amp; Data
+        </h3>
+        <p className="mt-4 font-display font-bold">Karakter Kamu</p>
         <p className="mb-2 text-sm font-semibold text-[var(--dim)]">
-          Cowok atau cewek, tampil di semua layar belajar. Tersimpan
-          otomatis.
+          Tampil di semua layar belajar. Tersimpan otomatis.
         </p>
         <PlayerCharacterPicker
           value={state.playerCharacter}
@@ -5439,6 +5475,7 @@ function ProfileScreen({
 
         <label className="mt-5 block">
           <span className="font-display font-bold">Nama panggilan</span>
+          <span className="block text-sm font-semibold text-[var(--dim)]">Nama ini yang tampil di kepala Profil di atas.</span>
           <span className="mt-1 flex gap-2">
             <input
               value={nameInput}
@@ -5461,11 +5498,9 @@ function ProfileScreen({
           </span>
         </label>
 
-        <p className="mt-5 font-display font-bold">Cadangan Progres</p>
+        <p className="mt-5 font-display font-bold">Cadangan progres</p>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Progres tersimpan di aplikasi/browser ini. Ganti HP atau
-          browser bisa berarti mulai dari nol, jadi export cadangan
-          secara berkala.
+          Simpan file cadangan supaya progres tidak hilang kalau ganti HP.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
@@ -5473,15 +5508,15 @@ function ProfileScreen({
             onClick={exportProgress}
             className="btn3d rounded-2xl bg-[var(--accent)] px-3 py-3 font-display font-bold text-white"
           >
-            Export Progres
+            Simpan cadangan
           </button>
           <label className="btn3d flex cursor-pointer items-center justify-center rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-center font-display font-bold">
-            Import Progres
+            Muat cadangan
             <input
               type="file"
               accept="application/json,.json"
               className="hidden"
-              aria-label="Pilih file progres untuk diimport"
+              aria-label="Pilih file cadangan progres untuk dimuat"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void readImportFile(f);
@@ -5514,7 +5549,7 @@ function ProfileScreen({
                 onClick={() => {
                   onUpdate(() => pendingImport);
                   setPendingImport(null);
-                  onToast("Progres diimport", "Progres dari file cadangan sudah dipakai.");
+                  onToast("Cadangan dimuat", "Progres dari file cadangan sudah dipakai.");
                 }}
                 className="btn3d rounded-2xl bg-[var(--red)] px-3 py-2.5 font-display font-bold text-white"
               >
@@ -5530,18 +5565,18 @@ function ProfileScreen({
           Belajar Bahasa Inggris · Versi {APP_VERSION}
         </p>
         <p className="mt-3 rounded-2xl bg-[var(--info-bg)] p-3 text-sm font-semibold text-[var(--info-text)]">
-          Tampilan masih versi lama? Tutup aplikasi, buka lagi sambil
-          HP tersambung internet. Bila ikonnya masih huruf Q, ketuk
-          <strong> Export Progres</strong> dulu sebelum memasang ulang,
-          lalu Import Progres bila perlu.
+          Tampilan masih versi lama? Tutup aplikasi, lalu buka lagi
+          sambil HP tersambung internet.
         </p>
       </section>
 
       {/* Pengaturan lanjutan: kunci rahasia AI tidak tampil terbuka
           dan tidak mengganggu pelajar pemula. */}
-      <details className="mt-4 eq-card p-4" aria-label="Pengaturan lanjutan AI">
-        <summary className="cursor-pointer font-display text-lg font-bold">
-          Pengaturan lanjutan AI (opsional)
+      <details className="mt-3 eq-card p-4" aria-label="Pengaturan lanjutan AI">
+        <summary className="flex cursor-pointer list-none items-center gap-2 font-display text-xl font-bold [&::-webkit-details-marker]:hidden">
+          <Sparkles size={22} className="text-[var(--accent-dark)]" />
+          <span className="flex-1">AI lanjutan <span className="text-sm font-semibold text-[var(--dim)]">(opsional)</span></span>
+          <ChevronDown size={20} className="text-[var(--dim)]" />
         </summary>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
           Pemula boleh melewati bagian ini. Qori tetap bisa dipakai
@@ -5551,13 +5586,12 @@ function ProfileScreen({
       </details>
 
       {/* Zona bahaya: terpisah jelas dari pengaturan biasa */}
-      <section className="mt-4 eq-card border-[#ffc9c9] p-4" aria-label="Zona bahaya">
-        <h3 className="flex items-center gap-2 font-display text-lg font-bold text-[var(--red)]">
+      <section className="mt-3 eq-card border-[#ffc9c9] p-4" aria-label="Zona bahaya">
+        <h3 className="flex items-center gap-2 font-display text-xl font-bold text-[var(--red)]">
           <RotateCcw size={20} /> Zona Bahaya
         </h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Menghapus XP, streak, bintang, pencapaian, dan riwayat. Tidak bisa
-          dibatalkan. Kunci rahasia AI tidak ikut terhapus.
+          Menghapus semua progres dan mulai dari nol. Tidak bisa dibatalkan.
         </p>
         <button
           type="button"

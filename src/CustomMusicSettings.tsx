@@ -202,16 +202,14 @@ export function CustomMusicSettings({
     <div className="mt-4 border-t-2 border-[var(--border)] pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="flex items-center gap-2 font-display text-lg font-bold">
-          <Music size={20} className="text-[#7c3aed]" /> Musik Sendiri
+          <Music size={20} className="text-[var(--accent-dark)]" /> Musik Sendiri
         </h4>
-        <span className="rounded-full bg-[#f3e8ff] px-2.5 py-0.5 text-xs font-black text-[#7c3aed]">
+        <span className="rounded-full bg-[var(--good-bg)] px-2.5 py-0.5 text-xs font-black text-[var(--good-text)]">
           Lokal di HP ini
         </span>
       </div>
       <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-        Pilih lagu dari HP untuk jadi backsound. File hanya disimpan di
-        browser/perangkat ini — tidak di-upload ke server atau GitHub, dan
-        tidak ikut export progres atau API key.
+        Pilih lagu dari HP-mu. Lagunya hanya tersimpan di HP ini.
       </p>
 
       {shownMeta ? (
@@ -223,9 +221,9 @@ export function CustomMusicSettings({
             {formatCustomMusicSize(shownMeta.size)} · format{" "}
             {shownMeta.format.toUpperCase()}
             {musicEnabled && status.source === "custom" && status.customPlaying
-              ? " · sedang dipakai sebagai backsound"
+              ? " · sedang diputar"
               : musicEnabled && status.source === "custom"
-                ? " · dipilih sebagai backsound"
+                ? " · dipilih"
                 : !musicEnabled
                   ? " · tersimpan, belum dimuat"
                   : " · musik bawaan sedang dipakai"}
