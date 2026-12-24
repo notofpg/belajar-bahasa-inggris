@@ -106,7 +106,7 @@ const durasi = (d: number) =>
     : `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}`;
 
 function KartuVideo({
-  v, urutan, aktif, detail, detailGagal, rangkumanMemuat, onButuhDetail, onPutar, onTutup, onPraktik, onRangkuman,
+  v, urutan, aktif, detail, detailGagal, rangkumanMemuat, onButuhDetail, onPutar, onBenarDiputar, onTutup, onPraktik, onRangkuman,
 }: {
   v: VideoTutorialItem;
   /** Posisi dalam kelompoknya: 1 = tonton ini dulu. */
@@ -118,11 +118,37 @@ function KartuVideo({
   rangkumanMemuat?: boolean;
   onButuhDetail: () => void;
   onPutar: () => void;
+  /** Pemutar benar-benar berputar (bukan sekadar diketuk/dimuat). */
+  onBenarDiputar: () => void;
   onTutup: () => void;
   onPraktik: (id: string) => void;
   onRangkuman: () => void;
 }) {
   const kartuRef = useRef<HTMLElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const benarDiputarRef = useRef(onBenarDiputar);
+  benarDiputarRef.current = onBenarDiputar;
+  // r63: tombol selesai hanya aktif sesudah pemutar BENAR-BENAR
+  // berputar. Ketuk gambar saat memuat tidak cukup: kami dengarkan
+  // peristiwa state resmi pemutar YouTube (enablejsapi) dan hanya
+  // state "playing" (1) yang mengaktifkan tombol selesai.
+  useEffect(() => {
+    if (!aktif) return undefined;
+    const dengar = (e: MessageEvent) => {
+      if (!iframeRef.current || e.source !== iframeRef.current.contentWindow) return;
+      try {
+        const data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+        if (data?.event === "onStateChange" && data?.info === 1) {
+          benarDiputarRef.current();
+        }
+        if (data?.event === "infoDelivery" && data?.info?.playerState === 1) {
+          benarDiputarRef.current();
+        }
+      } catch { /* pesan bukan dari pemutar: abaikan */ }
+    };
+    window.addEventListener("message", dengar);
+    return () => window.removeEventListener("message", dengar);
+  }, [aktif]);
   const butuhRef = useRef(onButuhDetail);
   butuhRef.current = onButuhDetail;
 
@@ -152,7 +178,7 @@ function KartuVideo({
   // Diputar di tempat: autoplay supaya satu ketukan langsung jalan,
   // playsinline supaya tidak dilempar ke aplikasi/layar lain di HP,
   // subtitle dinyalakan untuk video bahasa Inggris.
-  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id${v.bahasa !== "Indonesia" ? "&cc_load_policy=1" : ""}`;
+  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1" : ""}`;
   return (
     <article ref={kartuRef} className="eq-card overflow-hidden">
       <div className="relative w-full" style={{ aspectRatio: "16/9", background: "#1d2b16" }}>
@@ -168,9 +194,15 @@ function KartuVideo({
                 frame-src https://www.youtube.com (dulu tidak ada —
                 itu sebabnya semua video gagal dibuka). */}
             <iframe
+              ref={iframeRef}
               className="absolute inset-0 h-full w-full"
               title={v.judul}
               src={sumber}
+              onLoad={() => {
+                iframeRef.current?.contentWindow?.postMessage(
+                  JSON.stringify({ event: "listening", id: v.id }),
+                  "https://www.youtube.com");
+              }}
               referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
@@ -305,7 +337,7 @@ export function VideoTutorial({
   onPlayingChange?: (playing: boolean) => void;
   /** Jalur satu pintu: tampilkan satu video ini saja, tanpa memilih-milih. */
   focusVideoId?: string;
-  onTeacherDone?: () => void;
+  onTeacherDone?: (mode: "ditonton" | "lewati-menirukan" | "belum-ditonton") => void;
   /** Level pelajaranmu sekarang: katalog dibuka di level itu. */
   initialLevel?: string;
 }) {
@@ -485,7 +517,11 @@ export function VideoTutorial({
                     rangkumanMemuat={rangkumanMemuat === v.id}
                     onButuhDetail={() => { void muatDetail(v.id); }}
                     onPutar={() => {
+                      // Ketuk gambar hanya MEMUAT pemutar; tombol
+                      // selesai menunggu bukti video benar-benar jalan.
                       setDiputar(v.id);
+                    }}
+                    onBenarDiputar={() => {
                       setPernahDiputar((d) => ({ ...d, [v.id]: true }));
                     }}
                     onTutup={() => setDiputar(null)}
@@ -501,18 +537,37 @@ export function VideoTutorial({
               </div>
             </section>
           ))}
-          {fokus && onTeacherDone && (
-            <button
-              type="button"
-              data-sound="primary"
-              disabled={!focusVideoId || !pernahDiputar[focusVideoId]}
-              onClick={onTeacherDone}
-              className="btn3d mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold text-white disabled:opacity-50"
-            >
-              {focusVideoId && pernahDiputar[focusVideoId]
-                ? "Sudah kutonton & kutirukan · Lanjut"
-                : "Putar videonya dulu, baru lanjut"}
-            </button>
+          {fokus && onTeacherDone && focusVideoId && (
+            <div className="mt-5 grid gap-2">
+              <button
+                type="button"
+                data-sound="primary"
+                disabled={!pernahDiputar[focusVideoId]}
+                onClick={() => onTeacherDone("ditonton")}
+                className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold text-white disabled:opacity-50"
+              >
+                {pernahDiputar[focusVideoId]
+                  ? "Sudah kutonton & kutirukan · Lanjut"
+                  : "Putar videonya dulu, baru lanjut"}
+              </button>
+              {pernahDiputar[focusVideoId] ? (
+                <button
+                  type="button"
+                  onClick={() => onTeacherDone("lewati-menirukan")}
+                  className="flex h-11 w-full items-center justify-center rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 font-display font-bold text-[var(--dim)]"
+                >
+                  Sudah menonton, lewati menirukan · Lanjut
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onTeacherDone("belum-ditonton")}
+                  className="flex h-11 w-full items-center justify-center rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 font-display font-bold text-[var(--dim)]"
+                >
+                  Lewati dulu — tandai belum dinilai, bukan dikuasai
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

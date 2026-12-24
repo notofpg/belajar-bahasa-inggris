@@ -72,6 +72,14 @@ const DICT: Record<string, string> = {
   fine: "fain", and: "end", live: "liv", from: "from", in: "in",
   village: "vil-ij", city: "si-ti", country: "kan-tri", a: "e",
   thanks: "thengks", sorry: "so-ri", yes: "yes", no: "nou", what: "wot",
+  // Angka & warna dasar (r63): ejaannya menipu pemula Indonesia.
+  two: "tu", three: "thri", four: "for", five: "faiv", six: "siks",
+  seven: "se-ven", eight: "eit", nine: "nain", ten: "ten",
+  red: "red", blue: "blu", green: "grin", yellow: "ye-lou",
+  black: "blek", white: "wait",
+  // Verb dasar (r63): do/make tidak dibaca seperti ejaannya;
+  // read verb 1 dibaca "rid", verb 2/3 dibaca "red".
+  do: "du", make: "meik", does: "daz", done: "dan",
   where: "wer", when: "wen", why: "wai", how: "hau", who: "hu",
   this: "dhis", that: "dhet", there: "dher", here: "hir",
   // Verb tidak beraturan (bentuk 1/2/3 yang sering dipakai)

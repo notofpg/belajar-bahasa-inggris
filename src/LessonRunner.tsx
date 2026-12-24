@@ -303,21 +303,10 @@ export function LessonRunner({
     const finalCorrect = helped ? false : correct;
     const rec: AnswerRecord = { exercise: ex, correct: finalCorrect, skipped, retry: isRetry, given };
     setRecords((r) => [...r, rec]);
-    // r62 volume: 3 benar beruntun bentuk yang sama -> satu soal
-    // sejenis berikutnya dilewati (uji cepat), materi lain tetap.
-    if (finalCorrect && !exam && !isRetry) {
-      const riwayat = [...records, rec].filter((r) => !r.retry);
-      const tiga = riwayat.slice(-3);
-      if (tiga.length === 3 && tiga.every((r) => r.correct
-        && r.exercise.type === ex.type && r.exercise.tag === ex.tag)) {
-        setQueue((q) => {
-          const at = q.findIndex((e, i) => i > index
-            && e.type === ex.type && e.tag === ex.tag
-            && !e.id.endsWith("-retry"));
-          return at < 0 ? q : q.filter((_, i) => i !== at);
-        });
-      }
-    }
+    // r63: total soal tidak menyusut diam-diam di tengah sesi
+    // (dulu 13 bisa jadi 10 karena soal sejenis dibuang sesudah
+    // 3 benar beruntun). Volume sudah dipersingkat di awal sesi;
+    // angka "Soal X dari Y" tetap sama dari awal sampai akhir.
     onAnswer(rec);
     setFeedback({ correct: finalCorrect, skipped, helped, note });
     correct = finalCorrect;
@@ -1411,8 +1400,8 @@ export function LessonRunner({
             <h3 className="mt-2 font-display text-xl font-bold">{exam ? "Keluar dari ujian?" : "Keluar dari pelajaran?"}</h3>
             <p className="mt-1 font-semibold text-[var(--dim)]">
               {exam
-                ? "Ujian ini tidak akan dinilai dan tidak ada XP. Kamu bisa mengulang ujian kapan saja, belajar berikutnya tetap terbuka."
-                : "Kemajuan sesi ini tidak akan disimpan dan XP sesi ini tidak diberikan. Catatan kesalahan tetap tersimpan untuk review."}
+                ? "Jawaban ujian ini tersimpan dan bisa dilanjutkan dari soal ini. Nilai dan XP baru diberikan sesudah ujian selesai; belajar berikutnya tetap terbuka."
+                : "Kemajuan sesi ini tersimpan: kamu bisa lanjut dari soal ini lagi nanti. XP sesi baru diberikan sesudah sesi selesai, dan catatan kesalahan tetap tersimpan untuk review."}
             </p>
             <div className="mt-4 grid gap-2">
               <button

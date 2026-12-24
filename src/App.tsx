@@ -22,7 +22,7 @@ ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 checkpointReady, courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import { LessonRunner, MateriDibacakan, fokusDiAtasKeyboard, useKeyboardInset, type AnswerRecord, type LessonProgressSnapshot } from "./LessonRunner";
@@ -60,9 +60,6 @@ const TAUGHT_WORD_TARGET = 3000;
 // Gelombang penutup (r48) menambah 957 kata unik: sebelum -> sesudah.
 const TAUGHT_WORD_BEFORE_WAVE = TAUGHT_WORD_TOTAL - 957;
 const fmtId = (n: number) => n.toLocaleString("id-ID");
-const pctId = (n: number) =>
-  (Math.round((n / TAUGHT_WORD_TARGET) * 1000) / 10)
-    .toLocaleString("id-ID", { minimumFractionDigits: 1 });
 
 const SpeakingStudio = lazy(() =>
   import("./SpeakingStudio").then((m) => ({ default: m.SpeakingStudio })));
@@ -135,6 +132,8 @@ type FinishInfo = {
   total: number;
   /** Soal yang dilewati (mis. mikrofon): tampil jujur, tidak dihukum. */
   skipped: number;
+  /** Soal dijawab salah (percobaan pertama). */
+  wrong: number;
   /** Soal bicara dilewati: belum dinilai, tanpa pujian/bintang. */
   skippedSpeaking: number;
   stars: number;
@@ -1400,6 +1399,7 @@ export function App() {
       correct,
       total: semua.length,
       skipped: records.filter((r) => r.skipped && !r.retry).length,
+      wrong: scored.filter((r) => !r.correct).length,
       skippedSpeaking,
       stars,
       isLesson: Boolean(isLesson),
@@ -1464,7 +1464,7 @@ export function App() {
     });
     if (reward > 0) {
       playSound("finish", stateRef.current.sound);
-      pushToast("Quest selesai!", `Kamu dapat ${reward} koin.`, "target");
+      pushToast("Quest selesai!", "Ditandai selesai. Koinmu tetap ∞ — quest ini penanda usaha, bukan hadiah yang harus dikejar.", "target");
     }
   }
 
@@ -2010,10 +2010,23 @@ export function App() {
             onPlayingChange={setVideoPlaying}
             focusVideoId={teacherVideo?.videoId}
             initialLevel={nextLesson(state).unit.cefr}
-            onTeacherDone={teacherVideo ? () => {
+            onTeacherDone={teacherVideo ? (mode) => {
               const id = teacherVideo.checkpointId;
               setTeacherVideo(null);
               setVideoOpen(false);
+              // r63 jalan jujur: belum ditonton dicatat dilewati
+              // (bukan selesai, tidak menghalangi), lewati menirukan
+              // sesudah ditonton tetap selesai tanpa pura-pura meniru.
+              if (mode === "belum-ditonton") {
+                update((st) => ({
+                  ...st,
+                  teacherSkipped: [...new Set([...(st.teacherSkipped ?? []), id])],
+                }));
+                pushToast("Ditandai belum dinilai",
+                  "Video ini belum ditonton dan belum dikuasai. Simpulnya tetap terbuka di Peta Kursus untuk ditonton kapan saja; belajar berikutnya jalan terus.", "target");
+                startTeacherStep();
+                return;
+              }
               // r55 simpul Dengar Unit 1 membuka isi dengar: video
               // penutur asli dilanjutkan dengar perkenalan Emma dan
               // pilih nama/kabar/tempat tinggalnya. Simpul tercatat
@@ -2555,7 +2568,7 @@ function WelcomeScreen({
                       onClick={() => setMinutes(m)}
                       className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
                         minutes === m
-                          ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                          ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                           : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
                       }`}
                     >
@@ -2703,7 +2716,7 @@ function HomeScreen({
       >
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 truncate rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide">
-            {step.stage.split(" · ")[0]} · {core.done}/{core.total} pelajaran jalur
+            {step.stage.split(" · ")[0]} · jalur {core.done}/{core.total}
           </p>
           <span className="flex shrink-0 items-end gap-1">
             <Mascot size={44} mood={goalReached || allDone ? "celebrate" : "happy"} />
@@ -2736,7 +2749,7 @@ function HomeScreen({
           {step.kind === "evaluasi"
             ? `Gerbang ganti tahap · belum lulus boleh coba lagi, tanpa hukuman`
             : step.kind === "lesson"
-            ? `${core.done}/${core.total} pelajaran jalur selesai · bintang "Kamu di sini" di Peta Kursus`
+            ? `Jalur kursus ${core.done}/${core.total} pelajaran selesai · bintang "Kamu di sini" di Peta Kursus`
             : pos.finished
               ? `Node yang sama dengan "Kamu di sini" di Peta Kursus · ${core.done}/${core.total} pelajaran selesai`
               : `Sesudah langkah ini: ${pos.lesson.title} · bintangnya sudah terbuka di Peta`}
@@ -2753,8 +2766,8 @@ function HomeScreen({
           </span>
           <div className="min-w-0 flex-1">
             <p className="flex items-baseline justify-between gap-2 font-display text-[13px] font-bold leading-tight tracking-tight [@media(min-height:741px)]:text-[15px] [@media(min-height:741px)]:tracking-normal">
-              <span className="min-w-0 whitespace-nowrap">{state.streak > 0 ? `Streak ${state.streak} hari` : "Belum menyala"}</span>
-              <span className="shrink-0">{menitTercapai ? `${menitHariIni} mnt · target ${state.dailyMinutes} tercapai` : `${menitHariIni}/${state.dailyMinutes} mnt`}</span>
+              <span className="min-w-0">{state.streak > 0 ? `Streak ${state.streak} hari` : "Api belum menyala"}</span>
+              <span className="shrink-0">· {menitTercapai ? `${menitHariIni} mnt · target ${state.dailyMinutes} tercapai` : `${menitHariIni}/${state.dailyMinutes} mnt`}</span>
             </p>
             <div
               className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--border)]"
@@ -2802,7 +2815,7 @@ function HomeScreen({
                 onClick={() => { onSetMinutes(m); setAturTarget(false); }}
                 className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
                   state.dailyMinutes === m
-                    ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                    ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
                 }`}
               >
@@ -2888,18 +2901,18 @@ function TodayPanel({
               </div>
               {claimed ? (
                 <span className="flex shrink-0 items-center gap-1 font-display font-bold text-[var(--accent-dark)]">
-                  <Check size={17} strokeWidth={3} /> Klaim
+                  <Check size={17} strokeWidth={3} /> Selesai
                 </span>
               ) : done ? (
                 <button
                   type="button"
                   data-sound="none"
                   onClick={() => onClaim(q.id)}
-                  aria-label={`Klaim hadiah quest ${q.title}, ${q.reward} koin`}
+                  aria-label={`Tandai quest ${q.title} selesai`}
                   className="btn3d shrink-0 rounded-xl bg-[var(--gold)] px-3 py-2 font-display font-bold text-[#5c4300]"
                   style={{ "--btn-shadow": "var(--gold-dark)" } as React.CSSProperties}
                 >
-                  +{q.reward} koin
+                  Tandai selesai
                 </button>
               ) : (
                 <span className="shrink-0 font-display font-bold text-[var(--dim)]">
@@ -3093,7 +3106,7 @@ function CourseScreen({
         <div className="min-w-0">
           <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
           <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
-            Naik dari bawah ke atas · {pos.done}/{pos.total} pelajaran selesai
+            Naik dari bawah ke atas · jalur kursus {coreProgress(state).done}/{coreProgress(state).total} pelajaran selesai
           </p>
         </div>
         <button
@@ -3123,7 +3136,7 @@ function CourseScreen({
           <p className="font-semibold leading-snug">
             {pos.finished
               ? "Kamu sudah naik sampai atas! Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `${coreProgress(state).done}/${pos.total} pelajaran jalur selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
+              : `Jalur kursus ${coreProgress(state).done}/${coreProgress(state).total} pelajaran selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
           </p>
         </SpeechRow>
       </div>
@@ -3200,12 +3213,13 @@ function CourseScreen({
           .map((node, at) => ({ node, at }))
           .filter(({ node }) => node.stage === stage);
         if (nodes.length === 0) return null;
-        const stageDone = nodes.filter(({ node }) => node.kind === "lesson"
-          ? Boolean(state.completed[node.id])
-          : node.checkpoint.kind === "evaluasi"
-            ? stageExamPassed(state, node.checkpoint)
-            : (state.teacherDone ?? []).includes(node.id)).length;
-        const stageComplete = stageDone === nodes.length;
+        // r63 penyebut tahap stabil: hanya pelajaran tahap ini,
+        // bukan simpul sisipan yang jumlahnya bisa berubah.
+        const stageLessons = nodes.filter(({ node }) => node.kind === "lesson");
+        const stageDone = stageLessons.filter(
+          ({ node }) => Boolean(state.completed[node.id])).length;
+        const stageTotal = stageLessons.length;
+        const stageComplete = stageDone === stageTotal && stageTotal > 0;
         const stageCurrent = nodes.some(({ at }) => at === currentAt);
         const stageStatus = stageComplete
           ? "Tahap ini tuntas — lanjut naik ke tahap di atasnya"
@@ -3344,20 +3358,20 @@ function CourseScreen({
                   <p className="mt-0.5 line-clamp-2 text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
                 </div>
                 <span className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-[12px] font-black">
-                  {stageDone}/{nodes.length} langkah
+                  {stageDone}/{stageTotal} pelajaran tahap ini
                 </span>
               </div>
               <div
                 className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/30"
                 role="progressbar"
-                aria-valuenow={Math.round((stageDone / nodes.length) * 100)}
+                aria-valuenow={stageTotal ? Math.round((stageDone / stageTotal) * 100) : 0}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label={`${stage}: ${stageDone} dari ${nodes.length} langkah selesai`}
+                aria-label={`${stage}: ${stageDone} dari ${stageTotal} pelajaran tahap ini selesai`}
               >
                 <div
                   className="h-full rounded-full bg-white"
-                  style={{ width: `${stageDone > 0 ? Math.max(3, (stageDone / nodes.length) * 100) : 0}%` }}
+                  style={{ width: `${stageDone > 0 && stageTotal ? Math.max(3, (stageDone / stageTotal) * 100) : 0}%` }}
                 />
               </div>
               <p className="mt-1 flex items-center gap-1 text-[12px] font-bold">
@@ -3998,7 +4012,8 @@ function PracticeScreen({
     );
   }
 
-  const due = courseDueSrs(state).length;
+  const dueItems = courseDueSrs(state);
+  const due = dueItems.length;
 
   return (
     <div className="py-4">
@@ -4083,6 +4098,26 @@ function PracticeScreen({
             color: "#ff4b4b", dark: "#d33131", icon: RotateCcw,
             badge: due > 0 ? `${due}` : undefined,
           })}
+          {due > 0 && (
+            <div className="rounded-2xl bg-[var(--surface2)] px-3.5 py-3" aria-label="Daftar antrean Review Ingatan dan alasannya">
+              <p className="font-display text-sm font-bold">
+                Antrean review: {due} materi · dikerjakan satu blok (maks. 8 soal), lalu pelajaran baru jalan lagi.
+              </p>
+              <ul className="mt-1.5 grid gap-1">
+                {dueItems.slice(0, 8).map((m) => (
+                  <li key={m.key} className="flex min-w-0 items-baseline justify-between gap-2 text-[13px] font-semibold">
+                    <span className="min-w-0 truncate">{m.en} = {m.id}</span>
+                    <span className="shrink-0 text-[var(--dim)]">{reviewQueueReason(m)}</span>
+                  </li>
+                ))}
+              </ul>
+              {due > 8 && (
+                <p className="mt-1 text-[13px] font-semibold text-[var(--dim)]">
+                  +{due - 8} materi lain menunggu blok berikutnya, tidak menghalangi pelajaran baru.
+                </p>
+              )}
+            </div>
+          )}
         </>
       ))}
 
@@ -4260,7 +4295,7 @@ function PracticeScreen({
                 onClick={() => setFreeLevel(lv)}
                 className={`rounded-full border-2 border-b-4 px-4 py-2 font-display font-bold ${
                   freeLevel === lv
-                    ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                    ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                     : "border-[var(--border)] bg-[var(--surface)]"
                 }`}
               >
@@ -4717,6 +4752,9 @@ function ProfileScreen({
   const m = mastery(state);
   const skills = skillStats(state);
   const [nameInput, setNameInput] = useState(state.name);
+  // r63: nama satu sumber — bila nama berubah di tempat lain
+  // (cek level/import), kolom Pengaturan ikut berubah.
+  useEffect(() => { setNameInput(state.name); }, [state.name]);
   const [nameSaved, setNameSaved] = useState(false);
   const [view, setView] = useState<"ringkasan" | "pengaturan">("ringkasan");
   const [confirmReset, setConfirmReset] = useState(false);
@@ -4755,6 +4793,25 @@ function ProfileScreen({
 
   return (
     <div className="py-4">
+      {/* Kepala Profil (r63 susunan vision): avatar + nama selalu di
+          atas, sama di Ringkasan dan Pengaturan. */}
+      <section className="mb-3 flex items-center gap-3" aria-label="Profil kamu">
+        <NamedAvatar guide="you" mood="happy" size={64} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-display text-[22px] font-bold leading-tight">{state.name || "Petualang Bahasa Inggris"}</h2>
+          <p className="font-semibold text-[var(--dim)]">
+            Estimasi CEFR {cefrEstimate(state)} · {progressPct}% jalur kursus selesai
+            {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
+          </p>
+          <div className="mt-1.5">
+            <div className="flex justify-between font-display text-sm font-bold">
+              <span>Level {lvl.level}</span>
+              <span className="text-[var(--dim)]">{lvl.into}/{lvl.need} XP ke level {lvl.level + 1}</span>
+            </div>
+            <ProgressBar pct={lvl.pct} height={12} color="var(--accent)" />
+          </div>
+        </div>
+      </section>
       {/* Dua tab jelas: Ringkasan untuk progres, Pengaturan untuk semua
           pengaturan. Pengaturan tidak lagi terkubur di bawah belasan kartu. */}
       <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] p-1" role="tablist" aria-label="Bagian Profil">
@@ -4787,24 +4844,10 @@ function ProfileScreen({
 
       {view === "ringkasan" && (
         <>
-      <section className="text-center" aria-label="Profil kamu">
-        <div className="flex justify-center">
-          <NamedAvatar guide="you" mood="happy" size={76} />
-        </div>
-        <h2 className="mt-1 font-display text-[22px] font-bold">{state.name || "Petualang Bahasa Inggris"}</h2>
-        <p className="font-semibold text-[var(--dim)]">
-          Level {lvl.level} · Estimasi CEFR {cefrEstimate(state)} · {progressPct}% jalur kursus selesai
-          {state.freeze > 0 ? ` · ${state.freeze} streak freeze` : ""}
-        </p>
-        <div className="mx-auto mt-3 max-w-sm">
-          <div className="flex justify-between font-display text-sm font-bold">
-            <span>Level {lvl.level}</span>
-            <span className="text-[var(--dim)]">{lvl.into}/{lvl.need} XP ke level {lvl.level + 1}</span>
-          </div>
-          <ProgressBar pct={lvl.pct} height={14} color="var(--blue)" />
-        </div>
-      </section>
-
+      <h3 className="font-display text-xl font-bold">Hari ini</h3>
+      <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
+        {Math.floor(state.today.seconds / 60)} dari {state.dailyMinutes} menit · {state.today.xp} XP hari ini · streak {state.streak} hari
+      </p>
       <section className="mt-4 grid grid-cols-3 border-y-2 border-[var(--border)]" aria-label="Statistik belajar">
         {stats.map((s, i) => {
           const StatIcon = s.icon;
@@ -4819,7 +4862,8 @@ function ProfileScreen({
         })}
       </section>
 
-      <p className="mt-2 text-center text-[13px] font-semibold leading-snug text-[var(--dim)]">
+      <h3 className="mt-5 font-display text-xl font-bold">Kemajuan</h3>
+      <p className="mt-1 text-[13px] font-semibold leading-snug text-[var(--dim)]">
         Angka yang sama di Beranda, Peta Kursus, dan Perpustakaan: pelajaran
         jalur kursus yang selesai. XP adalah poin usaha dari jawaban dan
         latihan; streak menyala bila target menit hari ini tercapai; kata
@@ -4828,6 +4872,17 @@ function ProfileScreen({
         mengubah angka jalur ini.
       </p>
 
+      {/* Karakter & Kostum terlipat (r63): seru-seruan tidak
+          menenggelamkan kemajuan. Koin ∞ jujur: kostum gratis,
+          tidak ada yang harus dikejar. */}
+      <details className="mt-4 border-y-2 border-[var(--border)]" aria-label="Karakter dan kostum">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+          <Smile size={20} className="text-[var(--accent-dark)]" />
+          <span className="flex-1">Karakter &amp; Kostum Qori</span>
+          <span className="rounded-full bg-[#fff3c4] px-2.5 py-0.5 text-sm font-black text-[#a97b00]">koin ∞</span>
+          <ChevronDown size={20} className="text-[var(--dim)]" />
+        </summary>
+        <div className="pb-4">
       {/* Karakter Kamu: cowok/cewek, ganti kapan saja, gratis */}
       <section className="mt-5" aria-label="Karakter Kamu">
         <h3 className="flex items-center gap-2 font-display text-xl font-bold">
@@ -4890,6 +4945,20 @@ function ProfileScreen({
         </div>
       </section>
 
+        </div>
+      </details>
+
+      {/* Misi & Toko terlipat (r63): koin ∞ membuat klaim/toko
+          tidak bermakna sebagai hadiah, jadi jujur dilipat —
+          quest hanya penanda usaha hari ini. */}
+      <details className="border-b-2 border-[var(--border)]" aria-label="Misi dan toko">
+        <summary className="flex cursor-pointer list-none items-center gap-2 py-3.5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
+          <Swords size={20} className="text-[var(--blue)]" />
+          <span className="flex-1">Misi &amp; Toko</span>
+          <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-sm text-[var(--dim)]">koin ∞</span>
+          <ChevronDown size={20} className="text-[var(--dim)]" />
+        </summary>
+        <div className="pb-2">
       {/* Quest, rencana, tantangan mingguan, toko: fitur lanjutan di sini,
           bukan menumpuk di Beranda */}
       <TodayPanel
@@ -4902,6 +4971,9 @@ function ProfileScreen({
         onPlanStep={onPlanStep}
         onTogglePlanStep={onTogglePlanStep}
       />
+
+        </div>
+      </details>
 
       {/* Dashboard kemampuan */}
       <details className="mt-2 border-b-2 border-[var(--border)]" aria-label="Dashboard kemampuan">
@@ -4943,16 +5015,16 @@ function ProfileScreen({
           <div className="flex justify-between font-display text-sm font-bold">
             <span>Materi kata jalur satu pintu</span>
             <span className="text-[var(--dim)]">
-              {fmtId(TAUGHT_WORD_TOTAL)} dari ±{fmtId(TAUGHT_WORD_TARGET)} kata · {pctId(TAUGHT_WORD_TOTAL)}%
+              {fmtId(TAUGHT_WORD_TOTAL)} kata diajarkan · target ±{fmtId(TAUGHT_WORD_TARGET)} tercapai
             </span>
           </div>
           <div className="mt-2">
-            <ProgressBar pct={(TAUGHT_WORD_TOTAL / TAUGHT_WORD_TARGET) * 100} height={10} color="var(--accent)" />
+            <ProgressBar pct={Math.min(100, (TAUGHT_WORD_TOTAL / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
           </div>
           <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
             Target ±{fmtId(TAUGHT_WORD_TARGET)} kata tuntas diajarkan di jalur ini.
-            Gelombang penutup menambah 957 kata unik: {fmtId(TAUGHT_WORD_BEFORE_WAVE)} ({pctId(TAUGHT_WORD_BEFORE_WAVE)}%)
-            {" "}→ {fmtId(TAUGHT_WORD_TOTAL)} ({pctId(TAUGHT_WORD_TOTAL)}%), diajarkan lewat cerita,
+            Gelombang penutup menambah 957 kata unik: {fmtId(TAUGHT_WORD_BEFORE_WAVE)}
+            {" "}→ {fmtId(TAUGHT_WORD_TOTAL)} kata, diajarkan lewat cerita,
             dengar-tirukan, tulis dan ucapkan dari ingatan, percakapan, dan ulangan berjeda.
             Ini materi yang diajarkan di jalur, bukan kata yang sudah kamu kuasai.
           </p>
@@ -5069,50 +5141,11 @@ function ProfileScreen({
         <>
       {/* Pengaturan umum */}
       <section className="eq-card p-4" aria-label="Pengaturan">
-        <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Pengaturan pemula</h3>
+        <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Belajar</h3>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-          Yang paling penting cuma target menit. Sisanya boleh dibiarkan
-          seperti bawaan aplikasi.
+          Pengaturan pemula: yang paling penting cuma target menit.
+          Sisanya boleh dibiarkan seperti bawaan aplikasi.
         </p>
-
-        <p className="mt-3 font-display font-bold">Karakter Kamu</p>
-        <p className="mb-2 text-sm font-semibold text-[var(--dim)]">
-          Cowok atau cewek, tampil di semua layar belajar. Tersimpan
-          otomatis.
-        </p>
-        <PlayerCharacterPicker
-          value={state.playerCharacter}
-          size={64}
-          onChange={(id) => {
-            onUpdate((st) => ({ ...st, playerCharacter: id }));
-            const label = PLAYER_CHARACTERS.find((c) => c.id === id)?.label ?? id;
-            onToast(`Karakter ${label} dipakai`, "Kamu tampil seperti ini di semua layar belajar.");
-          }}
-        />
-
-        <label className="mt-5 block">
-          <span className="font-display font-bold">Nama panggilan</span>
-          <span className="mt-1 flex gap-2">
-            <input
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              placeholder="Nama kamu"
-              maxLength={30}
-              className="min-w-0 flex-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 font-semibold outline-none focus:border-[var(--blue)]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                onUpdate((s) => ({ ...s, name: nameInput.trim() }));
-                setNameSaved(true);
-                setTimeout(() => setNameSaved(false), 2500);
-              }}
-              className="btn3d shrink-0 rounded-2xl bg-[var(--accent)] px-4 py-2.5 font-display font-bold text-white"
-            >
-              {nameSaved ? "Tersimpan ✓" : "Simpan"}
-            </button>
-          </span>
-        </label>
 
         <p className="mt-4 font-display font-bold">Target menit per hari</p>
         <p className="text-sm font-semibold text-[var(--dim)]">
@@ -5130,7 +5163,7 @@ function ProfileScreen({
               onClick={() => onUpdate((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
               className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                 state.dailyMinutes === m
-                  ? "border-[#e08600] bg-[#fff1e0] text-[#8a5200]"
+                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5157,7 +5190,7 @@ function ProfileScreen({
               onClick={() => onUpdate((s) => ({ ...s, dailyGoal: g }))}
               className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                 state.dailyGoal === g
-                  ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5185,7 +5218,7 @@ function ProfileScreen({
               onClick={() => onUpdate((s) => ({ ...s, speakingMode: m.id }))}
               className={`rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                 state.speakingMode === m.id
-                  ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                  ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
@@ -5215,7 +5248,7 @@ function ProfileScreen({
                 onClick={() => onUpdate((s) => ({ ...s, theme: t.id }))}
                 className={`flex items-center justify-center gap-2 rounded-2xl border-2 border-b-4 px-2 py-2.5 font-display font-bold ${
                   state.theme === t.id
-                    ? "border-[var(--blue)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                    ? "border-[var(--accent-dark)] bg-[var(--good-bg)] text-[var(--good-text)]"
                     : "border-[var(--border)] bg-[var(--surface)]"
                 }`}
               >
@@ -5339,8 +5372,48 @@ function ProfileScreen({
       </section>
 
       {/* Cadangan progres + versi: progres tidak boleh hilang diam-diam */}
-      <section className="mt-4 eq-card p-4" aria-label="Cadangan progres dan versi aplikasi">
-        <h3 className="font-display text-lg font-bold">Cadangan Progres</h3>
+      <section className="mt-4 eq-card p-4" aria-label="Akun dan data">
+        <h3 className="text-xs font-black uppercase tracking-wider text-[var(--dim)]">Akun &amp; Data</h3>
+        <p className="mt-3 font-display font-bold">Karakter Kamu</p>
+        <p className="mb-2 text-sm font-semibold text-[var(--dim)]">
+          Cowok atau cewek, tampil di semua layar belajar. Tersimpan
+          otomatis.
+        </p>
+        <PlayerCharacterPicker
+          value={state.playerCharacter}
+          size={64}
+          onChange={(id) => {
+            onUpdate((st) => ({ ...st, playerCharacter: id }));
+            const label = PLAYER_CHARACTERS.find((c) => c.id === id)?.label ?? id;
+            onToast(`Karakter ${label} dipakai`, "Kamu tampil seperti ini di semua layar belajar.");
+          }}
+        />
+
+        <label className="mt-5 block">
+          <span className="font-display font-bold">Nama panggilan</span>
+          <span className="mt-1 flex gap-2">
+            <input
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="Nama kamu"
+              maxLength={30}
+              className="min-w-0 flex-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 font-semibold outline-none focus:border-[var(--blue)]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                onUpdate((s) => ({ ...s, name: nameInput.trim() }));
+                setNameSaved(true);
+                setTimeout(() => setNameSaved(false), 2500);
+              }}
+              className="btn3d shrink-0 rounded-2xl bg-[var(--accent)] px-4 py-2.5 font-display font-bold text-white"
+            >
+              {nameSaved ? "Tersimpan ✓" : "Simpan"}
+            </button>
+          </span>
+        </label>
+
+        <p className="mt-5 font-display font-bold">Cadangan Progres</p>
         <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
           Progres tersimpan di aplikasi/browser ini. Ganti HP atau
           browser bisa berarti mulai dari nol, jadi export cadangan
@@ -5863,8 +5936,8 @@ function FinishScreen({
   // sesi belum berarti menguasai, dan yang dilewati tidak dipuji
   // seolah dikerjakan.
   const praise =
-    info.skippedSpeaking > 0
-      ? "Sesi selesai. Soal bicara yang dilewati belum dinilai, jadi bintang belum diberikan."
+    info.skipped > 0
+      ? `Sesi selesai: ${info.correct} benar, ${info.wrong} salah, ${info.skipped} dilewati dari ${info.total} soal. Skor ${info.accuracy}% = ${info.correct} dari ${info.total}; yang dilewati belum dinilai, bukan dikuasai.${info.skippedSpeaking > 0 ? " Soal bicara yang dilewati: bintang belum diberikan." : ""}`
       : info.total === 0
       ? "Sesi ini selesai. Materinya tetap dijadwalkan untuk diulang nanti."
       : info.accuracy === 100 && info.skipped > 0
@@ -5901,8 +5974,8 @@ function FinishScreen({
           </div>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            +{info.xp} XP{info.boosted ? " (bonus 2×)" : ""} · {info.correct}/{info.total} yang dijawab benar ({info.accuracy}%)
-            {info.skipped > 0 ? ` · ${info.skipped} dilewati` : ""} · +{info.coins} koin
+            +{info.xp} XP{info.boosted ? " (bonus 2×)" : ""} · {info.correct} benar · {info.wrong} salah
+            {info.skipped > 0 ? ` · ${info.skipped} dilewati` : ""} · dari {info.total} soal ({info.accuracy}%) · +{info.coins} koin
             {info.newVocab > 0 ? ` · +${info.newVocab} kata baru` : ""}
           </p>
           {info.reduced && (
@@ -6257,17 +6330,17 @@ function ExamResultScreen({
             <span className="text-2xl text-[var(--dim)]">/100</span>
           </p>
           <p className="mt-2 font-display font-bold text-[var(--dim)]">
-            {info.correct}/{info.total} benar · +{info.xp} XP · +{info.coins} koin
+            {info.correct} benar · {wrong.length} salah · {skipped.length} dilewati · dari {info.total} soal · +{info.xp} XP · +{info.coins} koin
             {" "}· skor terbaik {info.best} · percobaan ke-{info.attempts}
           </p>
           <p className="mt-3 max-w-md font-semibold text-[var(--dim)]">
             {stageExam
               ? info.passed
-                ? `${info.stageExamNext} sekarang terbuka. ${info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
+                ? `${info.stageExamNext} sekarang terbuka. ${info.score >= 90 ? "Luar biasa, materi tahap ini benar-benar nempel!" : skipped.length > 0 ? "Materi yang dilewati/salah tetap dijadwalkan di Review Ingatan biar makin nempel." : "Bagus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."}`
                 : `Butuh ${EXAM_PASS_SCORE}+ untuk membuka ${info.stageExamNext}, jadi tahap berikutnya belum terbuka dulu. Ini bukan hukuman: ${wrong.length + skipped.length} materi yang belum bisa sudah masuk Review Ingatan. Ulas sebentar, lalu coba lagi kapan saja — soalnya berganti.`
               : info.passed
                 ? bicaraBelumTerverifikasi
-                  ? "Bagus, kamu lulus tugas yang kamu kerjakan! Bicara perkenalannya belum terverifikasi karena dilewati — bukan gagal, tapi juga belum sempurna. Coba lagi kapan saja untuk membuktikannya, tokohnya akan berganti."
+                  ? "Kamu lulus tugas yang kamu kerjakan. Bicara perkenalannya belum terverifikasi karena dilewati — bukan gagal, tapi juga belum sempurna. Coba lagi kapan saja untuk membuktikannya, tokohnya akan berganti."
                   : info.score >= 90
                     ? "Luar biasa, materi unit ini benar-benar nempel. Lanjut ke unit berikutnya!"
                     : "Bagus, kamu lulus! Materi yang masih salah tetap dijadwalkan di Review Ingatan biar makin nempel."

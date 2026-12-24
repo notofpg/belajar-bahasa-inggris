@@ -1,7 +1,7 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.24-r62";
+export const APP_VERSION = "2026.12.24-r63";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -564,7 +564,11 @@ export function normalizeState(raw: unknown): GameState {
     // diajarkan, dan tombol Beranda masuk ke node jauh yang di peta
     // belum dilewati. Penanda itu dibuang: progres selesai tetap utuh,
     // posisi kembali ke pelajaran inti belum selesai PALING AWAL.
-    teacherSkipped: [],
+    // r63: simpul video yang dilewati secara jujur (belum ditonton)
+    // tetap tercatat sebagai dilewati, bukan selesai dan bukan
+    // menghalangi langkah berikutnya. Id asing dibuang.
+    teacherSkipped: [...new Set((Array.isArray(r.teacherSkipped) ? r.teacherSkipped : [])
+      .filter((v): v is string => typeof v === "string" && TEACHER_CHECKPOINTS.some((c) => c.id === v)))],
     // r38: progres bacaan bertingkat. Id divalidasi pola saja di sini
     // agar data bacaan (lazy) tidak masuk bundel awal; id asing/rusak
     // dibuang, progres lain tidak disentuh.
@@ -865,13 +869,79 @@ export function nextLesson(s: GameState): FlatLesson {
   return coursePosition(s).lesson;
 }
 
+/**
+ * r63 karantina review cacat — SATU predikat untuk semua layar.
+ * Butir hanya boleh dihitung di antrean dan ditampilkan sebagai soal
+ * bila prompt lengkapnya bisa tampil dan kuncinya bisa disimpulkan
+ * dari prompt itu. Butir cacat (sumber hilang, kunci tidak nyambung
+ * dengan petunjuk, nama orang jadi soal) tidak dihitung, tidak
+ * ditampilkan, dan tidak berulang; ia menunggu sampai datanya utuh.
+ */
+export function reviewItemUsable(m: SrsItem): boolean {
+  const en = m.en.trim();
+  const id = m.id.trim();
+  if (!en || !id) return false;
+  // Kunci tidak bisa disimpulkan dari petunjuk: "I am" -> "senang".
+  if (/^(i am|i|you|he|she|we|they)$/i.test(en)
+    && /happy|senang/i.test(id)) return false;
+  // Nama orang bukan materi: "Emma" -> "Andi" tidak mengajarkan apa pun.
+  if (/^[A-Z][a-z]+$/.test(en) && /^[A-Z][a-z]+$/.test(id)) return false;
+  // Petunjuk Indonesia yang sama persis dengan kunci Inggrisnya
+  // (kecuali kata yang memang sama ejaannya, mis. "film"/"video")
+  // berarti terjemahannya hilang.
+  if (en.toLowerCase() === id.toLowerCase()
+    && !/^(film|video|hotel|radio|bus|taxi|pizza|salad|internet|online|menu|sofa|piano|guitar|doctor|problem|idea|area|data|media|final|total|normal|special|general|natural|modern|popular|regular|similar|popular)$/i.test(en)) {
+    return false;
+  }
+  if (m.type === "conversation") {
+    // Sumber percakapan harus benar-benar ada di kurikulum supaya
+    // kalimat sumbernya tampil utuh di soal.
+    return ALL_LESSONS.some((l) => l.dialogue?.line === en);
+  }
+  if (m.type === "reading") {
+    return ALL_LESSONS.some((l) => l.reading?.text === en);
+  }
+  if (m.type === "grammar") {
+    // Soal grammar lama yang petunjuknya bukan kalimat sumber utuh
+    // tidak bisa dijawab dari petunjuknya saja.
+    if (!/_{2,}|…|\.\.\./.test(id) && en.split(/\s+/).length > 4
+      && id.split(/\s+/).length < 3) return false;
+  }
+  // Kalimat Inggris panjang dengan petunjuk Indonesia sangat pendek
+  // hampir selalu berarti terjemahan sumbernya hilang.
+  if (en.split(/\s+/).length >= 6 && id.split(/\s+/).length <= 2
+    && m.type !== "vocab") return false;
+  return true;
+}
+
+/** Alasan satu butir antrean review, untuk daftar yang jujur. */
+export function reviewQueueReason(m: SrsItem): string {
+  if (m.wrong > 0 && m.lastCorrect === false) {
+    return `pernah salah ${m.wrong} kali, diulang lagi`;
+  }
+  if (m.seen === 0) return "baru diajarkan, dicek ingatannya";
+  if (m.wrong > 0) return `jadwal ulangan (pernah salah ${m.wrong} kali)`;
+  return "jadwal ulangan berjeda";
+}
+
 /** Review yang boleh datang di satu pintu: HANYA materi pelajaran inti
  *  yang sudah selesai dan berada di belakang posisi sekarang. Materi
  *  dari pelajaran jauh/perpustakaan menunggu sampai jalurnya sampai
- *  di sana — bukan menyergap pemula dengan soal susah. */
+ *  di sana — bukan menyergap pemula dengan soal susah. Butir cacat
+ *  dikarantina di sini juga, jadi angka antrean di Beranda, Latihan,
+ *  Peta, dan Profil selalu angka yang sama. */
 export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
   const pos = coursePosition(s);
-  return dueSrs(s, now).filter((m) => {
+  // Bank kesalahan lama yang belum termigrasi ke SRS ikut antrean
+  // yang sama (satu angka), sesudah karantina butir cacat.
+  const srsKeys = new Set((s.srs ?? []).map((m) => m.key));
+  const legacy: SrsItem[] = dueMistakes(s, now)
+    .filter((m) => !srsKeys.has(m.key))
+    .map((m) => ({
+      key: m.key, en: m.en, id: m.id, type: m.type, lessonId: m.lessonId,
+      box: m.box ?? 0, due: m.due ?? 0, seen: m.count, correct: 0, wrong: m.count,
+    }));
+  return [...dueSrs(s, now), ...legacy].filter((m) => reviewItemUsable(m)).filter((m) => {
     // Materi Reading/Writing diajarkan di layarnya sendiri dan sudah
     // selesai dikerjakan pengguna, jadi boleh diulang walau tidak
     // menempel ke pelajaran inti (lessonId kosong).
@@ -1020,13 +1090,27 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     return { kind: "evaluasi", title: akhir.title, desc: akhir.desc,
       minutes: akhir.minutes, checkpoint: akhir, lesson, stage: "Tahap 5 · Master" };
   }
-  const checkpoint = pos.finished
+  const checkpointDiTitik = pos.finished
     || (pos.coreIndex === pos.start && pos.start > 0)
     ? undefined
     : checkpointsAt(lesson.id).find(
         (c) => !(s.teacherDone ?? []).includes(c.id)
+          && !(s.teacherSkipped ?? []).includes(c.id)
           && !(c.kind === "evaluasi" && stageExamPassed(s, c))
           && checkpointReady(s, c));
+  // r63: simpul keterampilan (Dengar/video, Bicara, Menulis, kata)
+  // yang tertinggal karena bintang pelajaran diketuk langsung TIDAK
+  // hilang diam-diam: ia kembali sebagai langkah Beranda berikutnya
+  // sampai dikerjakan atau dilewati jujur (belum dinilai).
+  const tertinggal = pos.finished || checkpointDiTitik ? undefined
+    : TEACHER_CHECKPOINTS.find((c) => {
+      if (c.kind === "ulangan" || c.kind === "evaluasi") return false;
+      if ((s.teacherDone ?? []).includes(c.id)) return false;
+      if ((s.teacherSkipped ?? []).includes(c.id)) return false;
+      const at = CORE_PATH_IDS.indexOf(c.atLessonId);
+      return at >= pos.start && at < pos.coreIndex && checkpointReady(s, c);
+    });
+  const checkpoint = checkpointDiTitik ?? tertinggal;
   // r60 A4: ulangan gugus/ujian tahap yang siap adalah SATU blok
   // ulangan di titik ini. Ia didahulukan atas Review Ingatan SRS,
   // lalu gerbangnya menahan review berikutnya sampai ada pelajaran
@@ -1044,12 +1128,18 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     return {
       kind: "review", count: due.length, stage,
       title: "Ingat lagi dulu",
-      desc: `${Math.min(8, due.length)} materi yang sudah kamu selesaikan waktunya diulang, tanpa pilihan jawaban. Ini yang membuat ingatan nempel.`,
+      desc: `Satu blok saja: ${Math.min(8, due.length)} dari ${due.length} materi antrean yang sudah kamu selesaikan, tanpa pilihan jawaban. Sesudah blok ini pelajaran baru jalan lagi.`,
       minutes: 3,
     };
   }
   if (checkpoint) {
-    return { kind: checkpoint.kind, title: checkpoint.title, desc: checkpoint.desc,
+    // r63: sisipan sebelum pelajaran berikutnya selalu berlabel —
+    // janji pelajaran (mis. Sekolah) tidak disisipi sesi kata/video
+    // tanpa keterangan, jadi pengguna tahu ini apa dan sesudahnya apa.
+    return { kind: checkpoint.kind, title: checkpoint.title,
+      desc: checkpoint === tertinggal && tertinggal
+        ? `Simpul yang tertinggal, belum dinilai: ${checkpoint.desc} Sesudah ini pelajaran "${lesson.title}" jalan lagi.`
+        : `Sisipan sebelum pelajaran "${lesson.title}": ${checkpoint.desc}`,
       minutes: checkpoint.minutes, checkpoint, lesson, stage };
   }
   return {
@@ -1094,10 +1184,17 @@ export function isCourseNodeLocked(s: GameState, node: CourseNode): boolean {
   return node.coreIndex > pos.coreIndex;
 }
 
-/** Posisi kursus untuk ditampilkan jujur di Beranda. */
+/**
+ * Posisi kursus untuk ditampilkan jujur di Beranda. r63: penyebut
+ * selalu seluruh jalur inti (81) dan pembilang pelajaran inti yang
+ * selesai — tidak berubah diam-diam karena titik mulai cek level
+ * atau simpul sisipan yang bertambah.
+ */
 export function coreProgress(s: GameState): { done: number; total: number } {
-  const pos = coursePosition(s);
-  return { done: pos.done, total: pos.total };
+  return {
+    done: CORE_PATH.filter((l) => s.completed[l.id]).length,
+    total: CORE_PATH.length,
+  };
 }
 
 export function isUnlocked(s: GameState, index: number): boolean {
@@ -1448,7 +1545,11 @@ export function scheduleTaughtSrs(
   if (srs.some((m) => m.key === key)) return srs;
   return [...srs, {
     key, en: item.en, id: item.id, type: item.type,
-    lessonId: item.lessonId ?? "", box: 0, due: now,
+    // r63: kata yang baru diajarkan jatuh tempo 8 jam lagi (jadwal
+    // pertama yang sama), bukan sekarang — antrean review tidak
+    // melonjak belasan butir tanpa alasan sesudah satu sesi kata.
+    lessonId: item.lessonId ?? "", box: 0,
+    due: now + SRS_INTERVAL_HOURS[0]! * 3600000,
     seen: 0, correct: 0, wrong: 0, lastAt: now, lastCorrect: false,
   }].slice(-800);
 }
