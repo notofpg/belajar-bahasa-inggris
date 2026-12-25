@@ -5,6 +5,9 @@ Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, V
 import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
+// Adapter website: batas input sama persis dengan skema server
+// Space (answerCheck.given maks 400), tanpa macro Muse.
+const FIELDS = { answerCheck: { given: { name: "given", maxLength: 400, required: true } } };
 import { GUIDE_INFO, GuideAvatar, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
 
@@ -222,6 +225,9 @@ export function LessonRunner({
   // cadangan. Transkrip tetap tertutup sampai pengguna sendiri
   // mengetuk tombol tulisannya (dan itu dicatat dibantu).
   const [suaraAiMenyiapkan, setSuaraAiMenyiapkan] = useState(false);
+  // r73: pendapat kedua AI sedang memeriksa jawaban ketik yang
+  // ditolak pemeriksa lokal (tombol Periksa menunggu, bukan diam).
+  const [memeriksaAi, setMemeriksaAi] = useState(false);
   const suaraTokenRef = useRef(0);
   const stopAiRef = useRef<(() => void) | null>(null);
   const keyboard = useKeyboardInset();
@@ -414,8 +420,83 @@ export function LessonRunner({
     }
   }
 
+  /**
+   * r73 hibrida koreksi, tanpa membuat menunggu: pemeriksa lokal
+   * memutuskan seketika bila yakin — benar langsung benar, dan
+   * salah yang jelas tidak nyambung langsung salah tanpa AI. AI
+   * server hanya pendapat kedua untuk kasus RAGU (jawaban ditolak
+   * lokal tetapi masih berbagi kata isi/bentuk kata dengan kunci,
+   * jadi mungkin parafrase wajar), dengan batas keras 2 detik dan
+   * jawaban singkat benar/salah. AI lambat/tidak yakin/kuota habis
+   * -> aplikasi memutuskan sendiri menurut kunci (verdict lokal),
+   * pengguna tidak pernah digantung.
+   */
+  function pendapatKeduaAi(
+    soal: Exercise, jawaban: string,
+    selesai: (benar: boolean, catatan?: string) => void,
+  ) {
+    const fungsi = new Set(["a", "an", "the", "i", "you", "he", "she",
+      "it", "we", "they", "is", "are", "am", "was", "were", "to", "of",
+      "in", "on", "at", "for", "with", "and", "or", "my", "your"]);
+    const isi = (s: string) => s.toLowerCase()
+      .replace(/[^a-z0-9 ]/g, " ").split(" ")
+      .filter((w) => w && !fungsi.has(w));
+    const kataKunci = new Set([
+      ...isi(soal.answer),
+      ...(soal.answerAlternatives ?? []).flatMap(isi),
+      ...isi(soal.prompt),
+    ]);
+    const kataJawaban = isi(jawaban);
+    const berbagiKata = kataJawaban.some((w) => kataKunci.has(w)
+      || [...kataKunci].some((k) => k.length >= 4 && w.length >= 4
+        && (k.startsWith(w.slice(0, 4)) || w.startsWith(k.slice(0, 4)))));
+    // Parafrase sinonim penuh ("The celebration made them joyful"
+    // untuk kunci party) tidak berbagi kata isi, tetapi bentuknya
+    // kalimat utuh sebanding kunci: itu ragu, bukan jelas salah.
+    // Yang jelas salah seketika hanya jawaban pendek/tidak
+    // berbentuk kalimat yang tidak nyambung sama sekali.
+    const panjangKunci = Math.max(1, isi(soal.answer).length);
+    const bentukKalimat = kataJawaban.length >= 3
+      && kataJawaban.length >= Math.ceil(panjangKunci / 2)
+      && kataJawaban.length <= panjangKunci * 2 + 2;
+    const ragu = berbagiKata || bentukKalimat;
+    if (!ragu) {
+      // Lokal yakin salah: putuskan seketika, tanpa AI, tanpa jeda.
+      selesai(false);
+      return;
+    }
+    setMemeriksaAi(true);
+    const batas = new Promise<null>((resolve) => {
+      setTimeout(() => resolve(null), 2_000);
+    });
+    const tanya = api.answerCheck({
+      instruction: soal.instruction,
+      prompt: soal.prompt || soal.instruction,
+      answer: soal.answer,
+      alternatives: (soal.answerAlternatives ?? []).slice(0, 8),
+      given: jawaban,
+      level: (["A1", "A2", "B1", "B2", "C1"].includes(soal.cefr ?? "")
+        ? soal.cefr : "A1") as "A1" | "A2" | "B1" | "B2" | "C1",
+    }).catch(() => null);
+    void Promise.race([tanya, batas]).then((hasil) => {
+      setMemeriksaAi(false);
+      if (!hasil || hasil.verdict === "tidak_tersedia") {
+        selesai(false, hasil
+          ? hasil.reason_id
+          : "AI pemeriksa tidak menjawab dalam 2 detik, jadi jawaban ini diputuskan pemeriksa lokal menurut kunci.");
+        return;
+      }
+      if (hasil.verdict === "benar") {
+        selesai(true,
+          `Diperiksa AI: ${hasil.reason_id} Contoh lain: “${soal.answer}.”`);
+        return;
+      }
+      selesai(false, `Diperiksa AI: ${hasil.reason_id}`);
+    });
+  }
+
   function check() {
-    if (!ex || feedback) return;
+    if (!ex || feedback || memeriksaAi) return;
     if (ex.type === "speaking" && speakingMode === "mati") {
       record(false, true, "", "Soal bicara dimatikan di Pengaturan, jadi dilewati dan belum dinilai.");
       return;
@@ -435,10 +516,21 @@ export function LessonRunner({
     // pendek di umpan balik, bukan ditolak mentah-mentah.
     else if (ex.type === "typing") {
       const verdict = typingAnswerVerdict(ex, typed);
-      // Soal bicara yang diubah jadi ketik sejak awal (mode Ketik
-      // saja di Pengaturan) tetap bicara yang belum dinilai.
-      record(verdict.correct, false, typed.trim(), verdict.note,
-        undefined, ex.instruction.startsWith("Latihan ketik:"));
+      const ketikSaja = ex.instruction.startsWith("Latihan ketik:");
+      if (verdict.correct || typed.trim().length < 2
+        || ex.perkenalanSendiri || ex.openAnswerPrefixes) {
+        // Soal bicara yang diubah jadi ketik sejak awal (mode Ketik
+        // saja di Pengaturan) tetap bicara yang belum dinilai.
+        record(verdict.correct, false, typed.trim(), verdict.note,
+          undefined, ketikSaja);
+      } else {
+        // r73: lokal menolak -> AI server pendapat kedua.
+        const soal = ex;
+        const jawaban = typed.trim();
+        pendapatKeduaAi(soal, jawaban, (benar, catatan) => {
+          record(benar, false, jawaban, catatan, undefined, ketikSaja);
+        });
+      }
     }
     else if (ex.type === "speaking") {
       const spoken = transcript.trim() || typed.trim();
@@ -452,11 +544,26 @@ export function LessonRunner({
           : ex.openAnswerPrefixes
             ? openAnswerMatches(spoken, ex.openAnswerPrefixes)
             : typingAnswerVerdict(ex, spoken).correct;
-        record(benar, false, spoken,
-          "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.",
-          { ...ex, type: "typing" as const,
-            instruction: `Latihan ketik: ${ex.instruction}` },
-          true);
+        const catatanKetik =
+          "Latihan ketik: kalimatmu diperiksa, tetapi kelancaran dan kejelasan bicara tidak dinilai dari ketikan.";
+        if (benar || ex.perkenalanSendiri || ex.openAnswerPrefixes
+          || spoken.length < 2) {
+          record(benar, false, spoken, catatanKetik,
+            { ...ex, type: "typing" as const,
+              instruction: `Latihan ketik: ${ex.instruction}` },
+            true);
+        } else {
+          // r73: ketikan soal bicara yang ditolak lokal juga naik
+          // ke pendapat kedua AI; bicara tetap belum dinilai.
+          const soal = ex;
+          pendapatKeduaAi(soal, spoken, (benarAi, catatan) => {
+            record(benarAi, false, spoken,
+              catatan ? `${catatan} ${catatanKetik}` : catatanKetik,
+              { ...soal, type: "typing" as const,
+                instruction: `Latihan ketik: ${soal.instruction}` },
+              true);
+          });
+        }
         return;
       }
       if (ex.perkenalanSendiri === "bicara") {
@@ -1199,6 +1306,7 @@ export function LessonRunner({
                 {ex.perkenalanSendiri === "ketik" ? (
                   // r56: perkenalan dua baris benar-benar dua baris.
                   <textarea
+                    {...FIELDS.answerCheck.given}
                     value={typed}
                     disabled={feedback !== null}
                     onChange={(e) => setTyped(e.target.value)}
@@ -1212,6 +1320,7 @@ export function LessonRunner({
                   />
                 ) : (
                   <input
+                    {...FIELDS.answerCheck.given}
                     value={typed}
                     disabled={feedback !== null}
                     onChange={(e) => setTyped(e.target.value)}
@@ -1344,6 +1453,7 @@ export function LessonRunner({
               <label className="mt-3 block">
                 <span className="sr-only">Ketik kalimat yang kamu ucapkan</span>
                 <input
+                  {...FIELDS.answerCheck.given}
                   value={typed}
                   disabled={feedback !== null}
                   onChange={(e) => setTyped(e.target.value)}
@@ -1440,12 +1550,13 @@ export function LessonRunner({
               <button
                 type="button"
                 data-sound="none"
-                disabled={!canCheck}
+                disabled={!canCheck || memeriksaAi}
                 onClick={check}
-                className={`btn3d flex h-14 flex-1 items-center justify-center rounded-2xl px-4 font-display text-lg font-bold uppercase tracking-wide disabled:opacity-100 disabled:[filter:none] ${canCheck ? "bg-[var(--accent)] text-white" : "bg-[var(--locked)] text-[var(--dim)]"}`}
+                className={`btn3d flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl px-4 font-display text-lg font-bold uppercase tracking-wide disabled:opacity-100 disabled:[filter:none] ${canCheck ? "bg-[var(--accent)] text-white" : "bg-[var(--locked)] text-[var(--dim)]"}`}
                 style={canCheck ? undefined : ({ "--btn-shadow": "var(--locked-shadow)" } as React.CSSProperties)}
               >
-                {exam ? "Catat Jawaban" : "Periksa"}
+                {memeriksaAi && <Loader2 size={20} className="animate-spin" aria-hidden="true" />}
+                {memeriksaAi ? "Memeriksa…" : exam ? "Catat Jawaban" : "Periksa"}
               </button>
             )}
             {ex.type === "match" && (
