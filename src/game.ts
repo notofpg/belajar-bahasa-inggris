@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.24-r70";
+export const APP_VERSION = "2026.12.24-r71";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -1059,7 +1059,15 @@ export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
       box: m.box ?? 0, due: m.due ?? 0, seen: m.count, correct: 0, wrong: m.count,
     }));
   const seenPairs = new Set<string>();
+  // r71 antrean 297: SATU sumber angka ini dibatasi per blok.
+  // Semua layar (Beranda, Peta, Latihan, Profil) membaca fungsi
+  // ini, jadi tidak ada lagi angka ratusan yang menakutkan di satu
+  // layar dan kecil di layar lain. Yang paling mendesak dulu
+  // (pernah salah, paling lama jatuh tempo); sisanya tetap
+  // terjadwal dan muncul di blok berikutnya sesudah pelajaran
+  // baru, tidak hilang dan tidak menumpuk di muka.
   return [...dueSrs(s, now), ...legacy]
+    .sort((a, b) => b.wrong - a.wrong || a.due - b.due)
     .filter((m) => {
       const pair = reviewPairKey(m.en, m.id);
       if (seenPairs.has(pair)) return false;
@@ -1074,8 +1082,12 @@ export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
       const i = CORE_PATH_IDS.indexOf(m.lessonId);
       if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
       return pos.finished && Boolean(s.completed[m.lessonId]);
-    });
+    })
+    .slice(0, REVIEW_DUE_CAP);
 }
+
+/** Maksimum materi antrean yang ditampilkan/dikerjakan per blok. */
+export const REVIEW_DUE_CAP = 24;
 
 /** Gerbang di satu titik, urut seperti dijalankan satu pintu:
  *  ulangan/evaluasi dulu, lalu video/bicara. */
@@ -1253,7 +1265,7 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     return {
       kind: "review", count: due.length, stage,
       title: "Ingat lagi dulu",
-      desc: `Satu blok saja: ${Math.min(8, due.length)} dari ${due.length} materi antrean yang sudah kamu selesaikan, tanpa pilihan jawaban. Sesudah blok ini pelajaran baru jalan lagi.`,
+      desc: `Satu blok saja: ${Math.min(8, due.length)} materi yang sudah kamu selesaikan, tanpa pilihan jawaban. Sesudah blok ini pelajaran baru jalan lagi; sisanya menunggu blok berikutnya, tidak menumpuk.`,
       minutes: 3,
     };
   }
@@ -1555,7 +1567,33 @@ export function weakestType(s: GameState): { type: string; label: string; wrong:
  */
 export const SRS_INTERVAL_HOURS = [8, 48, 96, 168, 336, 720, 2160];
 /** Teks jadwal yang sama untuk ditampilkan ke pengguna. */
-export const SRS_SCHEDULE_LABEL = "8 jam, 2, 4, 7, 14, 30, lalu 90 hari";
+export const SRS_SCHEDULE_LABEL = "mulai 8 jam lalu tersebar sehari, kemudian 2, 4, 7, 14, 30, lalu 90 hari";
+
+/**
+ * r71 akar antrean menumpuk (297): semua jawaban benar dulu jatuh
+ * tempo pada jam yang PERSIS sama (now + interval), jadi satu sesi
+ * panjang = ratusan materi jatuh tempo serentak keesokan harinya.
+ * Sekarang jatuh tempo disebar deterministik dari pasangan
+ * materinya sendiri: interval dasar tetap, ditambah sebaran tetap
+ * per materi (kotak 0: 8-24 jam, kotak berikutnya sampai +36 jam).
+ * Materi yang sama selalu sebaran yang sama; tidak ada acak yang
+ * berubah tiap dibuka, dan salah tetap kembali sekarang juga.
+ */
+export function srsDueAt(
+  now: number, box: number, en: string, id: string,
+): number {
+  const interval = SRS_INTERVAL_HOURS[
+    Math.min(Math.max(box, 0), SRS_INTERVAL_HOURS.length - 1)] ?? 8;
+  const kunci = reviewPairKey(en, id);
+  let h = 2166136261;
+  for (let i = 0; i < kunci.length; i++) {
+    h ^= kunci.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const sebarJam = box <= 0 ? 16 : 36;
+  const tambahan = Math.abs(h) % (sebarJam * 60);
+  return now + interval * 3600000 + tambahan * 60000;
+}
 
 /** SEMUA materi yang jatuh tempo untuk di-review sekarang (bukan hanya kesalahan). */
 export function dueSrs(s: GameState, now = Date.now()): SrsItem[] {
@@ -1632,7 +1670,7 @@ export function recordSrsAnswer(
     const fresh: SrsItem = {
       key, en: item.en, id: item.id, type: item.type,
       lessonId: item.lessonId ?? "", box: 0,
-      due: correct ? now + SRS_INTERVAL_HOURS[0]! * 3600000 : now,
+      due: correct ? srsDueAt(now, 0, item.en, item.id) : now,
       seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
       lastAt: now, lastCorrect: correct,
     };
@@ -1656,11 +1694,11 @@ export function recordSrsAnswer(
     // Jadwal mulai lagi dari 8 jam di kotak 0; kotak hanya naik bila
     // jawaban sebelumnya juga benar dan jeda sungguhan sudah lewat.
     if (m.lastCorrect === false) {
-      return { ...base, box: 0, due: now + SRS_INTERVAL_HOURS[0]! * 3600000 };
+      return { ...base, box: 0, due: srsDueAt(now, 0, item.en, item.id) };
     }
     if (m.due > now) return base; // belum jatuh tempo: jadwal tidak berubah
     const box = Math.min(SRS_INTERVAL_HOURS.length - 1, m.box + 1);
-    return { ...base, box, due: now + SRS_INTERVAL_HOURS[box]! * 3600000 };
+    return { ...base, box, due: srsDueAt(now, box, item.en, item.id) };
   });
 }
 
@@ -1685,7 +1723,7 @@ export function scheduleTaughtSrs(
     // pertama yang sama), bukan sekarang — antrean review tidak
     // melonjak belasan butir tanpa alasan sesudah satu sesi kata.
     lessonId: item.lessonId ?? "", box: 0,
-    due: now + SRS_INTERVAL_HOURS[0]! * 3600000,
+    due: srsDueAt(now, 0, item.en, item.id),
     seen: 0, correct: 0, wrong: 0, lastAt: now, lastCorrect: false,
   }].slice(-800);
 }

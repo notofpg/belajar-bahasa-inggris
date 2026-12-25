@@ -1379,7 +1379,6 @@ export function App() {
     // SEKETIKA. Dulu hanya debounce 1,5 detik: selesai lalu
     // aplikasi ditutup/dimuat ulang = penyelesaian dibuang.
     enqueueSave(stateRef.current);
-
     playSound("finish", current.sound);
     if (sess.examUnitId) {
       const status = unitExamStatuses(stateRef.current)
@@ -1567,7 +1566,13 @@ export function App() {
   // pengguna). Di website luar pengurangnya 0, tetap 100dvh normal.
   // Tab lain tetap mengalir dan bisa digeser seperti semula, dengan
   // menu bawah melayang.
-  const berandaSatuLayar = tab === "home";
+  // r71 akar tab Belajar kosong kambuh: peta dulu menggeser HALAMAN
+  // (window) jauh ke bawah ke simpul saat ini, jadi restorasi
+  // scroll browser, wadah induk Muse, dan sesi panjang bisa
+  // mendaratkan pengguna di ruang kosong tanpa kepala peta.
+  // Sekarang Beranda DAN Belajar satu layar terkunci: kepala +
+  // menu bawah selalu terlihat, peta menggeser wadahnya sendiri.
+  const berandaSatuLayar = tab === "home" || tab === "learn";
   return (
     <div className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
@@ -1625,7 +1630,7 @@ export function App() {
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${berandaSatuLayar ? "eq-home-wrap min-h-0 flex-1" : tab === "learn" ? "" : "eq-main-bottom"}`}>
+      <main key={tab} className={`mx-auto w-full max-w-xl px-4 lg:max-w-[720px] ${tab === "home" ? "eq-home-wrap min-h-0 flex-1" : tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "eq-main-bottom"}`}>
         {tab === "home" && (
           <HomeScreen
             state={state}
@@ -2252,6 +2257,7 @@ export function App() {
                   ].slice(0, 50),
                 });
               });
+              // r70: penyelesaian menulis disimpan seketika.
               enqueueSave(stateRef.current);
               playSound("finish", stateRef.current.sound);
               return { xp, reviewCount: reviewItems.length };
@@ -3129,48 +3135,47 @@ function CourseScreen({
   const currentId = currentCourseNodeId(state, step);
   const currentAt = sequence.findIndex((n) => n.id === currentId);
   const currentRef = useRef<HTMLDivElement>(null);
+  const mapScrollRef = useRef<HTMLDivElement>(null);
   const scrollToCurrent = (smooth: boolean) => {
-    if (currentRef.current) {
-      currentRef.current.scrollIntoView({
-        block: "center",
-        behavior: smooth ? "smooth" : "auto",
-      });
-      // Peta kosong total tidak boleh terjadi: sesudah mendarat,
-      // simpul saat ini wajib benar-benar terlihat di layar. Bila
-      // scroll mendarat di ruang kosong (di bawah Titik mulai atau
-      // di atas simpul terakhir), tarik kembali ke simpulnya.
-      const el = currentRef.current;
-      requestAnimationFrame(() => {
-        const rect = el.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > window.innerHeight) {
-          el.scrollIntoView({ block: "center", behavior: "auto" });
-        }
-      });
-    } else {
-      // Peta tidak boleh mendarat di ruang kosong: bila simpul saat
-      // ini tidak ketemu, kembali ke kepala peta yang berisi judul,
-      // langkah berikutnya, dan tombol membuka langkah itu.
-      window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+    const wadah = mapScrollRef.current;
+    const el = currentRef.current;
+    if (!wadah) return;
+    if (!el) {
+      // Simpul saat ini tidak ketemu: kepala peta tetap terlihat
+      // (di luar wadah scroll) dan wadah kembali ke atasnya yang
+      // berisi Puncak — tidak pernah ruang kosong.
+      wadah.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+      return;
     }
+    // Geser WADAH peta sendiri, bukan halaman: posisi dihitung dari
+    // geometri wadah yang sama, jadi restorasi scroll browser /
+    // wadah induk Muse / sesi panjang tidak bisa membuang
+    // pengguna ke area kosong.
+    const rectEl = el.getBoundingClientRect();
+    const rectWadah = wadah.getBoundingClientRect();
+    const tujuan = wadah.scrollTop
+      + (rectEl.top - rectWadah.top)
+      - (wadah.clientHeight - rectEl.height) / 2;
+    wadah.scrollTo({
+      top: Math.max(0, tujuan),
+      behavior: smooth ? "smooth" : "auto",
+    });
   };
   useLayoutEffect(() => {
-    // Akar peta kosong sesudah reload/pindah tab: browser memulihkan
-    // posisi scroll lama (scroll restoration) SESUDAH peta mendarat
-    // di simpul saat ini, membuang pengguna ke area kosong di bawah
-    // Titik mulai. Restorasi dimatikan untuk layar ini dan
-    // pendaratan diulang sampai font/ikon menetap.
-    if ("scrollRestoration" in window.history) {
-      window.history.scrollRestoration = "manual";
-    }
     scrollToCurrent(false);
-    const raf = requestAnimationFrame(() => scrollToCurrent(false));
-    const timer = window.setTimeout(() => scrollToCurrent(false), 250);
-    const timer2 = window.setTimeout(() => scrollToCurrent(false), 600);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-      window.clearTimeout(timer2);
-    };
+    const raf = requestAnimationFrame(() => {
+      // Verifikasi sekali sesudah font/ikon menetap: simpul saat
+      // ini wajib terlihat DI DALAM wadah; bila belum, tengahkan
+      // sekali lagi. Tidak ada timer berulang yang menyeret
+      // pengguna yang sudah menggeser sendiri di sesi panjang.
+      const wadah = mapScrollRef.current;
+      const el = currentRef.current;
+      if (!wadah || !el) return;
+      const r = el.getBoundingClientRect();
+      const w = wadah.getBoundingClientRect();
+      if (r.bottom < w.top || r.top > w.bottom) scrollToCurrent(false);
+    });
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Tahap tak dikenal tidak boleh membuat simpul hilang dari peta.
@@ -3185,8 +3190,8 @@ function CourseScreen({
   ];
 
   return (
-    <div className="min-w-0 overflow-x-clip py-3 pb-28">
-      <div className="flex items-start justify-between gap-3">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-x-clip py-3">
+      <div className="flex shrink-0 items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
           <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
@@ -3202,7 +3207,7 @@ function CourseScreen({
           <MapPin size={15} aria-hidden="true" /> Posisi saya
         </button>
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-2" role="group" aria-label="Pilih peta">
+      <div className="mt-2.5 grid shrink-0 grid-cols-2 gap-2" role="group" aria-label="Pilih peta">
         <span className="flex h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-3 font-display text-[15px] font-bold text-white" aria-current="page">
           Jalur Kursus
         </span>
@@ -3215,7 +3220,7 @@ function CourseScreen({
           Perpustakaan
         </button>
       </div>
-      <div className="mt-2.5">
+      <div className="mt-2.5 shrink-0">
         <SpeechRow guide="qori" mood="encourage" size={38}>
           <p className="font-semibold leading-snug">
             {pos.finished
@@ -3227,7 +3232,7 @@ function CourseScreen({
 
       {/* Legenda warna simpul (r67 keluhan pengguna): setiap warna
           punya arti yang sama di seluruh peta. */}
-      <div className="mt-2.5 flex flex-wrap gap-1.5" role="list" aria-label="Arti warna simpul peta">
+      <div className="chip-row mt-2.5 shrink-0" role="list" aria-label="Arti warna simpul peta">
         {[
           { bg: "var(--accent)", fg: "#fff", icon: <Check size={13} strokeWidth={3.5} />, label: "Hijau = pelajaran selesai" },
           { bg: "#ff9600", fg: "#fff", icon: <Star size={13} fill="currentColor" />, label: "Oranye = kamu di sini" },
@@ -3236,7 +3241,7 @@ function CourseScreen({
           { bg: "#7c3aed", fg: "#fff", icon: <GraduationCap size={13} />, label: "Ungu = ujian tahap" },
           { bg: "var(--surface)", fg: "var(--accent-dark)", icon: <Star size={13} fill="currentColor" />, label: "Putih = terbuka" },
         ].map((l) => (
-          <span key={l.label} role="listitem" className="flex min-h-[36px] items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-[13px] font-bold">
+          <span key={l.label} role="listitem" className="flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-[13px] font-bold">
             <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: l.bg, color: l.fg }}>{l.icon}</span>
             {l.label}
           </span>
@@ -3248,7 +3253,7 @@ function CourseScreen({
           type="button"
           onClick={onTeacherStep}
           aria-label={`Buka langkah ini: ${step.title}`}
-          className="btn3d mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display text-[16px] font-bold text-white"
+          className="btn3d mt-2.5 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display text-[16px] font-bold text-white"
         >
           <Play size={19} fill="currentColor" aria-hidden="true" />
           <span className="truncate">Buka langkah ini: {step.title}</span>
@@ -3264,7 +3269,7 @@ function CourseScreen({
           type="button"
           onClick={onReview}
           aria-label={`Ingat lagi dulu: ${step.count} materi yang sudah kamu selesaikan waktunya diulang`}
-          className="btn3d mt-2.5 flex w-full items-center gap-2.5 rounded-2xl bg-[var(--blue)] px-3.5 py-3 text-left text-white"
+          className="btn3d mt-2.5 flex w-full shrink-0 items-center gap-2.5 rounded-2xl bg-[var(--blue)] px-3.5 py-3 text-left text-white"
           style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
         >
           <RotateCcw size={22} className="shrink-0" aria-hidden="true" />
@@ -3280,6 +3285,12 @@ function CourseScreen({
         </button>
       )}
 
+      <div
+        ref={mapScrollRef}
+        data-course-scroll="true"
+        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24"
+        aria-label="Peta Kursus, geser untuk melihat tahap lain"
+      >
       {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
       <section
         aria-label="Puncak · Tahap 6 Translator"
@@ -3564,6 +3575,8 @@ function CourseScreen({
         </span>
       </div>
 
+      </div>
+
       {/* Satu pintu melayang r50: hanya Posisi saya + Lanjut, ramping
           dan di dalam margin layar; Perpustakaan cukup dari tab di
           atas peta. Isi peta diberi ruang bawah secukupnya (pb-28)
@@ -3710,19 +3723,13 @@ function LearnScreen({
         onCheckpoint={onCheckpoint}
         onReview={onReview}
         onOpenTranslator={onOpenTranslator}
-        onOpenLibrary={() => {
-          setMode("perpustakaan");
-          // Perpustakaan daftar dari atas: jangan warisi posisi
-          // scroll Peta Kursus yang di bawah (terlihat seperti bug
-          // Puncak + garis kosong).
-          window.scrollTo(0, 0);
-        }}
+        onOpenLibrary={() => setMode("perpustakaan")}
       />
     );
   }
 
   return (
-    <div className="py-4 pb-28">
+    <div className="h-full min-h-0 overflow-y-auto overscroll-contain py-4 pb-28" data-library-scroll="true">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[24px] font-bold leading-tight">Perpustakaan</h2>
