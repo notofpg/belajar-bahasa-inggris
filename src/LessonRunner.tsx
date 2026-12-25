@@ -60,6 +60,13 @@ type Props = {
    */
   reviewBlock?: boolean;
   /**
+   * r76: total antrean review saat blok dimulai. Ditampilkan live
+   * di kepala sesi dan turun nyata tiap soal blok ini selesai
+   * (benar/salah/lewat), supaya angka Latihan tidak terasa diam
+   * di tempat sesudah menjawab benar.
+   */
+  reviewTotal?: number;
+  /**
    * Mode Ujian Pengulangan: jawaban langsung tercatat tanpa dibocorkan
    * benar/salah, tanpa ulangan soal di akhir, bantuan (panduan bunyi,
    * tombol dengar jawaban) disembunyikan. Hasil + pembahasan lengkap
@@ -158,7 +165,7 @@ function BarisBicara({
 }
 
 export function LessonRunner({
-  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, reviewBlock, exam, materiBaru, musicOn, onToggleMusic, speakingMode = "bicara",
+  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, reviewBlock, reviewTotal, exam, materiBaru, musicOn, onToggleMusic, speakingMode = "bicara",
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
   // r61: bila ada progres tersimpan, sesi dibuka persis di soal dan
@@ -385,15 +392,18 @@ export function LessonRunner({
   // penjelasannya, bukan tombol senyap tanpa sebab.
   function dengarkan(text: string, rate = 0.88) {
     if (!text.trim()) return;
-    setCatatanAudio("");
+    // r76: ketukan Dengarkan selalu terlihat akibatnya — status
+    // memutar, lalu berbunyi, atau penjelasan gagalnya. Tidak
+    // pernah senyap tanpa tanda apa pun di layar.
+    setCatatanAudio("Memutar suara… dengarkan baik-baik ya.");
     const jalan = speak(
       text,
       rate,
-      undefined,
       () => setCatatanAudio(""),
+      () => setCatatanAudio("Sedang berbunyi — dengarkan baik-baik ya."),
       1,
       () => setCatatanAudio(
-        "Suara perangkat tidak berbunyi di browser ini. Periksa volume, lalu ketuk Dengarkan lagi; teks soalnya tetap bisa kamu baca."),
+        "Suara perangkat tidak berbunyi di browser ini. Periksa volume, lalu ketuk Dengarkan lagi; teks soalnya tetap bisa kamu baca dan soal tetap bisa dikerjakan."),
     );
     if (!jalan) {
       setCatatanAudio(
@@ -846,9 +856,16 @@ export function LessonRunner({
         {materiBaru ? "Contoh lagi" : "Bantuan"}
       </button>
     ) : null;
+  // r76 temuan vision r75: "Lihat contoh" dulu menampilkan
+  // penjelasan yang berisi jawaban soal itu sendiri, jadi contoh
+  // membocorkan jawaban dan tinggal disalin. Bantuan sekarang
+  // hanya petunjuk cara/arti (ajar soal ini), bukan kuncinya;
+  // jawaban lengkap baru muncul di umpan balik sesudah menjawab.
   const bantuanTerbuka = dibantu && feedback === null ? (
     <p className="mt-3 rounded-xl bg-[var(--surface2)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
-      {ringkasUmpanBalik(ex, { correct: false, helped: true })}
+      {ex.ajar
+        ? `Petunjuknya: ${ex.ajar}`
+        : "Baca soalnya pelan-pelan, lalu coba jawab dengan kata yang sudah kamu pelajari. Kalau tetap lupa, ketuk Lewati — materinya diulang lagi, bukan dihukum."}
       <span className="text-[var(--dim)]"> Belum dihitung bisa sendiri.</span>
     </p>
   ) : null;
@@ -907,8 +924,14 @@ export function LessonRunner({
             : `Soal ${index + 1} dari ${total}`}
         </p>
         {catatanAudio && (
-          <p className="mx-auto w-full max-w-xl break-words px-4 pt-1 text-[13px] font-bold leading-snug text-[var(--warn-text)]" role="status">
+          <p className="mx-auto mt-1 w-[calc(100%-2rem)] max-w-xl break-words rounded-xl bg-[var(--warn-bg)] px-3 py-1.5 text-[13px] font-bold leading-snug text-[var(--warn-text)]" role="status">
             {catatanAudio}
+          </p>
+        )}
+        {reviewBlock && reviewTotal !== undefined && (
+          <p className="mx-auto w-full max-w-xl break-words px-4 pt-1 text-[12.5px] font-bold leading-snug text-[var(--blue-dark)]" role="status">
+            Total antrean review: {Math.max(0, reviewTotal - records.filter((r) => !r.retry).length)} materi
+            {" "}· blok ini {total} soal — total turun tiap soal selesai, benar, salah, atau dilewati.
           </p>
         )}
       </div>
@@ -1019,6 +1042,44 @@ export function LessonRunner({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* r76 ajar dulu sungguhan: kata/frasa baru sesi ini tampil
+              terbuka di layar soal pertama, lengkap dengan artinya
+              dan tombol Dengarkan per kata — tidak tersembunyi di
+              balik strip yang harus diketuk, dan tidak terpotong. */}
+          {!exam && ex.ajarKata && ex.ajarKata.length > 0 && (
+            <section
+              className="mt-2.5 rounded-2xl border-2 border-[var(--gold)] bg-[var(--warn-bg)] p-3"
+              aria-label="Pelajari dulu kata baru sesi ini"
+            >
+              <p className="font-display text-[13px] font-black uppercase tracking-wide text-[var(--warn-text)]">
+                Pelajari dulu · kata baru sesi ini
+              </p>
+              <ul className="mt-2 grid gap-1.5">
+                {ex.ajarKata.map((k) => (
+                  <li
+                    key={`${k.en}=${k.id}`}
+                    className="flex min-w-0 items-center gap-2 rounded-xl bg-[var(--surface)] px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 break-words text-[14.5px] font-bold leading-snug">
+                      {k.en} <span className="font-semibold text-[var(--dim)]">= {k.id}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Dengarkan bunyi ${k.en}`}
+                      onClick={() => dengarkan(k.en, ex.speakRate ?? 0.88)}
+                      className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--blue)] px-2.5 font-display text-[13px] font-bold text-white"
+                    >
+                      <Volume2 size={16} aria-hidden="true" /> Dengarkan
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 break-words text-[13px] font-semibold leading-snug text-[var(--warn-text)]">
+                Baca artinya, dengarkan bunyinya, lalu baca ceritanya di bawah. Kata yang sama sesudah ini kamu tulis dan ucapkan.
+              </p>
+            </section>
           )}
 
           {ex.type === "reading" && ex.sub && (

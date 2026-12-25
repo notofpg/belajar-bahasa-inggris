@@ -414,11 +414,10 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .eq-home { gap: 6px; padding-top: 2px; padding-bottom: 2px; }
   .eq-home-hero { padding: 12px 14px; }
   .eq-home-title { font-size: 21px; }
-  .eq-home-desc { font-size: 14px; -webkit-line-clamp: 1; }
+  /* r76: keterangan membungkus penuh, tidak dipotong clamp/ellipsis. */
+  .eq-home-desc { font-size: 13.5px; line-height: 1.3; }
   .eq-home-cta { height: 50px; margin-top: 8px; }
-  .eq-home-caption {
-    margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
+  .eq-home-caption { margin-top: 4px; }
   .eq-home-streak { padding-top: 6px; padding-bottom: 6px; }
   .eq-home-tile { height: 48px; min-height: 48px; }
 }
@@ -437,8 +436,8 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
    satu baris dilepas, tombol utama dan menu tetap ukuran jempol. */
 @container (max-height: 365px) {
   .eq-home-hero { padding: 8px 12px; }
-  .eq-home-kicker { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .eq-home-desc { display: none; }
+  .eq-home-kicker { font-size: 12px; }
+  .eq-home-desc { font-size: 12.5px; line-height: 1.3; }
   .eq-home-title { font-size: 19px; }
   .eq-home-cta { height: 46px; margin-top: 5px; }
   .eq-home-streak { padding-top: 4px; padding-bottom: 4px; }

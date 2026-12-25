@@ -165,6 +165,8 @@ type Session = {
   vocabWords?: { en: string; id: string }[];
   /** Sesi Ujian Pengulangan unit ini (hasil + pembahasan di akhir). */
   examUnitId?: string;
+  /** r76: total antrean review saat blok dimulai (tampil live). */
+  reviewTotal?: number;
 };
 
 type FinishInfo = {
@@ -913,7 +915,13 @@ export function App() {
       }), { silentAchievements: true });
     }
     setFinish(null);
-    openSession({ kind: "practice", title, exercises, practiceId: id, loseHearts: false });
+    openSession({
+      kind: "practice", title, exercises, practiceId: id, loseHearts: false,
+      // r76: total antrean yang sama dengan label Latihan/Beranda,
+      // ditampilkan live di sesi dan turun tiap soal selesai.
+      reviewTotal: id === "review"
+        ? courseReviewQueue(stateRef.current).total : undefined,
+    });
   }
 
   /**
@@ -1194,13 +1202,15 @@ export function App() {
           }
         }
       }
-      // r74: soal review yang dilewati (bukan bicara) = belum ingat,
-      // dijadwalkan lagi ±1 jam tanpa dicatat salah. Ia keluar dari
-      // total antrean sekarang dan tidak berputar jadi soal pertama
-      // blok berikutnya. Bicara yang dilewati tetap belum dinilai
-      // dan tidak mengubah jadwal.
+      // r74 + r76: soal review yang dilewati = belum ingat/belum
+      // dinilai, dijadwalkan lagi ±1 jam tanpa dicatat salah. Ia
+      // keluar dari total antrean sekarang dan tidak berputar jadi
+      // soal pertama blok berikutnya. r76: bicara yang dilewati
+      // ikut keluar total (dulu jadwalnya tidak berubah sehingga
+      // total antrean terasa diam sesudah blok dikerjakan);
+      // statusnya tetap belum dinilai, bukan salah, dan bintang
+      // bicara tetap terpisah.
       if (!rec.retry && rec.skipped && sess?.practiceId === "review"
-        && rec.exercise.type !== "speaking"
         && rec.exercise.mistakeEn && rec.exercise.mistakeId) {
         next.srs = deferReviewItem(next.srs, {
           en: rec.exercise.mistakeEn, id: rec.exercise.mistakeId,
@@ -1233,11 +1243,15 @@ export function App() {
           lessonId: sess?.lesson?.id ?? rec.exercise.lessonId ?? "",
         }, rec.correct, { isReview: sess?.practiceId === "review" });
         // Bank kesalahan lama tetap disinkronkan untuk hearts & teks lama:
-        // materi yang sudah diingat benar saat jatuh tempo keluar dari bank.
+        // materi yang sudah diingat benar keluar dari bank.
+        // r76 akar antrean tidak turun/naik lagi: dulu butir bank
+        // kesalahan berjadwal masa depan dipertahankan, lalu jatuh
+        // tempo sendiri dan masuk total lagi padahal SRS-nya sudah
+        // dijadwalkan jauh — total terasa diam/naik sesudah benar.
+        // Benar di review = materi ini keluar dari kedua antrean.
         if (rec.correct && mistakePair) {
           next.mistakes = next.mistakes.filter(
-            (m) => reviewPairKey(m.en, m.id) !== mistakePair
-              || (m.due ?? 0) > Date.now(),
+            (m) => reviewPairKey(m.en, m.id) !== mistakePair,
           );
         }
       }
@@ -1970,6 +1984,7 @@ export function App() {
             || (session.practiceId ?? "").startsWith("teacher:kata-")}
           noRetry={session.kind === "placement" || Boolean(session.examUnitId)}
           reviewBlock={session.practiceId === "review"}
+          reviewTotal={session.reviewTotal}
           onAnswer={handleAnswer}
           onFinish={handleFinish}
           onQuit={() => setSession(null)}
@@ -2864,8 +2879,10 @@ function HomeScreen({
         <p className="eq-home-kicker mt-1 text-[13px] font-black uppercase tracking-wide opacity-90">
           {allDone ? "Jalur guru tuntas" : `Langkah ini · ${kindLabel} · ±${step.minutes} menit`}
         </p>
-        <h2 className="eq-home-title mt-0.5 line-clamp-2 font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
-        <p className="eq-home-desc line-clamp-2 text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
+        {/* r76: judul + keterangan langkah tidak dipotong clamp —
+            teksnya membungkus penuh di HP dan desktop. */}
+        <h2 className="eq-home-title mt-0.5 break-words font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
+        <p className="eq-home-desc break-words text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
           {step.desc}
         </p>
         <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur kursus ${core.done} dari ${core.total} pelajaran`}>
@@ -3335,7 +3352,9 @@ function CourseScreen({
 
       {/* Legenda warna simpul (r67 keluhan pengguna): setiap warna
           punya arti yang sama di seluruh peta. */}
-      <div className="chip-row mt-2.5 shrink-0" role="list" aria-label="Arti warna simpul peta">
+      {/* r76: legenda membungkus penuh di HP/desktop, tidak digeser
+          menyamping sampai terpotong. */}
+      <div className="mt-2.5 flex shrink-0 flex-wrap gap-1.5" role="list" aria-label="Arti warna simpul peta">
         {[
           { bg: "var(--accent)", fg: "#fff", icon: <Check size={13} strokeWidth={3.5} />, label: "Hijau = pelajaran selesai" },
           { bg: "#ff9600", fg: "#fff", icon: <Star size={13} fill="currentColor" />, label: "Oranye = kamu di sini" },
@@ -3475,8 +3494,11 @@ function CourseScreen({
                     : (state.teacherDone ?? []).includes(node.id);
                 const ujianTahap = node.kind === "checkpoint"
                   && node.checkpoint.kind === "evaluasi";
-                const bintangBerikutnya = !pos.finished && !isCurrent && !locked
-                  && node.kind === "lesson" && node.id === pos.lesson.id;
+                // r76: SATU sinyal posisi saja ("Kamu di sini").
+                // Dulu pelajaran berikutnya (mis. Lebih Besar,
+                // Paling Besar) ikut berlabel bintang kedua
+                // di samping sisipan yang sedang dikerjakan, jadi
+                // ada dua sinyal bintang yang membingungkan.
                 const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
                 const bonus = node.kind === "checkpoint" && !ujianTahap;
                 // r67: warna = status, bukan warna unit. Hijau selesai,
@@ -3512,7 +3534,13 @@ function CourseScreen({
                   : node.kind === "checkpoint"
                     ? node.checkpoint.kind === "video" ? MonitorPlay
                       : node.checkpoint.kind === "speaking" ? Mic
-                        : node.checkpoint.kind === "writing" ? PenLine : GraduationCap
+                        : node.checkpoint.kind === "writing" ? PenLine
+                          // r76: ikon simpul sama isi — cerita kata
+                          // buku, ulangan putar ulang, topi wisuda
+                          // hanya ujian tahap.
+                          : node.checkpoint.kind === "kata" ? BookOpen
+                            : node.checkpoint.kind === "ulangan" ? RotateCcw
+                              : GraduationCap
                     : Star;
                 const geser = [0, 26, 42, 26, 0, -26, -42, -26][at % 8] ?? 0;
                 return (
@@ -3541,9 +3569,7 @@ function CourseScreen({
                           ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
                           : done
                             ? `${title}, sudah selesai. Ketuk untuk mengulang.`
-                            : bintangBerikutnya
-                              ? `Bintang berikutnya: ${title}, sudah terbuka. Ketuk untuk mulai pelajaran ini.`
-                              : `${title}. Ketuk untuk membuka.`}
+                            : `${title}, sudah terbuka. Ketuk untuk membuka.`}
                       onClick={() => {
                         // r55: simpul membuka isinya sendiri (simpul
                         // Dengar membuka dengar), bukan antrean
@@ -4370,9 +4396,9 @@ function PracticeScreen({
               </p>
               <ul className="mt-1.5 grid gap-1">
                 {dueItems.slice(0, 8).map((m) => (
-                  <li key={m.key} className="flex min-w-0 items-baseline justify-between gap-2 text-[13px] font-semibold">
-                    <span className="min-w-0 truncate">{m.en} = {m.id}</span>
-                    <span className="shrink-0 text-[var(--dim)]">{reviewQueueReason(m)}</span>
+                  <li key={m.key} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-[13px] font-semibold">
+                    <span className="min-w-0 break-words">{m.en} = {m.id}</span>
+                    <span className="break-words text-[var(--dim)]">{reviewQueueReason(m)}</span>
                   </li>
                 ))}
               </ul>

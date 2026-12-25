@@ -2855,10 +2855,18 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     if (checkpoint.level) {
       const next = (perLevel.get(checkpoint.level) ?? 0) + 1;
       perLevel.set(checkpoint.level, next);
-      checkpoint.title = `Kata Paling Sering ${checkpoint.level} · ${next}`;
+      // r76 temuan vision r75: judul harus sama isi. Checkpoint
+      // kolam bank (neighbour, feel proud, recover quickly,
+      // furniture...) adalah kata & frasa kehidupan sehari-hari
+      // selevel, BUKAN kata paling sering dipakai — menyebutnya
+      // "Kata Paling Sering" menyesatkan. Hanya gelombang
+      // frekuensi sungguhan (freqIndex) yang menyandang nama itu.
+      checkpoint.title = `Cerita Kata ${checkpoint.level} · ${next}`;
+      checkpoint.desc = `8 kata & frasa ${checkpoint.level} kehidupan sehari-hari dalam cerita pendek: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.`;
     } else {
       sering += 1;
       checkpoint.title = `Kata Paling Sering · ${sering}`;
+      checkpoint.desc = "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.";
     }
   }
 }

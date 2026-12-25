@@ -316,6 +316,61 @@ export function currentSpeechToken(): number {
 }
 
 /**
+ * r76 temuan vision r75: tombol Dengarkan masih senyap di banyak
+ * layar (Bank Kata, Verb, studio, tutor) karena pemanggilnya tidak
+ * memasang onError — kegagalan suara perangkat hilang tanpa sebab.
+ * Sekarang kegagalan tanpa onError menampilkan pemberitahuan
+ * terlihat dari SATU tempat ini, lengkap dengan sebab, alternatif
+ * (teksnya tetap bisa dibaca), dan tombol Coba lagi yang memutar
+ * ulang teks yang sama. Pemanggil yang sudah menangani onError
+ * sendiri (LessonRunner, listening) tidak didobel.
+ */
+let catatanSuaraTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function tampilCatatanSuaraGagal(
+  text: string, rate: number, pitch: number,
+): void {
+  try {
+    document.getElementById("eq-catatan-suara")?.remove();
+    const kotak = document.createElement("div");
+    kotak.id = "eq-catatan-suara";
+    kotak.setAttribute("role", "status");
+    kotak.style.cssText = [
+      "position:fixed", "left:12px", "right:12px",
+      "bottom:calc(96px + var(--eq-bottom-clearance, 0px))",
+      "z-index:90", "max-width:560px", "margin:0 auto",
+      "background:var(--warn-bg,#fff4e0)", "color:var(--warn-text,#7a4b00)",
+      "border:2px solid var(--gold,#ffc800)", "border-radius:16px",
+      "padding:10px 12px", "font:600 14px/1.45 Nunito,system-ui,sans-serif",
+      "box-shadow:0 6px 20px rgba(0,0,0,.18)",
+    ].join(";");
+    const pesan = document.createElement("span");
+    pesan.textContent = "Suara perangkat tidak berbunyi di browser ini. "
+      + "Periksa volume, atau coba browser lain; teksnya tetap bisa kamu baca dan soal tetap bisa dikerjakan. ";
+    const coba = document.createElement("button");
+    coba.type = "button";
+    coba.textContent = "Coba Dengarkan lagi";
+    coba.style.cssText = "font:800 14px Nunito,system-ui,sans-serif;"
+      + "color:var(--blue-dark,#1899d6);text-decoration:underline;"
+      + "background:none;border:none;padding:4px 2px;cursor:pointer";
+    coba.addEventListener("click", () => {
+      kotak.remove();
+      speak(text, rate, undefined, undefined, pitch);
+    });
+    const tutup = document.createElement("button");
+    tutup.type = "button";
+    tutup.textContent = "Tutup";
+    tutup.setAttribute("aria-label", "Tutup pemberitahuan suara");
+    tutup.style.cssText = coba.style.cssText;
+    tutup.addEventListener("click", () => kotak.remove());
+    kotak.append(pesan, coba, tutup);
+    document.body.appendChild(kotak);
+    if (catatanSuaraTimer) clearTimeout(catatanSuaraTimer);
+    catatanSuaraTimer = setTimeout(() => kotak.remove(), 9000);
+  } catch { /* pemberitahuan gagal tidak boleh merusak soal */ }
+}
+
+/**
  * Ucapkan teks Inggris dengan suara perangkat (r60 A1).
  *
  * Di HP pengguna suara pilihan terbaik pernah diam saja: tidak ada
@@ -342,7 +397,11 @@ export function speak(
   const token = ++speechToken;
   try {
     const synth = window.speechSynthesis;
-    if (!synth) return false;
+    if (!synth) {
+      // r76: tanpa suara perangkat pun tidak senyap tanpa sebab.
+      if (!onError && text.trim()) tampilCatatanSuaraGagal(text, rate, pitch);
+      return false;
+    }
     const chunks = chunkForSpeech(text, 140);
     if (chunks.length === 0) return false;
     let started = false;
@@ -365,7 +424,12 @@ export function speak(
       clearWatchdog();
       notifySpeechEnded();
       if (onError) onError();
-      else onEnd?.();
+      else {
+        // r76: pemanggil tanpa onError tetap dapat penjelasan
+        // terlihat + alternatif, bukan tombol senyap.
+        tampilCatatanSuaraGagal(text, rate, pitch);
+        onEnd?.();
+      }
     };
     const fallbackVoice = (): SpeechSynthesisVoice | null => {
       const voices = synth.getVoices().filter((v) =>

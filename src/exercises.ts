@@ -92,6 +92,16 @@ export type Exercise = {
    * contoh dan soal membingungkan).
    */
   contohDialog?: { tanya: string; tanyaId: string; jawab: string; jawabId: string };
+  /**
+   * r76 temuan vision r75: kata/frasa baru sesi cerita kata tampil
+   * TERBUKA di layar soal pertama (ajar dulu sungguhan), bukan
+   * tersembunyi di balik strip Pelajari dulu yang harus diketuk.
+   * Vision menemukan neighbour/feel proud/recover quickly diuji di
+   * soal 2 padahal gloss-nya tidak pernah terlihat. Daftar ini
+   * dirender LessonRunner sebagai panel kata + tombol Dengarkan
+   * per kata, di atas cerita, sebelum pertanyaan dijawab.
+   */
+  ajarKata?: { en: string; id: string }[];
 };
 
 /**
@@ -361,6 +371,8 @@ const KATA_FUNGSI_DIAJARKAN = [
   "i", "you", "he", "she", "we", "they", "it", "my", "your", "his",
   "her", "our", "their", "a", "an", "the", "is", "am", "are", "in",
   "on", "at", "to", "from", "of", "and", "or", "this", "these",
+  // r76: ya/tidak/oke diajarkan sejak sapaan pertama.
+  "yes", "no", "okay", "please", "thank", "thanks", "hello", "hi",
 ];
 const KATA_INDONESIA = new Set([
   "saya", "kamu", "dia", "kami", "kita", "mereka", "ini", "itu",
@@ -1983,16 +1995,55 @@ export function kataFrekuensiExercises(
     almost: "hampir",
     nearly: "hampir",
     hardly: "hampir tidak",
+    // r76: kata cerita yang ikut diuji tetapi dulu tidak tergloss
+    // (depends di cerita Proud Neighbour tidak ada artinya).
+    depends: "tergantung",
+    depend: "tergantung / bergantung",
+    proud: "bangga",
+    quickly: "dengan cepat",
+    medicine: "obat",
+    furniture: "perabot",
+    weather: "cuaca",
+    neighbour: "tetangga",
+    interview: "wawancara",
+    son: "anak laki-laki",
+    daughter: "anak perempuan",
+    husband: "suami",
+    wife: "istri",
+    married: "sudah menikah",
+    party: "pesta",
+    lend: "meminjamkan",
+    borrow: "meminjam",
+    rice: "nasi / beras",
+    sun: "matahari",
   };
   for (const [kata, arti] of Object.entries(GLOSS_AMAN)) {
     artiKata.set(kata, arti);
   }
   const targetSet = new Set(words.map((w) => w.en.toLowerCase()));
+  // r76: kata lain cerita sebagai pasangan terstruktur (untuk panel
+  // ajar terbuka). Yang sudah diajarkan pelajaran inti sebelum
+  // titik ini tidak diulang di panel, jadi kata yang benar-benar
+  // baru (depends di Proud Neighbour) tidak terpotong batas daftar
+  // oleh kata lama (can, feel, tomorrow...).
+  const atCoreAwal = CORE_PATH_IDS.indexOf(cp.atLessonId);
+  const sudahDiajarkan = atCoreAwal >= 0
+    ? taughtTokensUpToCore(atCoreAwal) : new Set<string>();
+  const kataLainPasangan = [...new Set(
+    cerita.sentences.flatMap(([en]) => tokenInggris(en)),
+  )].filter((t) => !targetSet.has(t) && artiKata.has(t)
+    && !sudahDiajarkan.has(t)
+    && !KATA_FUNGSI_DIAJARKAN.includes(t) && !NAMA_DIAJARKAN.includes(t))
+    .slice(0, 14)
+    .map((t) => ({ en: t, id: artiKata.get(t) as string }));
+  // Gloss lengkap di teks ajar tetap memuat kata lain cerita
+  // (termasuk yang sudah diajarkan, sebagai pengingat arti banyak
+  // makna); panel terbuka di atas hanya yang benar-benar baru.
   const kataLain = [...new Set(
     cerita.sentences.flatMap(([en]) => tokenInggris(en)),
   )].filter((t) => !targetSet.has(t) && artiKata.has(t)
     && !KATA_FUNGSI_DIAJARKAN.includes(t) && !NAMA_DIAJARKAN.includes(t))
-    .slice(0, 10)
+    .slice(0, 14)
     .map((t) => `${t} = ${artiKata.get(t)}`)
     .join(" · ");
   const glossLengkap = kataLain
@@ -2043,6 +2094,17 @@ export function kataFrekuensiExercises(
     // tanpa arti, dan instruksi menyebut urutan kerjanya jelas.
     instruction: `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}" (${cerita.titleId})`,
     ajar: `Judulnya "${cerita.title}" artinya "${cerita.titleId}". Delapan kata baru hidup di dalam cerita ini, bukan daftar hafalan: ${glossLengkap}. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
+    // r76 ajar dulu sungguhan: kedelapan kata baru + kata lain
+    // cerita + kata judul tampil terbuka di layar ini juga,
+    // sebelum pertanyaan pertama dijawab — bukan di balik ketukan.
+    ajarKata: [
+      ...words.map((w) => ({ en: w.en, id: w.id })),
+      ...kataLainPasangan,
+      ...tokenInggris(cerita.title)
+        .filter((t) => !targetSet.has(t)
+          && !kataLainPasangan.some((k) => k.en === t) && artiKata.has(t))
+        .map((t) => ({ en: t, id: artiKata.get(t) as string })),
+    ],
     prompt: cerita.question,
     sub: cerita.sentences.map(([en]) => en).join(" "),
     answer: cerita.answer,
@@ -2077,13 +2139,24 @@ export function kataFrekuensiExercises(
     const bunyi = pronounceGuide(w.en);
     const caraBaca = bunyi.toLowerCase() === w.en.toLowerCase()
       ? "" : ` Dibaca: ${bunyi}.`;
+    // r76: kata baru LAIN yang hidup di kalimat soal ini (mis.
+    // feel proud di soal neighbour) digloss di petunjuknya juga,
+    // jadi tidak ada kata soal yang belum diajarkan — tanpa
+    // membocorkan kata yang hilang itu sendiri.
+    const kataLainKalimat = words
+      .filter((x) => x.en !== w.en && textContainsWord(sent[0], x.en))
+      .map((x) => `${x.en} = ${x.id}`)
+      .join(" · ");
+    const glossKalimat = kataLainKalimat
+      ? ` Kata lain di kalimat ini: ${kataLainKalimat}.` : "";
     return {
       id: `k-tulis-${w.en}`, type: "typing" as const, tag: "vocab-write",
       lessonId: cp.atLessonId, cefr: level, recall: true,
       instruction: "Sekarang coba sendiri: tulis kata yang hilang di kalimat cerita",
-      ajar: w.id.toLowerCase() === wordFormInSentence(sent[0], w.en)
+      ajar: (w.id.toLowerCase() === wordFormInSentence(sent[0], w.en)
         ? `Kata yang hilang bunyinya mirip bahasa Indonesia.${caraBaca} Ingat kalimat ceritanya, lalu tulis ejaan Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`
-        : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`,
+        : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`)
+        + glossKalimat,
       prompt: konteksAsing
         ? `____ (${w.id})`
         : `${blankWordInSentence(sent[0], w.en)} (${sent[1]})`,
@@ -2125,12 +2198,36 @@ export function kataFrekuensiExercises(
   // terakhir) kalimat cerita tetap jadi cadangan.
   const grupCerita = cp.id.replace(/-\d+$/, "");
   const kataJawaban = cerita.conversation.answer.split(/\s+/).length;
+  // r76 temuan vision: pengecoh balasan beda fungsi (jawaban tempat
+  // "Near the health clinic..." untuk "How do you feel today?")
+  // membuat kunci ketebak dari kategorinya saja. Pengecoh sekarang
+  // hanya balasan dari pertanyaan SEFUNGSI: kabar/perasaan, tempat,
+  // waktu, orang, alasan, ya-tidak, atau apa.
+  const fungsiTanya = (line: string): string => {
+    const t = line.trim().toLowerCase();
+    if (/^how (do you feel|are you|is it going)/.test(t)) return "kabar";
+    if (/^where\b/.test(t)) return "tempat";
+    if (/^when\b/.test(t)) return "waktu";
+    if (/^who\b/.test(t)) return "orang";
+    if (/^why\b/.test(t)) return "alasan";
+    if (/^(do|does|did|can|could|are|is|was|were|have|has|will|would)\b/.test(t)) return "ya-tidak";
+    if (/^how\b/.test(t)) return "cara";
+    return "apa";
+  };
+  const fungsiIni = fungsiTanya(cerita.conversation.line);
+  // Kolam sefungsi diperluas lintas kelompok (sekelompok tetap
+  // didahulukan): kelompok kecil sering tidak punya dua balasan
+  // sefungsi yang bersih, dan cadangan kalimat cerita beda
+  // kategori persis yang dikeluhkan vision.
   const calonBalasan = pool
     ? Object.entries(pool)
       .filter(([id, lain]) => id !== cp.id
-        && id.replace(/-\d+$/, "") === grupCerita
+        && fungsiTanya(lain.conversation.line) === fungsiIni
         && lain.conversation.answer !== cerita.conversation.answer
         && Math.abs(lain.conversation.answer.split(/\s+/).length - kataJawaban) <= 4)
+      .sort(([a], [b]) =>
+        Number(b.replace(/-\d+$/, "") === grupCerita)
+        - Number(a.replace(/-\d+$/, "") === grupCerita))
       .map(([, lain]) => lain.conversation.answer)
     : [];
   const balasanBersih = shuffle([...new Set(calonBalasan)], rand)
@@ -2143,13 +2240,51 @@ export function kataFrekuensiExercises(
     .sort((a, b) => a.asing - b.asing)
     .filter((x) => x.asing === 0)
     .map((x) => x.calon);
-  const pengecohCerita = balasanBersih.length >= 2
-    ? balasanBersih.slice(0, 2)
-    : shuffle(
+  // r76: cadangan pengecoh SEFUNGSI yang ditulis tangan dengan kata
+  // sederhana yang sudah diajarkan. Kolam cerita kadang tidak punya
+  // dua balasan sefungsi yang bersih (pertanyaan kabar hanya satu
+  // di seluruh cerita); cadangan lama kalimat cerita beda kategori
+  // persis yang membuat kunci ketebak.
+  const PENGECOH_FUNGSI: Record<string, string[]> = {
+    kabar: ["I am fine, thank you.", "I am happy today.",
+      "I feel tired, but I am okay.", "I feel happy and healthy today."],
+    tempat: ["Near my house.", "Far from here.",
+      "It is near my house.", "It is far from here."],
+    waktu: ["Tomorrow morning.", "Next week.",
+      "Tomorrow morning, after breakfast.", "Next week, on Monday."],
+    orang: ["My friend.", "My teacher.",
+      "My friend does it every day.", "My teacher helps me with it."],
+    alasan: ["Because I like it.", "Because it is good.",
+      "Because I like it very much.", "Because it helps my family."],
+    "ya-tidak": ["Yes, please.", "No, thank you.",
+      "Yes, I do it every day.", "No, not today, thank you."],
+    cara: ["Slowly, please.", "Together with my friend.",
+      "Slowly and carefully, step by step.", "With my friend, together."],
+    apa: ["A book.", "A gift for my family.",
+      "A new book for school.", "Something good for my family."],
+  };
+  // Hanya pengecoh yang kata-katanya sudah diajarkan (atau hidup di
+  // cerita ini) yang boleh tampil: gerbang kata belum diajarkan
+  // berlaku juga untuk pengecoh.
+  const pengecohFungsi = (PENGECOH_FUNGSI[fungsiIni] ?? PENGECOH_FUNGSI.apa ?? [])
+    .filter((x) => x !== cerita.conversation.answer
+      && (taughtCerita.size === 0
+        || unknownEnglishTokens(x, taughtCerita,
+          [cerita.conversation.answer]).length === 0));
+  // Satu pengecoh sefungsi terjamin + satu balasan kolam bersih:
+  // balasan kolam sendiri kadang nyasar kategorinya di data cerita.
+  const pengecohCerita = [
+    ...pengecohFungsi.slice(0, 1),
+    ...balasanBersih.slice(0, 1),
+    ...pengecohFungsi.slice(1),
+    ...balasanBersih.slice(1),
+    // Jalan terakhir saja bila tidak ada balasan sefungsi bersih:
+    // kalimat cerita sendiri (kata-katanya baru diajarkan di sesi).
+    ...shuffle(
       cerita.sentences.map(([en]) => en).filter((en) =>
         en !== cerita.conversation.answer && en !== cerita.conversation.line),
-      rand,
-    ).slice(0, 2);
+      rand),
+  ].slice(0, 2);
   const percakapan: Exercise = {
     id: "k-ngobrol", type: "conversation", tag: "vocab-conversation",
     lessonId: cp.atLessonId, cefr: level, speaker: "friend",
@@ -2157,9 +2292,11 @@ export function kataFrekuensiExercises(
     ajar: `Kata baru dipakai ngobrol sungguhan, bukan cuma diingat. Baca ucapan lawan bicaramu, lalu pilih balasan yang nyambung. ${cerita.conversation.why}`,
     prompt: cerita.conversation.line,
     answer: cerita.conversation.answer,
-    options: opsiCerita(
-      [cerita.conversation.answer, ...pengecohCerita],
-      cerita.conversation.answer),
+    // r76: pengecoh sudah sefungsi dan bersih di atas; filter opsi
+    // umum tidak boleh menggantinya diam-diam dengan kalimat
+    // pelajaran beda kategori.
+    options: shuffle(
+      [cerita.conversation.answer, ...pengecohCerita], rand),
     speakText: cerita.conversation.line, speakRate: rate,
     explain: cerita.conversation.why,
     mistakeEn: convWord.en, mistakeId: convWord.id,
