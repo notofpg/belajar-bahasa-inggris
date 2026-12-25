@@ -4028,13 +4028,98 @@ const EJAAN_VARIAN: Record<string, string> = {
  */
 const SINONIM_KATA: string[][] = [
   ["film", "movie"], ["luggage", "baggage"], ["government", "administration"],
-  ["watch", "see"], ["snow", "snowy"], ["sun", "sunny", "sunshine"],
+  ["watch", "see"], ["watched", "saw"], ["watches", "sees"],
+  ["watching", "seeing"], ["snow", "snowy"], ["sun", "sunny", "sunshine"],
   ["married", "wed"], ["another", "other"],
   ["will", "shall", "would"], ["fresh", "clean"],
   ["rice", "cooked rice"], ["luggage", "bags"],
   ["start", "begin"], ["waiting", "wait"], ["leaves", "leaf"],
   ["government", "govt"], ["each", "every"], ["little", "small"],
 ];
+
+/**
+ * r72 penjaga kelas kata: substitusi bentuk/sinonim di dalam kalimat
+ * hanya bila posisi gramatikalnya tetap sah. Tanpa ini "The sun is
+ * hot" menerima "The sunny is hot" dan "I am waiting" menerima
+ * "I am wait" — jawaban salah grammar tidak boleh diajarkan benar.
+ * Frasa sangat pendek (<=2 kata) tetap longgar: di sana yang dinilai
+ * inti katanya (sunny -> sun, wait -> waiting), bukan kalimatnya.
+ */
+let bentukLampauSet: Set<string> | null = null;
+function gantiKataGramatikal(
+  w: string, baru: string, kata: string[], i: number,
+): boolean {
+  if (kata.length <= 2) return true;
+  const sebelum = kata[i - 1] ?? "";
+  const sesudah = kata[i + 1] ?? "";
+  const be = ["am", "is", "are", "was", "were", "be", "been", "being"];
+  const modal = ["will", "would", "shall", "can", "could", "must",
+    "should", "may", "might", "to"];
+  if (!bentukLampauSet) {
+    bentukLampauSet = new Set<string>();
+    for (const verb of VERBS) {
+      bentukLampauSet.add(verb.v2);
+      bentukLampauSet.add(verb.v3);
+    }
+  }
+  const lampau = (x: string) => bentukLampauSet?.has(x) || /ed$/.test(x);
+  // Kata sifat cuaca tidak menggantikan kata benda subjek/objek,
+  // dan sebaliknya: sunny/snowy hanya adjektiva, sun/snow benda.
+  if (["sunny", "snowy"].includes(baru) && w !== baru) {
+    return false;
+  }
+  if (["sun", "snow", "sunshine", "sunlight"].includes(baru)
+    && /^(sunn|snowy|snowies)/.test(w)) {
+    return false;
+  }
+  // waiting/wait dan married/wed: sesudah be harus bentuk -ing/
+  // adjektiva, bukan kata kerja dasar.
+  if (be.includes(sebelum)
+    && !/ing$/.test(baru) && !lampau(baru)
+    && ["wait", "wed", "watch", "see", "start", "begin"].includes(baru)) {
+    return false;
+  }
+  // Sesudah modal/to harus kata kerja dasar.
+  if (modal.includes(sebelum)
+    && (/ing$/.test(baru) || lampau(baru)
+      || (baru.endsWith("s") && !baru.endsWith("ss")
+        && bentukKataSama(w).includes(baru)
+        && ["watches", "sees", "starts", "begins", "waits"].includes(baru)))) {
+    return false;
+  }
+  // Subjek he/she/it: kata kerja dasar polos tidak sah (She leaf,
+  // She watch); subjek i/you/we/they: bentuk -s/-ing polos tidak sah.
+  if (["he", "she", "it"].includes(sebelum)
+    && ["leaf", "watch", "see", "wait", "start", "begin", "leave"]
+      .includes(baru)) {
+    return false;
+  }
+  if (["i", "you", "we", "they"].includes(sebelum)
+    && (/ing$/.test(baru)
+      || ["watches", "sees", "starts", "begins", "waits", "leaves"]
+        .includes(baru))) {
+    return false;
+  }
+  // cooked rice tidak sesudah fried/some yang sudah berpenjelas.
+  if (baru === "cooked rice" && ["fried", "cooked"].includes(sebelum)) {
+    return false;
+  }
+  void sesudah;
+  return true;
+}
+
+const cacheSinonimKata = new Map<string, string[]>();
+function sinonimKata(w: string): string[] {
+  const tersimpan = cacheSinonimKata.get(w);
+  if (tersimpan) return tersimpan;
+  const hasil = new Set<string>();
+  for (const grup of SINONIM_KATA) {
+    if (grup.includes(w)) for (const lain of grup) if (lain !== w) hasil.add(lain);
+  }
+  const daftar = [...hasil];
+  cacheSinonimKata.set(w, daftar);
+  return daftar;
+}
 
 let petaBentukKata: Map<string, Set<string>> | null = null;
 let kataKerjaDasar: Set<string> | null = null;
@@ -4095,6 +4180,14 @@ function bentukKataSamaHitung(w: string): string[] {
     kelompok(["foot", "feet"]);
   }
   if (KATA_FUNGSI.has(w)) return [];
+  // Be/have/do/modal hanya bentuk keluarganya sendiri, bukan aturan
+  // beraturan: am tidak jadi ams/amed (varian antara yang salah
+  // grammar itu dulu menjembatani "I am waiting" -> "I am wait").
+  if (["am", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did",
+    "will", "shall", "would", "can", "could"].includes(w)) {
+    return [...(petaBentukKata.get(w) ?? [])];
+  }
   // Kata sifat tidak punya bentuk verb/jamak di mesin ini:
   // small -> smalls -> small dulu menghidupkan sifat sebagai inti.
   if (["small", "big", "large", "little", "hot", "cold", "new",
@@ -4152,6 +4245,8 @@ function bentukKataSamaHitung(w: string): string[] {
 
 let petaGlossKata: Map<string, Set<string>> | null = null;
 function glossKata(w: string): string[] {
+  const tersimpan = cacheGlossKata.get(w);
+  if (tersimpan) return tersimpan;
   if (!petaGlossKata) {
     petaGlossKata = new Map();
     const tambahGloss = (en: string, id: string) => {
@@ -4182,6 +4277,8 @@ function glossKata(w: string): string[] {
       government: ["pemerintah"], film: ["film"], snow: ["salju"],
       sun: ["matahari"], start: ["mulai"], fresh: ["segar"], air: ["udara"],
       little: ["kecil", "sedikit"], some: ["sedikit", "beberapa"],
+      saw: ["menonton", "melihat"], movie: ["film"],
+      sunny: ["cerah"], daily: ["setiap hari", "harian"],
       each: ["setiap", "masing-masing", "tiap"],
       every: ["setiap", "masing-masing", "tiap"],
     };
@@ -4189,8 +4286,12 @@ function glossKata(w: string): string[] {
       for (const g of glosses) tambahGloss(en, g);
     }
   }
-  return [...(petaGlossKata.get(w) ?? [])];
+  const daftar = [...(petaGlossKata.get(w) ?? [])];
+  cacheGlossKata.set(w, daftar);
+  return daftar;
 }
+
+const cacheGlossKata = new Map<string, string[]>();
 
 let petaGlossBalik: Map<string, Set<string>> | null = null;
 /** Kata Inggris lain yang gloss Indonesianya sama (good/fine/well
@@ -4216,17 +4317,50 @@ function kataGlossSama(w: string): string[] {
 }
 
 const cacheVarian = new Map<string, Set<string>>();
-function varianJawabanWajar(ex: Exercise, expected: string): Set<string> {
+function varianJawabanWajar(
+  ex: Exercise, expected: string, cari?: string,
+): Set<string> {
   const kunciCache = `${ex.prompt}\n${ex.instruction}\n${expected}`;
   const tersimpan = cacheVarian.get(kunciCache);
   if (tersimpan) return tersimpan;
-  const hasilVarian = varianJawabanWajarHitung(ex, expected);
-  if (cacheVarian.size > 400) cacheVarian.clear();
-  cacheVarian.set(kunciCache, hasilVarian);
-  return hasilVarian;
+  // Berhenti dini begitu jawaban pengguna ditemukan: membangkitkan
+  // semua varian kalimat di HP kelas bawah terasa sebagai jeda.
+  // Set parsial tidak di-cache, supaya jawaban lain tetap dinilai
+  // dari set lengkap.
+  const { varian, lengkap } = varianJawabanWajarHitung(ex, expected, cari);
+  if (lengkap) {
+    if (cacheVarian.size > 400) cacheVarian.clear();
+    cacheVarian.set(kunciCache, varian);
+  }
+  return varian;
 }
 
-function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
+/**
+ * r72: batang kata Indonesia sederhana supaya gloss tetap dikenali
+ * walau prompt memakai imbuhan alami: nasinya -> nasi, ditonton /
+ * menonton -> tonton, mataharinya -> matahari, dibeli / membeli ->
+ * beli. Tanpa ini inti kata hilang hanya karena prompt berbahasa
+ * Indonesia yang wajar, bukan karena jawaban pengguna salah.
+ */
+function batangIndonesia(w: string): string {
+  let s = w.replace(/(nya|ku|mu|lah|kah)$/, "");
+  s = s.replace(/^(meng|meny|men|mem|peng|peny|pen|pem|ber|ter|me|pe|di|ke|se)/, "");
+  if (s.length > 4) s = s.replace(/(kan|i)$/, "");
+  return s.length >= 3 ? s : w;
+}
+
+function glossDisebutDiPrompt(promptBatang: string[], gloss: string): boolean {
+  const kataGloss = gloss.split(" ").filter(Boolean).map(batangIndonesia);
+  if (kataGloss.length === 0) return false;
+  for (let i = 0; i + kataGloss.length <= promptBatang.length; i++) {
+    if (kataGloss.every((g, j) => promptBatang[i + j] === g)) return true;
+  }
+  return false;
+}
+
+function varianJawabanWajarHitung(
+  ex: Exercise, expected: string, cari?: string,
+): { varian: Set<string>; lengkap: boolean } {
   const awal = normalizeAnswer(expected);
   const hasil = new Set<string>([awal]);
   const prompt = `${ex.prompt} ${ex.instruction}`.toLowerCase();
@@ -4249,14 +4383,33 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
     || /\b(tooth|teeth)\b/.test(awal);
   const konteksSore = /sore|afternoon|evening/.test(prompt)
     || /\b(afternoon|evening)\b/.test(awal);
+  const promptBatangSemua = prompt.split(/[^a-zà-ÿ]+/).filter(Boolean)
+    .map(batangIndonesia);
+  const cacheDisebut = new Map<string, boolean>();
+  const disebutDiPrompt = (w: string): boolean => {
+    const tersimpan = cacheDisebut.get(w);
+    if (tersimpan !== undefined) return tersimpan;
+    const hasil = glossKata(w)
+      .some((g) => glossDisebutDiPrompt(promptBatangSemua, g));
+    cacheDisebut.set(w, hasil);
+    return hasil;
+  };
   let frontier = [awal];
-  for (let putaran = 0; putaran < 3; putaran++) {
+  let ketemu = cari !== undefined && hasil.has(cari);
+  for (let putaran = 0; putaran < 3 && !ketemu; putaran++) {
     const berikut: string[] = [];
     const tambah = (s: string) => {
+      // Batas aman performa HP kelas bawah: varian kalimat cerita
+      // panjang tidak boleh meledak tanpa henti.
+      if (hasil.size >= 9000) return;
       const n = normalizeAnswer(s);
-      if (n && !hasil.has(n)) { hasil.add(n); berikut.push(n); }
+      if (n && !hasil.has(n)) {
+        hasil.add(n); berikut.push(n);
+        if (n === cari) ketemu = true;
+      }
     };
     for (const kalimat of frontier) {
+      if (ketemu) break;
       const kata = kalimat.split(" ").filter(Boolean);
       // Keterangan waktu boleh di awal atau akhir kalimat.
       for (const waktu of ["today", "tomorrow", "yesterday"]) {
@@ -4268,32 +4421,103 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
         }
       }
       // ===== r71 mesin inti/bentuk/sinonim (lihat kepala fungsi) =====
+      // r72 temuan vision r71 (sun/rice/watched masih gagal walau
+      // probe frasa pendek lulus): gerbang lama hanya membuka mesin
+      // untuk kunci <=5 kata, padahal soal nyata kuncinya kalimat
+      // 6-7 kata ("She watched a film last night", "My mother cooks
+      // rice every morning", "I like sun in the morning"). Di situlah
+      // jawaban wajar ditolak: movie/saw, some rice, the sun, dan
+      // inti kata/frasanya. Perbaikannya kelas mesinnya:
+      // 1. Sinonim sekelas tense berlaku di kalimat penuh juga
+      //    (film=movie, watched=saw, each=every).
+      // 2. Bentuk kata yang sama berlaku di kalimat sedang TANPA
+      //    penanda waktu; ada kemarin/tadi malam/setiap hari, tense
+      //    tetap dinilai (watch tidak lolos untuk last night).
+      // 3. Inti kata/frasa yang glossnya disebut prompt berlaku
+      //    untuk kalimat sedang (prompt <=7, kunci <=7); kalimat
+      //    penuh panjang tetap tidak lolos satu kata (coin).
+      // 4. some/the boleh ikut atau tidak di dalam kalimat
+      //    (eat some rice, like the sun), daily = every day.
       {
         const soalBentukPersis = /verb [123]|bentuk (kemarin|sudah|lampau)|kemarin menjadi|sudah\/pernah|tulis verb|bentuk -ing|sedang berlangsung/
           .test(prompt);
-        const promptKata = prompt.split(/[^a-zà-ÿ]+/).filter(Boolean);
-        const promptPendek = promptKata.length <= 4;
+        // Panjang prompt dihitung dari prompt saja; instruksi
+        // ("Ucapkan kalimatnya dalam bahasa Inggris") bukan isi soal
+        // dan dulu ikut membuat prompt tidak pernah "pendek".
+        const promptSajaKata = ex.prompt.toLowerCase()
+          .split(/[^a-zà-ÿ]+/).filter(Boolean);
+        const promptPendek = promptSajaKata.length <= 4;
         // Berdasarkan kunci ASLI, bukan varian antara yang sudah
         // memendek — kalau tidak, kalimat penuh menyusut sendiri
         // lalu lolos satu kata (penjaga r70 coin).
-        const frasaPendek = awal.split(" ").filter(Boolean).length <= 5;
-        // Bentuk kata yang sama + sinonim: hanya frasa pendek atau
-        // prompt pendek, dan tidak pada soal bentuk persis. Kalimat
-        // penuh berpenanda waktu (kemarin/besok) tetap dinilai
-        // tensenya; frasa pendek tanpa konteks waktu tidak dihukum
-        // karena bentuk kata yang sama (watched = watch menonton).
-        if (!soalBentukPersis && (frasaPendek || promptPendek)) {
+        const awalKata = awal.split(" ").filter(Boolean);
+        const frasaPendek = awalKata.length <= 5;
+        const kalimatSedang = awalKata.length <= 9;
+        const penandaWaktu = /yesterday|last night|last week|last year|tadi malam|kemarin|minggu lalu|tahun lalu|every day|every morning|every night|setiap|usually|biasanya|always|selalu|tomorrow|besok|\bwill\b|\bakan\b/
+          .test(`${prompt} ${awal}`);
+        if (!soalBentukPersis) {
+          const bentukBoleh = kata.length <= 5 || promptPendek
+            || (kalimatSedang && !penandaWaktu);
+          const sinonimBoleh = kata.length <= 16;
           kata.forEach((w, i) => {
             const gantiKata = (baru: string) => {
               const salin = [...kata];
               salin[i] = baru;
               tambah(salin.join(" "));
             };
-            for (const bentuk of bentukKataSama(w)) gantiKata(bentuk);
-            for (const grup of SINONIM_KATA) {
-              if (grup.includes(w)) {
-                for (const lain of grup) if (lain !== w) gantiKata(lain);
+            if (bentukBoleh) {
+              for (const bentuk of bentukKataSama(w)) {
+                if (gantiKataGramatikal(w, bentuk, kata, i)) {
+                  gantiKata(bentuk);
+                }
               }
+            }
+            if (sinonimBoleh) {
+              for (const lain of sinonimKata(w)) {
+                if (gantiKataGramatikal(w, lain, kata, i)) gantiKata(lain);
+              }
+            }
+          });
+        }
+        // some/any dan the boleh ikut atau tidak di dalam kalimat:
+        // eat rice = eat some rice, like sun = like the sun,
+        // in morning = in the morning. Sisipan hanya di posisi
+        // yang gramatikal (sesudah kata kerja/preposisi untuk some;
+        // benda unik/waktu untuk the), bukan "fried some rice".
+        if (kata.length <= 16) {
+          tambah(kalimat.replace(/\b(some|any) /g, ""));
+          tambah(kalimat.replace(/\bevery day\b/g, "daily"));
+          tambah(kalimat.replace(/\bdaily\b/g, "every day"));
+          const bendaMassa = new Set([
+            "rice", "water", "bread", "tea", "coffee", "milk", "sugar",
+            "salt", "money", "food", "soup", "fruit", "meat", "fish",
+            "chicken", "homework", "information", "advice", "furniture",
+            "luggage", "baggage", "weather", "rain", "snow", "air",
+            "music", "time", "help", "work",
+          ]);
+          const sebelumSome = new Set([
+            "eat", "eats", "ate", "cook", "cooks", "cooked", "buy",
+            "buys", "bought", "need", "needs", "want", "wants", "have",
+            "has", "had", "like", "likes", "drink", "drinks", "drank",
+            "make", "makes", "made", "sell", "sells", "get", "gets",
+            "for", "of", "with", "without", "more", "much", "bring",
+            "take", "give", "harvest", "produce", "purchase", "measure",
+            "put", "turned", "into",
+          ]);
+          const bendaUnik = new Set([
+            "sun", "moon", "sky", "earth", "weather", "news", "morning",
+            "afternoon", "evening", "east", "west", "north", "south",
+          ]);
+          kata.forEach((w, i) => {
+            const sebelum = kata[i - 1] ?? "";
+            if (bendaMassa.has(w)
+              && (i === 0 || sebelumSome.has(sebelum))) {
+              tambah([...kata.slice(0, i), "some", ...kata.slice(i)].join(" "));
+            }
+            if (bendaUnik.has(w)
+              && !["the", "a", "an", "my", "your", "his", "her", "our",
+                "their", "this", "that"].includes(sebelum)) {
+              tambah([...kata.slice(0, i), "the", ...kata.slice(i)].join(" "));
             }
           });
         }
@@ -4349,25 +4573,50 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
             }
           }
         }
-        // Inti sesuai prompt: gloss kata ini disebut prompt pendek,
-        // jadi kata Inggrisnya sendiri jawaban inti yang wajar,
-        // juga bentuk/sinonimnya (prompt salju -> snowy/snow,
-        // prompt menonton -> watched). Prompt+ kunci sama-sama
-        // panjang = kalimat penuh, tidak lolos satu kata.
-        if (promptPendek || frasaPendek) {
-          const promptTeks = ` ${prompt.replace(/[^a-zà-ÿ]+/g, " ")} `;
-          const disebutKata = kata.filter((w) => glossKata(w).some((g) =>
-            promptTeks.includes(` ${g} `) || promptTeks.includes(` ${g}s `)));
-          const disebutAwal = awal.split(" ").filter((x) =>
-            glossKata(x).some((g) => promptTeks.includes(` ${g} `)));
+        // Inti sesuai prompt: gloss kata ini disebut prompt, jadi
+        // kata Inggrisnya sendiri jawaban inti yang wajar, juga
+        // bentuk/sinonim dan frasa intinya (prompt salju ->
+        // snowy/snow, prompt menonton film -> watched/watched a
+        // film, prompt nasi goreng -> rice/fried rice/some rice).
+        // r72: berlaku juga kalimat sedang (prompt <=7 kata, kunci
+        // <=7 kata) — soal nyata sun/rice/watched bentuknya begitu.
+        // Kalimat penuh yang lebih panjang tetap tidak lolos satu
+        // kata (penjaga coin: prompt 6 kata, kunci 8 kata).
+        const intiBoleh = promptPendek || frasaPendek
+          || (promptSajaKata.length <= 7 && awalKata.length <= 7);
+        // Frasa inti kalimat sedang juga sah walau promptnya bahasa
+        // Inggris (soal tirukan yang dijawab ketik intinya saja):
+        // watched a film dari She watched a film last night,
+        // fried rice dari She ate fried rice last night. Kalimat
+        // panjang (>7 kata, penjaga coin) tidak menyusut jadi frasa.
+        if (awalKata.length >= 3 && awalKata.length <= 7
+          && kalimat === awal) {
+          for (let i = 0; i + 1 < awalKata.length; i++) {
+            const a = awalKata[i] as string;
+            const b = awalKata[i + 1] as string;
+            if (!KATA_FUNGSI.has(a) && !KATA_FUNGSI.has(b)
+              && !["am", "is", "are", "was", "were"].includes(a)) {
+              tambah(`${a} ${b}`);
+            }
+            const c = awalKata[i + 2] ?? "";
+            if (["a", "an", "the"].includes(b) && c
+              && !KATA_FUNGSI.has(a) && !KATA_FUNGSI.has(c)) {
+              tambah(`${a} ${b} ${c}`);
+              tambah(`${a} ${c}`);
+            }
+          }
+        }
+        if (intiBoleh) {
+          const disebutKata = kata.filter(disebutDiPrompt);
+          const disebutAwal = awalKata.filter(disebutDiPrompt);
           const kataSifat = new Set([
             "small", "big", "large", "little", "hot", "cold", "new",
             "good", "bad", "red", "blue", "green", "black", "white",
             "grey", "gray", "old", "young", "happy", "sad",
           ]);
           for (const w of kata) {
-            const disebut = disebutKata.includes(w);
-            if (!disebut) continue;
+            const disebutIni = disebutKata.includes(w);
+            if (!disebutIni) continue;
             // Kata sifat penjelas bukan inti bila prompt juga
             // menyebut kata isi lain (koin kecil -> coin, bukan
             // small); bila hanya sifat itu yang ditanyakan
@@ -4377,13 +4626,33 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
             // menghidupkan lagi sifatnya sebagai inti.
             if (kataSifat.has(w) && disebutAwal.length > 1) continue;
             tambah(w);
+            // Frasa inti dari kunci asli: kata yang disebut prompt
+            // bersama tetangga isinya (fried rice, watched a film,
+            // watched film) dan bentuk some/the-nya (some rice,
+            // the sun) sama wajarnya dengan kata intinya saja.
+            tambah(`some ${w}`);
+            tambah(`the ${w}`);
+            awalKata.forEach((aw, ai) => {
+              if (aw !== w) return;
+              const sebelum = awalKata[ai - 1] ?? "";
+              const sesudah = awalKata[ai + 1] ?? "";
+              const sesudah2 = awalKata[ai + 2] ?? "";
+              if (sebelum && !KATA_FUNGSI.has(sebelum)
+                && !["i", "you", "he", "she", "it", "we", "they",
+                  "am", "is", "are", "was", "were"].includes(sebelum)) {
+                tambah(`${sebelum} ${w}`);
+              }
+              if (sesudah && !KATA_FUNGSI.has(sesudah)) {
+                tambah(`${w} ${sesudah}`);
+              }
+              if (["a", "an", "the"].includes(sesudah) && sesudah2) {
+                tambah(`${w} ${sesudah} ${sesudah2}`);
+                tambah(`${w} ${sesudah2}`);
+              }
+            });
             if (!soalBentukPersis) {
               for (const bentuk of bentukKataSama(w)) tambah(bentuk);
-              for (const grup of SINONIM_KATA) {
-                if (grup.includes(w)) {
-                  for (const lain of grup) tambah(lain);
-                }
-              }
+              for (const lain of sinonimKata(w)) tambah(lain);
             }
           }
         }
@@ -4541,8 +4810,12 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
       // matahari dan sebaliknya hanya dalam konteks itu.
       tambah(kalimat.replace(/\bthe sun\b/g, "sun"));
       if (/matahari|cerah|sun|sunny|cuaca|weather/.test(prompt)) {
-        tambah(kalimat.replace(/\bsunny\b/g, "sun"));
-        tambah(kalimat.replace(/\bsun\b(?!ny)/g, "sunny"));
+        // r72: sun<->sunny hanya frasa pendek/intinya; di kalimat
+        // penuh kelas katanya beda (The sunny is hot itu salah).
+        if (kata.length <= 2) {
+          tambah(kalimat.replace(/\bsunny\b/g, "sun"));
+          tambah(kalimat.replace(/\bsun\b(?!ny)/g, "sunny"));
+        }
         tambah(kalimat.replace(/\bsunshine\b/g, "sun"));
       }
       // Pekerjaan: job = work sebagai kata benda (my job = my
@@ -4931,7 +5204,7 @@ function varianJawabanWajarHitung(ex: Exercise, expected: string): Set<string> {
     frontier = berikut;
     if (frontier.length === 0) break;
   }
-  return hasil;
+  return { varian: hasil, lengkap: !ketemu };
 }
 
 function jarakEditSatu(a: string, b: string): boolean {
@@ -5012,9 +5285,7 @@ export function typingAnswerVerdict(ex: Exercise, given: string): TypingVerdict 
   for (const w of tokenIsi(g)) {
     tokenJawaban.add(w);
     for (const b of bentukKataSama(w)) tokenJawaban.add(b);
-    for (const grup of SINONIM_KATA) {
-      if (grup.includes(w)) for (const lain of grup) tokenJawaban.add(lain);
-    }
+    for (const lain of sinonimKata(w)) tokenJawaban.add(lain);
     if (w === "another") { tokenJawaban.add("one"); tokenJawaban.add("more"); }
     if (w === "one" || w === "more") tokenJawaban.add("another");
     for (const lain of kataGlossSama(w)) tokenJawaban.add(lain);
@@ -5032,6 +5303,8 @@ export function typingAnswerVerdict(ex: Exercise, given: string): TypingVerdict 
       ["lesson", "class"], ["earn", "make"], ["that", "this"],
       ["good", "fine", "well", "okay", "ok"], ["greet", "greeting", "hello"],
       ["doctor", "go", "see"], ["wash", "hands"], ["sun", "sunny", "sunshine"],
+      ["daily", "every", "day"], ["saw", "watched", "watch", "see"],
+      ["movie", "film"], ["some", "rice", "water", "bread"],
     ]) {
       if (grup.includes(w)) for (const lain of grup) tokenJawaban.add(lain);
     }
@@ -5050,7 +5323,7 @@ export function typingAnswerVerdict(ex: Exercise, given: string): TypingVerdict 
         || bentukKataSama(w).some((b) => tokenJawaban.has(b)))) {
       continue;
     }
-    const varian = persis ? new Set([g]) : varianJawabanWajar(ex, target);
+    const varian = persis ? new Set([g]) : varianJawabanWajar(ex, target, g);
     for (const v of varian) tercakup.add(v);
     if (varian.has(g)) {
       const alternative = !answerMatches(given, ex.answer);

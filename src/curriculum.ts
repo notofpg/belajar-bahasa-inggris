@@ -1834,12 +1834,12 @@ UNITS.sort((a, b) => (CEFR_RANK[a.cefr] ?? 9) - (CEFR_RANK[b.cefr] ?? 9));
     examples: ex([
       ["The sun is hot today.", "Matahari panas hari ini.", "\"Sun\" = matahari; \"hot\" = panas."],
       ["The cloud is big and the wind is cold.", "Awannya besar dan anginnya dingin.", "\"Cloud\" = awan; \"wind\" = angin; \"cold\" = dingin."],
-      ["Rain in the morning, sun in the afternoon.", "Hujan di pagi hari, matahari di sore hari.", "\"Rain\" = hujan; \"morning\" = pagi; \"afternoon\" = siang/sore."],
+      ["Rain in the morning, the sun in the afternoon.", "Hujan di pagi hari, matahari di sore hari.", "\"Rain\" = hujan; \"morning\" = pagi; \"afternoon\" = siang/sore."],
     ]),
     sentences: v([
       ["It is hot today", "Cuacanya panas hari ini"],
       ["The wind is cold at night", "Anginnya dingin di malam hari"],
-      ["I like sun in the morning", "Saya suka matahari di pagi hari"],
+      ["I like the sun in the morning", "Saya suka matahari di pagi hari"],
       ["See you tomorrow evening", "Sampai jumpa besok sore"],
     ]),
   });
