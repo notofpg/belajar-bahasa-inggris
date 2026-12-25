@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.25-r73";
+export const APP_VERSION = "2026.12.25-r74";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -1059,13 +1059,15 @@ export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
       box: m.box ?? 0, due: m.due ?? 0, seen: m.count, correct: 0, wrong: m.count,
     }));
   const seenPairs = new Set<string>();
-  // r71 antrean 297: SATU sumber angka ini dibatasi per blok.
-  // Semua layar (Beranda, Peta, Latihan, Profil) membaca fungsi
-  // ini, jadi tidak ada lagi angka ratusan yang menakutkan di satu
-  // layar dan kecil di layar lain. Yang paling mendesak dulu
-  // (pernah salah, paling lama jatuh tempo); sisanya tetap
-  // terjadwal dan muncul di blok berikutnya sesudah pelajaran
-  // baru, tidak hilang dan tidak menumpuk di muka.
+  // r74 temuan vision r73: fungsi ini mengembalikan TOTAL antrean
+  // yang sebenarnya, tanpa potongan 24. Dulu total ditampilkan 24
+  // padahal antrean aslinya lebih besar, jadi sesudah menjawab
+  // benar pun angka tetap 24 (butir berikutnya mengisi potongan)
+  // dan total terasa tidak pernah turun. Sekarang semua layar
+  // membaca total yang sama dari sini dan menampilkannya apa
+  // adanya; yang dibatasi hanya BLOK yang dikerjakan sekali jalan
+  // (courseReviewQueue), bukan angkanya. Yang paling mendesak dulu
+  // (pernah salah, paling lama jatuh tempo).
   return [...dueSrs(s, now), ...legacy]
     .sort((a, b) => b.wrong - a.wrong || a.due - b.due)
     .filter((m) => {
@@ -1082,12 +1084,51 @@ export function courseDueSrs(s: GameState, now = Date.now()): SrsItem[] {
       const i = CORE_PATH_IDS.indexOf(m.lessonId);
       if (i >= 0) return i < pos.coreIndex && Boolean(s.completed[m.lessonId]);
       return pos.finished && Boolean(s.completed[m.lessonId]);
-    })
-    .slice(0, REVIEW_DUE_CAP);
+    });
 }
 
-/** Maksimum materi antrean yang ditampilkan/dikerjakan per blok. */
-export const REVIEW_DUE_CAP = 24;
+/** Satu blok Review Ingatan yang dikerjakan sekali jalan. */
+export const REVIEW_BLOCK_SIZE = 8;
+
+export type ReviewQueue = {
+  /** Total materi jatuh tempo sebenarnya (angka yang ditampilkan). */
+  total: number;
+  /** Materi blok ini (maks. REVIEW_BLOCK_SIZE), urut paling mendesak. */
+  block: SrsItem[];
+  /** Sisa yang menunggu blok berikutnya sesudah pelajaran baru. */
+  waiting: number;
+};
+
+/**
+ * Satu sumber antrean review untuk semua layar (r74): total jujur,
+ * blok yang dikerjakan sekarang, dan sisa yang menunggu. Benar/
+ * salah/lewat di blok ini mengeluarkan materinya dari total
+ * (dijadwalkan ulang), jadi total benar-benar turun; blok tidak
+ * berputar mengulang soal yang sama di sesi yang sama.
+ */
+export function courseReviewQueue(s: GameState, now = Date.now()): ReviewQueue {
+  const due = courseDueSrs(s, now);
+  const block = due.slice(0, REVIEW_BLOCK_SIZE);
+  return { total: due.length, block, waiting: due.length - block.length };
+}
+
+/**
+ * Materi review yang dilewati (belum ingat, bukan bicara yang belum
+ * dinilai) dijadwalkan lagi sekitar 1 jam lagi tanpa dicatat salah:
+ * ia keluar dari total sekarang dan tidak berputar kembali sebagai
+ * soal pertama blok berikutnya. Dulu skip tidak mengubah jadwal,
+ * jadi soal yang sama menyergap lagi terus.
+ */
+export function deferReviewItem(
+  srs: SrsItem[],
+  item: { en: string; id: string },
+  now = Date.now(),
+): SrsItem[] {
+  return srs.map((m) =>
+    reviewPairKey(m.en, m.id) === reviewPairKey(item.en, item.id)
+      ? { ...m, box: 0, due: now + 3600000, lastAt: now, lastCorrect: false }
+      : m);
+}
 
 /** Gerbang di satu titik, urut seperti dijalankan satu pintu:
  *  ulangan/evaluasi dulu, lalu video/bicara. */
@@ -1196,7 +1237,7 @@ export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): st
 }
 
 export type TeacherStep =
-  | { kind: "review"; title: string; desc: string; minutes: number; count: number; stage: string }
+  | { kind: "review"; title: string; desc: string; minutes: number; count: number; blockCount: number; stage: string }
   | { kind: "lesson"; title: string; desc: string; minutes: number; lesson: FlatLesson; stage: string }
   | { kind: "video" | "speaking" | "ulangan" | "evaluasi" | "kata" | "writing"; title: string; desc: string; minutes: number; checkpoint: TeacherCheckpoint; lesson: FlatLesson; stage: string };
 
@@ -1260,12 +1301,14 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
       desc: checkpoint.desc, minutes: checkpoint.minutes,
       checkpoint, lesson, stage };
   }
-  const due = courseDueSrs(s, now);
-  if (due.length > 0 && (s.lastReviewGate ?? -1) !== reviewGateKey(s)) {
+  const antrean = courseReviewQueue(s, now);
+  if (antrean.total > 0 && (s.lastReviewGate ?? -1) !== reviewGateKey(s)) {
     return {
-      kind: "review", count: due.length, stage,
+      kind: "review", count: antrean.total, blockCount: antrean.block.length, stage,
       title: "Ingat lagi dulu",
-      desc: `Satu blok saja: ${Math.min(8, due.length)} materi yang sudah kamu selesaikan, tanpa pilihan jawaban. Sesudah blok ini pelajaran baru jalan lagi; sisanya menunggu blok berikutnya, tidak menumpuk.`,
+      desc: antrean.waiting > 0
+        ? `Total antrean ${antrean.total} materi · blok ini ${antrean.block.length} soal tanpa pilihan jawaban. Sesudahnya pelajaran baru jalan; ${antrean.waiting} sisanya menunggu blok berikutnya.`
+        : `Total antrean ${antrean.total} materi, semuanya blok ini: ${antrean.block.length} soal tanpa pilihan jawaban. Sesudahnya pelajaran baru jalan lagi.`,
       minutes: 3,
     };
   }

@@ -864,7 +864,7 @@ export type BankWord = {
 };
 
 /**
- * Gelombang Kata Frekuensi (r35 + r43 + r44 + r45 + r46): 1.472 kata paling
+ * Gelombang Kata Paling Sering (r35 + r43 + r44 + r45 + r46): 1.472 kata paling
  * sering dipakai yang dulu belum ada sama sekali di aplikasi (day,
  * way, thing, world, life, become, show, hear, big, small, ...
  * gelombang A2 wake, brush, know, say, see, ... lalu gelombang B1
@@ -891,7 +891,7 @@ export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2", "B1", "B2", "C1"] as Ba
         exampleId: p[3] ?? "",
         level,
         themeId: FREQ_THEME_ID,
-        themeTitle: "Kata Frekuensi",
+        themeTitle: "Kata Paling Sering",
         v2: p[4],
         v3: p[5],
       };

@@ -606,10 +606,14 @@ function opsiDiajarkan(
     .sort((a, b) =>
       Math.abs(a.split(/\s+/).filter(Boolean).length - kataKunci)
       - Math.abs(b.split(/\s+/).filter(Boolean).length - kataKunci));
+  // r74: pilihan yang sama beda tanda baca ("I am fine, thank you"
+  // vs "...thank you.") adalah pilihan dobel, bukan pengecoh.
+  const kunciOpsi = (teks: string) =>
+    teks.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
   for (const candidate of pengganti) {
     if (kept.length >= 4) break;
     if (candidate === answer || kept.includes(candidate)) continue;
-    if (kept.some((k) => k.toLowerCase() === candidate.toLowerCase())) continue;
+    if (kept.some((k) => kunciOpsi(k) === kunciOpsi(candidate))) continue;
     if (unknownEnglishTokens(candidate, taught, [answer]).length > 0) continue;
     kept.push(candidate);
   }
@@ -1583,7 +1587,7 @@ export function teacherTestExercises(
 }
 
 /**
- * Kata Frekuensi (r34): kata Bank Kata selevel yang BELUM diajarkan
+ * Kata Paling Sering (r34): kata Bank Kata selevel yang BELUM diajarkan
  * kosakata 81 pelajaran inti. Urutannya deterministik (seed level),
  * tiap checkpoint kata mengambil 8 kata berikutnya, jadi tidak ada
  * kata yang diajarkan dua kali dan urutannya sama di Muse/website.
@@ -1647,6 +1651,7 @@ export function kataFrekuensiWords(cp: TeacherCheckpoint): BankWord[] {
  */
 export function kataFrekuensiExercises(
   cp: TeacherCheckpoint, story?: VocabStory,
+  pool?: Record<string, VocabStory>,
 ): Exercise[] {
   const words = kataFrekuensiWords(cp);
   const rand = rng(freshSeed(cp.id));
@@ -1997,9 +2002,12 @@ export function kataFrekuensiExercises(
     const fallback = atCore > 0
       ? unitSentences(CORE_PATH[atCore - 1] as FlatLesson).map((x) => x.en)
       : ["I am fine today.", "I am happy today."];
+    const kunciOpsi = (teks: string) =>
+      teks.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
     for (const candidate of shuffle(fallback, rand)) {
       if (kept.length >= 3) break;
       if (candidate !== answer && !kept.includes(candidate)
+        && !kept.some((k) => kunciOpsi(k) === kunciOpsi(candidate))
         && unknownEnglishTokens(candidate, taughtCerita, [answer]).length === 0) {
         kept.push(candidate);
       }
@@ -2090,15 +2098,41 @@ export function kataFrekuensiExercises(
   // r68 pengecoh jelas selevel: pengecoh lama banyak yang absurd
   // ("Only last night is tired.", "The client is employment.") —
   // kalimat rusak tidak mengajar apa-apa dan jawaban benar jadi
-  // ketebak dari bentuknya saja. Pengecoh sekarang kalimat cerita
-  // itu sendiri: bahasa Inggris yang benar, level dan kata yang
-  // sama persis dengan yang baru diajarkan, tapi bukan balasan yang
-  // cocok untuk ucapan lawan bicara.
-  const pengecohCerita = shuffle(
-    cerita.sentences.map(([en]) => en).filter((en) =>
-      en !== cerita.conversation.answer && en !== cerita.conversation.line),
-    rand,
-  ).slice(0, 2);
+  // ketebak dari bentuknya saja.
+  // r74 temuan vision r73: kalimat cerita sebagai pengecoh juga
+  // beda kategori (pernyataan cerita vs balasan dialog), jadi
+  // jawaban benar tetap ketebak dari polanya. Pengecoh sekarang
+  // balasan dialog sungguhan dari cerita lain sekelompok level:
+  // sebahasa, sekategori, gramatikal, panjang mirip, dan kata-
+  // katanya sudah diajarkan. Tanpa kolam cerita (tes/jalan
+  // terakhir) kalimat cerita tetap jadi cadangan.
+  const grupCerita = cp.id.replace(/-\d+$/, "");
+  const kataJawaban = cerita.conversation.answer.split(/\s+/).length;
+  const calonBalasan = pool
+    ? Object.entries(pool)
+      .filter(([id, lain]) => id !== cp.id
+        && id.replace(/-\d+$/, "") === grupCerita
+        && lain.conversation.answer !== cerita.conversation.answer
+        && Math.abs(lain.conversation.answer.split(/\s+/).length - kataJawaban) <= 4)
+      .map(([, lain]) => lain.conversation.answer)
+    : [];
+  const balasanBersih = shuffle([...new Set(calonBalasan)], rand)
+    .map((calon) => ({
+      calon,
+      asing: taughtCerita.size > 0
+        ? unknownEnglishTokens(calon, taughtCerita, [cerita.conversation.answer]).length
+        : 0,
+    }))
+    .sort((a, b) => a.asing - b.asing)
+    .filter((x) => x.asing === 0)
+    .map((x) => x.calon);
+  const pengecohCerita = balasanBersih.length >= 2
+    ? balasanBersih.slice(0, 2)
+    : shuffle(
+      cerita.sentences.map(([en]) => en).filter((en) =>
+        en !== cerita.conversation.answer && en !== cerita.conversation.line),
+      rand,
+    ).slice(0, 2);
   const percakapan: Exercise = {
     id: "k-ngobrol", type: "conversation", tag: "vocab-conversation",
     lessonId: cp.atLessonId, cefr: level, speaker: "friend",
@@ -4722,6 +4756,15 @@ function varianJawabanWajarHitung(
       if (kata.length <= 2) {
         tambah(`a ${kalimat}`); tambah(`an ${kalimat}`); tambah(`the ${kalimat}`);
       }
+      // r74: benda satu kata boleh dijawab dengan possessive-nya
+      // (daughter -> my daughter), sama wajarnya dengan a/the.
+      // Soal bentuk verb persis tidak dilonggarkan.
+      if (kata.length === 1
+        && !/verb [123]|bentuk (kemarin|sudah|lampau)|tulis verb/.test(prompt)) {
+        for (const milik of ["my", "your", "his", "her", "our", "their"]) {
+          tambah(`${milik} ${kalimat}`);
+        }
+      }
       // Send me the photo = Please send the photo to me.
       tambah(kalimat.replace(
         /^(please )?send me (.+?)( please)?$/,
@@ -5534,9 +5577,15 @@ export function ringkasUmpanBalik(
       recognized: number; matched: number; total: number; missing: string[];
     } | null;
     retry?: boolean;
+    /** Blok review: materi dijadwalkan lagi ±1 jam, tidak berputar. */
+    reviewDeferred?: boolean;
   },
 ): string {
-  const ekor = opts.retry ? " Soal ini muncul lagi di akhir sesi." : "";
+  const ekor = opts.retry
+    ? " Soal ini muncul lagi di akhir sesi."
+    : opts.reviewDeferred
+      ? " Materi ini dijadwalkan lagi sekitar 1 jam lagi dan keluar dari total antrean sekarang, tidak berputar di blok ini."
+      : "";
   // r65: yang dilewati/dibantu/salah tidak dipuji. Penjelasan lama
   // yang diawali "Bagus!" tidak boleh tampil sebagai isi umpan balik
   // skip pertama (temuan Sekolah), jadi pujiannya dilepas dan kalimat

@@ -330,7 +330,7 @@ export function adaptiveRecommendation(s: GameState): { practiceId: string; reas
   if (m.vocabDue > 0) {
     return {
       practiceId: "review",
-      reason: `${m.vocabDue} materi sudah jatuh tempo di-review. Mengulang tepat waktu membuat ingatan jauh lebih kuat.`,
+      reason: `Total antrean review ${m.vocabDue} materi jatuh tempo, dikerjakan satu blok ${Math.min(8, m.vocabDue)} soal. Mengulang tepat waktu membuat ingatan jauh lebih kuat.`,
     };
   }
   const weak = m.weakestSkill;

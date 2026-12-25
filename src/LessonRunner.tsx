@@ -53,6 +53,13 @@ type Props = {
   /** Tes penempatan: soal salah tidak diulang di akhir sesi. */
   noRetry?: boolean;
   /**
+   * Blok Review Ingatan (r74): soal salah/lewat TIDAK berputar lagi
+   * di blok yang sama; materinya dijadwalkan ulang (±1 jam) dan
+   * keluar dari total antrean, jadi blok tepat sejumlah soal awal
+   * dan progress tidak mundur.
+   */
+  reviewBlock?: boolean;
+  /**
    * Mode Ujian Pengulangan: jawaban langsung tercatat tanpa dibocorkan
    * benar/salah, tanpa ulangan soal di akhir, bantuan (panduan bunyi,
    * tombol dengar jawaban) disembunyikan. Hasil + pembahasan lengkap
@@ -151,7 +158,7 @@ function BarisBicara({
 }
 
 export function LessonRunner({
-  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, exam, materiBaru, musicOn, onToggleMusic, speakingMode = "bicara",
+  title, exercises, initialProgress, onProgress, sound, onAnswer, onFinish, onQuit, noRetry, reviewBlock, exam, materiBaru, musicOn, onToggleMusic, speakingMode = "bicara",
 }: Props) {
   // Antrean soal lokal: soal yang salah diulang sekali di akhir sesi.
   // r61: bila ada progres tersimpan, sesi dibuka persis di soal dan
@@ -221,6 +228,9 @@ export function LessonRunner({
   const [teksSuara, setTeksSuara] = useState(false);
   const [peringatanTeks, setPeringatanTeks] = useState(false);
   const [suaraGagal, setSuaraGagal] = useState(false);
+  // r74: tombol dengar yang suaranya tidak berbunyi tidak lagi
+  // senyap tanpa penjelasan; catatan ini tampil di bawah kepala sesi.
+  const [catatanAudio, setCatatanAudio] = useState("");
   // r60 A1: suara perangkat diam -> suara AI disiapkan sebagai
   // cadangan. Transkrip tetap tertutup sampai pengguna sendiri
   // mengetuk tombol tulisannya (dan itu dicatat dibantu).
@@ -370,6 +380,27 @@ export function LessonRunner({
     : ex.type === "match" ? false
     : selected.length > 0;
 
+  // r74: semua tombol dengar lewat sini. Bila suara perangkat tidak
+  // berbunyi (mis. desktop tanpa suara Inggris), pengguna melihat
+  // penjelasannya, bukan tombol senyap tanpa sebab.
+  function dengarkan(text: string, rate = 0.88) {
+    if (!text.trim()) return;
+    setCatatanAudio("");
+    const jalan = speak(
+      text,
+      rate,
+      undefined,
+      () => setCatatanAudio(""),
+      1,
+      () => setCatatanAudio(
+        "Suara perangkat tidak berbunyi di browser ini. Periksa volume, lalu ketuk Dengarkan lagi; teks soalnya tetap bisa kamu baca."),
+    );
+    if (!jalan) {
+      setCatatanAudio(
+        "Browser ini tidak menyediakan suara bacaan. Teks soalnya tetap bisa kamu baca dan soal tetap bisa dikerjakan.");
+    }
+  }
+
   function record(
     correct: boolean, skipped = false, given?: string, note?: string,
     exerciseOverride?: Exercise, typedSpeaking = false,
@@ -413,7 +444,7 @@ export function LessonRunner({
         setShake(true);
         setTimeout(() => setShake(false), 450);
       }
-      if (!exam && !noRetry && !isRetry && ex.type !== "match"
+      if (!exam && !noRetry && !reviewBlock && !isRetry && ex.type !== "match"
         && !(skipped && ex.type === "speaking")) {
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-retry`, instruction: `Coba lagi: ${ex.instruction}` }]);
       }
@@ -603,6 +634,7 @@ export function LessonRunner({
 
   function next() {
     hentikanSuaraSoal();
+    setCatatanAudio("");
     // Hearts unlimited: sesi tidak pernah berhenti karena nyawa.
     // Selesai hanya sesudah soal ulangan terakhir juga dikerjakan;
     // penyebut tampil (total) tetap angka awal sesi.
@@ -842,11 +874,11 @@ export function LessonRunner({
           <div
             className="h-4 flex-1 overflow-hidden rounded-full bg-[var(--border)]"
             role="progressbar"
-            aria-valuenow={Math.min(index, total)}
+            aria-valuenow={Math.min(index + (feedback ? 1 : 0), total)}
             aria-valuemax={total}
             aria-label={diUlangan
               ? `Soal utama selesai, ulangan soal yang tadi belum bisa ${index - total + 1} dari ${jumlahUlangan}`
-              : `Kemajuan pelajaran ${index} dari ${total}`}
+              : `Kemajuan pelajaran soal ${index + 1} dari ${total}`}
           >
             <div
               className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
@@ -874,6 +906,11 @@ export function LessonRunner({
             ? `Ulangan soal tadi ${index - total + 1} dari ${jumlahUlangan}`
             : `Soal ${index + 1} dari ${total}`}
         </p>
+        {catatanAudio && (
+          <p className="mx-auto w-full max-w-xl break-words px-4 pt-1 text-[13px] font-bold leading-snug text-[var(--warn-text)]" role="status">
+            {catatanAudio}
+          </p>
+        )}
       </div>
 
       {/* Isi soal */}
@@ -990,7 +1027,7 @@ export function LessonRunner({
               {!exam && (
               <button
                 type="button"
-                onClick={() => speak(ex.speakText ?? ex.sub ?? "", ex.speakRate ?? 0.88)}
+                onClick={() => dengarkan(ex.speakText ?? ex.sub ?? "", ex.speakRate ?? 0.88)}
                 className="btn3d mt-3 inline-flex items-center gap-2 rounded-2xl bg-[var(--blue)] px-4 py-2 font-display font-bold text-white"
                 style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
               >
@@ -1044,10 +1081,10 @@ export function LessonRunner({
                     <button
                       type="button"
                       aria-label={`Dengarkan kalimat ${GUIDE_INFO[speaker].name}`}
-                      onClick={() => speak(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                      onClick={() => dengarkan(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
+                      className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--blue)] px-2.5 font-display text-[13px] font-bold text-white"
                     >
-                      <Volume2 size={17} />
+                      <Volume2 size={16} /> Dengarkan
                     </button>
                   )}
                 </div>
@@ -1153,10 +1190,10 @@ export function LessonRunner({
                   <button
                     type="button"
                     aria-label={`Dengarkan pengucapan ${ex.speakText}`}
-                    onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
+                    onClick={() => dengarkan(ex.speakText as string, ex.speakRate ?? 0.88)}
+                    className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--blue)] px-3.5 font-display text-sm font-bold text-white"
                   >
-                    <Volume2 size={20} />
+                    <Volume2 size={19} /> Dengarkan
                   </button>
                 )}
               </div>
@@ -1169,7 +1206,7 @@ export function LessonRunner({
                 <button
                   type="button"
                   aria-label="Dengarkan soal, bagian kosong dibaca blank"
-                  onClick={() => speak(soalDibaca, ex.speakRate ?? 0.88)}
+                  onClick={() => dengarkan(soalDibaca, ex.speakRate ?? 0.88)}
                   className="mt-2 inline-flex w-fit max-w-full items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-left font-display text-[14px] font-bold leading-tight text-[var(--blue)]"
                 >
                   <Volume2 size={17} className="shrink-0" /> Dengarkan soal{ex.prompt.includes("___") ? " (kosong dibaca blank)" : ""}
@@ -1181,7 +1218,7 @@ export function LessonRunner({
                 <button
                   type="button"
                   aria-label="Dengarkan kalimat bahasa Inggrisnya"
-                  onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
+                  onClick={() => dengarkan(ex.speakText as string, ex.speakRate ?? 0.88)}
                   className="mt-2 inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
                 >
                   <Volume2 size={17} /> Dengarkan kalimatnya
@@ -1295,7 +1332,7 @@ export function LessonRunner({
                 <button
                   type="button"
                   aria-label="Dengarkan bunyi kata bahasa Inggrisnya"
-                  onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
+                  onClick={() => dengarkan(ex.speakText as string, ex.speakRate ?? 0.88)}
                   className="mt-2 inline-flex items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display font-bold text-[var(--blue)]"
                 >
                   <Volume2 size={17} /> Dengarkan katanya
@@ -1363,7 +1400,7 @@ export function LessonRunner({
                 {((!exam && !ex.recall) || ex.contohSuara) && (
                   <button
                     type="button"
-                    onClick={() => speak(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
+                    onClick={() => dengarkan(ex.speakText ?? ex.prompt, ex.speakRate ?? 0.88)}
                     className="mt-2 inline-flex items-center gap-2 rounded-full bg-[var(--blue)] px-4 py-2 font-display font-bold text-white"
                   >
                     <Volume2 size={18} /> Dengarkan contoh
@@ -1604,14 +1641,16 @@ export function LessonRunner({
                         helped: feedback.helped,
                         note: feedback.note,
                         score: ex.type === "speaking" ? lastScore : null,
-                        retry: !feedback.correct && !noRetry && !isRetry && ex.type !== "match"
+                        retry: !feedback.correct && !noRetry && !reviewBlock && !isRetry && ex.type !== "match"
                           && !(feedback.skipped && ex.type === "speaking"),
+                        reviewDeferred: Boolean(reviewBlock) && !feedback.correct
+                          && ex.type !== "speaking",
                       })}
                 </p>
                 {!exam && ex.speakText && (
                   <button
                     type="button"
-                    onClick={() => speak(ex.speakText as string, ex.speakRate ?? 0.88)}
+                    onClick={() => dengarkan(ex.speakText as string, ex.speakRate ?? 0.88)}
                     className={`mt-1 inline-flex items-center gap-1 font-bold ${feedback.helped ? "text-[var(--info-text)]" : feedback.correct ? "text-[var(--good-text)]" : "text-[var(--warn-text)]"}`}
                   >
                     <Volume2 size={16} /> Dengarkan jawaban

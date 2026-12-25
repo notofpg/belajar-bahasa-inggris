@@ -106,7 +106,7 @@ const DICT: Record<string, string> = {
   government: "ga-vern-men", development: "di-ve-lop-men",
   information: "in-for-mei-syen", education: "e-ju-kei-syen",
   pronunciation: "pro-nan-si-ei-syen", vocabulary: "vo-ke-byu-le-ri",
-  // Gelombang Kata Frekuensi (r35): kata paling sering dipakai yang
+  // Gelombang Kata Paling Sering (r35): kata paling sering dipakai yang
   // bunyinya tidak bisa ditebak dari ejaan oleh pemula Indonesia.
   thing: "thing", world: "werld", life: "laif", part: "part",
   place: "pleis", case: "keis", number: "nam-ber", group: "grup",

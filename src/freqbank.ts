@@ -1,4 +1,4 @@
-// Kata Frekuensi (r35 + r43 + r44 + r45 + r46 + r48): kata bahasa Inggris PALING sering
+// Kata Paling Sering (r35 + r43 + r44 + r45 + r46 + r48): kata bahasa Inggris PALING sering
 // dipakai yang belum ada di Bank Kata lama. Audit r34: seluruh
 // aplikasi hanya 1.288 kata unik dan bank lama miring ke frasa
 // akademik, sementara kata dasar seperti day, way, thing, world,
@@ -22,7 +22,7 @@
 //
 // Format baris: inggris|arti|contoh|contoh Indonesia[|verb2|verb3]
 // Baris ini digabung ke BANK_WORDS (wordbank.ts) sebagai tema
-// "Kata Frekuensi", jadi kata yang sama dipakai checkpoint satu
+// "Kata Paling Sering", jadi kata yang sama dipakai checkpoint satu
 // pintu, Bank Kata, Latihan, SRS, ulangan, dan evaluasi — bukan
 // daftar terpisah yang tidak pernah diajarkan.
 

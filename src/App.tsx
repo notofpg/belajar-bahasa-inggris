@@ -20,7 +20,7 @@ type Exercise, type SkillId,
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-checkpointReady, courseDueSrs, coursePosition, courseSequence, currentCourseNodeId, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
+checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, courseSequence, currentCourseNodeId, deferReviewItem, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
@@ -682,7 +682,10 @@ export function App() {
     let title = "";
     if (id === "review") {
       // SRS semua materi: yang benar pun dijadwalkan ulang, bukan hanya salah.
-      const due = courseDueSrs(stateRef.current);
+      // r74: sesi mengerjakan BLOK antrean (maks. 8) dari total yang
+      // ditampilkan apa adanya di semua layar.
+      const antrean = courseReviewQueue(stateRef.current);
+      const due = antrean.block;
       if ((stateRef.current.srs ?? []).length === 0) {
         pushToast("Belum ada materi terjadwal", "Selesaikan satu pelajaran dulu. Semua materinya otomatis dijadwalkan untuk diulang besok, lalu makin jarang.", "target");
         return;
@@ -919,18 +922,20 @@ export function App() {
     if (cp.kind === "kata") {
       setFinish(null);
       setExamResult(null);
-      // Cerita kata dimuat lazy (r40): 160 cerita (144 Kata Paling
-      // Sering + 16 Kata Frekuensi selevel) tidak masuk bundel
+      // Cerita kata dimuat lazy (r40): cerita Kata Paling Sering
+      // (kata yang paling sering dipakai) tidak masuk bundel
       // awal. Bila chunk gagal, sesi tetap jalan dengan kalimat
       // contoh kata, tidak pernah macet di tombol utama.
       void import("./vocabstories")
-        .then(({ VOCAB_STORIES }) => VOCAB_STORIES[cp.id])
+        .then(({ VOCAB_STORIES }) => ({
+          story: VOCAB_STORIES[cp.id], pool: VOCAB_STORIES,
+        }))
         .catch(() => undefined)
-        .then((story) => {
+        .then((hasil) => {
           openSession({
             kind: "practice",
             title: cp.title,
-            exercises: kataFrekuensiExercises(cp, story),
+            exercises: kataFrekuensiExercises(cp, hasil?.story, hasil?.pool),
             practiceId: `teacher:${cp.id}`,
             loseHearts: false,
             vocabWords: kataFrekuensiWords(cp).map((w) => ({ en: w.en, id: w.id })),
@@ -1131,6 +1136,24 @@ export function App() {
               },
             ].slice(-60);
           }
+        }
+      }
+      // r74: soal review yang dilewati (bukan bicara) = belum ingat,
+      // dijadwalkan lagi ±1 jam tanpa dicatat salah. Ia keluar dari
+      // total antrean sekarang dan tidak berputar jadi soal pertama
+      // blok berikutnya. Bicara yang dilewati tetap belum dinilai
+      // dan tidak mengubah jadwal.
+      if (!rec.retry && rec.skipped && sess?.practiceId === "review"
+        && rec.exercise.type !== "speaking"
+        && rec.exercise.mistakeEn && rec.exercise.mistakeId) {
+        next.srs = deferReviewItem(next.srs, {
+          en: rec.exercise.mistakeEn, id: rec.exercise.mistakeId,
+        });
+        if (mistakePair) {
+          next.mistakes = next.mistakes.map((m) =>
+            reviewPairKey(m.en, m.id) === mistakePair
+              ? { ...m, box: 0, due: Date.now() + 3600000 }
+              : m);
         }
       }
       // SRS SEMUA materi: benar maupun salah masuk jadwal pengulangan
@@ -1880,6 +1903,7 @@ export function App() {
           materiBaru={session.kind === "lesson"
             || (session.practiceId ?? "").startsWith("teacher:kata-")}
           noRetry={session.kind === "placement" || Boolean(session.examUnitId)}
+          reviewBlock={session.practiceId === "review"}
           onAnswer={handleAnswer}
           onFinish={handleFinish}
           onQuit={() => setSession(null)}
@@ -3268,17 +3292,17 @@ function CourseScreen({
         <button
           type="button"
           onClick={onReview}
-          aria-label={`Ingat lagi dulu: ${step.count} materi yang sudah kamu selesaikan waktunya diulang`}
+          aria-label={`Ingat lagi dulu: total antrean ${step.count} materi, blok ini ${step.blockCount} soal materi yang sudah kamu selesaikan waktunya diulang`}
           className="btn3d mt-2.5 flex w-full shrink-0 items-center gap-2.5 rounded-2xl bg-[var(--blue)] px-3.5 py-3 text-left text-white"
           style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
         >
           <RotateCcw size={22} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[15px] font-bold leading-tight">
-              Ingat lagi dulu · {step.count} materi
+              Ingat lagi dulu · total {step.count} materi
             </span>
             <span className="block text-[12.5px] font-semibold leading-snug opacity-95">
-              Ulangan materi yang sudah kamu selesaikan, tanpa pilihan jawaban.
+              Blok ini {step.blockCount} soal ulangan materi yang sudah kamu selesaikan, tanpa pilihan jawaban.
             </span>
           </span>
           <Play size={18} fill="currentColor" className="shrink-0" aria-hidden="true" />
@@ -4252,7 +4276,7 @@ function PracticeScreen({
           {row({
             id: "review", title: "Review Ingatan",
             desc: due > 0
-              ? `${due} materi jatuh tempo: kata muncul lagi dalam kalimat, cerita, dan percakapan.`
+              ? `Total antrean ${due} materi jatuh tempo, dikerjakan satu blok ${Math.min(8, due)} soal: kata muncul lagi dalam kalimat, cerita, dan percakapan.`
               : (state.srs ?? []).filter((m) => reviewItemUsable(m)).length > 0
                 ? `${(state.srs ?? []).filter((m) => reviewItemUsable(m)).length} materi terjadwal (${SRS_SCHEDULE_LABEL}), belum ada yang jatuh tempo`
                 : `Semua materi yang kamu jawab dijadwalkan diulang ${SRS_SCHEDULE_LABEL}`,
@@ -4263,7 +4287,7 @@ function PracticeScreen({
           {due > 0 && (
             <div className="rounded-2xl bg-[var(--surface2)] px-3.5 py-3" aria-label="Daftar antrean Review Ingatan dan alasannya">
               <p className="font-display text-sm font-bold">
-                Antrean review: {due} materi · dikerjakan satu blok (maks. 8 soal), lalu pelajaran baru jalan lagi.
+                Total antrean review: {due} materi · blok ini {Math.min(8, due)} soal di bawah, lalu pelajaran baru jalan lagi.
               </p>
               <ul className="mt-1.5 grid gap-1">
                 {dueItems.slice(0, 8).map((m) => (
@@ -4275,7 +4299,7 @@ function PracticeScreen({
               </ul>
               {due > 8 && (
                 <p className="mt-1 text-[13px] font-semibold text-[var(--dim)]">
-                  +{due - 8} materi lain menunggu blok berikutnya, tidak menghalangi pelajaran baru.
+                  {due - 8} materi lain menunggu blok berikutnya, tidak menghalangi pelajaran baru. Total turun tiap materi blok ini selesai.
                 </p>
               )}
             </div>
@@ -5162,7 +5186,7 @@ function ProfileScreen({
           <div className="rounded-2xl bg-[var(--warn-bg)] p-3 text-center">
             <p className="font-display text-2xl font-bold leading-none text-[var(--warn-text)]">{m.vocabToReview}</p>
             <p className="mt-1 text-xs font-black uppercase tracking-wide text-[var(--warn-text)]">
-              Terjadwal diulang{m.vocabDue > 0 ? ` (${m.vocabDue} jatuh tempo)` : ""}
+              Terjadwal diulang{m.vocabDue > 0 ? ` (total antrean ${m.vocabDue})` : ""}
             </p>
           </div>
           <div className="rounded-2xl bg-[var(--info-bg)] p-3 text-center">
@@ -6127,7 +6151,7 @@ function FinishScreen({
           <h2 className="mt-2 font-display text-3xl font-bold">Selesai!</h2>
           <p className="mt-1 font-semibold text-[var(--dim)]">{info.title}</p>
 
-          <div className="mt-4 flex gap-2" aria-label={`${info.stars} dari 3 bintang`}>
+          <div className="mt-4 flex gap-2" aria-label={`Bintang sesi ini ${info.stars} dari 3`}>
             {[1, 2, 3].map((n) => (
               <Star
                 key={n}
@@ -6138,6 +6162,14 @@ function FinishScreen({
               />
             ))}
           </div>
+          <p className="mt-1 text-sm font-black uppercase tracking-wide text-[var(--dim)]">
+            Bintang sesi ini {info.stars} dari 3
+            {info.typedSpeaking > 0
+              ? " · soal bicara dijawab ketik, bicara belum dinilai"
+              : info.skippedSpeaking > 0
+                ? " · soal bicara dilewati, belum dinilai"
+                : ""}
+          </p>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           {bicaraBelumDinilai > 0 && (
             <p className="mt-1.5 font-semibold text-[var(--dim)]">

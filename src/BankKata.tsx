@@ -39,7 +39,7 @@ export function WordBank({
   const [practiceResult, setPracticeResult] = useState<boolean | null>(null);
   const theme = BANK_THEMES.find((t) => t.id === themeId)
     ?? (themeId === FREQ_THEME_ID
-      ? { id: FREQ_THEME_ID, title: "Kata Frekuensi" }
+      ? { id: FREQ_THEME_ID, title: "Kata Paling Sering" }
       : BANK_THEMES[0]);
   const { words, totalMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -68,7 +68,7 @@ export function WordBank({
 
           <h2 className="mt-1 font-display text-[28px] font-bold leading-tight">Bank Kata</h2>
           <p className="font-semibold text-[var(--dim)]">
-            {BANK_TOTAL} kata &amp; frasa · 12 tema + Kata Frekuensi · fondasi A1–A2 menuju B1, B2/C1 pengenalan
+            {BANK_TOTAL} kata &amp; frasa · 12 tema + Kata Paling Sering · fondasi A1–A2 menuju B1, B2/C1 pengenalan
           </p>
           <div className="mt-3">
             <SpeechRow guide="qori" mood="encourage" size={48}>
@@ -116,7 +116,7 @@ export function WordBank({
             <div className="chip-row mt-3" role="group" aria-label="Pilih tema bank kata">
               <button
                 type="button"
-                aria-label="Tema Kata Frekuensi"
+                aria-label="Tema Kata Paling Sering"
                 aria-pressed={themeId === FREQ_THEME_ID}
                 onClick={() => { setThemeId(FREQ_THEME_ID); setLevel("A1"); }}
                 className="rounded-full border-2 border-b-4 px-3.5 py-1.5 font-display text-sm font-bold"
@@ -124,7 +124,7 @@ export function WordBank({
                   ? { background: "#58cc02", borderColor: "#46a302", color: "#fff" }
                   : { borderColor: "var(--border)", background: "var(--surface)" }}
               >
-                Kata Frekuensi
+                Kata Paling Sering
               </button>
               {BANK_THEMES.map((t) => (
                 <button
