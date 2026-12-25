@@ -1,7 +1,7 @@
 // Sistem pembelajaran adaptif Belajar Bahasa Inggris:
 // placement test, estimasi CEFR, statistik kemampuan, skenario speaking,
 // rencana belajar harian, dan rekomendasi latihan berdasarkan kelemahan.
-import { ALL_LESSONS, type SpeakerId } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, type SpeakerId } from "./curriculum";
 import type { Exercise } from "./exercises";
 import { courseDueSrs, reviewItemUsable, reviewPairKey, srsFocusWords, type CefrLevel, type GameState } from "./game";
 
@@ -240,14 +240,17 @@ export function lessonsBelowLevel(level: CefrLevel) {
  * hasil placement test. Ini estimasi, bukan sertifikat.
  */
 export function cefrEstimate(s: GameState): CefrLevel {
-  let fromProgress: CefrLevel = "A1";
-  for (let i = 0; i < CEFR_ORDER.length; i++) {
-    const level = CEFR_ORDER[i] as CefrLevel;
-    const lessons = ALL_LESSONS.filter((l) => l.unit.cefr === level);
-    if (lessons.length > 0 && lessons.every((l) => s.completed[l.id])) {
-      fromProgress = CEFR_ORDER[Math.min(i + 1, CEFR_ORDER.length - 1)] as CefrLevel;
-    } else break;
-  }
+  // r77 temuan vision r76: Bicara masih A1 padahal jalur kursus
+  // sudah A2. Akarnya estimasi menuntut SEMUA pelajaran
+  // Perpustakaan level itu selesai (A1 = 87 pelajaran opsional),
+  // padahal jalur kursus A1 hanya 20 pelajaran inti. Estimasi
+  // sekarang mengikuti jalur kursus yang sama dengan Beranda:
+  // level pelajaran inti berikutnya yang belum selesai (atau
+  // level terakhir bila jalur tuntas).
+  const nextCore = CORE_PATH.find((l) => !s.completed[l.id]);
+  const fromProgress = (nextCore?.unit.cefr
+    ?? CORE_PATH[CORE_PATH.length - 1]?.unit.cefr
+    ?? "A1") as CefrLevel;
   const fromPlacement = s.placement?.level ?? "A1";
   return CEFR_ORDER.indexOf(fromPlacement) > CEFR_ORDER.indexOf(fromProgress)
     ? fromPlacement

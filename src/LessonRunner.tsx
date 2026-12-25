@@ -231,6 +231,9 @@ export function LessonRunner({
   // baru di sesi ini; soal berikutnya cukup bar petunjuk satu baris.
   // State ini = petunjuk/detail sedang dibuka pengguna (diketuk).
   const [ajarTerbuka, setAjarTerbuka] = useState(false);
+  // r77: di Latihan/ulangan terjemahan tidak tampil otomatis
+  // (bocor jawaban); di materi baru tetap terbuka sebagai ajaran.
+  const [lihatArti, setLihatArti] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [teksSuara, setTeksSuara] = useState(false);
   const [peringatanTeks, setPeringatanTeks] = useState(false);
@@ -299,6 +302,7 @@ export function LessonRunner({
     setSpeechStarted(false);
     setDibantu(false);
     setAjarTerbuka(false);
+    setLihatArti(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setTeksSuara(false);
     setPeringatanTeks(false);
@@ -340,7 +344,7 @@ export function LessonRunner({
     return (
       <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
         <div className="pt-safe">
-          <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-10 text-center">
+          <div className="mx-auto w-full max-w-xl px-4 pb-32 md:max-w-[680px] lg:max-w-[840px] pt-10 text-center">
             <h2 className="font-display text-2xl font-bold leading-tight">
               {records.length > 0
                 ? "Sesi ini sudah selesai dikerjakan"
@@ -396,18 +400,21 @@ export function LessonRunner({
     // memutar, lalu berbunyi, atau penjelasan gagalnya. Tidak
     // pernah senyap tanpa tanda apa pun di layar.
     setCatatanAudio("Memutar suara… dengarkan baik-baik ya.");
+    // r77 temuan vision r76: Dengarkan "neighbour" senyap, hanya
+    // peringatan. Tanpa onError sendiri, kegagalan suara perangkat
+    // beralih ke suara AI di speech.ts (status berbunyi di bawah
+    // ikut menyala saat suara AI mulai); peringatan hanya bila
+    // suara AI pun tidak tersedia.
     const jalan = speak(
       text,
       rate,
       () => setCatatanAudio(""),
       () => setCatatanAudio("Sedang berbunyi — dengarkan baik-baik ya."),
       1,
-      () => setCatatanAudio(
-        "Suara perangkat tidak berbunyi di browser ini. Periksa volume, lalu ketuk Dengarkan lagi; teks soalnya tetap bisa kamu baca dan soal tetap bisa dikerjakan."),
     );
     if (!jalan) {
       setCatatanAudio(
-        "Browser ini tidak menyediakan suara bacaan. Teks soalnya tetap bisa kamu baca dan soal tetap bisa dikerjakan.");
+        "Suara belum bisa diputar. Teks soalnya tetap bisa kamu baca dan soal tetap bisa dikerjakan.");
     }
   }
 
@@ -522,6 +529,22 @@ export function LessonRunner({
     void Promise.race([tanya, batas]).then((hasil) => {
       setMemeriksaAi(false);
       if (!hasil || hasil.verdict === "tidak_tersedia") {
+        // r77: AI timeout tidak boleh menghukum jawaban yang memuat
+        // semua kata inti kunci (mis. win untuk win a game dulu
+        // ditolak, timeout, lalu diulang). Aplikasi memutuskan
+        // sendiri: inti lengkap = benar, selain itu verdict lokal.
+        const intiKunci = isi(soal.answer);
+        const intiLengkap = intiKunci.length > 0
+          && intiKunci.every((w) => kataJawaban.includes(w)
+            || kataJawaban.some((g) => g.length >= 4 && w.length >= 4
+              && (g.startsWith(w.slice(0, 4)) || w.startsWith(g.slice(0, 4)))));
+        const kataIntiTunggal = kataJawaban.length === 1
+          && intiKunci.includes(kataJawaban[0] as string);
+        if (intiLengkap || kataIntiTunggal) {
+          selesai(true,
+            `Kata intinya tepat. Contoh lengkapnya: “${soal.answer}.”`);
+          return;
+        }
         selesai(false, hasil
           ? hasil.reason_id
           : "AI pemeriksa tidak menjawab dalam 2 detik, jadi jawaban ini diputuskan pemeriksa lokal menurut kunci.");
@@ -842,6 +865,19 @@ export function LessonRunner({
     : kunci === "cara:builder" ? "Petunjuk cara susun"
     : kunci === "cara:reading" ? "Petunjuk bacaan"
     : "Petunjuk soal ini";
+  // Arti tampil otomatis hanya di materi baru / sesudah menjawab;
+  // di Latihan dan ulangan dilipat di balik tombol (r77).
+  const artiTampil = materiBaru || lihatArti || feedback !== null;
+  const tombolArti = (kelas = "") => !artiTampil ? (
+    <button
+      type="button"
+      onClick={() => setLihatArti(true)}
+      aria-label="Lihat artinya"
+      className={`mt-1 font-display text-[13px] font-bold text-[var(--blue-dark)] underline decoration-2 underline-offset-2 ${kelas}`}
+    >
+      Lihat artinya
+    </button>
+  ) : null;
   const buatTombolBantuan = (bukaPetunjuk: boolean) =>
     feedback === null && !dibantu && !ex.tanpaBantuan && !exam ? (
       <button
@@ -941,7 +977,7 @@ export function LessonRunner({
           saat bar umpan balik membesar/mengecil (penyebab lain soal
           baru terlihat mulai dari bawah). */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-        <div className={`mx-auto w-full max-w-xl px-4 py-2 lg:max-w-[720px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
+        <div className={`mx-auto w-full max-w-xl px-4 py-2 md:max-w-[680px] lg:max-w-[840px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
             <div className="flex items-start gap-2.5">
               <NamedAvatar guide={guide} mood="encourage" size={36} />
@@ -1056,22 +1092,25 @@ export function LessonRunner({
               <p className="font-display text-[13px] font-black uppercase tracking-wide text-[var(--warn-text)]">
                 Pelajari dulu · kata baru sesi ini
               </p>
-              <ul className="mt-2 grid gap-1.5">
+              {/* r77: panel ringkas dua kolom — dulu 15 baris penuh
+                  mendorong cerita dan pilihan jauh ke bawah layar.
+                  Seluruh sel adalah tombol Dengarkan kata itu. */}
+              <ul className="mt-2 grid grid-cols-2 gap-1.5">
                 {ex.ajarKata.map((k) => (
-                  <li
-                    key={`${k.en}=${k.id}`}
-                    className="flex min-w-0 items-center gap-2 rounded-xl bg-[var(--surface)] px-2.5 py-1.5"
-                  >
-                    <span className="min-w-0 flex-1 break-words text-[14.5px] font-bold leading-snug">
-                      {k.en} <span className="font-semibold text-[var(--dim)]">= {k.id}</span>
-                    </span>
+                  <li key={`${k.en}=${k.id}`} className="min-w-0">
                     <button
                       type="button"
                       aria-label={`Dengarkan bunyi ${k.en}`}
                       onClick={() => dengarkan(k.en, ex.speakRate ?? 0.88)}
-                      className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--blue)] px-2.5 font-display text-[13px] font-bold text-white"
+                      className="flex min-h-[52px] w-full min-w-0 items-center gap-1.5 rounded-xl bg-[var(--surface)] px-2.5 py-1.5 text-left"
                     >
-                      <Volume2 size={16} aria-hidden="true" /> Dengarkan
+                      <span className="min-w-0 flex-1 break-words text-[13.5px] font-bold leading-tight">
+                        {k.en}{" "}
+                        <span className="font-semibold text-[var(--dim)]">= {k.id}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-0.5 font-display text-[12px] font-bold text-[var(--blue-dark)]">
+                        <Volume2 size={15} aria-hidden="true" /> Dengarkan
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -1132,11 +1171,12 @@ export function LessonRunner({
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-bold leading-snug">{ex.prompt}</p>
-                    {ex.sub && (
+                    {ex.sub && artiTampil && (
                       <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
                         Artinya: {ex.sub}
                       </p>
                     )}
+                    {ex.sub && tombolArti()}
                   </div>
                   {!exam && (
                     <button
@@ -1287,7 +1327,9 @@ export function LessonRunner({
               )}
             </div>
           )}
-          {ex.type === "fill" && ex.sub && <p className="mt-1 font-semibold text-[var(--dim)]">Artinya: {ex.sub}</p>}
+          {ex.type === "fill" && ex.sub && (artiTampil
+            ? <p className="mt-1 font-semibold text-[var(--dim)]">Artinya: {ex.sub}</p>
+            : tombolArti())}
           {ex.type === "reading" && <p className="mt-2.5 font-display text-base font-bold leading-snug">{ex.prompt}</p>}
 
           {/* Pilihan jawaban */}
@@ -1455,7 +1497,8 @@ export function LessonRunner({
               )}
               <SpeechRow guide="you" mood="think" size={40} side="right">
                 <p className="break-words font-display text-xl font-bold leading-snug text-[var(--good-text)]">{ex.prompt}</p>
-                {ex.sub && <p className="mt-1 font-semibold text-[var(--good-text)]">{ex.sub}</p>}
+                {ex.sub && artiTampil && <p className="mt-1 font-semibold text-[var(--good-text)]">{ex.sub}</p>}
+                {ex.sub && tombolArti()}
                 {/* r56: ujian akhir Unit 1 tetap memberi contoh suara
                     sebelum mulai (tanpa teks jadi yang dibaca). */}
                 {((!exam && !ex.recall) || ex.contohSuara) && (
@@ -1629,7 +1672,7 @@ export function LessonRunner({
           diangkat penuh dari bilah bawah Muse, di website normal. */}
       <div className="eq-bottom-pad">
         {feedback === null ? (
-          <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3">
+          <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3 md:max-w-[680px] lg:max-w-[840px]">
             {/* r25: jalan jujur bila belum ingat. Di ujian semua tipe
                 soal boleh dilewati (dulu hanya speaking, sisanya
                 memaksa menebak); di belajar biasa speaking boleh
@@ -1668,12 +1711,12 @@ export function LessonRunner({
             className={`anim-slide-up ${exam || feedback.helped ? "bg-[var(--info-bg)]" : feedback.correct ? "bg-[var(--good-bg)]" : "bg-[var(--warn-bg)]"}`}
             role="status"
           >
-            <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-3">
-              <div className="relative shrink-0 text-center">
+            <div className="mx-auto flex w-full max-w-xl items-start gap-3 px-4 py-3 md:max-w-[680px] lg:max-w-[840px]">
+              <div className="relative w-[58px] shrink-0 text-center">
                 <Mascot size={46} mood={exam || feedback.skipped ? "think" : feedback.correct ? "proud" : "encourage"} />
                 <span className="block text-xs font-black text-[var(--dim)]">Qori</span>
                 <span
-                  className={`absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
+                  className={`absolute -top-1 right-0 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow ${
                     exam || feedback.helped ? "text-[var(--blue-dark)]" : feedback.correct ? "text-[var(--accent-dark)]" : "text-[var(--warn-text)]"
                   }`}
                   aria-hidden="true"
@@ -1719,7 +1762,7 @@ export function LessonRunner({
                 )}
               </div>
             </div>
-            <div className="mx-auto w-full max-w-xl px-4 pb-3">
+            <div className="mx-auto w-full max-w-xl px-4 pb-3 md:max-w-[680px] lg:max-w-[840px]">
               <button
                 type="button"
                 data-sound={index >= queue.length - 1 ? "none" : "primary"}

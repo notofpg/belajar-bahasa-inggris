@@ -496,7 +496,7 @@ export function SpeakingStudio({
       <div className="mt-2">
         <SpeechRow guide="qori" mood="encourage" size={48}>
           <p className="font-semibold leading-snug">
-            Berani bicara saja, aku yang mengoreksi dengan ramah. Tingkatmu {level}.
+            Berani bicara saja, aku yang mengoreksi dengan ramah. Tingkat bicaramu mengikuti jalur kursus: {level}.
           </p>
         </SpeechRow>
       </div>

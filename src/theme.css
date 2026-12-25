@@ -121,7 +121,8 @@ html { background-color: var(--bg); }
 
 body {
   overflow-x: clip;
-  /* r50: halaman pas lebar HP — tidak bisa di-zoom/digeser menyamping. */
+  /* r50: halaman pas lebar HP — tidak bisa di-zoom/digeser menyamping
+     seperti keluhan pengguna di Peta Kursus. */
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   font-family: var(--font-body);
@@ -442,4 +443,17 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .eq-home-cta { height: 46px; margin-top: 5px; }
   .eq-home-streak { padding-top: 4px; padding-bottom: 4px; }
   .eq-home-tile { height: 44px; min-height: 44px; }
+}
+
+/* r77 aksesibilitas gerak: hormati prefers-reduced-motion di semua
+   animasi/transisi dekoratif; spinner pemuat tetap berputar pelan
+   sebagai penanda status, teks tidak bergerak. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
 }

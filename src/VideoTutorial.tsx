@@ -178,7 +178,7 @@ function KartuVideo({
   // Diputar di tempat: autoplay supaya satu ketukan langsung jalan,
   // playsinline supaya tidak dilempar ke aplikasi/layar lain di HP,
   // subtitle dinyalakan untuk video bahasa Inggris.
-  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1" : ""}`;
+  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1&cc_lang_pref=id" : ""}`;
   return (
     <article ref={kartuRef} className="eq-card overflow-hidden">
       <div className="relative w-full" style={{ aspectRatio: "16/9", background: "#1d2b16" }}>

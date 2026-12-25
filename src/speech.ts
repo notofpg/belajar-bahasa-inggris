@@ -371,6 +371,93 @@ export function tampilCatatanSuaraGagal(
 }
 
 /**
+ * r77 temuan vision r76: Dengarkan "neighbour" masih senyap, hanya
+ * peringatan. Peringatan saja tidak mengajar bunyi kata, jadi
+ * kegagalan suara perangkat sekarang beralih sungguhan ke suara
+ * AI (server aiVoice, cache per teks) untuk semua pemanggil tanpa
+ * onError sendiri — Bank Kata, Verb, studio, tutor, dan panel
+ * ajar. Peringatan hanya tampil bila suara AI pun tidak tersedia.
+ */
+const aiCadanganCache = new Map<string, { audio: string; rate: number }>();
+
+function tampilCatatanSuaraMenyiapkan(): void {
+  try {
+    document.getElementById("eq-catatan-suara")?.remove();
+    const kotak = document.createElement("div");
+    kotak.id = "eq-catatan-suara";
+    kotak.setAttribute("role", "status");
+    kotak.style.cssText = [
+      "position:fixed", "left:12px", "right:12px",
+      "bottom:calc(96px + var(--eq-bottom-clearance, 0px))",
+      "z-index:90", "max-width:560px", "margin:0 auto",
+      "background:var(--info-bg,#ddf4ff)", "color:var(--info-text,#0b4a6b)",
+      "border:2px solid var(--blue,#1cb0f6)", "border-radius:16px",
+      "padding:10px 12px", "font:700 14px/1.45 Nunito,system-ui,sans-serif",
+      "box-shadow:0 6px 20px rgba(0,0,0,.18)",
+    ].join(";");
+    kotak.textContent = "Suara perangkat diam, menyiapkan suara AI…";
+    document.body.appendChild(kotak);
+    if (catatanSuaraTimer) clearTimeout(catatanSuaraTimer);
+    catatanSuaraTimer = setTimeout(() => kotak.remove(), 12000);
+  } catch { /* abaikan */ }
+}
+
+async function cobaSuaraAiCadangan(
+  text: string, rate: number, token: number,
+  onStart?: () => void, onEnd?: () => void,
+): Promise<boolean> {
+  try {
+    tampilCatatanSuaraMenyiapkan();
+    const aiText = aiVoiceText([{ text, lang: "en" }]).slice(0, 1200);
+    let cached = aiCadanganCache.get(aiText);
+    if (!cached) {
+      const { api } = await import("./api");
+      const result = await Promise.race([
+        api.aiVoice({ text: aiText, lang: "en" }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("suara-ai-lama")), 9000)),
+      ]);
+      if (!result.audio_base64) return false;
+      cached = { audio: result.audio_base64, rate: result.sample_rate };
+      aiCadanganCache.set(aiText, cached);
+    }
+    if (token !== speechToken) return true; // digantikan ketukan lain
+    const binary = atob(cached.audio);
+    const samples = Math.floor(binary.length / 2);
+    if (samples < cached.rate / 4) return false;
+    const ctx = new AudioContext();
+    const buffer = ctx.createBuffer(1, samples, cached.rate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < samples; i += 1) {
+      const lo = binary.charCodeAt(i * 2);
+      const hi = binary.charCodeAt(i * 2 + 1);
+      channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = Math.max(0.62, Math.min(1.05, rate / 0.88));
+    src.connect(ctx.destination);
+    await ctx.resume();
+    if (ctx.state !== "running" || token !== speechToken) {
+      void ctx.close().catch(() => undefined);
+      return token !== speechToken;
+    }
+    document.getElementById("eq-catatan-suara")?.remove();
+    notifySpeechStarted(text, rate);
+    onStart?.();
+    src.onended = () => {
+      notifySpeechEnded();
+      void ctx.close().catch(() => undefined);
+      onEnd?.();
+    };
+    src.start();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Ucapkan teks Inggris dengan suara perangkat (r60 A1).
  *
  * Di HP pengguna suara pilihan terbaik pernah diam saja: tidak ada
@@ -398,9 +485,17 @@ export function speak(
   try {
     const synth = window.speechSynthesis;
     if (!synth) {
-      // r76: tanpa suara perangkat pun tidak senyap tanpa sebab.
-      if (!onError && text.trim()) tampilCatatanSuaraGagal(text, rate, pitch);
-      return false;
+      if (onError || !text.trim()) return false;
+      // r77: tanpa suara perangkat langsung suara AI, bukan
+      // peringatan saja.
+      void cobaSuaraAiCadangan(text, rate, token, onStart, onEnd)
+        .then((bunyi) => {
+          if (!bunyi && token === speechToken) {
+            tampilCatatanSuaraGagal(text, rate, pitch);
+            onEnd?.();
+          }
+        });
+      return true;
     }
     const chunks = chunkForSpeech(text, 140);
     if (chunks.length === 0) return false;
@@ -425,10 +520,15 @@ export function speak(
       notifySpeechEnded();
       if (onError) onError();
       else {
-        // r76: pemanggil tanpa onError tetap dapat penjelasan
-        // terlihat + alternatif, bukan tombol senyap.
-        tampilCatatanSuaraGagal(text, rate, pitch);
-        onEnd?.();
+        // r77: suara perangkat diam -> suara AI sungguhan dulu;
+        // peringatan hanya bila AI pun tidak tersedia.
+        void cobaSuaraAiCadangan(text, rate, token, onStart, onEnd)
+          .then((bunyi) => {
+            if (!bunyi && token === speechToken) {
+              tampilCatatanSuaraGagal(text, rate, pitch);
+              onEnd?.();
+            }
+          });
       }
     };
     const fallbackVoice = (): SpeechSynthesisVoice | null => {

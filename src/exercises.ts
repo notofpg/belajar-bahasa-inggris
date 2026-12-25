@@ -373,6 +373,9 @@ const KATA_FUNGSI_DIAJARKAN = [
   "on", "at", "to", "from", "of", "and", "or", "this", "these",
   // r76: ya/tidak/oke diajarkan sejak sapaan pertama.
   "yes", "no", "okay", "please", "thank", "thanks", "hello", "hi",
+  // r77: kata penghubung dasar diajarkan di pelajaran inti awal;
+  // tanpa ini panel ajar cerita mengulang but/so sebagai kata baru.
+  "but", "so", "because", "if", "when", "before", "after",
 ];
 const KATA_INDONESIA = new Set([
   "saya", "kamu", "dia", "kami", "kita", "mereka", "ini", "itu",
@@ -2021,6 +2024,13 @@ export function kataFrekuensiExercises(
     artiKata.set(kata, arti);
   }
   const targetSet = new Set(words.map((w) => w.en.toLowerCase()));
+  // r77 temuan vision r76: panel ajar A2-8 berisi 15 baris karena
+  // subkata frasa target ikut tampil sendiri (proud di samping
+  // feel proud, recover + quickly di samping recover quickly,
+  // win, interview). Kata yang sudah hidup di dalam frasa target
+  // tidak diulang sebagai baris terpisah di panel/gloss/judul.
+  const targetTokens = new Set(
+    words.flatMap((w) => tokenInggris(w.en)));
   // r76: kata lain cerita sebagai pasangan terstruktur (untuk panel
   // ajar terbuka). Yang sudah diajarkan pelajaran inti sebelum
   // titik ini tidak diulang di panel, jadi kata yang benar-benar
@@ -2031,24 +2041,12 @@ export function kataFrekuensiExercises(
     ? taughtTokensUpToCore(atCoreAwal) : new Set<string>();
   const kataLainPasangan = [...new Set(
     cerita.sentences.flatMap(([en]) => tokenInggris(en)),
-  )].filter((t) => !targetSet.has(t) && artiKata.has(t)
+  )].filter((t) => !targetSet.has(t) && !targetTokens.has(t)
+    && artiKata.has(t)
     && !sudahDiajarkan.has(t)
     && !KATA_FUNGSI_DIAJARKAN.includes(t) && !NAMA_DIAJARKAN.includes(t))
-    .slice(0, 14)
+    .slice(0, 6)
     .map((t) => ({ en: t, id: artiKata.get(t) as string }));
-  // Gloss lengkap di teks ajar tetap memuat kata lain cerita
-  // (termasuk yang sudah diajarkan, sebagai pengingat arti banyak
-  // makna); panel terbuka di atas hanya yang benar-benar baru.
-  const kataLain = [...new Set(
-    cerita.sentences.flatMap(([en]) => tokenInggris(en)),
-  )].filter((t) => !targetSet.has(t) && artiKata.has(t)
-    && !KATA_FUNGSI_DIAJARKAN.includes(t) && !NAMA_DIAJARKAN.includes(t))
-    .slice(0, 14)
-    .map((t) => `${t} = ${artiKata.get(t)}`)
-    .join(" · ");
-  const glossLengkap = kataLain
-    ? `${gloss}. Kata lain di cerita ini: ${kataLain}`
-    : gloss;
   // r60 A2 + r68: pengecoh cerita di semua tahap hanya memakai kata
   // yang sudah diajarkan sebelum checkpoint ini atau yang muncul di
   // cerita yang baru dibaca di awal sesi yang sama.
@@ -2062,26 +2060,13 @@ export function kataFrekuensiExercises(
     tambahKataDiajarkan(taughtCerita, cerita.conversation.answer);
     tambahKataDiajarkan(taughtCerita, cerita.question);
   }
-  const opsiCerita = (options: readonly string[], answer: string): string[] => {
-    if (taughtCerita.size === 0) return shuffle([...options], rand);
-    const kept = options.filter((option) => option === answer
-      || unknownEnglishTokens(option, taughtCerita, [answer]).length === 0);
-    if (!kept.includes(answer)) kept.unshift(answer);
-    const fallback = atCore > 0
-      ? unitSentences(CORE_PATH[atCore - 1] as FlatLesson).map((x) => x.en)
-      : ["I am fine today.", "I am happy today."];
-    const kunciOpsi = (teks: string) =>
-      teks.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
-    for (const candidate of shuffle(fallback, rand)) {
-      if (kept.length >= 3) break;
-      if (candidate !== answer && !kept.includes(candidate)
-        && !kept.some((k) => kunciOpsi(k) === kunciOpsi(candidate))
-        && unknownEnglishTokens(candidate, taughtCerita, [answer]).length === 0) {
-        kept.push(candidate);
-      }
-    }
-    return shuffle(kept, rand);
-  };
+  // r77 temuan vision r76: pengecoh bacaan salah kategori di
+  // 87 dari 320 cerita. Akarnya filter kata-Inggris-belum-
+  // diajarkan ikut membuang pilihan bacaan berbahasa Indonesia
+  // lalu menggantinya kalimat Inggris pelajaran lain, jadi kunci
+  // ketebak dari bahasanya saja. Pertanyaan bacaan cerita selalu
+  // Indonesia dan pilihannya ditulis sekategori sebahasa, jadi
+  // pilihan authored dipertahankan utuh (hanya urutannya diacak).
   const pairWords = (i: number): BankWord[] =>
     words.filter((w) => textContainsWord(cerita.sentences[i]?.[0] ?? "", w.en));
   const firstWord = (i: number): BankWord =>
@@ -2093,7 +2078,10 @@ export function kataFrekuensiExercises(
     // r68 ajar dulu judul dan kata: judul Inggris tidak lagi tampil
     // tanpa arti, dan instruksi menyebut urutan kerjanya jelas.
     instruction: `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}" (${cerita.titleId})`,
-    ajar: `Judulnya "${cerita.title}" artinya "${cerita.titleId}". Delapan kata baru hidup di dalam cerita ini, bukan daftar hafalan: ${glossLengkap}. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
+    // r77: arti kata tampil SATU kali di panel "Pelajari dulu"
+    // terbuka di layar ini; teks ajar tidak mengulang daftar yang
+    // sama (dulu 15 baris panel + daftar gloss yang sama persis).
+    ajar: `Judulnya "${cerita.title}" artinya "${cerita.titleId}". Kata barunya ada di panel "Pelajari dulu" di layar ini, lalu hidup di dalam ceritanya. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
     // r76 ajar dulu sungguhan: kedelapan kata baru + kata lain
     // cerita + kata judul tampil terbuka di layar ini juga,
     // sebelum pertanyaan pertama dijawab — bukan di balik ketukan.
@@ -2101,14 +2089,14 @@ export function kataFrekuensiExercises(
       ...words.map((w) => ({ en: w.en, id: w.id })),
       ...kataLainPasangan,
       ...tokenInggris(cerita.title)
-        .filter((t) => !targetSet.has(t)
+        .filter((t) => !targetSet.has(t) && !targetTokens.has(t)
           && !kataLainPasangan.some((k) => k.en === t) && artiKata.has(t))
         .map((t) => ({ en: t, id: artiKata.get(t) as string })),
     ],
     prompt: cerita.question,
     sub: cerita.sentences.map(([en]) => en).join(" "),
     answer: cerita.answer,
-    options: opsiCerita(cerita.options, cerita.answer),
+    options: shuffle([...cerita.options], rand),
     speakText: cerita.sentences.map(([en]) => en).join(" "),
     speakRate: rate,
     explain: `${cerita.why} Kata barunya: ${gloss}.`,
@@ -3769,8 +3757,10 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
         return {
           ...base, type: "typing" as const, tag: "vocab-write",
           instruction: "Ulangan: tulis kata yang hilang di kalimat ini",
-          ajar: `Kata yang hilang artinya "${m.id}"${asal}, muncul lagi supaya ingatanmu makin kuat. ${petunjukKata(m.en)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
-          prompt: `${blankWordInSentence(ctx.example, m.en)} (${ctx.exampleId})`,
+          // r77: terjemahan kalimat tidak bocor di prompt ulangan;
+          // artinya ada di petunjuk terlipat bila benar-benar lupa.
+          ajar: `Kata yang hilang artinya "${m.id}"${asal}. Arti kalimatnya: "${ctx.exampleId}". ${petunjukKata(m.en)} Kalau benar-benar lupa, pakai tombol Bantuan — nanti dijadwalkan lagi, bukan dihukum.`,
+          prompt: blankWordInSentence(ctx.example, m.en),
           answer: wordFormInSentence(ctx.example, m.en),
           speakText: ctx.example, speakRate: rate,
           explain: `"${m.en}" artinya "${m.id}". Kalimat lengkap: "${ctx.example}" (${ctx.exampleId})`,
@@ -4108,8 +4098,19 @@ export function normalizeAnswer(s: string): string {
     .trim();
   // Kontraksi dan bentuk penuh sama-sama benar: "I'm" = "I am",
   // "don't" = "do not". Dulu jawaban benar seperti itu ditolak.
+  const ejaanAs: Record<string, string> = {
+    neighbor: "neighbour", neighbors: "neighbours",
+    favorite: "favourite", favorites: "favourites",
+    color: "colour", colors: "colours",
+    center: "centre", centers: "centres",
+    realize: "realise", realized: "realised",
+    organize: "organise", organized: "organised",
+    traveled: "travelled", traveling: "travelling",
+    theater: "theatre", program: "programme",
+  };
   const expanded = cleaned
     .split(" ")
+    .map((w) => ejaanAs[w] ?? w)
     // r71: kontraksi tanpa apostrof yang diketik apa adanya
     // (theyre, dont, cant, im) adalah kata yang sama, bukan salah.
     .map((w) => CONTRACTIONS[w]
@@ -4226,6 +4227,9 @@ const SINONIM_KATA: string[][] = [
   // r73: meminjamkan = loan (verb), sekelas tense-nya.
   ["lend", "loan"], ["lent", "loaned"], ["lends", "loans"],
   ["lending", "loaning"],
+  // r77: varian wajar yang dulu ditolak lalu menunggu AI timeout.
+  ["quickly", "fast"], ["game", "match"], ["games", "matches"],
+  ["proud", "pleased"], ["medicine", "medication"],
 ];
 
 /**
@@ -4617,6 +4621,14 @@ function varianJawabanWajarHitung(
       // panjang tidak boleh meledak tanpa henti.
       if (hasil.size >= 9000) return;
       const n = normalizeAnswer(s);
+      if (/\b(am|is|are|was|were) [a-z]+ing\b/.test(awal)
+        && /\b(am|is|are|was|were) (wait|watch|see|start|begin|leave|go|come|eat|drink|read|write|play|work|study|learn|sleep|run|walk|talk|speak|listen)\b/.test(n)) {
+        return;
+      }
+      if (/^(he|she|it) [a-z]+s\b/.test(awal)
+        && /^(he|she|it) (leaf|watch|see|wait|start|begin|leave|go|come|eat|drink|read|write|play|work|study|learn|sleep|run|walk|talk|speak|listen)\b/.test(n)) {
+        return;
+      }
       if (n && !hasil.has(n)) {
         hasil.add(n); berikut.push(n);
         if (n === cari) ketemu = true;
@@ -4625,6 +4637,43 @@ function varianJawabanWajarHitung(
     for (const kalimat of frontier) {
       if (ketemu) break;
       const kata = kalimat.split(" ").filter(Boolean);
+      // r77 varian wajar frasa pendek yang dulu menunggu AI:
+      // artikel a/an/the bertukar atau hilang (win the game,
+      // take the medicine), to di depan frasa kerja (to win),
+      // keterangan -ly di depan kata kerja (quickly recover),
+      // so/very di depan kata sifat (feel so proud).
+      if (kata.length <= 6) {
+        kata.forEach((w, i) => {
+          if (["a", "an", "the"].includes(w)) {
+            for (const art of ["a", "an", "the"]) {
+              if (art !== w) {
+                const salin = [...kata]; salin[i] = art;
+                tambah(salin.join(" "));
+              }
+            }
+            tambah(kata.filter((_, j) => j !== i).join(" "));
+          } else if (i > 0) {
+            const salin = [...kata]; salin.splice(i, 0, "the");
+            tambah(salin.join(" "));
+          }
+        });
+        if (kata[0] !== "to") tambah(`to ${kalimat}`);
+        if (kata[0] === "to") tambah(kata.slice(1).join(" "));
+        kata.forEach((w, i) => {
+          if (/ly$/.test(w) && i > 0) {
+            const salin = kata.filter((_, j) => j !== i);
+            tambah([w, ...salin].join(" "));
+            tambah([...salin, w].join(" "));
+          }
+        });
+        if (kata.length >= 2) {
+          for (const penguat of ["so", "very", "really"]) {
+            const salin = [...kata];
+            salin.splice(kata.length - 1, 0, penguat);
+            tambah(salin.join(" "));
+          }
+        }
+      }
       // Keterangan waktu boleh di awal atau akhir kalimat.
       for (const waktu of ["today", "tomorrow", "yesterday"]) {
         if (kata[0] === waktu && kata.length > 2) {
@@ -5101,7 +5150,11 @@ function varianJawabanWajarHitung(
       // Cuaca: the weather intinya weather; tanya cuaca boleh
       // dijawab intinya saja pada soal pendek.
       tambah(kalimat.replace(/\bthe weather\b/g, "weather"));
-      if (/cuaca|weather/.test(prompt) && kata.length <= 5) {
+      // r77: hanya bila kunci memang tentang cuaca; kata weather
+      // yang kebetulan ada di kalimat soal isian lain (wawancara
+      // kerja) bukan jawaban yang benar.
+      if (/cuaca|weather/.test(prompt) && kata.length <= 5
+        && /\bweather\b/.test(awal)) {
         tambah("weather");
       }
       // Matahari lagi: sunshine/sunlight/sunny day intinya sun.
@@ -5578,18 +5631,25 @@ export function typingAnswerVerdict(ex: Exercise, given: string): TypingVerdict 
       alternative: false, example,
     };
   }
-  const targets = [ex.answer, ...(ex.answerAlternatives ?? [])];
+  const kunciInti = [ex.answer, ...(ex.answerAlternatives ?? [])];
+  const targets = [...kunciInti];
   const penuh = ex.speakText ?? "";
-  if (penuh.trim().split(/\s+/).length > ex.answer.trim().split(/\s+/).length) {
+  const soalIsian = /_{2,}/.test(ex.prompt);
+  if (!soalIsian
+    && penuh.trim().split(/\s+/).length > ex.answer.trim().split(/\s+/).length) {
     targets.push(penuh);
   }
   const g = normalizeAnswer(given);
   // Cocok persis dengan salah satu kunci/alternatif: langsung
   // benar tanpa membangkitkan ribuan varian (soal kabar punya
   // 64 alternatif; di HP kelas bawah ini bedanya terasa).
-  const persis = targets.some((t) => normalizeAnswer(t) === g);
+  const persis = targets.some((t) => normalizeAnswer(t) === g)
+    || (soalIsian && penuh !== "" && normalizeAnswer(penuh) === g);
   // r73: inti sasaran dinilai langsung (lihat intiSasaranMatches).
-  if (!persis && targets.some((t) => intiSasaranMatches(ex, t, g))) {
+  // r77: inti sasaran hanya dari kunci itu sendiri. Dulu kalimat
+  // penuh speakText ikut, jadi kata lain di kalimat soal isian
+  // (weather/can/son) ikut diterima sebagai jawaban kata hilang.
+  if (!persis && kunciInti.some((t) => intiSasaranMatches(ex, t, g))) {
     return {
       correct: true, alternative: true, example,
       note: `“${given.trim()}” adalah kata intinya. Kalimat lengkapnya: “${example}.”`,

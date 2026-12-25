@@ -147,7 +147,7 @@ warm|hangat|The soup is warm.|Supnya hangat.
 cool|sejuk / keren|The evening air is cool.|Udara sore sejuk.
 easy|mudah|This lesson is easy.|Pelajaran ini mudah.
 difficult|sulit|English is not difficult with practice.|Bahasa Inggris tidak sulit dengan latihan.
-hard|keras / sulit|This stone is hard.|Batu ini keras.
+hard|keras / sulit / giat|This stone is hard.|Batu ini keras.
 soft|lembut / empuk|The pillow is soft.|Bantalnya empuk.
 fast|cepat|The bus is fast.|Busnya cepat.
 slow|lambat / pelan|Speak slow, please.|Bicaralah pelan, ya.
@@ -166,7 +166,7 @@ different|berbeda|We are different but friendly.|Kita berbeda tapi ramah.
 same|sama|We have the same book.|Kita punya buku yang sama.
 other|lain / yang lain|The other road is shorter.|Jalan yang lain lebih pendek.
 another|satu lagi / yang lain|Can I have another cup?|Boleh saya minta secangkir lagi?
-last|terakhir / lalu|Last night I studied English.|Tadi malam saya belajar bahasa Inggris.
+last|terakhir / lalu / bertahan|Last night I studied English.|Tadi malam saya belajar bahasa Inggris.
 next|berikutnya / selanjutnya|The next lesson is tomorrow.|Pelajaran berikutnya besok.
 still|masih|She is still sleeping.|Dia masih tidur.
 too|juga / terlalu|Me too, I like tea.|Saya juga suka teh.
@@ -372,7 +372,7 @@ stand|berdiri|Stand near the teacher.|Berdirilah dekat guru.|stood|stood
 sit|duduk|Sit on this chair, please.|Duduklah di kursi ini, ya.|sat|sat
 lie|berbaring|Lie down and rest a little.|Berbaringlah dan istirahat sebentar.|lay|lain
 open|membuka|Open the window for fresh air.|Buka jendelanya untuk udara segar.|opened|opened
-close|menutup|Close the book after reading.|Tutup bukunya setelah membaca.|closed|closed
+close|menutup / dekat|Close the book after reading.|Tutup bukunya setelah membaca.|closed|closed
 push|mendorong|Push the door slowly.|Dorong pintunya pelan-pelan.|pushed|pushed
 bring|membawa (ke sini)|Bring your book tomorrow.|Bawa bukumu besok.|brought|brought
 take|mengambil / membawa|Take one apple from the basket.|Ambil satu apel dari keranjang.|took|taken

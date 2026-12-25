@@ -285,7 +285,7 @@ export function ListeningStudio({
     return (
       <div ref={scrollRef} className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
         <div className="pt-safe">
-          <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
+          <div className="mx-auto w-full max-w-xl px-4 pb-32 md:max-w-[680px] lg:max-w-[840px] pt-3">
             <button
               type="button"
               onClick={onClose}
@@ -474,7 +474,7 @@ export function ListeningStudio({
   return (
     <div ref={scrollRef} className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
       <div className="pt-safe">
-        <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
+        <div className="mx-auto w-full max-w-xl px-4 pb-32 md:max-w-[680px] lg:max-w-[840px] pt-3">
           <div className="flex items-center gap-2">
             <button
               type="button"

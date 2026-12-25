@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.25-r76";
+export const APP_VERSION = "2026.12.26-r77";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -71,7 +71,7 @@ export type GameState = {
   music: boolean;
   /** Volume musik latar 0-100 (kecil secara bawaan). */
   musicVolume: number;
-  /** Kostum Qori yang dipakai (diganti dengan koin ∞, tersimpan). */
+  /** Kostum Qori yang dipakai (gratis, tersimpan). */
   costume: string;
   /**
    * Karakter Kamu pilihan pemain: "cowok" atau "cewek". Dipilih di
@@ -234,15 +234,38 @@ export const EXAM_PASS_SCORE = 70;
 export const MAX_HEARTS = 5;
 export const HEART_REGEN_MS = 30 * 60 * 1000;
 
+/**
+ * r77 temuan vision r76: XP dan menit "hari ini" tidak reset di
+ * tengah malam waktu pengguna. Akarnya tanggal harian mengikuti
+ * zona browser yang membuka aplikasi (browser audit UTC masih
+ * kemarin saat di Indonesia sudah lewat tengah malam WIB), jadi
+ * resetnya baru terjadi jam 07.00 WIB. Hari belajar sekarang
+ * selalu hari Asia/Jakarta (WIB): tengah malam WIB adalah
+ * pergantian hari di semua browser, dan labelnya ditulis jujur
+ * "hari ini (WIB)" di layar.
+ */
+const jakartaDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 export function todayKey(d = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  // en-CA memberi YYYY-MM-DD persis.
+  return jakartaDay.format(d);
+}
+
+/** Kunci tanggal digeser n hari (aritmetika kalender, bebas zona). */
+export function shiftDayKey(key: string, days: number): string {
+  const [y = 1970, m = 1, d = 1] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${mm}-${dd}`;
 }
 
 export function weekKey(d = new Date()): string {
-  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const [y = 1970, m = 1, day = 1] = todayKey(d).split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, day));
   const dayNum = (date.getUTCDay() + 6) % 7;
   date.setUTCDate(date.getUTCDate() - dayNum + 3);
   const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
@@ -719,13 +742,13 @@ export function normalizeState(raw: unknown): GameState {
 }
 
 /** Terapkan regenerasi hearts, reset harian/mingguan, dan streak freeze. */
-export function refreshDaily(s: GameState): GameState {
+export function refreshDaily(s: GameState, now = new Date()): GameState {
   const next = { ...s };
-  const today = todayKey();
+  const today = todayKey(now);
   if (next.today.date !== today) {
     next.today = { date: today, xp: 0, lessons: 0, correct: 0, claimed: [], tutorXp: 0, speaking: 0, seconds: 0 };
   }
-  const wk = weekKey();
+  const wk = weekKey(now);
   if (next.week.key !== wk) next.week = { key: wk, xp: 0 };
 
   // Streak: setiap hari yang terlewat memakai 1 freeze bila tersedia.
@@ -738,27 +761,25 @@ export function refreshDaily(s: GameState): GameState {
     const missed = diffDays - 1;
     if (missed > 0 && next.freeze >= missed) {
       next.freeze -= missed;
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      next.lastStudy = todayKey(yesterday);
+      next.lastStudy = shiftDayKey(today, -1);
     } else if (missed > 0) {
       next.streak = 0;
     }
   }
 
   // Hearts unlimited: selalu penuh, tidak ada regenerasi/pembatas.
+  // heartsAt tidak digeser bila sudah penuh, supaya pemeriksaan
+  // berkala tengah malam tidak memicu render/simpan tanpa perubahan.
   next.hearts = MAX_HEARTS;
-  next.heartsAt = Date.now();
+  if (s.hearts !== MAX_HEARTS) next.heartsAt = now.getTime();
   return next;
 }
 
 /** Catat aktivitas belajar hari ini untuk streak. */
-export function markStudied(s: GameState): GameState {
-  const today = todayKey();
+export function markStudied(s: GameState, now = new Date()): GameState {
+  const today = todayKey(now);
   if (s.lastStudy === today) return s;
-  const y = new Date();
-  y.setDate(y.getDate() - 1);
-  const yesterday = todayKey(y);
+  const yesterday = shiftDayKey(today, -1);
   const streak = s.lastStudy === yesterday ? s.streak + 1 : 1;
   return { ...s, lastStudy: today, streak };
 }
@@ -1577,7 +1598,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "correct-100", title: "Penjawab Ulung", desc: "100 jawaban benar", icon: "target", test: (s) => s.totalCorrect >= 100 },
   { id: "tutor-1", title: "Teman Ngobrol", desc: "Ngobrol pertama dengan AI Tutor", icon: "chat", test: (s) => s.tutorChats >= 1 },
   { id: "tutor-10", title: "Sahabat Qori", desc: "10 kali ngobrol dengan AI Tutor", icon: "heart", test: (s) => s.tutorChats >= 10 },
-  { id: "shop-1", title: "Pembeli Pertama", desc: "Beli item pertama di toko", icon: "shop", test: (s) => s.shopBuys >= 1 },
+  { id: "shop-1", title: "Bantuan Pertama", desc: "Ambil bantuan belajar pertama dari Bu Sari", icon: "shop", test: (s) => s.shopBuys >= 1 },
   { id: "placement-1", title: "Tahu Titik Awal", desc: "Selesaikan tes penempatan level", icon: "compass", test: (s) => s.placement !== null },
   { id: "speaking-20", title: "Berani Bicara", desc: "20 jawaban speaking benar", icon: "chat", test: (s) => (s.weakness.speaking?.right ?? 0) >= 20 },
   { id: "mastered-10", title: "Benar-Benar Paham", desc: "10 pelajaran dikuasai (skor terbaik 80%+)", icon: "award", test: (s) => Object.values(s.completed).filter((c) => c.best >= 80).length >= 10 },
@@ -1590,8 +1611,8 @@ export function checkAchievements(s: GameState): Achievement[] {
   return ACHIEVEMENTS.filter((a) => !s.achievements.includes(a.id) && a.test(s));
 }
 
-/** Item toko. Koin unlimited (∞): item diambil tanpa mengurangi koin,
- * supaya belajar sambil main tidak pernah terhalang koin habis. */
+/** Bantuan belajar Bu Sari: gratis tanpa mata uang, supaya
+ * belajar sambil main tidak pernah terhalang. */
 export const SHOP = [
   { id: "freeze", title: "Streak Freeze", desc: "Lindungi streak-mu 1 hari bila kamu lupa belajar.", icon: "snow" },
   { id: "boost", title: "Boost XP 2x", desc: "XP pelajaran berikutnya menjadi dua kali lipat.", icon: "zap" },
@@ -1724,6 +1745,26 @@ export function nextReviewDue(s: GameState, now = Date.now()): number | null {
  * berkali-kali di sesi yang sama tidak mempercepat jadwal.
  * Salah: kembali ke kotak 0 (di review diberi jeda 1 jam anti-farming).
  */
+/**
+ * r77: aliran masuk antrean dibatasi. Sesi panjang dulu memasukkan
+ * ratusan materi baru yang jatuh tempo berdekatan, jadi antrean
+ * melonjak tanpa sebab. Materi baru benar/diajarkan maksimal 24
+ * yang jatuh tempo pada hari WIB yang sama; selebihnya digeser
+ * hari berikutnya, urutan materinya tidak hilang.
+ */
+export function batasiAliranAntrean(
+  srs: SrsItem[], due: number, maksPerHari = 24,
+): number {
+  let hasil = due;
+  for (let geser = 0; geser < 21; geser += 1) {
+    const hari = todayKey(new Date(hasil));
+    const sama = srs.filter((m) => todayKey(new Date(m.due)) === hari).length;
+    if (sama < maksPerHari) return hasil;
+    hasil += 24 * 3600000;
+  }
+  return hasil;
+}
+
 export function recordSrsAnswer(
   srs: SrsItem[],
   item: { en: string; id: string; type: string; lessonId?: string },
@@ -1744,7 +1785,7 @@ export function recordSrsAnswer(
     const fresh: SrsItem = {
       key, en: item.en, id: item.id, type: item.type,
       lessonId: item.lessonId ?? "", box: 0,
-      due: correct ? srsDueAt(now, 0, item.en, item.id) : now,
+      due: correct ? batasiAliranAntrean(srs, srsDueAt(now, 0, item.en, item.id)) : now,
       seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
       lastAt: now, lastCorrect: correct,
     };
@@ -1797,7 +1838,7 @@ export function scheduleTaughtSrs(
     // pertama yang sama), bukan sekarang — antrean review tidak
     // melonjak belasan butir tanpa alasan sesudah satu sesi kata.
     lessonId: item.lessonId ?? "", box: 0,
-    due: srsDueAt(now, 0, item.en, item.id),
+    due: batasiAliranAntrean(srs, srsDueAt(now, 0, item.en, item.id)),
     seen: 0, correct: 0, wrong: 0, lastAt: now, lastCorrect: false,
   }].slice(-800);
 }

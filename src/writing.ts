@@ -4,7 +4,7 @@
 // yang sudah ditentukan (writingSet -> typingExercise). Tidak ada
 // tugas menyusun kalimat/paragraf/pesan/email/cerita/pendapat/esai
 // sendiri, tidak ada contoh+rumus, umpan balik, atau revisi.
-// Sekarang 30 tugas orisinal (6 per level), target kata dan kalimat
+// Sekarang 31 tugas orisinal (6 per level A1–B2, 7 C1), target kata dan kalimat
 // naik bertahap, contoh dan rumus diajarkan dulu, bantuan kata hanya
 // dibuka bila dibutuhkan, lalu pengguna menulis sendiri, menerima
 // umpan balik aturan yang transparan (+ AI Qori bila diminta),

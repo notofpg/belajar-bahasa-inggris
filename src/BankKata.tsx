@@ -68,12 +68,12 @@ export function WordBank({
 
           <h2 className="mt-1 font-display text-[28px] font-bold leading-tight">Bank Kata</h2>
           <p className="font-semibold text-[var(--dim)]">
-            {BANK_TOTAL} kata &amp; frasa · 12 tema + Kata Paling Sering · fondasi A1–A2 menuju B1, B2/C1 pengenalan
+            Kamus rujukan {BANK_TOTAL} entri kata &amp; frasa · 12 tema + Kata Paling Sering · bukan target jalur kursus
           </p>
           <div className="mt-3">
             <SpeechRow guide="qori" mood="encourage" size={48}>
               <p className="font-semibold leading-snug">
-                Ini kamus untuk mencari kata. Belajar utamanya tetap lewat
+                Ini kamus rujukan untuk mencari kata, bukan angka kemajuanmu. Belajar utamanya tetap lewat
                 tombol Lanjut di Beranda, kata diajarkan di dalam cerita.
                 Di sini ketuk kata, dengarkan kalimatnya, lalu pakai kata
                 itu di kalimat contohnya.
