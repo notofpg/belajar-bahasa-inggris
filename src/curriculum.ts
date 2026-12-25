@@ -462,6 +462,10 @@ UNITS.push(
           ["Can I try it on", "Boleh saya mencobanya"],
         ]),
         grammar: { q: "How much ___ these shoes?", options: ["are", "is", "am", "do"], answer: "are", why: "\"These shoes\" jamak, pakai \"are\"." },
+        // r75 temuan vision r74: cerita/dialog Belanja harus masuk
+        // akal dengan peran dan tanda yang jelas — pembeli bertanya
+        // harga tas, penjual menjawab, pembeli menawar/mencoba.
+        dialogue: { line: "This bag is fifty thousand rupiah.", speaker: "seller", options: ["It is too expensive for me.", "How much are these shoes?", "Can I try it on?", "I want a smaller size."], answer: "It is too expensive for me.", why: "Penjual menyebut harga tas; pembeli menanggapi harganya, bukan bertanya harga barang lain." },
       },
       {
         id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",

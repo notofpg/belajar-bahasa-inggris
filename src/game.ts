@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.25-r74";
+export const APP_VERSION = "2026.12.25-r75";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -411,7 +411,33 @@ export function normalizeState(raw: unknown): GameState {
   }
   // 800, bukan 400: jalur inti saja sekitar 700 materi; batas lama
   // diam-diam membuang jadwal materi awal sebelum sempat nempel.
-  const srs = [...srsByKey.values()].slice(-800);
+  const srsMentah = [...srsByKey.values()].slice(-800);
+  // r75 migrasi antrean lama aman: tumpukan jatuh tempo raksasa
+  // (vision r74: 569) tidak dihapus dan progres tidak hilang —
+  // 40 paling mendesak tetap jatuh tempo sekarang, sisanya
+  // dijadwalkan ulang tersebar deterministik 1-14 hari ke depan
+  // supaya total yang tampil jujur, bisa turun nyata per blok,
+  // dan tidak melonjak lagi tanpa sebab. Materi yang pernah
+  // salah didahulukan.
+  const sekarang = Date.now();
+  const jatuhTempo = srsMentah.filter((m) => m.due <= sekarang);
+  const srs = jatuhTempo.length <= 40 ? srsMentah : (() => {
+    const urut = [...jatuhTempo].sort(
+      (a, b) => b.wrong - a.wrong || a.due - b.due);
+    const tetap = new Set(urut.slice(0, 40).map(
+      (m) => reviewPairKey(m.en, m.id)));
+    return srsMentah.map((m) => {
+      if (m.due > sekarang || tetap.has(reviewPairKey(m.en, m.id))) return m;
+      const kunci = reviewPairKey(m.en, m.id);
+      let h = 2166136261;
+      for (let i = 0; i < kunci.length; i++) {
+        h ^= kunci.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const hari = 1 + (Math.abs(h) % 14);
+      return { ...m, due: sekarang + hari * 86400000 + (Math.abs(h) % 720) * 60000 };
+    });
+  })();
 
   const todayRaw = asRecord(r.today);
   const weekRaw = asRecord(r.week);
@@ -1633,7 +1659,12 @@ export function srsDueAt(
     h ^= kunci.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const sebarJam = box <= 0 ? 16 : 36;
+  // r75 temuan vision r74: sebaran 16 jam membuat ratusan materi
+  // satu sesi panjang jatuh tempo serentak keesokan harinya
+  // (antrean 24 -> 569). Sekarang kotak 0 tersebar 8 jam s.d.
+  // 3 hari dan kotak berikutnya sampai +7 hari, deterministik
+  // per materi: antrean matang bertahap, tidak melonjak tanpa sebab.
+  const sebarJam = box <= 0 ? 64 : 168;
   const tambahan = Math.abs(h) % (sebarJam * 60);
   return now + interval * 3600000 + tambahan * 60000;
 }

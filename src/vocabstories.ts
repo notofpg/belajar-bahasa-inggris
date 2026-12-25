@@ -1098,7 +1098,7 @@ export const VOCAB_STORIES: Record<string, VocabStory> = {
     title: "More and Less", titleId: "Lebih dan Kurang",
     sentences: [
       ["More practice helps, and the most useful word is today.", "Latihan lagi membantu, dan kata paling berguna adalah hari ini."],
-      ["Less worry, please; the least worry helps memory.", "Kurangi khawatir, ya; khawatir paling sedikit membantu ingatan."],
+      ["Less worry is better; the least worry helps your memory.", "Lebih sedikit khawatir itu lebih baik; khawatir paling sedikit membantu ingatanmu."],
       ["Write your own sentence in your notebook.", "Tulis kalimatmu sendiri di buku tulismu."],
       ["Put the book on the table at school.", "Taruh bukunya di atas meja di sekolah."],
     ],

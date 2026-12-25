@@ -260,14 +260,31 @@ function optionsFor(answer: string, pool: string[], rand: () => number, count = 
   // r25: pengecoh tidak boleh kembar hanya beda huruf besar/kecil
   // ("Save" dan "save" pernah tampil bersamaan di satu soal isi kata,
   // pemula absolut melihat dua pilihan yang sama persis).
-  const seen = new Set([answer.toLowerCase()]);
+  // r75 temuan vision r74: pilihan duplikat ("are" dua kali, beda
+  // tanda baca/kapital) dan pengecoh beda kategori. Dedupe sekarang
+  // ternormalisasi penuh: kapital, tanda baca akhir, dan spasi
+  // berlebih tidak membuat dua pilihan terlihat sama.
+  const norm = (x: string) => x.trim().toLowerCase()
+    .replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
+  const seen = new Set([norm(answer)]);
   const unique = pool.filter((p) => {
-    const key = p.toLowerCase();
-    if (seen.has(key)) return false;
+    const key = norm(p);
+    if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  const distractors = shuffle(unique, rand).slice(0, count - 1);
+  // r75 temuan vision r74: pengecoh harus sekategori dan sebahasa
+  // dengan kunci (mis. listening "shoes" tidak dihadapkan "snow"
+  // kata lepas beda kategori, kalimat tidak dihadapkan satu kata).
+  // Pengecoh dipilih yang jumlah katanya paling dekat dengan kunci,
+  // acak di antara yang setara; pilihan selalu lengkap count buah
+  // selama kolamnya cukup.
+  const kataKunci = norm(answer).split(" ").length;
+  const terurut = shuffle(unique, rand)
+    .map((p, i) => ({ p, i, beda: Math.abs(norm(p).split(" ").length - kataKunci) }))
+    .sort((a, b) => a.beda - b.beda || a.i - b.i)
+    .map((x) => x.p);
+  const distractors = terurut.slice(0, count - 1);
   return shuffle([answer, ...distractors], rand);
 }
 

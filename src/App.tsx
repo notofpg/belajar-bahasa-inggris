@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import {
@@ -93,6 +93,50 @@ const ListeningStudio = lazy(() =>
 // hanya dimuat saat dibuka, bundel awal tidak bertambah.
 const TranslatorStudio = lazy(() =>
   import("./TranslatorStudio").then((m) => ({ default: m.TranslatorStudio })));
+
+/**
+ * r75 temuan vision r74 (P0): tab Belajar kosong dua kali reload dan
+ * jalur tak terjangkau. Layar tab tidak boleh pernah kosong tanpa
+ * jalan keluar: bila render satu tab gagal (reload, ganti tab, sesi
+ * panjang), tampilkan kepala + tombol Lanjut yang selalu terjangkau
+ * dan tombol coba lagi yang me-render ulang tab itu, bukan ruang
+ * kosong. Progres tidak disentuh.
+ */
+class ScreenBoundary extends Component<
+  { label: string; onContinue: () => void; children: ReactNode },
+  { gagal: boolean; coba: number }
+> {
+  state = { gagal: false, coba: 0 };
+  static getDerivedStateFromError() { return { gagal: true }; }
+  render() {
+    if (!this.state.gagal) {
+      return <div key={this.state.coba} className="flex min-h-0 flex-1 flex-col">{this.props.children}</div>;
+    }
+    return (
+      <div className="eq-card mt-4 p-5 text-center" role="alert">
+        <h2 className="font-display text-xl font-bold">{this.props.label}</h2>
+        <p className="mt-1.5 font-semibold text-[var(--dim)]">
+          Layar ini gagal dibuka barusan. Progresmu aman dan tidak
+          hilang. Kamu tetap bisa lanjut belajar dari langkahmu.
+        </p>
+        <button
+          type="button"
+          onClick={this.props.onContinue}
+          className="btn3d mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-[16px] font-bold text-white"
+        >
+          <Play size={19} fill="currentColor" aria-hidden="true" /> Lanjut belajar
+        </button>
+        <button
+          type="button"
+          onClick={() => this.setState((s) => ({ gagal: false, coba: s.coba + 1 }))}
+          className="mt-2.5 flex h-11 w-full items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 font-display font-bold text-[var(--dim)]"
+        >
+          Coba buka layar ini lagi
+        </button>
+      </div>
+    );
+  }
+}
 
 function ScreenLoading() {
   return (
@@ -386,11 +430,23 @@ export function App() {
     || tab === "speaking";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
+    // r75 temuan vision r74: menit diklaim 30 padahal nyata ±4 dan
+    // streak ikut naik. Sekarang yang ditambah adalah waktu nyata
+    // yang benar-benar lewat sejak ketukan jam terakhir (maks. 6
+    // detik per ketukan), bukan +5 detik buta: interval ganda,
+    // tab latar, atau jam yang melompat tidak bisa menggelembungkan
+    // menit. Diam tanpa ketukan >60 detik juga tidak dihitung
+    // (video berputar tetap dihitung).
+    let terakhir = Date.now();
     const interval = setInterval(() => {
+      const kini = Date.now();
+      const lewat = Math.min(6, Math.max(0, Math.round((kini - terakhir) / 1000)));
+      terakhir = kini;
       if (document.visibilityState !== "visible") return;
-      if (!videoPlaying && Date.now() - lastInteractionRef.current > 180000) return;
+      if (!videoPlaying && kini - lastInteractionRef.current > 60000) return;
+      if (lewat === 0) return;
       const sebelum = stateRef.current;
-      update((st) => addStudySeconds(st, 5), { silentAchievements: true });
+      update((st) => addStudySeconds(st, lewat), { silentAchievements: true });
       if (sebelum.lastStudy !== todayKey() && stateRef.current.lastStudy === todayKey()) {
         pushToast(
           "Target hari ini tercapai!",
@@ -1266,9 +1322,17 @@ export function App() {
       ? examScored.length
       : semua.length - skippedSpeaking);
     const accuracy = Math.round((correct / total) * 100);
-    const stars = correct === 0
+    // r75 temuan vision r74: bintang 3 penuh padahal bicara
+    // dilewati dan hanya dijawab ketik. Bintang ketik dan bicara
+    // sekarang pisah jujur: selama ada soal bicara yang dilewati
+    // atau dijawab ketik, bintang sesi maks. 2 dan bintang ketiga
+    // dinyatakan bintang bicara yang belum dinilai — bukan penuh.
+    const bintangMentah = correct === 0
       ? 0
       : accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
+    const stars = skippedSpeaking + typedSpeaking > 0
+      ? Math.min(2, bintangMentah)
+      : bintangMentah;
     const lesson = sess.kind === "lesson" ? sess.lesson : undefined;
     const isLesson = Boolean(lesson);
     const firstTime = lesson ? !current.completed[lesson.id] : false;
@@ -1664,6 +1728,7 @@ export function App() {
           />
         )}
         {tab === "learn" && (
+          <ScreenBoundary label="Belajar" onContinue={startTeacherStep}>
           <LearnScreen
             state={state}
             onOpenVerb={() => setVerbOpen(true)}
@@ -1687,6 +1752,7 @@ export function App() {
             onReview={() => startPractice("review")}
             onOpenTranslator={openTranslator}
           />
+          </ScreenBoundary>
         )}
         {tab === "practice" && (
           <PracticeScreen
@@ -3199,7 +3265,20 @@ function CourseScreen({
       const w = wadah.getBoundingClientRect();
       if (r.bottom < w.top || r.top > w.bottom) scrollToCurrent(false);
     });
-    return () => cancelAnimationFrame(raf);
+    // r75: reload/ganti tab/sesi panjang bisa membuat wadah belum
+    // berukuran saat layout pertama; verifikasi sekali lagi sesudah
+    // layout menetap. Hanya menggeser bila simpul saat ini benar-
+    // benar di luar wadah, jadi pengguna yang sudah menggeser
+    // sendiri tidak diseret.
+    const tunda = setTimeout(() => {
+      const wadah = mapScrollRef.current;
+      const el = currentRef.current;
+      if (!wadah || !el || wadah.clientHeight === 0) return;
+      const r = el.getBoundingClientRect();
+      const w = wadah.getBoundingClientRect();
+      if (r.bottom < w.top || r.top > w.bottom) scrollToCurrent(false);
+    }, 350);
+    return () => { cancelAnimationFrame(raf); clearTimeout(tunda); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Tahap tak dikenal tidak boleh membuat simpul hilang dari peta.
@@ -6165,9 +6244,9 @@ function FinishScreen({
           <p className="mt-1 text-sm font-black uppercase tracking-wide text-[var(--dim)]">
             Bintang sesi ini {info.stars} dari 3
             {info.typedSpeaking > 0
-              ? " · soal bicara dijawab ketik, bicara belum dinilai"
+              ? " · bintang ketik, bintang bicara belum dinilai"
               : info.skippedSpeaking > 0
-                ? " · soal bicara dilewati, belum dinilai"
+                ? " · soal bicara dilewati, bintang bicara belum dinilai"
                 : ""}
           </p>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
