@@ -102,6 +102,13 @@ export type Exercise = {
    * per kata, di atas cerita, sebelum pertanyaan dijawab.
    */
   ajarKata?: { en: string; id: string }[];
+  /**
+   * r79 temuan vision r78: Cerita terasa daftar kata tanpa tokoh/
+   * kejadian karena panel kata tampil sebelum ceritanya. Bingkai
+   * cerita ini dirender LessonRunner paling atas: judul, tokoh, dan
+   * kejadian yang akan diikuti, baru daftar kata dan pertanyaan.
+   */
+  cerita?: { title: string; titleId: string; tokoh: string; kejadian: string };
 };
 
 /**
@@ -266,6 +273,13 @@ function pickUnused<T extends Vocab>(arr: T[], rand: () => number, used?: Set<st
   return chosen;
 }
 
+const KATA_FUNGSI_OPSI = new Set([
+  "a", "an", "the", "is", "am", "are", "was", "were", "be", "been",
+  "i", "you", "he", "she", "it", "we", "they", "my", "your", "his",
+  "her", "our", "their", "in", "on", "at", "to", "of", "from", "and",
+  "or", "but", "so", "half", "do", "does", "did", "can", "will",
+]);
+
 function optionsFor(answer: string, pool: string[], rand: () => number, count = 4): string[] {
   // r25: pengecoh tidak boleh kembar hanya beda huruf besar/kecil
   // ("Save" dan "save" pernah tampil bersamaan di satu soal isi kata,
@@ -276,23 +290,36 @@ function optionsFor(answer: string, pool: string[], rand: () => number, count = 
   // berlebih tidak membuat dua pilihan terlihat sama.
   const norm = (x: string) => x.trim().toLowerCase()
     .replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
-  const seen = new Set([norm(answer)]);
+  const kunci = norm(answer);
+  const seen = new Set([kunci]);
   const unique = pool.filter((p) => {
     const key = norm(p);
     if (!key || seen.has(key)) return false;
+    // r79 temuan vision r78: pengecoh kata isi tidak lagi dihadapkan
+    // kata fungsi/angka seperti were/half yang kategorinya jelas beda.
+    if (!KATA_FUNGSI_OPSI.has(kunci) && KATA_FUNGSI_OPSI.has(key)) return false;
     seen.add(key);
     return true;
   });
-  // r75 temuan vision r74: pengecoh harus sekategori dan sebahasa
-  // dengan kunci (mis. listening "shoes" tidak dihadapkan "snow"
-  // kata lepas beda kategori, kalimat tidak dihadapkan satu kata).
-  // Pengecoh dipilih yang jumlah katanya paling dekat dengan kunci,
-  // acak di antara yang setara; pilihan selalu lengkap count buah
-  // selama kolamnya cukup.
-  const kataKunci = norm(answer).split(" ").length;
-  const terurut = shuffle(unique, rand)
-    .map((p, i) => ({ p, i, beda: Math.abs(norm(p).split(" ").length - kataKunci) }))
-    .sort((a, b) => a.beda - b.beda || a.i - b.i)
+  // r75+r79: pengecoh sekategori dan sebahasa dengan kunci. Skornya
+  // jumlah kata, panjang, akhiran bentuk kata (-er/-est/-ing/-ed),
+  // dan urutan kolam (pemanggil menaruh materi pelajaran ini dulu),
+  // dengan acak kecil di antara yang setara.
+  const kataKunci = kunci.split(" ").length;
+  const akhiran = (x: string) =>
+    x.match(/(est|er|ing|ed|ly|s)$/)?.[1] ?? "";
+  const akhiranKunci = akhiran(kunci);
+  const terurut = unique
+    .map((p, i) => {
+      const n = norm(p);
+      const skor = Math.abs(n.split(" ").length - kataKunci) * 20
+        + Math.abs(n.length - kunci.length) * (kataKunci > 2 ? 0.25 : 0.7)
+        + (akhiranKunci && akhiran(n) === akhiranKunci ? -3 : 0)
+        + Math.min(i, 40) * 0.35
+        + rand() * 1.2;
+      return { p, skor };
+    })
+    .sort((a, b) => a.skor - b.skor)
     .map((x) => x.p);
   const distractors = terurut.slice(0, count - 1);
   return shuffle([answer, ...distractors], rand);
@@ -476,6 +503,10 @@ function tokenInggris(text: string): string[] {
 }
 
 function tambahKataDiajarkan(set: Set<string>, text: string) {
+  // Kata berstrip diajarkan utuh juga: trade-off = tradeoff.
+  for (const m of text.toLowerCase().matchAll(/[a-z]+(?:-[a-z]+)+/g)) {
+    set.add(m[0].replace(/-/g, ""));
+  }
   for (const token of tokenInggris(text)) {
     set.add(token);
     for (const form of wordForms(token)) {
@@ -624,8 +655,24 @@ function opsiDiajarkan(
   if (!diJalur(lesson)) return shuffle([...options], rand);
   const taught = taughtTokensForLesson(lesson);
   const kept: string[] = [];
+  // r79 temuan vision r78: pilihan authored sekategori yang hanya
+  // beda bentuk dari kunci (fast/fastest/more fast untuk faster)
+  // dulu dibuang filter kata-belum-diajarkan lalu diganti kata benda
+  // acak charge/job/mother. Bentuk lain dari kata yang sama adalah
+  // pengecoh yang benar dan diajarkan lewat kontrasnya di soal ini.
+  const kataJawaban = answer.toLowerCase().replace(/[^a-z ]/g, " ")
+    .split(/\s+/).filter(Boolean);
+  const batangKunci = kataJawaban.length === 1
+    ? (kataJawaban[0] ?? "").replace(/(est|er|ing|ed)$/, "")
+    : "";
+  const sebatang = (option: string) => {
+    if (batangKunci.length < 3) return false;
+    return option.toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/)
+      .some((token) => token.length >= 3
+        && token.replace(/(est|er|ing|ed)$/, "") === batangKunci);
+  };
   for (const option of options) {
-    if (option === answer
+    if (option === answer || sebatang(option)
       || unknownEnglishTokens(option, taught, [answer]).length === 0) {
       if (!kept.includes(option)) kept.push(option);
     }
@@ -943,7 +990,8 @@ function pickVocabWithContext(
 function vocabExerciseFor(
   lesson: FlatLesson, word: Vocab, rand: () => number, flip: boolean, id: string,
 ): Exercise {
-  const pool = unitVocab(lesson);
+  // r79: kata pelajaran ini dulu, baru kata unit yang sudah diajarkan.
+  const pool = [...lesson.vocab, ...unitVocab(lesson)];
   if (flip) {
     return {
       id, type: "translate",
@@ -983,7 +1031,12 @@ function listeningExerciseFor(
 ): Exercise {
   // Distraktor hanya dari unit yang sama. Dulu kalimat distraktor diambil dari
   // SELURUH kurikulum, jadi pemula A1 melihat pilihan terjemahan level C1.
-  const pool = useSentence ? unitSentences(lesson) : unitVocab(lesson);
+  const kalimatPelajaran = lessonSentences(lesson);
+  const pool = useSentence
+    ? (kalimatPelajaran.length >= 4
+      ? kalimatPelajaran
+      : [...kalimatPelajaran, ...unitSentences(lesson)])
+    : [...lesson.vocab, ...unitVocab(lesson)];
   return {
     id, type: "listening",
     instruction: "Dengarkan suaranya, lalu pilih artinya",
@@ -1060,9 +1113,43 @@ function fillExerciseFor(
   // every/little, dua di antaranya kata yang sudah ada di soal.
   const inSentence = new Set(
     words.map((w) => w.toLowerCase().replace(/[^a-z']/g, "")));
-  const distractorPool = unitVocab(lesson)
-    .map((w) => w.en.split(" ")[0] as string)
-    .filter((w) => !inSentence.has(w.toLowerCase()));
+  // r79 temuan vision r78: "This ____ is faster" pengecohnya
+  // half/student/were. Bila kata hilang mengikuti this/that/a/the/
+  // my/your, pengecohnya kata benda yang menempati posisi sama di
+  // kalimat yang sudah diajarkan (house/bag/phone/car), bukan kata
+  // fungsi atau kata acak seluruh unit.
+  const sebelum = (words[idx - 1] ?? "").toLowerCase()
+    .replace(/[^a-z']/g, "");
+  const posisiBenda = ["this", "that", "a", "an", "the", "my", "your",
+    "his", "her", "our", "their"].includes(sebelum);
+  const bendaDariKalimat = [...lessonSentences(lesson), ...unitSentences(lesson)]
+    .flatMap((s) => {
+      const token = s.en.split(/\s+/)
+        .map((w) => w.toLowerCase().replace(/[^a-z']/g, ""));
+      return token.flatMap((w, i) =>
+        ["this", "that", "a", "an", "the", "my", "your", "his",
+          "her", "our", "their"].includes(token[i - 1] ?? "")
+          && w.length > 2 && !STOPWORDS.has(w)
+          && !["bigger", "smaller", "faster", "better", "best",
+            "cheaper", "cheapest", "easier", "biggest", "fastest"]
+            .includes(w) ? [w] : []);
+    });
+  const jawabanSifat = ["bigger", "smaller", "faster", "better", "best",
+    "cheaper", "cheapest", "easier", "biggest", "fastest"]
+    .includes(answer.toLowerCase());
+  const jawabanBenda = !jawabanSifat && (posisiBenda
+    || bendaDariKalimat.includes(answer.toLowerCase())
+    || ["student", "teacher", "house", "road", "phone", "bag",
+      "car", "bicycle", "village", "name"].includes(answer.toLowerCase()));
+  const distractorPool = (jawabanBenda && bendaDariKalimat.length >= 3
+    ? [...bendaDariKalimat,
+      ...lesson.vocab.map((w) => w.en.split(" ")[0] as string),
+      ...unitVocab(lesson).map((w) => w.en.split(" ")[0] as string)]
+    : [
+      ...lesson.vocab.map((w) => w.en.split(" ")[0] as string),
+      ...unitVocab(lesson).map((w) => w.en.split(" ")[0] as string),
+      ...bendaDariKalimat,
+    ]).filter((w) => !inSentence.has(w.toLowerCase()));
   return {
     id, type: "fill",
     instruction: "Lengkapi satu kata yang hilang",
@@ -1198,7 +1285,8 @@ function vocabFillExerciseFor(
     prompt: blankWordInSentence(ctx.example, word.en),
     sub: ctx.exampleId,
     answer,
-    options: optionsFor(answer, unitVocab(lesson).map((w) => w.en), rand),
+    options: optionsFor(answer,
+      [...lesson.vocab, ...unitVocab(lesson)].map((w) => w.en), rand),
     speakText: ctx.example, speakRate: cefrRate(lesson.unit.cefr),
     explain: `"${word.en}" artinya "${word.id}". Kalimat lengkap: "${ctx.example}" (${ctx.exampleId})`,
     mistakeEn: word.en, mistakeId: word.id,
@@ -1211,7 +1299,10 @@ function vocabListeningExerciseFor(
 ): Exercise {
   const ctx = vocabContextFor(lesson, word);
   if (!ctx || !ctx.exampleId) return listeningExerciseFor(lesson, word, false, rand, id);
-  const pool = unitSentences(lesson).map((x) => x.id);
+  const kalimatPelajaran = lessonSentences(lesson);
+  const pool = (kalimatPelajaran.length >= 4
+    ? kalimatPelajaran
+    : [...kalimatPelajaran, ...unitSentences(lesson)]).map((x) => x.id);
   return {
     id, type: "listening", tag: "vocab-context", lessonId: lesson.id,
     instruction: "Dengarkan kalimatnya, lalu pilih artinya",
@@ -1235,7 +1326,12 @@ function sentenceTranslateExerciseFor(
     ajar: `Baca pelan-pelan, tidak perlu paham tiap kata. ${kataBantu(lesson, sent.en)}`,
     prompt: sent.en,
     answer: sent.id,
-    options: optionsFor(sent.id, unitSentences(lesson).map((s) => s.id), rand),
+    options: optionsFor(sent.id,
+      (lessonSentences(lesson).length >= 4
+        ? lessonSentences(lesson)
+        : [...lessonSentences(lesson), ...unitSentences(lesson)])
+        .map((s) => s.id),
+      rand),
     speakText: sent.en, speakRate: cefrRate(lesson.unit.cefr),
     explain: `"${sent.en}" artinya "${sent.id}".`,
     mistakeEn: sent.en, mistakeId: sent.id,
@@ -2071,6 +2167,19 @@ export function kataFrekuensiExercises(
     words.filter((w) => textContainsWord(cerita.sentences[i]?.[0] ?? "", w.en));
   const firstWord = (i: number): BankWord =>
     pairWords(i)[0] ?? (words[i * 2] as BankWord);
+  // r79: bingkai tokoh + kejadian. Cerita authored baru menyebutnya
+  // eksplisit; cerita lama diturunkan dari nama yang benar-benar ada
+  // di kalimatnya dan kalimat Indonesia pertamanya, bukan karangan.
+  const namaCerita = ["Bu Ani", "Sari", "Rian", "Dodi", "Budi", "Andi",
+    "Dewi", "Emma", "Nara", "Qori", "Rina", "Maya", "Raka", "Sinta",
+    "Dimas", "Ana"];
+  const teksCerita = cerita.sentences.map(([en]) => en).join(" ");
+  const tokohCerita = cerita.tokoh
+    || namaCerita.filter((nama) => teksCerita.includes(nama)).join(" dan ")
+    || "Tokoh cerita ini";
+  const kejadianCerita = cerita.kejadian
+    ?? cerita.sentences[0]?.[1]
+    ?? cerita.titleId;
 
   const baca: Exercise = {
     id: "k-baca", type: "reading", tag: "vocab-story",
@@ -2095,6 +2204,10 @@ export function kataFrekuensiExercises(
     ],
     prompt: cerita.question,
     sub: cerita.sentences.map(([en]) => en).join(" "),
+    cerita: {
+      title: cerita.title, titleId: cerita.titleId,
+      tokoh: tokohCerita, kejadian: kejadianCerita,
+    },
     answer: cerita.answer,
     options: shuffle([...cerita.options], rand),
     speakText: cerita.sentences.map(([en]) => en).join(" "),
@@ -2888,7 +3001,7 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
     mistakeEn: target.en, mistakeId: target.id,
     recall: true,
   };
-  const list = [
+  const listPenuh = [
     shadow, dengar, pola, susun, konteks,
     ...(koreksi ? [koreksi] : []),
     ...(rumusIsian ? [rumusIsian] : []),
@@ -2896,6 +3009,14 @@ export function lessonExercises(lesson: FlatLesson, seedSuffix = ""): Exercise[]
     ...(ucapKata ? [ucapKata] : []),
     rumusBuat, penutup,
   ];
+  // r79 temuan vision r78: komparatif masih padat. Sesi u7l3 tepat
+  // 8 soal satu pola: dengar-tirukan, dengar arti, pola, isi,
+  // bacaan Sinta, tulis kata, buat kalimat rumus, ucap penutup.
+  // Koreksi more better dan isian rumus yang mengulang pola sama
+  // dilepas di pelajaran ini saja; materi lain tidak berubah.
+  const list = lesson.id === "u7l3"
+    ? listPenuh.filter((ex) => ex.id !== "e6" && ex.id !== "e-rumus-1")
+    : listPenuh;
   // Pertemuan pertama tidak memakai label ingatan: materi baru
   // saja diajarkan di pengantar dan latihan terpandu di atas.
   return list.map((ex) => ({

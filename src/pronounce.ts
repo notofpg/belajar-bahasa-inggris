@@ -189,6 +189,23 @@ const DICT: Record<string, string> = {
   about: "e-baut", under: "an-der", over: "ou-ver",
   between: "bi-twin", behind: "bi-haind", inside: "in-said",
   outside: "aut-said", until: "en-til",
+  // r79 temuan vision r78: panduan bunyi komparatif/cerita berikutnya
+  // yang dulu salah (bigger=bigjer, cheaper=siper, proud=prod,
+  // weather=wither, furniture=furniser, interview=interviw).
+  bigger: "bi-ger", biggest: "bi-gest", smaller: "smo-ler",
+  smallest: "smo-lest", faster: "fas-ter", fastest: "fas-test",
+  better: "be-ter", best: "best", than: "dhen", cheaper: "ci-per",
+  cheapest: "ci-pest", easier: "i-zi-er", easiest: "i-zi-est",
+  yours: "yorz", proud: "praud", recover: "ri-ka-ver",
+  quickly: "kwik-li", furniture: "fer-ni-cer", weather: "we-dhe",
+  interview: "in-ter-vyu",
+  fishing: "fi-sying", ability: "e-bi-li-ti", uncle: "ang-kel",
+  wooden: "wu-den", fence: "fens",
+  rent: "rent", join: "join", download: "daun-loud",
+  stairs: "sters", journey: "jer-ni", traffic: "tre-fik",
+  station: "stei-syen", quiet: "kwai-et", borrow: "bo-rou",
+  cloudy: "klau-di", bridge: "brij", wedding: "we-ding",
+  early: "er-li",
 };
 
 function guideWord(raw: string): string {
@@ -197,12 +214,19 @@ function guideWord(raw: string): string {
   const known = DICT[w];
   if (known) return known;
   let s = w.replace(/'/g, "");
+  // r79: bunyi gabungan dilindungi penanda sementara supaya aturan
+  // berikutnya tidak mengubahnya lagi (cheaper dulu ciper -> siper,
+  // proud dulu praud -> prod, furniture dulu furnicer -> furniser).
+  const CH = "\uE000";
+  const SH = "\uE001";
+  const TH = "\uE002";
+  const CER = "\uE003";
   // Pola bunyi yang paling sering, urutan dari yang paling spesifik.
   s = s
     .replace(/tion/g, "syen")
     .replace(/sion/g, "zyen")
     .replace(/cian/g, "syen")
-    .replace(/ture/g, "cer")
+    .replace(/ture/g, CER)
     .replace(/ough/g, "o")
     .replace(/augh/g, "o")
     .replace(/eigh/g, "ei")
@@ -211,12 +235,16 @@ function guideWord(raw: string): string {
     .replace(/ck/g, "k")
     .replace(/qu/g, "kw")
     .replace(/wh/g, "w")
-    .replace(/sh/g, "sy")
-    .replace(/ch/g, "c")
-    .replace(/th/g, "th")
+    .replace(/sh/g, SH)
+    .replace(/ch/g, CH)
+    .replace(/th/g, TH)
     .replace(/ee/g, "i")
     .replace(/ea/g, "i")
     .replace(/oo/g, "u")
+    // au/aw asli dulu, baru ou/ow menjadi au; urutan terbalik
+    // mengubah proud menjadi prod.
+    .replace(/au/g, "o")
+    .replace(/aw/g, "o")
     .replace(/ou/g, "au")
     .replace(/ow/g, "au")
     .replace(/ai/g, "ei")
@@ -225,13 +253,12 @@ function guideWord(raw: string): string {
     .replace(/ie/g, "i")
     .replace(/ue/g, "u")
     .replace(/ui/g, "u")
-    .replace(/au/g, "o")
-    .replace(/aw/g, "o")
     .replace(/oi/g, "oi")
     .replace(/oy/g, "oi")
     .replace(/x/g, "ks");
-  // c/g lunak sebelum e, i, y
-  s = s.replace(/c(?=[eiy])/g, "s").replace(/g(?=[eiy])/g, "j");
+  // c/g lunak sebelum e, i, y; gg tetap g keras (bigger, biggest).
+  s = s.replace(/gg/g, "g")
+    .replace(/c(?=[eiy])/g, "s").replace(/g(?=[eiy])/g, "j");
   // e bisu di akhir kata (name -> neim sudah di kamus; cake -> keik)
   if (/[^aeiou]e$/.test(s) && s.length > 3) {
     const stem = s.slice(0, -1);
@@ -239,7 +266,11 @@ function guideWord(raw: string): string {
       .replace(/o([^aeiou])$/, "ou$1").replace(/u([^aeiou])$/, "iu$1");
   }
   s = s.replace(/y$/, "i").replace(/er$/, "er").replace(/le$/, "el");
-  return s;
+  return s
+    .replaceAll(CH, "c")
+    .replaceAll(SH, "sy")
+    .replaceAll(TH, "th")
+    .replaceAll(CER, "cer");
 }
 
 /**

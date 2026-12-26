@@ -469,21 +469,21 @@ UNITS.push(
       },
       {
         id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",
-        // r78 temuan vision r77: pelajaran ini terlalu padat (6 menit,
-        // tiga topik sekaligus). Sekarang satu topik saja: lebih/paling.
-        // Kata milik & kata ganti objek tidak lagi dijejalkan di sini;
-        // yang dipakai kalimat pelajaran ini hanya yours, dijelaskan
-        // satu baris. Penjelasan pendek juga membuat suara Qori cepat
-        // dibuat dan tidak senyap menunggu.
-        explain: "Dua benda: kata sifat pendek + -er + than. Bigger than = lebih besar daripada. Paling: the + -est. The biggest = paling besar. Kata panjang pakai more/most: more expensive, the most expensive. Tidak beraturan: good, better, the best. Ingat: yours = milikmu, yours bukan untuknya.",
+        // r78+r79 temuan vision: pelajaran ini masih terasa padat.
+        // Sekarang benar-benar satu pola saja: kata sifat pendek
+        // -er than untuk dua benda, the -est untuk paling. More/most
+        // kata panjang dan kata milik tidak lagi dijejalkan di sini;
+        // good/better/the best satu pengecualian yang memang dipakai
+        // kalimat pelajaran ini.
+        explain: "Dua benda: big menjadi bigger than, lebih besar daripada. Paling di antara banyak: the biggest, paling besar. Kata pendek lain sama: \"fast, faster, the fastest\". Pengecualian: \"good, better, the best\".",
         examples: ex([
           ["Jakarta is bigger than my village.", "Jakarta lebih besar dari desa saya.", "Bigger + than."],
           ["This is the cheapest phone.", "Ini HP paling murah.", "The + cheapest."],
-          ["English is easier than I thought.", "Bahasa Inggris lebih mudah dari yang saya kira.", "Easy -> easier."],
+          ["This bag is smaller than that bag.", "Tas ini lebih kecil dari tas itu.", "Smaller + than."],
         ]),
         vocab: v([["bigger", "lebih besar"], ["smaller", "lebih kecil"], ["faster", "lebih cepat"], ["better", "lebih baik"], ["best", "paling baik / terbaik"], ["than", "daripada"]]),
         sentences: v([
-          ["My house is bigger than yours", "Rumah saya lebih besar dari rumahmu"],
+          ["My house is bigger than your house", "Rumah saya lebih besar dari rumahmu"],
           ["This road is faster", "Jalan ini lebih cepat"],
           ["She is the best student", "Dia murid terbaik"],
           ["Today is better than yesterday", "Hari ini lebih baik dari kemarin"],

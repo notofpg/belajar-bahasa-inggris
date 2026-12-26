@@ -3,7 +3,7 @@ import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
 import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
-import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
+import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
 import { api } from "./api";
 
 // Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
@@ -398,6 +398,7 @@ export function LessonRunner({
   // penjelasannya, bukan tombol senyap tanpa sebab.
   function dengarkan(text: string, rate = 0.88) {
     if (!text.trim()) return;
+    unlockAudioContext();
     // r76: ketukan Dengarkan selalu terlihat akibatnya — status
     // memutar, lalu berbunyi, atau penjelasan gagalnya. Tidak
     // pernah senyap tanpa tanda apa pun di layar.
@@ -691,6 +692,7 @@ export function LessonRunner({
    */
   function putarSuaraSoal(rate: number) {
     if (!ex?.speakText) return;
+    unlockAudioContext();
     const text = ex.speakText;
     const token = ++suaraTokenRef.current;
     stopAiRef.current?.();
@@ -1082,6 +1084,36 @@ export function LessonRunner({
             </div>
           )}
 
+          {ex.type === "reading" && ex.sub && (
+            <div className="mt-2.5 eq-card p-3">
+              {ex.cerita && (
+                <div className="mb-2">
+                  <p className="font-display text-lg font-bold leading-tight">
+                    {ex.cerita.title}
+                    <span className="font-semibold text-[var(--dim)]"> · {ex.cerita.titleId}</span>
+                  </p>
+                  <p className="mt-1 text-sm font-bold leading-snug text-[var(--blue-dark)]">
+                    Tokoh: {ex.cerita.tokoh}
+                  </p>
+                  <p className="text-sm font-semibold leading-snug text-[var(--dim)]">
+                    Kejadian: {ex.cerita.kejadian}
+                  </p>
+                </div>
+              )}
+              <p className="text-base leading-relaxed">{ex.sub}</p>
+              {!exam && (
+              <button
+                type="button"
+                onClick={() => dengarkan(ex.speakText ?? ex.sub ?? "", ex.speakRate ?? 0.88)}
+                className="btn3d mt-3 inline-flex items-center gap-2 rounded-2xl bg-[var(--blue)] px-4 py-2 font-display font-bold text-white"
+                style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
+              >
+                <Volume2 size={18} /> Dengarkan teks
+              </button>
+              )}
+            </div>
+          )}
+
           {/* r76 ajar dulu sungguhan: kata/frasa baru sesi ini tampil
               terbuka di layar soal pertama, lengkap dengan artinya
               dan tombol Dengarkan per kata — tidak tersembunyi di
@@ -1118,25 +1150,9 @@ export function LessonRunner({
                 ))}
               </ul>
               <p className="mt-2 break-words text-[13px] font-semibold leading-snug text-[var(--warn-text)]">
-                Baca artinya, dengarkan bunyinya, lalu baca ceritanya di bawah. Kata yang sama sesudah ini kamu tulis dan ucapkan.
+                Kata-kata ini baru saja hidup di cerita di atas. Baca artinya, dengarkan bunyinya, lalu jawab pertanyaannya. Kata yang sama sesudah ini kamu tulis dan ucapkan.
               </p>
             </section>
-          )}
-
-          {ex.type === "reading" && ex.sub && (
-            <div className="mt-2.5 eq-card p-3">
-              <p className="text-base leading-relaxed">{ex.sub}</p>
-              {!exam && (
-              <button
-                type="button"
-                onClick={() => dengarkan(ex.speakText ?? ex.sub ?? "", ex.speakRate ?? 0.88)}
-                className="btn3d mt-3 inline-flex items-center gap-2 rounded-2xl bg-[var(--blue)] px-4 py-2 font-display font-bold text-white"
-                style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-              >
-                <Volume2 size={18} /> Dengarkan teks
-              </button>
-              )}
-            </div>
           )}
 
           {ex.type === "conversation" && (
@@ -1583,8 +1599,9 @@ export function LessonRunner({
                     Ketik kali ini — tanpa mikrofon
                   </button>
                   <p className="text-center text-sm font-semibold text-[var(--dim)]">
-                    Di luar atau tidak bisa bicara? Ketik saja, bintang
-                    tetap dihitung dari jawaban ketikmu.
+                    Di luar atau tidak bisa bicara? Ketik saja —
+                    bintang sesi maksimal 2, karena bintang bicara
+                    belum dinilai.
                   </p>
                 </div>
               ) : (
@@ -1867,7 +1884,8 @@ async function playAiVoiceAudio(
     const binary = atob(audio);
     const samples = Math.floor(binary.length / 2);
     if (samples < sampleRate / 4) return false;
-    const ctx = new AudioContext();
+    const ctx = unlockAudioContext();
+    if (!ctx) return false;
     const buffer = ctx.createBuffer(1, samples, sampleRate);
     const channel = buffer.getChannelData(0);
     for (let i = 0; i < samples; i += 1) {
@@ -1881,7 +1899,7 @@ async function playAiVoiceAudio(
     src.connect(ctx.destination);
     await ctx.resume();
     if (ctx.state !== "running") {
-      void ctx.close().catch(() => undefined);
+      /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */
       return false;
     }
     stopSpeaking();
@@ -1892,7 +1910,7 @@ async function playAiVoiceAudio(
       if (ended) return;
       ended = true;
       notifySpeechEnded();
-      void ctx.close().catch(() => undefined);
+      /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */
       onEnd();
     };
     src.onended = end;
@@ -1991,7 +2009,8 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       const binary = atob(audio);
       const samples = Math.floor(binary.length / 2);
       if (samples < rate / 4) return false;
-      const ctx = new AudioContext();
+      const ctx = unlockAudioContext();
+      if (!ctx) return false;
       const buffer = ctx.createBuffer(1, samples, rate);
       const channel = buffer.getChannelData(0);
       for (let i = 0; i < samples; i += 1) {
@@ -2003,18 +2022,18 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       src.buffer = buffer;
       src.connect(ctx.destination);
       await ctx.resume();
-      if (token !== tokenRef.current) { void ctx.close(); return true; }
+      if (token !== tokenRef.current) return true;
       // Tombol dengar lain diketuk saat suara AI disiapkan/didecode:
       // hasil lama ini tidak boleh menimpa suara yang baru.
       if (expectedClaim !== undefined && expectedClaim !== currentSpeechToken()) {
-        void ctx.close().catch(() => undefined);
+        /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */
         setPhase("diam"); setProgress(0); setSource("");
         return true;
       }
       // Konteks audio masih tertahan browser = tidak akan ada bunyi.
       // Jujur gagal supaya suara perangkat yang bicara, bukan sorotan
       // berjalan dalam diam seolah-olah sedang dibacakan.
-      if (ctx.state !== "running") { void ctx.close().catch(() => undefined); return false; }
+      if (ctx.state !== "running") { /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */ return false; }
       stopSpeaking();
       const claim = claimSpeech();
       notifySpeechStarted(clean, 1);
@@ -2034,13 +2053,13 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         if (token === tokenRef.current && claim === currentSpeechToken()) {
           setPhase("diam"); setProgress(0);
         }
-        void ctx.close().catch(() => undefined);
+        /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */
       };
       stopRef.current = () => {
         untrack();
         try { src.stop(); } catch { /* sudah berhenti */ }
         notifySpeechEnded();
-        void ctx.close().catch(() => undefined);
+        /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */
       };
       src.start();
       return true;
@@ -2248,6 +2267,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
   }
 
   async function start() {
+    unlockAudioContext();
     const token = ++tokenRef.current;
     stopSpeaking();
     // Klaim giliran suara sejak tombol diketuk, bukan saat audio
@@ -2308,6 +2328,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
   // Tidak mau menunggu suara AI dibuat: suara perangkat langsung
   // bicara sekarang, hasil AI yang datang belakangan diabaikan.
   function deviceNow() {
+    unlockAudioContext();
     const token = ++tokenRef.current;
     setNote("");
     setSource("");

@@ -170,6 +170,17 @@ let suspendedPopAt = -1;
 const lastPlayedAt: Partial<Record<SoundKind, number>> = {};
 const MAX_VOICES = 4;
 
+/**
+ * r79 temuan vision r78: suara AI dibuat sesudah permintaan jaringan,
+ * jadi AudioContext baru yang dibuat saat itu sering tertahan aturan
+ * autoplay browser dan tombol Dengarkan tetap senyap. Konteks bersama
+ * ini dibuka/dibangunkan sinkron saat tombol diketuk, lalu dipakai
+ * lagi untuk memutar suara AI yang datang belakangan.
+ */
+export function unlockAudioContext(): AudioContext | null {
+  return ensureContext();
+}
+
 function ensureContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!audioCtx) {

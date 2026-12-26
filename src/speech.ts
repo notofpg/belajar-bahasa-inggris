@@ -3,9 +3,9 @@
 // Bunyi tombol/efek ada di sound.ts; modul ini memberi tahu sound.ts saat
 // pengucapan mulai/selesai agar bunyi tombol tidak menutupinya.
 import { speechScore } from "./exercises";
-import { notifyMicActive, notifySpeechEnded, notifySpeechStarted } from "./sound";
+import { notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext } from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, notifySpeechEnded, notifySpeechStarted, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext, type SoundKind } from "./sound";
 
 // Token ucapan terakhir: membatalkan ucapan lama memicu onend/onerror
 // ucapan lama secara asinkron. Tanpa token, event lama itu melepas
@@ -316,6 +316,21 @@ export function currentSpeechToken(): number {
 }
 
 /**
+ * r79: sebagian browser mengirim onstart lalu onend hampir seketika
+ * untuk kalimat yang sebenarnya tidak pernah terdengar. Kalimat
+ * sepanjang ini tidak mungkin selesai secepat itu, jadi perlakukan
+ * sebagai senyap dan beralih ke suara cadangan/AI.
+ */
+export function speechEndedTooFast(
+  text: string, rate: number, elapsedMs: number,
+): boolean {
+  const clean = text.trim();
+  if (clean.length < 18) return false;
+  const expectedMs = (clean.length / (13 * Math.max(0.4, rate))) * 1000;
+  return elapsedMs < Math.min(450, expectedMs * 0.22);
+}
+
+/**
  * r76 temuan vision r75: tombol Dengarkan masih senyap di banyak
  * layar (Bank Kata, Verb, studio, tutor) karena pemanggilnya tidak
  * memasang onError — kegagalan suara perangkat hilang tanpa sebab.
@@ -425,7 +440,10 @@ async function cobaSuaraAiCadangan(
     const binary = atob(cached.audio);
     const samples = Math.floor(binary.length / 2);
     if (samples < cached.rate / 4) return false;
-    const ctx = new AudioContext();
+    // r79: pakai konteks bersama yang dibuka saat tombol diketuk,
+    // bukan konteks baru sesudah jaringan yang bisa tertahan browser.
+    const ctx = unlockAudioContext();
+    if (!ctx) return false;
     const buffer = ctx.createBuffer(1, samples, cached.rate);
     const channel = buffer.getChannelData(0);
     for (let i = 0; i < samples; i += 1) {
@@ -439,7 +457,6 @@ async function cobaSuaraAiCadangan(
     src.connect(ctx.destination);
     await ctx.resume();
     if (ctx.state !== "running" || token !== speechToken) {
-      void ctx.close().catch(() => undefined);
       return token !== speechToken;
     }
     document.getElementById("eq-catatan-suara")?.remove();
@@ -447,7 +464,6 @@ async function cobaSuaraAiCadangan(
     onStart?.();
     src.onended = () => {
       notifySpeechEnded();
-      void ctx.close().catch(() => undefined);
       onEnd?.();
     };
     src.start();
@@ -482,9 +498,15 @@ export function speak(
   onError?: () => void,
 ): boolean {
   const token = ++speechToken;
+  // r79: buka konteks audio bersama selagi masih dalam gestur ketukan,
+  // supaya suara AI cadangan yang datang sesudah jaringan boleh bunyi.
+  unlockAudioContext();
   try {
     const synth = window.speechSynthesis;
-    if (!synth) {
+    const voicesNow = synth?.getVoices() ?? [];
+    const hasEnglishVoice = voicesNow.some((v) =>
+      v.lang.toLowerCase().replace("_", "-").startsWith("en"));
+    if (!synth || (voicesNow.length > 0 && !hasEnglishVoice)) {
       if (onError || !text.trim()) return false;
       // r77: tanpa suara perangkat langsung suara AI, bukan
       // peringatan saja.
@@ -543,17 +565,17 @@ export function speak(
       if (settled || token !== speechToken) return;
       let index = 0;
       let attemptStarted = false;
-      const retryOrFail = () => {
+      const retryOrFail = (forceRetry = false) => {
         if (settled || token !== speechToken) return;
         clearWatchdog();
-        if (!attemptStarted && attempt === 0) {
+        if (attempt === 0 && (!attemptStarted || forceRetry)) {
           try { synth.cancel(); } catch { /* abaikan */ }
           setTimeout(() => startAttempt(1), 60);
           return;
         }
         fail();
       };
-      const speakChunk = () => {
+      const speakChunk = (chunkRetried = false) => {
         if (settled || token !== speechToken) return;
         const chunk = chunks[index];
         if (!chunk) { finish(); return; }
@@ -561,10 +583,15 @@ export function speak(
         utter.lang = "en-US";
         utter.rate = rate;
         utter.pitch = Math.min(2, Math.max(0.5, pitch));
-        const voice = attempt === 0 ? englishVoice(synth) : fallbackVoice();
+        const voice = attempt === 0 && !chunkRetried
+          ? englishVoice(synth) : fallbackVoice();
         if (voice) utter.voice = voice;
+        let chunkStarted = false;
+        let chunkStartedAt = 0;
         utter.onstart = () => {
           if (token !== speechToken) return;
+          chunkStarted = true;
+          chunkStartedAt = Date.now();
           attemptStarted = true;
           clearWatchdog();
           if (!started) {
@@ -574,23 +601,41 @@ export function speak(
         };
         utter.onend = () => {
           if (settled || token !== speechToken) return;
-          // Sebagian perangkat mengirim onend tanpa onstart untuk
-          // ucapan yang sebenarnya tidak bunyi. Itu kegagalan,
-          // bukan selesai — coba suara cadangan / suara AI.
-          if (!attemptStarted) { retryOrFail(); return; }
+          // Sebagian perangkat mengirim onend tanpa onstart, atau
+          // onstart+onend hampir seketika, untuk ucapan yang
+          // sebenarnya tidak bunyi. Itu kegagalan, bukan selesai —
+          // coba suara cadangan / suara AI.
+          if (!chunkStarted
+            || speechEndedTooFast(chunk, rate, Date.now() - chunkStartedAt)) {
+            if (!chunkRetried && index > 0) {
+              try { synth.cancel(); } catch { /* abaikan */ }
+              setTimeout(() => speakChunk(true), 60);
+              return;
+            }
+            retryOrFail(true);
+            return;
+          }
           index += 1;
           speakChunk();
         };
         utter.onerror = (event) => {
           if (token !== speechToken) return;
           if ((event.error === "canceled" || event.error === "interrupted")
-            && attemptStarted) return;
+            && chunkStarted) return;
           retryOrFail();
         };
-        if (index === 0) {
-          clearWatchdog();
-          watchdog = setTimeout(retryOrFail, 1300);
-        }
+        // r79: pengawas senyap di TIAP potongan, bukan hanya potongan
+        // pertama; potongan berikutnya yang diam tidak lagi membuat
+        // status berbunyi menggantung tanpa suara.
+        clearWatchdog();
+        watchdog = setTimeout(() => {
+          if (!chunkRetried && index > 0) {
+            try { synth.cancel(); } catch { /* abaikan */ }
+            speakChunk(true);
+            return;
+          }
+          retryOrFail(true);
+        }, 1300);
         try { synth.resume(); } catch { /* abaikan */ }
         synth.speak(utter);
       };

@@ -337,6 +337,7 @@ export function App() {
   // sampai sesi yang sama dibuka lagi dengan sengaja.
   const finishedSessionKeys = useRef<Set<string>>(new Set());
   const progressSaveMark = useRef("");
+  const progressSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevLevel = useRef(1);
   // Cermin state terbaru yang diperbarui sinkron: mencegah klik ganda
@@ -370,6 +371,27 @@ export function App() {
       if (lesson) setIntro(lesson);
     }
     setReady(true);
+    // r79 temuan vision r78: muat ulang di tengah sesi kembali ke
+    // Beranda dan jawaban terakhir terasa hilang. Sesi tersimpan
+    // dibuka lagi persis di soal, pilihan, ketikan, dan umpan balik
+    // terakhir; keluar tetap bisa lewat tombol X.
+    if (loaded.activeSession) {
+      const saved = loaded.activeSession;
+      const lesson = saved.lessonId
+        ? ALL_LESSONS.find((l) => l.id === saved.lessonId)
+        : undefined;
+      openSession({
+        kind: saved.kind === "placement" ? "placement"
+          : lesson ? "lesson" : "practice",
+        title: saved.title,
+        exercises: saved.queue as Session["exercises"],
+        lesson,
+        practiceId: saved.practiceId,
+        examUnitId: saved.examUnitId,
+        vocabWords: saved.vocabWords,
+        loseHearts: false,
+      });
+    }
   }, [remote.data, ready]);
 
   function enqueueSave(snapshot: GameState) {
@@ -419,12 +441,19 @@ export function App() {
         tick();
       }
     };
+    const onPageHide = () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (progressSaveTimer.current) clearTimeout(progressSaveTimer.current);
+      enqueueSave(stateRef.current);
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", tick);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", tick);
+      window.removeEventListener("pagehide", onPageHide);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
@@ -1971,14 +2000,33 @@ export function App() {
                 updatedAt: Date.now(),
               },
             }), { silentAchievements: true });
-            // r70: progres parsial disimpan seketika tiap soal
-            // berpindah/jawaban tercatat (bukan tiap ketikan),
-            // jadi menutup aplikasi di tengah sesi tidak
-            // membuang kemajuan terakhir.
-            const mark = `${key}:${snap.index}:${snap.records.length}`;
+            // r79 temuan vision r78: jawaban yang baru dipilih/
+            // diketik belum tersimpan bila muat ulang sebelum soal
+            // berpindah. Pilihan, susunan, pasangan, dan umpan
+            // balik disimpan seketika; ketikan/transkrip disimpan
+            // dengan jeda 250 ms supaya HP tidak berat, dan
+            // pagehide tetap mengosongkan antrean simpan.
+            const mark = [
+              key, snap.index, snap.records.length, snap.queue.length,
+              snap.selected, snap.built.join(","), snap.matched.join(","),
+              snap.matchErrors, snap.dibantu ? 1 : 0,
+              snap.feedback ? JSON.stringify(snap.feedback) : "",
+            ].join(":");
             if (mark !== progressSaveMark.current) {
               progressSaveMark.current = mark;
+              if (progressSaveTimer.current) {
+                clearTimeout(progressSaveTimer.current);
+                progressSaveTimer.current = null;
+              }
               enqueueSave(stateRef.current);
+            } else if (snap.typed || snap.transcript) {
+              if (progressSaveTimer.current) {
+                clearTimeout(progressSaveTimer.current);
+              }
+              progressSaveTimer.current = setTimeout(() => {
+                progressSaveTimer.current = null;
+                enqueueSave(stateRef.current);
+              }, 250);
             }
           }}
           sound={state.sound}
@@ -5484,7 +5532,8 @@ function ProfileScreen({
 
         <p className="mt-5 font-display font-bold">Soal bicara</p>
         <p className="text-sm font-semibold text-[var(--dim)]">
-          Lagi di luar dan tidak bisa ngomong? Pilih Ketik saja.
+          Lagi di luar dan tidak bisa ngomong? Pilih Ketik saja —
+          bintang sesi maksimal 2 karena bintang bicara belum dinilai.
           Di tiap soal juga ada tombol Ketik kali ini.
         </p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Pilihan soal bicara">
@@ -5992,10 +6041,12 @@ function LessonIntro({
               <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
                 Sesudah ini: baca cerita dan kalimatnya, kata baru hidup di dalamnya, baru latihan satu soal per layar.
                 Salah tidak apa-apa — belajar tidak pernah berhenti.
-                Bintang: 3 bila skor 90+, 2 bila 70+, 1 bila selesai di bawah 70.
-                Di luar dan tidak bisa bicara? Ketik saja per soal — bintang
-                tetap dari soal yang kamu kerjakan. Soal bicara yang dilewati
-                dinyatakan belum dinilai, terpisah dari bintang.
+                Bintang: 3 bila skor 90+ dan soal bicara benar-benar
+                diucapkan, 2 bila 70+, 1 bila selesai di bawah 70.
+                Di luar dan tidak bisa bicara? Ketik saja per soal —
+                bintang sesi maksimal 2, karena bintang ketiga adalah
+                bintang bicara yang belum dinilai. Soal bicara yang
+                dilewati juga belum dinilai, bukan gagal.
                 {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
               </p>
             </>
@@ -6269,17 +6320,17 @@ function FinishScreen({
           <p className="mt-1 text-sm font-black uppercase tracking-wide text-[var(--dim)]">
             Bintang sesi ini {info.stars} dari 3
             {info.typedSpeaking > 0
-              ? " · bintang ketik, bintang bicara belum dinilai"
+              ? " · maksimal 2 karena dijawab ketik, bintang bicara belum dinilai"
               : info.skippedSpeaking > 0
-                ? " · soal bicara dilewati, bintang bicara belum dinilai"
+                ? " · maksimal 2 karena bicara dilewati, bintang bicara belum dinilai"
                 : ""}
           </p>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           {bicaraBelumDinilai > 0 && (
             <p className="mt-1.5 font-semibold text-[var(--dim)]">
-              Kemampuan bicara belum dinilai — bintang dari soal yang
-              kamu kerjakan, termasuk ketik. Bicara bisa dibuktikan
-              kapan saja saat keadaanmu memungkinkan.
+              Kemampuan bicara belum dinilai, jadi bintang sesi ini
+              maksimal 2 dari 3. Bintang ketiga adalah bintang bicara;
+              bisa dibuktikan kapan saja saat keadaanmu memungkinkan.
             </p>
           )}
           {info.skipped > 0 && (
