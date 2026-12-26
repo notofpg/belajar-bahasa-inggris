@@ -425,7 +425,10 @@ UNITS.push(
     ],
   },
   {
-    id: "u7", cefr: "A2", title: "Kota & Arah", desc: "Bertanya jalan dan belanja",
+    // r80 temuan vision r79: label unit hanya "Kota & Arah"
+    // padahal pelajaran ketiganya Perbandingan — label sekarang
+    // menyebut isi unitnya utuh.
+    id: "u7", cefr: "A2", title: "Kota, Arah & Perbandingan", desc: "Bertanya jalan, belanja, dan membandingkan",
     color: "#ff86d0", dark: "#d95fb0", icon: "map",
     lessons: [
       {
@@ -1977,6 +1980,11 @@ export type TeacherCheckpoint = {
   freqIndex?: number;
   /** Checkpoint Writing Studio (r39): id tugas menulis bebas. */
   writingId?: string;
+  /** r80 temuan vision r79: judul cerita checkpoint kata, supaya
+   *  label di Beranda/Peta menyebut cerita yang dikerjakan, bukan
+   *  hanya nomor generik seperti label tes. Cerita lengkapnya
+   *  tetap lazy di vocabstories.ts; ini hanya judul tampilnya. */
+  ceritaJudul?: string;
   atLessonId: string;
   title: string;
   desc: string;
@@ -1986,6 +1994,11 @@ export type TeacherCheckpoint = {
    *  [indeks awal, indeks akhir tidak termasuk] di CORE_PATH. */
   range?: [number, number];
 };
+
+/** Label tampil checkpoint: judul cerita ikut disebut bila ada. */
+export function checkpointLabel(cp: TeacherCheckpoint): string {
+  return cp.ceritaJudul ? `${cp.title}: ${cp.ceritaJudul}` : cp.title;
+}
 
 export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   // r55 simpul/peta Unit 1 (spesifikasi unit-1-perbaikan-spec.md):
@@ -2119,7 +2132,7 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Kata Paling Sering A1 · 16", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-a2-1", kind: "kata", level: "A2", atLessonId: "u6l3", minutes: 8,
     title: "Kata Paling Sering A2 · 5", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-a2-2", kind: "kata", level: "A2", atLessonId: "u16l1", minutes: 8,
+  { id: "kata-a2-2", kind: "kata", level: "A2", atLessonId: "u16l1", minutes: 8, ceritaJudul: "Karya Wisata Sari",
     title: "Kata Paling Sering A2 · 9", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-a2-3", kind: "kata", level: "A2", atLessonId: "b-waktu-a2-2l1", minutes: 8,
     title: "Kata Paling Sering A2 · 15", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
@@ -2267,13 +2280,13 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Kata Paling Sering · 23", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-sering-36", kind: "kata", freqIndex: 35, atLessonId: "u3l3", minutes: 8,
     title: "Kata Paling Sering · 25", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-sering-37", kind: "kata", freqIndex: 36, atLessonId: "u7l1", minutes: 8,
+  { id: "kata-sering-37", kind: "kata", freqIndex: 36, atLessonId: "u7l1", minutes: 8, ceritaJudul: "Nara dan Dua Buku di Kelas",
     title: "Kata Paling Sering · 26", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-sering-38", kind: "kata", freqIndex: 37, atLessonId: "u7l2", minutes: 8,
+  { id: "kata-sering-38", kind: "kata", freqIndex: 37, atLessonId: "u7l2", minutes: 8, ceritaJudul: "Sari Berlatih di Sekolah",
     title: "Kata Paling Sering · 27", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-sering-39", kind: "kata", freqIndex: 38, atLessonId: "u7l3", minutes: 8,
+  { id: "kata-sering-39", kind: "kata", freqIndex: 38, atLessonId: "u7l3", minutes: 8, ceritaJudul: "Rian Pergi ke Sekolah",
     title: "Kata Paling Sering · 28", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-sering-40", kind: "kata", freqIndex: 39, atLessonId: "u16l1", minutes: 8,
+  { id: "kata-sering-40", kind: "kata", freqIndex: 39, atLessonId: "u16l1", minutes: 8, ceritaJudul: "Sari dan Kucing Kebun",
     title: "Kata Paling Sering · 30", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-sering-41", kind: "kata", freqIndex: 40, atLessonId: "b-waktu-a1-1l1", minutes: 8,
     title: "Kata Paling Sering · 31", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
@@ -2635,11 +2648,11 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
     title: "Kata Paling Sering A2 · 4", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-a2-9", kind: "kata", level: "A2", atLessonId: "u6l3", minutes: 8,
     title: "Kata Paling Sering A2 · 6", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-a2-10", kind: "kata", level: "A2", atLessonId: "u7l1", minutes: 8,
+  { id: "kata-a2-10", kind: "kata", level: "A2", atLessonId: "u7l1", minutes: 8, ceritaJudul: "Sari Meminjamkan Jaket",
     title: "Kata Paling Sering A2 · 7", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-a2-11", kind: "kata", level: "A2", atLessonId: "u7l3", minutes: 8,
+  { id: "kata-a2-11", kind: "kata", level: "A2", atLessonId: "u7l3", minutes: 8, ceritaJudul: "Minggu Besar Rian",
     title: "Kata Paling Sering A2 · 8", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
-  { id: "kata-a2-12", kind: "kata", level: "A2", atLessonId: "u16l1", minutes: 8,
+  { id: "kata-a2-12", kind: "kata", level: "A2", atLessonId: "u16l1", minutes: 8, ceritaJudul: "Rian Memancing Bersama Paman",
     title: "Kata Paling Sering A2 · 10", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
   { id: "kata-a2-13", kind: "kata", level: "A2", atLessonId: "u16l2", minutes: 8,
     title: "Kata Paling Sering A2 · 11", desc: "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat." },
@@ -3121,7 +3134,7 @@ export const RUMUS: Rumus[] = [
   { lessonId: "u7l3", judul: "Lebih dan paling",
     pola: "sifat-er + than  ·  the + sifat-est",
     arti: "Bigger than = lebih besar dari. The biggest = paling besar.",
-    contoh: [{ en: "A car is faster than a bicycle.", id: "Mobil lebih cepat dari sepeda." }, { en: "This is the biggest house.", id: "Ini rumah paling besar." }],
+    contoh: [{ en: "This bag is smaller than that bag.", id: "Tas ini lebih kecil dari tas itu." }, { en: "This is the biggest house.", id: "Ini rumah paling besar." }],
     jebakan: "Better sudah berarti lebih baik — jangan more better.",
     isian: { soal: "A car is ___ than a bicycle. (lebih cepat)", jawab: "faster", en: "A car is faster than a bicycle", id: "Mobil lebih cepat dari sepeda" },
     buat: [{ en: "This bag is bigger", id: "Tas ini lebih besar" }, { en: "She is the tallest", id: "Dia (perempuan) paling tinggi" }] },

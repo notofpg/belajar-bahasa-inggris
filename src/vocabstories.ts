@@ -140,12 +140,12 @@ export const VOCAB_STORIES: Record<string, VocabStory> = {
   "kata-a2-2": {
     title: "Sari's School Trip", titleId: "Karya Wisata Sari",
     tokoh: "Sari dan Bu Ratna",
-    kejadian: "Sari ikut klub perjalanan, lalu berangkat karya wisata bersama kelasnya.",
+    kejadian: "Sari ikut klub perjalanan, berangkat karya wisata bersama kelasnya, lalu tiba dengan selamat.",
     sentences: [
       ["Sari wants to join a club, so she will download an app for the trip.", "Sari ingin bergabung dengan klub, jadi ia akan mengunduh aplikasi untuk perjalanan itu."],
       ["Bu Ratna says, \"Be careful on the stairs, and have a safe journey.\"", "Bu Ratna berkata, \"Hati-hati di tangga, dan semoga perjalananmu selamat.\""],
       ["Their bus is slow because the traffic is heavy near the train station.", "Bus mereka pelan karena lalu lintas padat di dekat stasiun kereta."],
-      ["At last, their school trip starts on a quiet street near the river.", "Akhirnya, karya wisata mereka mulai di jalan yang tenang dekat sungai."],
+      ["At last, their school trip ends on a quiet street near the river, and Sari smiles.", "Akhirnya, karya wisata mereka berakhir di jalan yang tenang dekat sungai, dan Sari tersenyum."],
     ],
     question: "Kenapa bus mereka pelan?",
     options: ["Lalu lintas padat dekat stasiun kereta", "Jalannya tenang dekat sungai", "Sari mengunduh aplikasi"],
@@ -1084,29 +1084,37 @@ export const VOCAB_STORIES: Record<string, VocabStory> = {
     },
     writing: ["Plant the seed in good soil", "Tanam benihnya di tanah yang baik"],
   },
+  // r80 temuan vision r79: cerita ini dulu daftar kata lepas
+  // (kota, tas, buku, rumah, sekolah, mobil, pasar) tanpa satu
+  // tokoh dan tanpa akhir. Sekarang Nara satu tokoh dari awal
+  // sampai akhir, kata target yang sama.
   "kata-sering-37": {
-    title: "Some, Every, Many", titleId: "Beberapa, Setiap, Banyak",
+    title: "Nara and Two Books at School", titleId: "Nara dan Dua Buku di Kelas",
+    tokoh: "Nara",
+    kejadian: "Nara belajar di kelas malam, bertanya ke guru, lalu pulang membawa dua buku.",
     sentences: [
-      ["Some students study at night; do you have any questions?", "Beberapa murid belajar malam hari; apakah ada pertanyaan?"],
-      ["Every student can learn, each day a new chance.", "Setiap murid bisa belajar, tiap hari kesempatan baru."],
-      ["Both books are useful, and a few people came early.", "Kedua buku itu berguna, dan beberapa orang datang lebih awal."],
-      ["Many people want English, but how much time do they give?", "Banyak orang ingin bahasa Inggris, tapi berapa banyak waktu yang mereka berikan?"],
+      ["At night, Nara studies with some friends at school, and she asks, \"Do you have any questions for me?\"", "Malam hari, Nara belajar dengan beberapa teman di sekolah, dan ia bertanya, \"Apakah ada pertanyaan untukku?\""],
+      ["Her teacher says every student can learn, each day a new chance for Nara.", "Gurunya berkata setiap murid bisa belajar, tiap hari kesempatan baru untuk Nara."],
+      ["Nara puts both books in her bag, and a few friends walk home with her.", "Nara memasukkan kedua buku ke tasnya, dan beberapa teman berjalan pulang bersamanya."],
+      ["Many friends wave at the market, but Nara goes home because she does not have much time.", "Banyak teman melambai di pasar, tapi Nara pulang karena waktunya tidak banyak."],
     ],
-    question: "Berapa buku yang berguna?",
+    question: "Apa yang dimasukkan Nara ke tasnya?",
     options: ["Kedua buku", "Satu buku", "Tidak ada buku"],
     answer: "Kedua buku",
-    why: "Kalimat ketiga: kedua buku itu berguna.",
+    why: "Kalimat ketiga: Nara memasukkan kedua buku ke tasnya.",
     conversation: {
       line: "Do you have any questions?",
       answer: "Yes. How much time should I study?",
       wrong: ["Every few is both.", "Many some learn each."],
       why: "Ada pertanyaan: berapa banyak waktu belajar.",
     },
-    writing: ["Every student can learn", "Setiap murid bisa belajar"],
+    writing: ["Nara puts both books in her bag", "Nara memasukkan kedua buku ke tasnya"],
   },
   // r77: satu alur di sekolah, bukan empat kalimat lepas.
   "kata-sering-38": {
     title: "Sari Practises at School", titleId: "Sari Berlatih di Sekolah",
+    tokoh: "Sari",
+    kejadian: "Sari berlatih di sekolah, menulis kalimatnya sendiri, lalu tersenyum puas.",
     sentences: [
       ["At school, Sari wants more practice, so she chooses the most useful word first.", "Di sekolah, Sari ingin latihan lagi, jadi ia memilih kata paling berguna dulu."],
       ["She writes with less worry now, and the least worry helps her remember it.", "Ia menulis dengan lebih sedikit khawatir sekarang, dan khawatir paling sedikit membantunya mengingat kata itu."],
@@ -1128,11 +1136,13 @@ export const VOCAB_STORIES: Record<string, VocabStory> = {
   // r77: perjalanan Rian ke sekolah dalam satu alur.
   "kata-sering-39": {
     title: "Rian Goes to School", titleId: "Rian Pergi ke Sekolah",
+    tokoh: "Rian dan Dodi",
+    kejadian: "Rian dan Dodi berangkat ke sekolah, minum teh di jalan, lalu tiba tepat waktu.",
     sentences: [
       ["In the morning, Rian goes to school with his friend Dodi.", "Pagi hari, Rian pergi ke sekolah dengan temannya, Dodi."],
       ["On the way, Rian buys a cup of tea without sugar.", "Di jalan, Rian membeli secangkir teh tanpa gula."],
       ["Dodi tells him about a small cat under a chair at the shop.", "Dodi bercerita kepadanya tentang kucing kecil di bawah kursi di warung."],
-      ["Then they cross the bridge over the river between two villages.", "Lalu mereka menyeberangi jembatan di atas sungai di antara dua desa."],
+      ["Then they cross the bridge over the river between two villages and arrive at school on time.", "Lalu mereka menyeberangi jembatan di atas sungai di antara dua desa dan tiba di sekolah tepat waktu."],
     ],
     question: "Apa yang dibeli Rian di jalan?",
     options: ["Secangkir teh tanpa gula", "Kucing kecil di bawah kursi", "Jembatan di atas sungai"],
@@ -1805,8 +1815,8 @@ const R48_STORY_ROWS: string[][] = [
   ["kata-a2-7", "Roof and Relax", "Atap dan Bersantai", "The roof leaks and my stomach ache grows.", "Atapnya bocor dan sakit perutku bertambah.", "I miss my family, so I relax and call them.", "Saya merindukan keluarga, jadi saya bersantai dan menelepon mereka.", "His blood pressure is high; rest in the bedroom.", "Tekanan darahnya tinggi; beristirahatlah di kamar tidur.", "Work experience grows with daily practice.", "Pengalaman kerja tumbuh dengan latihan harian.", "Apa yang tumbuh dengan latihan harian?", "Pengalaman kerja", "Tekanan darah", "Atap bocor", "Kalimat terakhir menyebut pengalaman kerja.", "How is your blood pressure?", "Better now; I relax in the bedroom.", "Miss the roof.", "Practice my stomach.", "Jawab lebih baik, bersantai di kamar.", "Practice builds work experience", "Latihan membangun pengalaman kerja"],
   ["kata-a2-8", "Join and Grow Up", "Bergabung dan Tumbuh Dewasa", "Join our class and grow up with good habits.", "Bergabunglah dengan kelas kami dan tumbuhlah dewasa dengan kebiasaan baik.", "English is my favourite subject; group work helps me.", "Bahasa Inggris mata pelajaran favoritku; kerja kelompok membantuku.", "My cousin studies twice a week with me.", "Sepupuku belajar dua kali seminggu bersamaku.", "Upload your photo before you move house.", "Unggahlah fotomu sebelum kamu pindah rumah.", "Berapa kali sepupu belajar bersamanya?", "Dua kali seminggu", "Sekali sebulan", "Setiap hari", "Kalimat ketiga menyebut dua kali seminggu.", "What is your favourite subject?", "English; group work makes it fun.", "Move the cousin.", "Upload my subject.", "Jawab bahasa Inggris, kerja kelompok seru.", "Group work helps us grow up", "Kerja kelompok membantu kita tumbuh dewasa"],
   ["kata-a2-9", "Menu at the Library", "Menu di Perpustakaan", "The menu is new at the school library cafe.", "Menunya baru di kafe perpustakaan sekolah.", "Customer service is kind; go fishing on Sunday.", "Layanan pelanggannya ramah; pergilah memancing hari Minggu.", "A cheap price at the hotel helps travellers.", "Harga murah di hotel membantu para pelancong.", "My son waited a long time for me.", "Anak laki-lakiku menunggu saya waktu yang lama.", "Siapa yang menunggu lama?", "Anak laki-lakinya", "Pelanggan", "Pelancong", "Kalimat terakhir menyebut anak laki-laki.", "Is the hotel cheap?", "Yes, a cheap price and kind customer service.", "Menu the son.", "Fishing my library.", "Jawab ya, harga murah layanannya ramah.", "A cheap price helps my son travel", "Harga murah membantu anakku bepergian"],
-  ["kata-a2-10", "Lend a Hand", "Meminjamkan Bantuan", "It is windy today, so please lend me your jacket.", "Hari ini berangin, jadi tolong pinjamkan saya jaketmu.", "At breakfast time, Father fills the water tank.", "Saat waktu sarapan, Ayah mengisi tandon air.", "After the birthday party, we clean the floor together.", "Sesudah pesta ulang tahun, kami membersihkan lantai bersama.", "The library is near the health clinic.", "Perpustakaannya dekat klinik kesehatan.", "Apa yang dilakukan sesudah pesta ulang tahun?", "Membersihkan lantai bersama", "Mengisi tandon air", "Meminjam jaket", "Kalimat ketiga: sesudah pesta, lantai dibersihkan bersama.", "Excuse me, where is the library?", "Near the health clinic, past the market.", "On the second floor, near the stairs.", "Go straight, then turn left at the bank.", "Pertanyaan tempat dijawab petunjuk tempat yang benar menurut cerita: dekat klinik kesehatan.", "Please lend me a hand today", "Tolong bantu saya hari ini"],
-  ["kata-a2-11", "Rian's Big Week", "Minggu Besar Rian", "My neighbour Bu Ani can feel proud of her son Rian.", "Tetanggaku Bu Ani bisa merasa bangga pada anaknya, Rian.", "Rian was sick, but he rests at home to recover quickly, and Bu Ani cleans the furniture for him.", "Rian sakit, tapi ia beristirahat di rumah supaya cepat pulih, dan Bu Ani membersihkan perabot untuknya.", "He must take medicine after lunch; tonight, if he feels better, he can win a game with his family.", "Ia harus minum obat sesudah makan siang; malam ini, kalau ia merasa lebih baik, ia bisa memenangkan permainan bersama keluarganya.", "Tomorrow he has a job interview, so Bu Ani checks the weather before she prepares his shirt.", "Besok ia ada wawancara kerja, jadi Bu Ani memeriksa cuaca sebelum menyiapkan kemejanya.", "Kenapa Bu Ani memeriksa cuaca?", "Untuk menyiapkan wawancara kerja Rian besok", "Untuk memenangkan permainan malam ini", "Untuk membersihkan perabot di rumah", "Kalimat terakhir: besok Rian wawancara kerja, jadi Bu Ani memeriksa cuaca sebelum menyiapkan kemejanya.", "How do you feel today?", "Better. I take medicine and recover quickly.", "I feel proud of my neighbour.", "I feel happy and healthy today.", "Jawab kabar: lebih baik, minum obat dan cepat pulih.", "Bu Ani can feel proud after the job interview", "Bu Ani bisa merasa bangga sesudah wawancara kerja"],
+  ["kata-a2-10", "Sari Lends Her Jacket", "Sari Meminjamkan Jaket", "It is windy today, so Sari will lend her jacket to Dodi.", "Hari ini berangin, jadi Sari akan meminjamkan jaketnya ke Dodi.", "At breakfast time, Sari helps Father fill the water tank.", "Saat waktu sarapan, Sari membantu Ayah mengisi tandon air.", "After the birthday party, Sari cleans the floor with Dodi.", "Sesudah pesta ulang tahun, Sari membersihkan lantai bersama Dodi.", "Then Sari walks to the library near the health clinic and returns her book.", "Lalu Sari berjalan ke perpustakaan dekat klinik kesehatan dan mengembalikan bukunya.", "Apa yang dilakukan Sari sesudah pesta ulang tahun?", "Membersihkan lantai bersama Dodi", "Mengisi tandon air", "Meminjam jaket", "Kalimat ketiga: sesudah pesta, Sari membersihkan lantai bersama Dodi.", "Excuse me, where is the library?", "Near the health clinic, past the market.", "On the second floor, near the stairs.", "Go straight, then turn left at the bank.", "Pertanyaan tempat dijawab petunjuk tempat yang benar menurut cerita: dekat klinik kesehatan.", "Sari will lend her jacket to Dodi", "Sari akan meminjamkan jaketnya ke Dodi"],
+  ["kata-a2-11", "Rian's Big Week", "Minggu Besar Rian", "My neighbour Bu Ani can feel proud of her son Rian.", "Tetanggaku Bu Ani bisa merasa bangga pada anaknya, Rian.", "Rian was sick, but he rests at home to recover quickly, and Bu Ani cleans the furniture for him.", "Rian sakit, tapi ia beristirahat di rumah supaya cepat pulih, dan Bu Ani membersihkan perabot untuknya.", "He must take medicine after lunch; tonight, if he feels better, he can win a game with his family.", "Ia harus minum obat sesudah makan siang; malam ini, kalau ia merasa lebih baik, ia bisa memenangkan permainan bersama keluarganya.", "Tomorrow he has a job interview, so Bu Ani checks the weather, and Rian sleeps early, ready for tomorrow.", "Besok ia ada wawancara kerja, jadi Bu Ani memeriksa cuaca, dan Rian tidur awal, siap untuk besok.", "Kenapa Bu Ani memeriksa cuaca?", "Untuk menyiapkan wawancara kerja Rian besok", "Untuk memenangkan permainan malam ini", "Untuk membersihkan perabot di rumah", "Kalimat terakhir: besok Rian wawancara kerja, jadi Bu Ani memeriksa cuaca sebelum menyiapkan kemejanya.", "How do you feel today?", "Better. I take medicine and recover quickly.", "I feel proud of my neighbour.", "I feel happy and healthy today.", "Jawab kabar: lebih baik, minum obat dan cepat pulih.", "Bu Ani can feel proud after the job interview", "Bu Ani bisa merasa bangga sesudah wawancara kerja"],
   ["kata-a2-12", "Rian Goes Fishing With Uncle", "Rian Memancing Bersama Paman", "Rian goes fishing with his uncle, but he still misses home.", "Rian pergi memancing bersama pamannya, tetapi ia masih rindu rumah.", "His sister Sari has a new job, so her ability to rent a house is growing.", "Kakaknya, Sari, punya pekerjaan baru, jadi kemampuannya menyewa rumah semakin besar.", "Rian's uncle feels comfortable at home and cooks fish for them.", "Paman Rian merasa nyaman di rumah dan memasak ikan untuk mereka.", "Behind the wooden fence, Sari will rent a small room near Uncle this weekend.", "Di balik pagar kayu, Sari akan menyewa kamar kecil dekat Paman akhir pekan ini.", "Kenapa Sari bisa menyewa kamar dekat Paman?", "Ia punya pekerjaan baru", "Rian pergi memancing", "Paman memasak ikan", "Kalimat kedua: pekerjaan baru membuat kemampuan Sari menyewa rumah semakin besar.", "Do you miss home?", "Yes, fishing helps but I miss home.", "Rent the uncle.", "Ability my fence.", "Jawab ya, memancing membantu tapi rindu.", "Sari can rent a house near Uncle", "Sari bisa menyewa rumah dekat Paman"],
   ["kata-a2-13", "Sari Prepares for the Wedding", "Sari Menyiapkan Pernikahan", "Sari will borrow Dodi's camera and take photos of the village.", "Sari akan meminjam kamera Dodi dan mengambil foto desa.", "Then her family will share food with guests when the sky is cloudy.", "Lalu keluarganya akan berbagi makanan dengan tamu saat langit berawan.", "Guests will cross the bridge near the bus stop to reach Sari's house.", "Tamu akan menyeberangi jembatan dekat halte bus untuk sampai ke rumah Sari.", "The wedding starts early morning tomorrow, so Sari sleeps early tonight.", "Pernikahannya mulai pagi-pagi sekali besok, jadi Sari tidur awal malam ini.", "Kenapa Sari tidur awal malam ini?", "Pernikahan mulai pagi-pagi sekali besok", "Langitnya berawan", "Kameranya milik Dodi", "Kalimat terakhir: pernikahan pagi-pagi sekali, jadi Sari tidur awal.", "Where is the bus stop?", "Near the bridge; borrow my map.", "Share the wedding.", "Cloudy my camera.", "Jawab dekat jembatan.", "Sari will take photos early morning", "Sari akan mengambil foto pagi-pagi sekali"],
   ["kata-a2-14", "Bill and Report Card", "Tagihan dan Rapor", "The bill is small; her report card is good.", "Tagihannya kecil; rapornya bagus.", "In the rainy season, a gift makes children happy.", "Di musim hujan, hadiah membuat anak-anak senang.", "Repair the bike and ride a bicycle to school.", "Perbaikilah sepeda dan naiklah sepeda ke sekolah.", "After the interview, I am hungry for rice.", "Sesudah wawancara, saya ingin sekali makan nasi.", "Apa yang ingin dimakan sesudah wawancara?", "Nasi", "Hadiah", "Rapor", "Kalimat terakhir menyebut nasi.", "How is your report card?", "Good, and the bill is small too.", "Repair the gift.", "Hungry my bicycle.", "Jawab bagus, tagihannya kecil.", "A gift in the rainy season", "Hadiah di musim hujan"],
@@ -1931,4 +1941,24 @@ for (const row of [...B1_STORY_ROWS, ...B2_STORY_ROWS, ...C1_STORY_ROWS, ...R48_
     },
     writing: [writing, writingId],
   };
+}
+
+// r80 temuan vision r79: cerita ringkas terdekat sesudah posisi
+// audit menyebut tokoh dan ringkasan kejadiannya eksplisit, bukan
+// diturunkan dari kalimat pertama. Akhir ceritanya juga jelas:
+// Sari mengembalikan buku, Rian tidur siap wawancara, Sari bisa
+// menyewa kamar dekat Paman.
+for (const [id, tokoh, kejadian] of [
+  ["kata-a2-10", "Sari dan Dodi",
+    "Sari meminjamkan jaket, membantu Ayah, membersihkan lantai, lalu mengembalikan buku ke perpustakaan."],
+  ["kata-a2-11", "Rian dan Bu Ani",
+    "Rian sakit lalu pulih, minum obat, dan tidur awal siap wawancara kerja besok."],
+  ["kata-a2-12", "Rian, Sari, dan Paman",
+    "Rian memancing bersama Paman, dan Sari akhirnya bisa menyewa kamar dekat Paman."],
+] as const) {
+  const cerita = VOCAB_STORIES[id];
+  if (cerita) {
+    cerita.tokoh = tokoh;
+    cerita.kejadian = kejadian;
+  }
 }

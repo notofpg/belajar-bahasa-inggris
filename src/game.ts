@@ -1,8 +1,8 @@
-import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, checkpointLabel, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.26-r79";
+export const APP_VERSION = "2026.12.26-r80";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -1344,7 +1344,7 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
   // sekarang (gerbang), tidak ditunda oleh gerbang review.
   if (checkpoint && (checkpoint.kind === "ulangan"
       || checkpoint.kind === "evaluasi")) {
-    return { kind: checkpoint.kind, title: checkpoint.title,
+    return { kind: checkpoint.kind, title: checkpointLabel(checkpoint),
       desc: checkpoint.desc, minutes: checkpoint.minutes,
       checkpoint, lesson, stage };
   }
@@ -1363,7 +1363,7 @@ export function nextTeacherStep(s: GameState, now = Date.now()): TeacherStep {
     // r63: sisipan sebelum pelajaran berikutnya selalu berlabel —
     // janji pelajaran (mis. Sekolah) tidak disisipi sesi kata/video
     // tanpa keterangan, jadi pengguna tahu ini apa dan sesudahnya apa.
-    return { kind: checkpoint.kind, title: checkpoint.title,
+    return { kind: checkpoint.kind, title: checkpointLabel(checkpoint),
       desc: checkpoint === tertinggal && tertinggal
         ? `Simpul yang tertinggal, belum dinilai: ${checkpoint.desc} Sesudah ini pelajaran "${lesson.title}" jalan lagi.`
         : `Sisipan sebelum pelajaran "${lesson.title}": ${checkpoint.desc}`,
@@ -1785,7 +1785,13 @@ export function recordSrsAnswer(
     const fresh: SrsItem = {
       key, en: item.en, id: item.id, type: item.type,
       lessonId: item.lessonId ?? "", box: 0,
-      due: correct ? batasiAliranAntrean(srs, srsDueAt(now, 0, item.en, item.id)) : now,
+      // r80 temuan vision r79: salah di pelajaran langsung jatuh
+      // tempo membuat total antrean naik sesudah muat ulang
+      // (30 -> 31) tanpa materi baru yang matang. Pengulangan
+      // seketika sudah terjadi sebagai soal ulangan di akhir sesi
+      // yang sama; review berjeda pertamanya 1 jam lagi, sama
+      // seperti salah di Review Ingatan.
+      due: correct ? batasiAliranAntrean(srs, srsDueAt(now, 0, item.en, item.id)) : now + 3600000,
       seen: 1, correct: correct ? 1 : 0, wrong: correct ? 0 : 1,
       lastAt: now, lastCorrect: correct,
     };
@@ -1802,7 +1808,10 @@ export function recordSrsAnswer(
       lastAt: now, lastCorrect: correct,
     };
     if (!correct) {
-      return { ...base, box: 0, due: opts.isReview ? now + 3600000 : now };
+      // r80: jeda 1 jam berlaku di semua sesi (lihat di atas),
+      // bukan hanya Review Ingatan.
+      void opts;
+      return { ...base, box: 0, due: now + 3600000 };
     }
     // r40: benar sesudah salah terakhir BUKAN bukti ingatan berjeda,
     // walaupun due sudah lewat (salah membuat due=sekarang/+1 jam).

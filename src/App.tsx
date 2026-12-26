@@ -9,7 +9,7 @@ PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Search, Send, Settings, 
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
-import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, UNITS, rumusOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, UNITS, checkpointLabel, rumusOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 import {
 cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
 listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
@@ -375,7 +375,10 @@ export function App() {
     // Beranda dan jawaban terakhir terasa hilang. Sesi tersimpan
     // dibuka lagi persis di soal, pilihan, ketikan, dan umpan balik
     // terakhir; keluar tetap bisa lewat tombol X.
-    if (loaded.activeSession) {
+    // r80 temuan vision r79: auto-resume hanya sesi segar (<=24 jam);
+    // sesi lama tetap tersimpan, aplikasi membuka Beranda.
+    if (loaded.activeSession
+      && Date.now() - (loaded.activeSession.updatedAt || 0) <= 24 * 3600000) {
       const saved = loaded.activeSession;
       const lesson = saved.lessonId
         ? ALL_LESSONS.find((l) => l.id === saved.lessonId)
@@ -1231,9 +1234,9 @@ export function App() {
       if (!rec.correct && (!rec.skipped || examSkip)) {
         // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
         if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakePair) {
-          // Salah di review: jeda 1 jam sebelum boleh diulang.
-          // Kesalahan baru dari pelajaran: langsung bisa di-review setelah sesi.
-          const dueAt = sess?.practiceId === "review" ? Date.now() + 3600000 : Date.now();
+          // r80 temuan vision r79: salah diberi jeda 1 jam di semua
+          // sesi, antrean tidak naik sesudah muat ulang.
+          const dueAt = Date.now() + 3600000;
           const existing = next.mistakes.find((m) =>
             reviewPairKey(m.en, m.id) === mistakePair);
           if (existing) {
@@ -2039,7 +2042,16 @@ export function App() {
           reviewTotal={session.reviewTotal}
           onAnswer={handleAnswer}
           onFinish={handleFinish}
-          onQuit={() => setSession(null)}
+          onQuit={() => {
+            // r80: Keluar disengaja menutup sesi sungguhan (snapshot
+            // dihapus+disimpan seketika); reload tanpa Keluar tetap resume.
+            if (session.key) finishedSessionKeys.current.add(session.key);
+            sessionRef.current = null;
+            setSession(null);
+            update((st) => ({ ...st, activeSession: null }),
+              { silentAchievements: true });
+            enqueueSave(stateRef.current);
+          }}
           musicOn={state.music}
           onToggleMusic={() => {
             const next = !state.music;
@@ -3530,7 +3542,7 @@ function CourseScreen({
                 // Paling Besar) ikut berlabel bintang kedua
                 // di samping sisipan yang sedang dikerjakan, jadi
                 // ada dua sinyal bintang yang membingungkan.
-                const title = node.kind === "lesson" ? node.lesson.title : node.checkpoint.title;
+                const title = node.kind === "lesson" ? node.lesson.title : checkpointLabel(node.checkpoint);
                 // r77: pelajaran tepat sesudah sisipan yang sedang
                 // dikerjakan (mis. Lebih Besar sesudah Cerita Kata)
                 // bukan sinyal posisi kedua: labelnya urutan, warnanya

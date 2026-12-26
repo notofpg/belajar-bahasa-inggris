@@ -1807,8 +1807,8 @@ export function LessonRunner({
             <h3 className="mt-2 font-display text-xl font-bold">{exam ? "Keluar dari ujian?" : "Keluar dari pelajaran?"}</h3>
             <p className="mt-1 font-semibold text-[var(--dim)]">
               {exam
-                ? "Jawaban ujian ini tersimpan dan bisa dilanjutkan dari soal ini. Nilai dan XP baru diberikan sesudah ujian selesai; belajar berikutnya tetap terbuka."
-                : "Kemajuan sesi ini tersimpan: kamu bisa lanjut dari soal ini lagi nanti. XP sesi baru diberikan sesudah sesi selesai, dan catatan kesalahan tetap tersimpan untuk review."}
+                ? "Keluar menutup ujian ini dan sesi tidak dibuka lagi otomatis. Jawaban yang sudah tercatat tetap tersimpan untuk review; nilai dan XP baru diberikan sesudah ujian selesai, dan belajar berikutnya tetap terbuka."
+                : "Keluar menutup sesi ini dan sesi tidak dibuka lagi otomatis. Jawaban yang sudah tercatat tetap tersimpan untuk review; XP sesi baru diberikan sesudah sesi selesai. Kalau aplikasi tertutup tanpa Keluar, sesi ini lanjut persis dari soal ini."}
             </p>
             <div className="mt-4 grid gap-2">
               <button

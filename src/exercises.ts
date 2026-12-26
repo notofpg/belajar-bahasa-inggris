@@ -1490,11 +1490,38 @@ function indonesianErrorExercise(lesson: FlatLesson, rand: () => number, id: str
 // kalimat rentang itu. Tidak ada satu pun pilihan jawaban di sini —
 // memilih dari empat opsi membuktikan pengenalan, bukan ingatan.
 
+/**
+ * r80 temuan vision r79: petunjuk soal pertama Ulangan memuat
+ * kalimat jawaban persis ("A car is faster than a bicycle" sebagai
+ * contoh untuk isian faster; pola yang sama di Where is/How much
+ * are/must). Ajar rumus sekarang dibersihkan dari kalimat jawaban
+ * soal ini: contoh diambil yang berbeda, dan kalimat arti yang
+ * memuat jawaban utuh dibuang. Polanya tetap diajarkan, jawabannya
+ * tidak disalin dari petunjuk.
+ */
+function ajarRumusBersih(r: Rumus, jawabanEn: string): string {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ").trim();
+  const kunci = norm(jawabanEn);
+  const arti = r.arti.split(/(?<=[.!?])\s+/)
+    .filter((kalimat) => !kunci || !norm(kalimat).includes(kunci))
+    .join(" ");
+  const contoh = r.contoh.find((c) => !kunci || !norm(c.en).includes(kunci));
+  // Pola pun kadang memuat kalimat jawaban utuh ("How long does
+  // it take?" di pola u16l2): segmen pola itu dibuang, segmen
+  // pola lain tetap diajarkan.
+  const pola = r.pola.split("·").map((x) => x.trim())
+    .filter((segmen) => !kunci || !norm(segmen).includes(kunci))
+    .join(" · ");
+  return `Rumusnya: ${pola || r.judul}.${arti ? ` ${arti}` : ""}`
+    + (contoh ? ` Contoh: "${contoh.en}" = "${contoh.id}".` : "");
+}
+
 function rumusIsianExercise(r: Rumus, lesson: FlatLesson, id: string): Exercise {
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
     instruction: `Rumus ${r.judul}: lengkapi kata yang hilang`,
-    ajar: `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${r.contoh[0]?.en}" = "${r.contoh[0]?.id}". Sekarang isi bagian ___ dengan satu kata.`,
+    ajar: `${ajarRumusBersih(r, r.isian.en)} Sekarang isi bagian ___ dengan satu kata.`,
     prompt: `${r.isian.soal} (${r.isian.id})`,
     answer: r.isian.jawab,
     speakText: r.isian.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -1514,12 +1541,8 @@ function rumusBuatExercise(
     : r.buat;
   const poolBuat = buatAman.length > 0 ? buatAman : r.buat;
   const item = poolBuat[which % poolBuat.length] as { en: string; id: string };
-  // r25: contoh yang ditampilkan tidak boleh kalimat jawaban itu
-  // sendiri (7 dari 82 target rumus sama persis dengan contohnya,
-  // jadi soalnya tinggal menyalin). Ambil contoh lain bila ada.
-  const contoh = r.contoh.find(
-    (c) => c.en.replace(/[.!?]+$/, "").toLowerCase() !== item.en.toLowerCase(),
-  ) ?? r.contoh[0];
+  // r25+r80: contoh/arti yang ditampilkan tidak boleh kalimat
+  // jawaban itu sendiri; ajarRumusBersih yang menjaganya.
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
     // r62: di ujian judul/pola rumus tidak ditampilkan — judul
@@ -1529,7 +1552,7 @@ function rumusBuatExercise(
       : `Pakai rumus ${r.judul}: buat kalimat Inggrisnya`,
     ajar: ujian
       ? "Ini ujian: pakai pola yang sudah kamu pelajari di tahap ini. Kalau lupa, tombol Bantuan ada, tapi dicatat dibantu."
-      : `Rumusnya: ${r.pola}. ${r.arti} Contoh: "${contoh?.en}" = "${contoh?.id}". Tiru pola contoh itu untuk kalimat di bawah.`,
+      : `${ajarRumusBersih(r, item.en)} Tiru pola contoh itu untuk kalimat di bawah.`,
     prompt: item.id,
     answer: item.en,
     speakText: item.en, speakRate: cefrRate(lesson.unit.cefr),
@@ -1711,7 +1734,34 @@ export function teacherTestExercises(
     if (!ambil(x.en)) continue;
     out.splice(Math.max(0, out.length - bicaraMasuk), 0, kalimatIngatan(x, l));
   }
-  return out.slice(0, target).map((ex, i) => ({ ...ex, id: `t${i}` }));
+  const hasil = out.slice(0, target).map((ex, i) => ({ ...ex, id: `t${i}` }));
+  // r80 temuan vision r79: Ulangan terasa menguji tanpa mengajar
+  // (How much/Where satu vs jamak langsung ditanya). Soal pertama
+  // Ulangan Gugus sekarang diawali ringkasan pola gugus ini —
+  // pelajari dulu, baru jawab. Ujian Tahap tetap ujian sungguhan
+  // tanpa ringkasan (pengantarnya sudah menjelaskan aturan main).
+  if (!evaluasi && hasil[0]) {
+    const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+      .replace(/\s+/g, " ").trim();
+    const kunci = norm(hasil[0].mistakeEn ?? hasil[0].answer);
+    const pola = RUMUS
+      .filter((r) => lessons.some((l) => l.id === r.lessonId))
+      .map((r) => `${r.judul}: ${r.pola.split("·").map((x) => x.trim())
+        .filter((segmen) => kunci.split(" ").length < 3
+          || !norm(segmen).includes(kunci))
+        .join(" · ")}`)
+      .slice(0, 5)
+      .join(" · ");
+    if (pola) {
+      hasil[0] = {
+        ...hasil[0],
+        ajar: `Pelajari dulu · ringkasan sebelum Ulangan: ${pola}. `
+          + `Satu benda/tempat memakai is, banyak memakai are. `
+          + `${hasil[0].ajar ?? ""}`,
+      };
+    }
+  }
+  return hasil;
 }
 
 /**
@@ -2305,7 +2355,10 @@ export function kataFrekuensiExercises(
   // hanya balasan dari pertanyaan SEFUNGSI: kabar/perasaan, tempat,
   // waktu, orang, alasan, ya-tidak, atau apa.
   const fungsiTanya = (line: string): string => {
-    const t = line.trim().toLowerCase();
+    // r80: "Excuse me, where is the library?" adalah pertanyaan
+    // tempat, bukan fungsi apa — awalan sopan dibuang dulu.
+    const t = line.trim().toLowerCase()
+      .replace(/^(excuse me|please|hello|hi)[,!]?\s+/, "");
     if (/^how (do you feel|are you|is it going)/.test(t)) return "kabar";
     if (/^where\b/.test(t)) return "tempat";
     if (/^when\b/.test(t)) return "waktu";
@@ -2313,6 +2366,16 @@ export function kataFrekuensiExercises(
     if (/^why\b/.test(t)) return "alasan";
     if (/^(do|does|did|can|could|are|is|was|were|have|has|will|would)\b/.test(t)) return "ya-tidak";
     if (/^how\b/.test(t)) return "cara";
+    // r80: tawaran pilihan ("Tea or coffee?") dijawab pilihan
+    // minuman/makanan, bukan nama benda acak.
+    if (/\bor\b/.test(t) && t.endsWith("?")) return "pilihan";
+    // r80 temuan vision r79: pernyataan kebutuhan ("I need more
+    // practice.") dulu jatuh ke fungsi apa dan pengecohnya "A
+    // book." — beda kategori, kunci ketebak. Pernyataan dijawab
+    // saran/tanggapan, bukan nama benda.
+    if (/^(i|we|she|he|they) (need|want|feel|like|love|miss|hope)\b/.test(t)) {
+      return "tanggapan";
+    }
     return "apa";
   };
   const fungsiIni = fungsiTanya(cerita.conversation.line);
@@ -2363,6 +2426,12 @@ export function kataFrekuensiExercises(
       "Slowly and carefully, step by step.", "With my friend, together."],
     apa: ["A book.", "A gift for my family.",
       "A new book for school.", "Something good for my family."],
+    pilihan: ["Tea, please.", "Coffee, please.",
+      "Water, please.", "Rice, please."],
+    tanggapan: ["Practice a little every day.",
+      "Write your own sentence every day.",
+      "Rest first, then practice again.",
+      "Ask your teacher for help."],
   };
   // Hanya pengecoh yang kata-katanya sudah diajarkan (atau hidup di
   // cerita ini) yang boleh tampil: gerbang kata belum diajarkan
@@ -2372,13 +2441,22 @@ export function kataFrekuensiExercises(
       && (taughtCerita.size === 0
         || unknownEnglishTokens(x, taughtCerita,
           [cerita.conversation.answer]).length === 0));
-  // Satu pengecoh sefungsi terjamin + satu balasan kolam bersih:
-  // balasan kolam sendiri kadang nyasar kategorinya di data cerita.
+  // r80: dua pengecoh sefungsi ditulis tangan didahulukan.
+  // Balasan kolam cerita kadang nyasar kategorinya di data
+  // ("Yes, and the watermelon is cold too." untuk pertanyaan
+  // tempat), jadi kolam hanya cadangan bila sefungsi kurang.
   const pengecohCerita = [
-    ...pengecohFungsi.slice(0, 1),
-    ...balasanBersih.slice(0, 1),
-    ...pengecohFungsi.slice(1),
-    ...balasanBersih.slice(1),
+    ...pengecohFungsi.slice(0, 2),
+    // r80: bila pengecoh sefungsi habis tersaring kata belum
+    // diajarkan (pertanyaan tempat Cerita A2-7), pengecoh authored
+    // cerita ini yang sekategori dipakai sebelum kolam acak.
+    ...(pengecohFungsi.length === 0
+      ? cerita.conversation.wrong.filter((x) =>
+        x !== cerita.conversation.answer)
+      : []),
+    ...balasanBersih.slice(0, 2),
+    ...pengecohFungsi.slice(2),
+    ...balasanBersih.slice(2),
     // Jalan terakhir saja bila tidak ada balasan sefungsi bersih:
     // kalimat cerita sendiri (kata-katanya baru diajarkan di sesi).
     ...shuffle(

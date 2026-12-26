@@ -247,6 +247,12 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
                 {statusChip(key)}
               </div>
 
+              {!key.enabled && (
+                <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
+                  Kunci nonaktif tidak dipakai Qori. Aktifkan lagi lewat Menu,
+                  atau Hapus kunci kapan saja — menghapus tetap bisa walau nonaktif.
+                </p>
+              )}
               {key.last_tested_at && (
                 <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
                   Terakhir diuji:{" "}
@@ -305,7 +311,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled={busyId === key.id}
+                    disabled={busyId === key.id || !key.enabled}
                     onClick={() => test.mutate(key.id)}
                     aria-label={`Tes koneksi key ${key.masked}`}
                     className="btn3d flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--blue)] px-3.5 py-2 font-display text-sm font-bold text-white disabled:opacity-60"
@@ -317,10 +323,10 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(key.id)}
-                    aria-label={`Hapus key ${key.masked}`}
+                    aria-label={`Hapus kunci ${key.masked}`}
                     className="flex min-h-11 items-center gap-1 rounded-xl border-2 border-[#ffc9c9] bg-[var(--bad-bg)] px-3.5 py-2 font-display text-sm font-bold text-[var(--red)]"
                   >
-                    <Trash2 size={15} /> Hapus key
+                    <Trash2 size={15} /> Hapus kunci
                   </button>
                   <details className="relative">
                     <summary

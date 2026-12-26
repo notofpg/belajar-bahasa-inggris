@@ -206,6 +206,22 @@ const DICT: Record<string, string> = {
   station: "stei-syen", quiet: "kwai-et", borrow: "bo-rou",
   cloudy: "klau-di", bridge: "brij", wedding: "we-ding",
   early: "er-li",
+  // r80 temuan vision r79: panduan generik salah untuk kata di
+  // sekitar posisi audit (straight=straeit, shoes=syoes,
+  // useful=useful, these=thes, son=son, exam=eksam). Kata-kata
+  // ini ditulis tangan; aturan generik tidak lagi menebaknya.
+  straight: "streit", shirt: "syert", shoes: "syuz",
+  useful: "yus-ful", worry: "we-ri", practice: "prek-tis",
+  practise: "prek-tis", sentence: "sen-tens", these: "dhiz",
+  those: "dhouz", son: "san", married: "me-rid",
+  passport: "pas-port", uniform: "yu-ni-form", feeling: "fi-ling",
+  connection: "ke-nek-syen", tastes: "teists", exam: "ig-zem",
+  living: "li-ving", photography: "fe-to-gre-fi", budget: "ba-jet",
+  bored: "bord", forecast: "for-kast", neighbourhood: "nei-ber-hud",
+  neighborhood: "nei-ber-hud", throat: "throut", try: "trai",
+  library: "lai-bre-ri", clinic: "kli-nik",
+  birthday: "berth-dei", floor: "flor", windy: "win-di",
+  lend: "lend", tank: "tengk",
 };
 
 function guideWord(raw: string): string {
