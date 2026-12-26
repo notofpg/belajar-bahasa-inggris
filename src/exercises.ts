@@ -1751,12 +1751,16 @@ export function teacherTestExercises(
           || !norm(segmen).includes(kunci))
         .join(" · ")}`)
       .slice(0, 5)
-      .join(" · ");
+      // r81 temuan vision r80: ringkasan Ulangan dulu satu dinding
+      // teks "·" panjang. Sekarang satu pola per baris (ajar
+      // ditampilkan whitespace-pre-line), tetap tanpa kalimat
+      // jawaban soal pertama.
+      .join("\n• ");
     if (pola) {
       hasil[0] = {
         ...hasil[0],
-        ajar: `Pelajari dulu · ringkasan sebelum Ulangan: ${pola}. `
-          + `Satu benda/tempat memakai is, banyak memakai are. `
+        ajar: `Pelajari dulu · ringkasan sebelum Ulangan:\n• ${pola}.\n`
+          + `Satu benda/tempat memakai is, banyak memakai are.\n`
           + `${hasil[0].ajar ?? ""}`,
       };
     }
@@ -4429,6 +4433,8 @@ const SINONIM_KATA: string[][] = [
   // r77: varian wajar yang dulu ditolak lalu menunggu AI timeout.
   ["quickly", "fast"], ["game", "match"], ["games", "matches"],
   ["proud", "pleased"], ["medicine", "medication"],
+  // r81 temuan vision r80: scared/afraid sama-sama "takut".
+  ["scared", "afraid"], ["scary", "frightening"],
 ];
 
 /**

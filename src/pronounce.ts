@@ -222,6 +222,13 @@ const DICT: Record<string, string> = {
   library: "lai-bre-ri", clinic: "kli-nik",
   birthday: "berth-dei", floor: "flor", windy: "win-di",
   lend: "lend", tank: "tengk",
+  // r81 temuan vision r80: scared dulu panduan generiknya "sird"
+  // (ea->i, c lunak). Keluarga -are/-ed perasaan ditulis tangan.
+  scared: "skerd", scare: "sker", scary: "ske-ri",
+  care: "ker", cared: "kerd", share: "syer", shared: "syerd",
+  prepare: "pri-per", worried: "we-rid", excited: "ik-sai-ted",
+  surprised: "ser-praizd", interested: "in-ter-es-ted",
+  disappointed: "di-se-poin-ted", nervous: "ner-ves",
 };
 
 function guideWord(raw: string): string {

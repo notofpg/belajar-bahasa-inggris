@@ -1062,7 +1062,7 @@ export function LessonRunner({
                       <ChevronDown size={24} />
                     </button>
                   </div>
-                  <p className="mt-1 text-[15px] font-semibold leading-relaxed">
+                  <p className="mt-1 whitespace-pre-line text-[15px] font-semibold leading-relaxed">
                     {exam
                       ? `Ini materi yang sudah kamu pelajari. Hasil + pembahasan lengkap muncul setelah semua soal selesai.${ex.type === "listening"
                         ? " Ketuk tombol biru besar untuk mendengarnya; tulisannya tidak ditampilkan di ujian. Kalau suaranya tidak keluar, putar lagi atau ketuk Lewati."
