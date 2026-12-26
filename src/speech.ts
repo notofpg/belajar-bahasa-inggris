@@ -5,7 +5,55 @@
 import { speechScore } from "./exercises";
 import { notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext } from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext, type SoundKind } from "./sound";
+
+/**
+ * r82 bukti HP vision (Di Warung): audio terpotong dan kresek di
+ * akhir. Suara AI (PCM mentah) dulu diputar apa adanya dari sampel
+ * pertama sampai terakhir: sampel ujung yang tidak nol bunyinya klik/
+ * kresek, dan fonem terakhir bisa terpotong latensi keluaran HP.
+ * Sekarang tiap buffer suara AI diberi fade-in 8 ms, fade-out 30 ms,
+ * dan bantalan sunyi 200 ms di akhir sebelum diputar. Murni dan
+ * teruji: tepi buffer selalu mendekati nol, ekornya sunyi.
+ */
+export const PCM_TAIL_PAD_MS = 200;
+
+export function preparePcmChannel(
+  samples: Float32Array, sampleRate: number,
+): Float32Array {
+  const pad = Math.max(0, Math.round((sampleRate * PCM_TAIL_PAD_MS) / 1000));
+  const out = new Float32Array(samples.length + pad);
+  out.set(samples);
+  const fadeIn = Math.min(out.length, Math.round(sampleRate * 0.008));
+  for (let i = 0; i < fadeIn; i += 1) {
+    out[i] = (out[i] ?? 0) * (fadeIn <= 1 ? 1 : i / (fadeIn - 1));
+  }
+  const fadeOut = Math.min(samples.length, Math.round(sampleRate * 0.03));
+  for (let i = 0; i < fadeOut; i += 1) {
+    const at = samples.length - fadeOut + i;
+    out[at] = (out[at] ?? 0) * (fadeOut <= 1 ? 0 : 1 - i / (fadeOut - 1));
+  }
+  return out;
+}
+
+/** PCM 16-bit base64 -> AudioBuffer siap putar (fade + bantalan ekor). */
+export function pcmBase64ToBuffer(
+  ctx: AudioContext, audio: string, sampleRate: number,
+): AudioBuffer | null {
+  const binary = atob(audio);
+  const samples = Math.floor(binary.length / 2);
+  if (samples < sampleRate / 4) return null;
+  const raw = new Float32Array(samples);
+  for (let i = 0; i < samples; i += 1) {
+    const lo = binary.charCodeAt(i * 2);
+    const hi = binary.charCodeAt(i * 2 + 1);
+    raw[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
+  }
+  const prepared = preparePcmChannel(raw, sampleRate);
+  const buffer = ctx.createBuffer(1, prepared.length, sampleRate);
+  buffer.getChannelData(0).set(prepared);
+  return buffer;
+}
 
 // Token ucapan terakhir: membatalkan ucapan lama memicu onend/onerror
 // ucapan lama secara asinkron. Tanpa token, event lama itu melepas
@@ -437,20 +485,13 @@ async function cobaSuaraAiCadangan(
       aiCadanganCache.set(aiText, cached);
     }
     if (token !== speechToken) return true; // digantikan ketukan lain
-    const binary = atob(cached.audio);
-    const samples = Math.floor(binary.length / 2);
-    if (samples < cached.rate / 4) return false;
     // r79: pakai konteks bersama yang dibuka saat tombol diketuk,
     // bukan konteks baru sesudah jaringan yang bisa tertahan browser.
     const ctx = unlockAudioContext();
     if (!ctx) return false;
-    const buffer = ctx.createBuffer(1, samples, cached.rate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i += 1) {
-      const lo = binary.charCodeAt(i * 2);
-      const hi = binary.charCodeAt(i * 2 + 1);
-      channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
-    }
+    // r82: fade tepi + bantalan ekor, tidak kresek/terpotong di akhir.
+    const buffer = pcmBase64ToBuffer(ctx, cached.audio, cached.rate);
+    if (!buffer) return false;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = Math.max(0.62, Math.min(1.05, rate / 0.88));
@@ -460,7 +501,7 @@ async function cobaSuaraAiCadangan(
       return token !== speechToken;
     }
     document.getElementById("eq-catatan-suara")?.remove();
-    notifySpeechStarted(text, rate);
+    notifySpeechStarted(text, rate, (buffer.duration / src.playbackRate.value) * 1000);
     onStart?.();
     src.onended = () => {
       notifySpeechEnded();
@@ -594,6 +635,9 @@ export function speak(
           chunkStartedAt = Date.now();
           attemptStarted = true;
           clearWatchdog();
+          // r82: ducking musik diperpanjang tiap potongan mulai, jadi
+          // bacaan panjang tidak ditimpa musik kembali keras di tengah.
+          notifySpeechStarted(chunk, rate);
           if (!started) {
             started = true;
             onStart?.();

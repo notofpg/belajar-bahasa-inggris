@@ -149,6 +149,52 @@ function normalAjar(teks: string): string {
 }
 
 /**
+ * r82 temuan vision r81 (petunjuk + Warung): bar petunjuk gratis dan
+ * Bantuan menampilkan ajar apa adanya, padahal ratusan ajar memuat
+ * jawaban soal itu sendiri ("Setelah can, kata kerja bentuk dasar:
+ * can have" untuk isian have di Di Warung; pola "Can I have +
+ * pesanan"; kata bantu "house = rumah" untuk isian house). Membuka
+ * petunjuk jadi tinggal menyalin, bukan mengingat. Sekarang jawaban
+ * (dan alternatifnya) dikosongkan menjadi ___ di teks petunjuk:
+ * polanya tetap diajarkan ("Can I ___ + pesanan"), kata yang harus
+ * diingat tidak lagi tertulis. Pelajari dulu materi yang benar-benar
+ * baru tetap utuh (ajar dulu, baru praktik) dan pembahasan sesudah
+ * menjawab tetap lengkap.
+ */
+export function petunjukTanpaJawaban(
+  ajar: string, answer: string, alternatives: readonly string[] = [],
+): string {
+  let hasil = ajar;
+  const kunci = [answer, ...alternatives]
+    .map((k) => k.trim().replace(/[.!?]+$/, ""))
+    .filter((k) => k.length >= 2)
+    // Frasa panjang dulu, supaya kalimat jawaban utuh kosong sekali
+    // jalan dan tidak menyisakan potongannya.
+    .sort((a, b) => b.length - a.length);
+  for (const k of kunci) {
+    const pola = k
+      .split(/\s+/)
+      .map((kata) => kata.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("\\s+");
+    // Tanpa lookbehind (Safari lama): awalan bukan-huruf ditangkap
+    // dan dikembalikan apa adanya.
+    hasil = hasil.replace(
+      new RegExp(`(^|[^\\p{L}\\p{N}'])(${pola})(?![\\p{L}\\p{N}'])`, "giu"),
+      "$1___",
+    );
+    // Bentuk kontraksinya pun membocorkan batang kata yang sama
+    // ("didn't" untuk jawaban Did, "don't" untuk do).
+    if (!k.includes(" ") && !k.includes("'")) {
+      hasil = hasil.replace(
+        new RegExp(`(^|[^\\p{L}\\p{N}'])(${pola})(?:n't|'(?:t|s|re|ve|ll|d))(?![\\p{L}\\p{N}'])`, "giu"),
+        "$1___",
+      );
+    }
+  }
+  return hasil;
+}
+
+/**
  * Identitas materi sebuah ajaran di dalam sesi. Rumus yang sama,
  * cara mengerjakan tipe soal yang sama, dan kata yang sama dilatih
  * berkali-kali berbagi kunci yang sama, jadi hanya kemunculan

@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
-import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
-import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
+import { ajarTampilTerbuka, answerMatches, kunciAjar, petunjukTanpaJawaban, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
+import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
 import { api } from "./api";
 
 // Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
@@ -904,7 +904,7 @@ export function LessonRunner({
   const bantuanTerbuka = dibantu && feedback === null ? (
     <p className="mt-3 rounded-xl bg-[var(--surface2)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
       {ex.ajar
-        ? `Petunjuknya: ${ex.ajar}`
+        ? `Petunjuknya: ${petunjukTanpaJawaban(ex.ajar, ex.answer, ex.answerAlternatives ?? [])}`
         : "Baca soalnya pelan-pelan, lalu coba jawab dengan kata yang sudah kamu pelajari. Kalau tetap lupa, ketuk Lewati — materinya diulang lagi, bukan dihukum."}
       <span className="text-[var(--dim)]"> Belum dihitung bisa sendiri.</span>
     </p>
@@ -1069,7 +1069,9 @@ export function LessonRunner({
                         : ex.perkenalanSendiri === "bicara"
                           ? " Dengarkan contoh suaranya dulu, lalu ucapkan perkenalanmu sendiri. Boleh dilewati: bicara yang dilewati hasilnya belum terverifikasi, bukan gagal dan bukan sempurna."
                           : " Belum ingat? Ketuk Lewati — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya diulang lagi, bukan hukuman."}`
-                      : ex.ajar}
+                      : ajarBaru
+                        ? ex.ajar
+                        : petunjukTanpaJawaban(ex.ajar ?? "", ex.answer, ex.answerAlternatives ?? [])}
                   </p>
                   {!exam && bantuanTerbuka}
                   <button
@@ -1881,18 +1883,11 @@ async function playAiVoiceAudio(
   onEnd: () => void,
 ): Promise<boolean> {
   try {
-    const binary = atob(audio);
-    const samples = Math.floor(binary.length / 2);
-    if (samples < sampleRate / 4) return false;
     const ctx = unlockAudioContext();
     if (!ctx) return false;
-    const buffer = ctx.createBuffer(1, samples, sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i += 1) {
-      const lo = binary.charCodeAt(i * 2);
-      const hi = binary.charCodeAt(i * 2 + 1);
-      channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
-    }
+    // r82: fade tepi + bantalan ekor 200 ms (kresek/terpotong di akhir).
+    const buffer = pcmBase64ToBuffer(ctx, audio, sampleRate);
+    if (!buffer) return false;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = playbackRate;
@@ -1904,7 +1899,7 @@ async function playAiVoiceAudio(
     }
     stopSpeaking();
     claimSpeech();
-    notifySpeechStarted(label, playbackRate);
+    notifySpeechStarted(label, playbackRate, (buffer.duration / playbackRate) * 1000);
     let ended = false;
     const end = () => {
       if (ended) return;
@@ -2006,18 +2001,11 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     audio: string, rate: number, token: number, expectedClaim?: number,
   ): Promise<boolean> {
     try {
-      const binary = atob(audio);
-      const samples = Math.floor(binary.length / 2);
-      if (samples < rate / 4) return false;
       const ctx = unlockAudioContext();
       if (!ctx) return false;
-      const buffer = ctx.createBuffer(1, samples, rate);
-      const channel = buffer.getChannelData(0);
-      for (let i = 0; i < samples; i += 1) {
-        const lo = binary.charCodeAt(i * 2);
-        const hi = binary.charCodeAt(i * 2 + 1);
-        channel[i] = (((hi << 8) | lo) << 16 >> 16) / 32768;
-      }
+      // r82: fade tepi + bantalan ekor 200 ms (kresek/terpotong di akhir).
+      const buffer = pcmBase64ToBuffer(ctx, audio, rate);
+      if (!buffer) return false;
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(ctx.destination);
@@ -2036,7 +2024,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       if (ctx.state !== "running") { /* konteks audio bersama tetap dibuka untuk ketukan berikutnya */ return false; }
       stopSpeaking();
       const claim = claimSpeech();
-      notifySpeechStarted(clean, 1);
+      notifySpeechStarted(clean, 1, buffer.duration * 1000);
       setPhase("membaca");
       const untrack = track(
         buffer.duration * 1000, token, claim,
@@ -2190,6 +2178,9 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
           chunkStarted = true;
           startedAny = true;
           if (silentWatch) { clearTimeout(silentWatch); silentWatch = null; }
+          // r82: ducking diperpanjang per potongan; musik tidak
+          // kembali keras di tengah bacaan panjang.
+          notifySpeechStarted(chunk.text, utter.rate);
         };
         utter.onboundary = (event) => {
           if (typeof event.charIndex === "number") boundaryChars = event.charIndex;

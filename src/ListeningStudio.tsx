@@ -106,11 +106,17 @@ export function ListeningStudio({
     return Math.min(1.15, Math.max(0.55, rate));
   }
 
-  /** Nada per pembicara: pembicara pertama lebih rendah, kedua lebih tinggi. */
+  /**
+   * Nada per pembicara: pertama sedikit lebih rendah, kedua sedikit
+   * lebih tinggi. r82 bukti HP vision (Di Warung): geseran nada lama
+   * 0,92/1,18 di mesin TTS HP kelas bawah bunyinya kresek/artefak.
+   * Geseran kecil 0,96/1,07 tetap membedakan pembicara tanpa
+   * merusak bunyi.
+   */
   function pitchOf(item: GradedListening, speaker?: string): number {
     if (item.kind !== "percakapan" || !speaker) return 1;
     const speakers = [...new Set(item.lines.map((l) => l.speaker).filter(Boolean))];
-    return speakers.indexOf(speaker) === 0 ? 0.92 : 1.18;
+    return speakers.indexOf(speaker) === 0 ? 0.96 : 1.07;
   }
 
   function stopAudio() {
@@ -138,7 +144,13 @@ export function ListeningStudio({
       const ok = speak(
         line.en,
         rateOf(item),
-        () => playAt(index + 1),
+        // r82: jeda napas antarbaris percakapan. Dulu baris berikut
+        // langsung menimpa ekor baris ini (cancel+speak seketika di
+        // Chrome Android) sehingga akhir kalimat terasa terpotong.
+        () => {
+          if (single || index + 1 >= item.lines.length) { playAt(index + 1); return; }
+          window.setTimeout(() => playAt(index + 1), 380);
+        },
         () => {
           // Putaran hanya dihitung bila suara benar-benar mulai.
           if (!counted && from === 0 && !single) {

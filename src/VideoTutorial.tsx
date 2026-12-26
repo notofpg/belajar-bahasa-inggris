@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { Mascot, SpeechRow } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
-import { bestDeviceVoice, setMusicEnabled, speak, stopSpeaking } from "./speech";
+import { bestDeviceVoice, chunkForSpeech, notifySpeechEnded, notifySpeechStarted, setMusicEnabled, speak, stopSpeaking } from "./speech";
 import { VIDEO_DETAIL_LOADERS } from "./video-thumbs";
 import type { RangkumanQori, VideoDetail, VideoLevel } from "./video-types";
 
@@ -311,8 +311,8 @@ function KartuVideo({
         {v.bahasa !== "Indonesia" && (
           <p className="text-xs font-bold text-[var(--dim)]">
             {v.bahasa === "Inggris pelan"
-              ? "Bahasa Inggris pelan — subtitle kunyalakan sendiri; bila masih Inggris, ketuk tombol CC di pemutar lalu pilih Indonesia bila tersedia."
-              : "Bahasa Inggris kecepatan asli — subtitle kunyalakan sendiri; dengarkan dulu, lalu ulangi dengan Rangkuman Qori bila ada yang terlewat."}
+              ? "Bahasa Inggris pelan — subtitle kunyalakan sendiri. Biasanya yang tampil subtitle Inggris (bagus untuk baca sambil dengar); subtitle Indonesia hanya ada bila kanal videonya menyediakannya — cek tombol CC di pemutar."
+              : "Bahasa Inggris kecepatan asli — subtitle kunyalakan sendiri, biasanya subtitle Inggris; subtitle Indonesia hanya bila kanal videonya menyediakannya (cek tombol CC). Dengarkan dulu, lalu ulangi dengan Rangkuman Qori bila ada yang terlewat."}
           </p>
         )}
         <p className="text-xs font-bold text-[var(--dim)]">
@@ -659,16 +659,40 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
     };
     const detik = Math.max(5, a.narasi.split(/\s+/).length / 2.4 + 1.5);
     const adaSuara = suara && typeof window !== "undefined" && "speechSynthesis" in window;
-    const timer = window.setTimeout(next, (adaSuara ? detik * 1.6 + 4 : detik) * 1000);
+    // r82: narasi dipecah per kalimat dan adegan hanya lanjut
+    // sesudah potongan terakhir benar-benar selesai. Dulu satu
+    // ucapan panjang + timer perkiraan: di HP yang TTS-nya lambat
+    // timer memotong narasi di tengah dan subtitle adegan berikut
+    // tampil padahal suara adegan ini belum selesai. Timer sekarang
+    // hanya pengaman jauh bila suara tidak pernah memberi kabar.
+    const timer = window.setTimeout(next, (adaSuara ? detik * 2.4 + 10 : detik) * 1000);
     if (adaSuara) {
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(a.narasi);
-        u.lang = "id-ID"; u.rate = 0.98;
-        const id = bestDeviceVoice(window.speechSynthesis, "id");
-        if (id) u.voice = id;
-        u.onend = next;
-        window.speechSynthesis.speak(u);
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const potongan = chunkForSpeech(a.narasi, 150);
+        const id = bestDeviceVoice(synth, "id");
+        notifySpeechStarted(a.narasi, 0.98);
+        let ke2 = 0;
+        const bicara = () => {
+          if (!hidup) return;
+          const teks = potongan[ke2];
+          if (!teks) { notifySpeechEnded(); next(); return; }
+          const u = new SpeechSynthesisUtterance(teks);
+          u.lang = "id-ID"; u.rate = 0.98;
+          if (id) u.voice = id;
+          u.onstart = () => notifySpeechStarted(teks, 0.98);
+          u.onend = () => { ke2 += 1; bicara(); };
+          u.onerror = (e) => {
+            if (e.error === "canceled" || e.error === "interrupted") return;
+            ke2 += 1; bicara();
+          };
+          try { synth.resume(); } catch { /* abaikan */ }
+          // Jeda singkat sesudah cancel() adegan sebelumnya supaya
+          // awal kalimat tidak terpotong di Chrome Android.
+          window.setTimeout(() => { if (hidup) synth.speak(u); }, ke2 === 0 ? 60 : 0);
+        };
+        bicara();
       } catch { /* subtitle tetap jalan */ }
     }
     return () => { hidup = false; window.clearTimeout(timer); };

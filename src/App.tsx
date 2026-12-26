@@ -39,7 +39,7 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
-import { listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
+import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
 // Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
@@ -497,7 +497,9 @@ export function App() {
       const lewat = Math.min(6, Math.max(0, Math.round((kini - terakhir) / 1000)));
       terakhir = kini;
       if (document.visibilityState !== "visible") return;
-      if (!videoPlaying && kini - lastInteractionRef.current > 60000) return;
+      // r82 temuan streak: suara berbunyi = belajar aktif, menit dihitung.
+      if (!videoPlaying && !isSpeechActive(kini)
+        && kini - lastInteractionRef.current > 60000) return;
       if (lewat === 0) return;
       const sebelum = stateRef.current;
       update((st) => addStudySeconds(st, lewat), { silentAchievements: true });
@@ -2904,7 +2906,8 @@ function HomeScreen({
   // pendek 360x568 sampai laptop.
   const [aturTarget, setAturTarget] = useState(false);
   const goalReached = state.today.xp >= state.dailyGoal;
-  const menitHariIni = Math.floor(state.today.seconds / 60);
+  const menitHariIni = state.today.date === todayKey()
+    ? Math.floor(state.today.seconds / 60) : 0;
   const menitTercapai = dailyTargetReached(state);
   // r62: persen dari menit utuh yang tampil, supaya 10/30 = 33%
   // dan 20/30 = 67%, bukan persen detik yang tak terlihat.
@@ -2999,10 +3002,10 @@ function HomeScreen({
             <p className="mt-0.5 text-[12px] font-semibold leading-tight text-[var(--dim)]">
               {menitTercapai
                 ? "Target tercapai, api menyala"
-                : apiMenyala
-                  ? "Api menyala"
-                  : state.today.seconds > 0
-                    ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi`
+                : state.today.date === todayKey() && state.today.seconds > 0
+                  ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi${state.streak > 0 && state.lastStudy !== todayKey() ? " supaya streak lanjut" : ""}`
+                  : state.streak > 0 && state.lastStudy !== todayKey()
+                    ? "Hari ini belum dihitung — capai target supaya streak lanjut"
                     : "Belum mulai"}
 
             </p>

@@ -113,11 +113,20 @@ export function shouldPlaySound(
 
 let speechActiveUntilMs = 0;
 
-export function notifySpeechStarted(text: string, rate: number): void {
+export function notifySpeechStarted(
+  text: string, rate: number, durationMs?: number,
+): void {
   // Perkiraan lama bicara sebagai pengaman bila event selesai TTS tidak
   // pernah datang (bug sebagian Android): setelah itu bunyi tombol bebas lagi.
+  // r82: batas lama 30 detik membuat musik latar kembali keras di
+  // tengah bacaan materi/suara AI yang lebih panjang (terdengar
+  // menutupi + kresek di akhir kalimat). Pemanggil yang tahu durasi
+  // audio aslinya sekarang memberikannya; perkiraan teks dibatasi
+  // 4 menit, bukan 30 detik.
   const charsPerSecond = 13 * Math.max(0.4, rate);
-  const estimatedMs = Math.min(30000, (text.length / charsPerSecond) * 1000 + 600);
+  const estimatedMs = durationMs !== undefined && durationMs > 0
+    ? Math.min(240000, durationMs + 800)
+    : Math.min(240000, (text.length / charsPerSecond) * 1000 + 600);
   speechActiveUntilMs = Date.now() + estimatedMs;
   // Potong ekor bunyi tombol yang masih berbunyi agar pengucapan bersih.
   silenceUiTail();
