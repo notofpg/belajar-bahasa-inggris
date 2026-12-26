@@ -38,7 +38,7 @@ function statusChip(key: GeminiKey) {
   if (key.status === "error") {
     return (
       <span className="flex items-center gap-1 rounded-full bg-[var(--bad-bg)] px-2.5 py-0.5 text-xs font-black text-[var(--bad-text)]">
-        <TriangleAlert size={13} /> Error {key.error?.code || ""}
+        <TriangleAlert size={13} /> Gagal {key.error?.code || ""}
       </span>
     );
   }
@@ -52,6 +52,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
   const [inputError, setInputError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [openModelsId, setOpenModelsId] = useState<number | null>(null);
 
   const keys = keysQuery.data?.keys ?? [];
@@ -85,9 +86,9 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
     onSuccess: (data) => {
       refresh();
       if (data.key.status === "connected") {
-        onToast("Test Connection berhasil", `Model tercepat untuk key-mu: ${data.key.model ?? "-"}${data.latency_ms ? ` — menjawab tes dalam ${(data.latency_ms / 1000).toFixed(1).replace(".", ",")} detik` : ""}. Model itu yang dipakai Qori.`);
+        onToast("Tes koneksi berhasil", `Model tercepat untuk key-mu: ${data.key.model ?? "-"}${data.latency_ms ? ` — menjawab tes dalam ${(data.latency_ms / 1000).toFixed(1).replace(".", ",")} detik` : ""}. Model itu yang dipakai Qori.`);
       } else {
-        onToast("Test Connection gagal", data.key.error?.title ?? "Lihat diagnosis di bawah.");
+        onToast("Tes koneksi gagal", data.key.error?.title ?? "Lihat diagnosis di bawah.");
       }
     },
   });
@@ -111,6 +112,26 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
       setConfirmDeleteId(null);
       refresh();
       onToast("Key dihapus", "Key itu sudah dihapus dari localStorage Chrome ini.");
+    },
+  });
+
+  // r78 temuan vision r77: Hapus terkubur di menu dan tidak ada
+  // Reset key. Reset = hapus semua key tersimpan, Qori kembali ke
+  // AI bawaan website. Memakai aksi hapus yang sama per key.
+  const removeAll = useMutation({
+    mutationFn: async (ids: number[]) => {
+      for (const id of ids) await api.geminiDelete({ id });
+      return ids.length;
+    },
+    onSuccess: (count) => {
+      setConfirmResetAll(false);
+      setConfirmDeleteId(null);
+      refresh();
+      onToast("Semua key dihapus (reset)", `${count} key dihapus dari Chrome ini. Qori sekarang memakai AI bawaan website.`);
+    },
+    onError: () => {
+      refresh();
+      onToast("Reset belum tuntas", "Sebagian key mungkin masih tersimpan. Periksa daftar di bawah, lalu coba lagi.");
     },
   });
 
@@ -160,6 +181,7 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
               type="password"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }}
               placeholder="Tempel kunci rahasia di sini"
               autoComplete="off"
               autoCapitalize="off"
@@ -173,10 +195,10 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
             type="button"
             onClick={submit}
             disabled={add.isPending}
-            className="btn3d flex shrink-0 items-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold text-white disabled:opacity-60"
+            className="btn3d flex min-h-11 shrink-0 items-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display font-bold text-white disabled:opacity-60"
           >
             {add.isPending ? <Loader2 size={18} className="animate-spin" /> : <Plug size={18} />}
-            {add.isPending ? "Menguji…" : "Connect"}
+            {add.isPending ? "Menguji…" : "Hubungkan"}
           </button>
         </span>
       </label>
@@ -280,22 +302,30 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
                   </button>
                 </div>
               ) : (
-                <div className="mt-2.5 flex items-center gap-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={busyId === key.id}
                     onClick={() => test.mutate(key.id)}
                     aria-label={`Tes koneksi key ${key.masked}`}
-                    className="btn3d flex items-center gap-1.5 rounded-xl bg-[var(--blue)] px-3.5 py-2 font-display text-sm font-bold text-white disabled:opacity-60"
+                    className="btn3d flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--blue)] px-3.5 py-2 font-display text-sm font-bold text-white disabled:opacity-60"
                     style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
                   >
                     {busyId === key.id ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                    Tes
+                    Tes koneksi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(key.id)}
+                    aria-label={`Hapus key ${key.masked}`}
+                    className="flex min-h-11 items-center gap-1 rounded-xl border-2 border-[#ffc9c9] bg-[var(--bad-bg)] px-3.5 py-2 font-display text-sm font-bold text-[var(--red)]"
+                  >
+                    <Trash2 size={15} /> Hapus key
                   </button>
                   <details className="relative">
                     <summary
                       aria-label={`Menu key ${key.masked}`}
-                      className="flex cursor-pointer list-none items-center gap-1 rounded-xl border-2 border-[var(--border)] px-3.5 py-2 font-display text-sm font-bold [&::-webkit-details-marker]:hidden"
+                      className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl border-2 border-[var(--border)] px-3.5 py-2 font-display text-sm font-bold [&::-webkit-details-marker]:hidden"
                     >
                       Menu
                     </summary>
@@ -328,14 +358,6 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
                           Model tersedia
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(key.id)}
-                        aria-label={`Hapus key ${key.masked}`}
-                        className="flex items-center gap-1 rounded-xl border-2 border-[#ffc9c9] bg-[var(--bad-bg)] px-3 py-2 font-display text-sm font-bold text-[var(--red)]"
-                      >
-                        <Trash2 size={15} /> Hapus
-                      </button>
                     </div>
                   </details>
                 </div>
@@ -343,6 +365,40 @@ export function GeminiSettings({ onToast }: { onToast: (title: string, desc: str
             </div>
           ))}
         </div>
+      )}
+
+      {keys.length > 0 && (
+        confirmResetAll ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#ffc9c9] bg-[var(--bad-bg)] p-3" role="alert">
+            <p className="min-w-[200px] flex-1 font-semibold text-[var(--bad-text)]">
+              Reset: hapus semua {keys.length} key dari Chrome ini? Qori kembali memakai AI bawaan website.
+            </p>
+            <button
+              type="button"
+              disabled={removeAll.isPending}
+              onClick={() => removeAll.mutate(keys.map((k) => k.id))}
+              className="min-h-11 rounded-2xl bg-[var(--red)] px-3.5 py-2 font-display font-bold text-white disabled:opacity-60"
+            >
+              {removeAll.isPending ? "Menghapus…" : "Ya, reset semua"}
+            </button>
+            <button
+              type="button"
+              disabled={removeAll.isPending}
+              onClick={() => setConfirmResetAll(false)}
+              className="min-h-11 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 font-display font-bold disabled:opacity-60"
+            >
+              Batal
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmResetAll(true)}
+            className="mt-4 flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#ffc9c9] bg-[var(--bad-bg)] px-3.5 py-2 font-display text-sm font-bold text-[var(--red)]"
+          >
+            <Trash2 size={15} /> Reset semua key
+          </button>
+        )
       )}
 
       <details className="mt-4 rounded-2xl bg-[var(--surface2)]">

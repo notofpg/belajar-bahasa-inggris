@@ -287,7 +287,24 @@ export function App() {
   const remote = useQuery({ queryKey: ["eq-state"], queryFn: () => api.getState({}) });
   const [state, setState] = useState<GameState>(() => defaultState());
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<Tab>("home");
+  // r78 temuan vision r77: Profil sempat terpental ke Beranda.
+  // Tab terakhir disimpan per sesi browser dan dipulihkan saat
+  // aplikasi dimuat ulang, jadi membuka Profil tidak kembali ke
+  // Beranda hanya karena halaman/state dimuat ulang.
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const saved = sessionStorage.getItem("eq-tab");
+      return saved === "learn" || saved === "practice"
+        || saved === "speaking" || saved === "profile" || saved === "home"
+        ? saved : "home";
+    } catch { return "home"; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem("eq-tab", tab); } catch { /* abaikan */ }
+    // Tab baru selalu dibuka dari kepalanya, bukan sisa guliran tab
+    // sebelumnya (Profil terlihat seperti layar lain di tengah).
+    window.scrollTo({ top: 0 });
+  }, [tab]);
   const [translatorOpen, setTranslatorOpen] = useState(false);
   const [intro, setIntro] = useState<FlatLesson | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -1883,7 +1900,7 @@ export function App() {
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => { stopSpeaking(); setTab(item.id); }}
-                  className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-1.5 font-display text-[11px] font-bold leading-none ${
+                  className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 font-display text-[11px] font-bold leading-none ${
                     active ? "text-[var(--accent-dark)]" : "text-[var(--dim)]"
                   }`}
                 >
@@ -5095,7 +5112,7 @@ function ProfileScreen({
               role="tab"
               aria-selected={active}
               onClick={() => setView(t.id)}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 font-display font-bold ${
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2.5 font-display font-bold ${
                 active
                   ? "bg-[var(--accent)] text-white shadow-sm"
                   : "text-[var(--dim)]"

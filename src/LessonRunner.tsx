@@ -5,9 +5,11 @@ Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, V
 import { ajarTampilTerbuka, answerMatches, kunciAjar, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
 import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, type SpeechSegment } from "./speech";
 import { api } from "./api";
-// Adapter website: batas input sama persis dengan skema server
-// Space (answerCheck.given maks 400), tanpa macro Muse.
-const FIELDS = { answerCheck: { given: { name: "given", maxLength: 400, required: true } } };
+
+// Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
+const FIELDS = {
+  answerCheck: { given: { name: "given", maxLength: 400, required: true } },
+};
 import { GUIDE_INFO, GuideAvatar, Mascot, NamedAvatar, SpeechRow, type GuideId } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
 
@@ -2047,7 +2049,15 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     }
   }
 
-  function playDevice(token: number) {
+  // r78 temuan vision r77: audio Qori "Lebih Besar, Paling Besar"
+  // masih senyap — sorotan berjalan, suara tidak keluar. Akarnya:
+  // potongan yang tidak pernah onstart (atau onend tanpa onstart)
+  // tetap di-advance seolah sudah dibacakan. Sekarang potongan
+  // senyap terdeteksi pengawas 1,5 detik, dicoba sekali lagi tanpa
+  // suara pilihan (suara bawaan perangkat), dan bila tetap senyap
+  // bacaan berhenti jujur; onSilent (dari tombol suara perangkat)
+  // beralih ke suara AI, bukan diam.
+  function playDevice(token: number, onSilent?: () => void) {
     try {
       const synth = window.speechSynthesis;
       if (!synth) {
@@ -2096,11 +2106,14 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       let stopped = false;
       let timer: ReturnType<typeof setInterval> | null = null;
       let safety: ReturnType<typeof setTimeout> | null = null;
+      let silentWatch: ReturnType<typeof setTimeout> | null = null;
       const clearTimers = () => {
         if (timer) clearInterval(timer);
         if (safety) clearTimeout(safety);
+        if (silentWatch) clearTimeout(silentWatch);
         timer = null;
         safety = null;
+        silentWatch = null;
       };
       const finishAll = () => {
         clearTimers();
@@ -2125,7 +2138,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
           setPhase("diam"); setProgress(0);
           setNote(startedAny
             ? "Suara perangkat berhenti di tengah di HP ini. Ketuk tombolnya lagi untuk mengulang, atau baca teksnya sambil menunggu suara AI tersedia."
-            : "Suara perangkat tidak keluar di HP ini. Coba ketuk lagi, periksa volume media, atau baca teksnya sendiri dulu.");
+            : "Suara perangkat tidak keluar di HP ini (senyap di browser ini), jadi bacaan dihentikan — bukan sorotan berjalan tanpa bunyi. Periksa volume media, lalu ketuk lagi; teksnya tetap bisa kamu baca.");
         }
       };
       stopRef.current = () => {
@@ -2135,7 +2148,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         notifySpeechEnded();
       };
       let startedAny = false;
-      const speakChunk = (index: number) => {
+      const speakChunk = (index: number, retried = false) => {
         if (stopped || token !== tokenRef.current) return;
         if (claim !== currentSpeechToken()) { finishExternal(); return; }
         const chunk = queue[index];
@@ -2143,7 +2156,9 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         const utter = new SpeechSynthesisUtterance(chunk.text);
         utter.lang = chunk.lang === "id" ? "id-ID" : "en-US";
         utter.rate = chunk.lang === "id" ? 0.98 : 0.88;
-        const voice = voices[chunk.lang];
+        // Percobaan ulang potongan senyap: tanpa suara pilihan,
+        // biarkan perangkat memakai suara bawaannya sendiri.
+        const voice = retried ? null : voices[chunk.lang];
         if (voice) utter.voice = voice;
         // Sorotan di dalam potongan: tanda per kata dari perangkat
         // bila ada; bila tidak, perkiraan tempo baca bahasa itu.
@@ -2151,7 +2166,12 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         const estimatedMs = Math.max(700, (chunk.text.length / charsPerSecond) * 1000);
         const startedAt = Date.now();
         let boundaryChars = -1;
-        utter.onstart = () => { startedAny = true; };
+        let chunkStarted = false;
+        utter.onstart = () => {
+          chunkStarted = true;
+          startedAny = true;
+          if (silentWatch) { clearTimeout(silentWatch); silentWatch = null; }
+        };
         utter.onboundary = (event) => {
           if (typeof event.charIndex === "number") boundaryChars = event.charIndex;
         };
@@ -2173,7 +2193,28 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
           setProgress(Math.min(1, (chunk.start + chunk.text.length) / totalChars));
           speakChunk(index + 1);
         };
-        utter.onend = advance;
+        // Potongan senyap: tidak ada onstart sama sekali. Coba
+        // sekali lagi dengan suara bawaan; tetap senyap = gagal
+        // jujur (+ beralih suara AI bila pemanggil menyediakannya),
+        // tidak pernah lanjut seolah sudah dibacakan.
+        const silentChunk = () => {
+          if (advanced || stopped || token !== tokenRef.current) return;
+          advanced = true;
+          clearTimers();
+          if (claim !== currentSpeechToken()) { finishExternal(); return; }
+          try { synth.cancel(); } catch { /* abaikan */ }
+          if (!retried && !startedAny) {
+            setTimeout(() => speakChunk(index, true), 80);
+            return;
+          }
+          failAll(startedAny);
+          if (!startedAny) onSilent?.();
+        };
+        utter.onend = () => {
+          // onend tanpa onstart = tidak pernah bunyi, bukan selesai.
+          if (!chunkStarted) { silentChunk(); return; }
+          advance();
+        };
         utter.onerror = (event) => {
           // Dibatalkan pengguna/tombol dengar lain bukan kegagalan.
           if (event.error === "canceled" || event.error === "interrupted") {
@@ -2187,7 +2228,14 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
         // Pengaman: sebagian HP tidak pernah mengirim onend.
         // Lewat jauh dari perkiraan, lanjut potongan berikutnya
         // daripada sorotan dan suara macet selamanya.
-        safety = setTimeout(advance, estimatedMs * 2 + 2500);
+        safety = setTimeout(() => {
+          if (!chunkStarted) { silentChunk(); return; }
+          advance();
+        }, estimatedMs * 2 + 2500);
+        // Pengawas senyap: suara yang sehat mulai < 1,5 detik.
+        silentWatch = setTimeout(() => {
+          if (!chunkStarted) silentChunk();
+        }, 1500);
         try { synth.resume(); } catch { /* abaikan */ }
         synth.speak(utter);
       };
@@ -2263,7 +2311,8 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
     const token = ++tokenRef.current;
     setNote("");
     setSource("");
-    playDevice(token);
+    // r78: suara perangkat senyap -> suara AI yang bicara, bukan diam.
+    playDevice(token, () => { void start(); });
   }
 
   return (

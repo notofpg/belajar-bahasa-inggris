@@ -469,7 +469,13 @@ UNITS.push(
       },
       {
         id: "u7l3", title: "Lebih Besar, Paling Besar", goal: "Perbandingan: bigger, the biggest",
-        explain: "Membandingkan dua benda: tambah -er + than: bigger than (lebih besar dari). Paling: the + -est: the biggest (paling besar). Contoh kata dasarnya: \"fast\" = cepat, \"faster\" = lebih cepat, \"the fastest\" = paling cepat; \"tall\" = tinggi, \"the tallest\" = paling tinggi. Kata panjang pakai more/most: more expensive, the most expensive. Kata milik berdiri sendiri: yours = milikmu, his = miliknya (laki-laki), hers = miliknya (perempuan), ours = milik kami/kita, theirs = milik mereka. Jadi yours bukan untuknya. Kata ganti objek sesudah verb: \"me\" = saya, \"him\" = dia laki-laki, \"her\" = dia perempuan, \"us\" = kami/kita, \"them\" = mereka, misalnya I saw him yesterday (saya melihat dia kemarin).",
+        // r78 temuan vision r77: pelajaran ini terlalu padat (6 menit,
+        // tiga topik sekaligus). Sekarang satu topik saja: lebih/paling.
+        // Kata milik & kata ganti objek tidak lagi dijejalkan di sini;
+        // yang dipakai kalimat pelajaran ini hanya yours, dijelaskan
+        // satu baris. Penjelasan pendek juga membuat suara Qori cepat
+        // dibuat dan tidak senyap menunggu.
+        explain: "Dua benda: kata sifat pendek + -er + than. Bigger than = lebih besar daripada. Paling: the + -est. The biggest = paling besar. Kata panjang pakai more/most: more expensive, the most expensive. Tidak beraturan: good, better, the best. Ingat: yours = milikmu, yours bukan untuknya.",
         examples: ex([
           ["Jakarta is bigger than my village.", "Jakarta lebih besar dari desa saya.", "Bigger + than."],
           ["This is the cheapest phone.", "Ini HP paling murah.", "The + cheapest."],

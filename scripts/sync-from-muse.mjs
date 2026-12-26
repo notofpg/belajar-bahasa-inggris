@@ -42,6 +42,21 @@ const ADAPTERS = ["App.tsx", "Mascot.tsx", "GeminiSettings.tsx", "api.ts", "main
 // terakhirnya koreksi pola offline (AI bawaan website sendiri berlabel
 // via "server"), jadi labelnya diganti teks jujur setiap sinkronisasi.
 const WEBSITE_TEXT_PATCHES = {
+  // r78: batas input jawaban ketik LessonRunner (400, skema
+  // answerCheck.given) ditulis lokal di website, bukan macro SDK.
+  "LessonRunner.tsx": [[
+    `import { api } from "./api";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+
+const FIELDS = actionFields<typeof Actions>();`,
+    `import { api } from "./api";
+
+// Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
+const FIELDS = {
+  answerCheck: { given: { name: "given", maxLength: 400, required: true } },
+};`,
+  ]],
   // Di Muse batas textarea datang dari skema action lewat macro SDK;
   // di website batas yang sama ditulis lokal (2600 karakter).
   "WritingStudio.tsx": [[
