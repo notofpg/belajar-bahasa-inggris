@@ -1,7 +1,12 @@
-import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, RUMUS, TEACHER_CHECKPOINTS, rumusOf, type FlatLesson, type Rumus, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, type FlatLesson, type SpeakerId, type TeacherCheckpoint, type Vocab } from "./curriculum";
+import { RUMUS, rumusOf, type Rumus } from "./rumus";
 import { reviewItemUsable, reviewPairKey, reviewReconstructionKind, type SrsItem } from "./game";
 import { VERBS, type Verb } from "./verbs";
-import { BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID, bankWords, type BankWord } from "./wordbank";
+import { type BankWord } from "./wordbank";
+import {
+  ALL_BANK_WORDS as BANK_WORDS, FREQ_BANK_WORDS, FREQ_THEME_ID,
+  bankWordsAll as bankWords,
+} from "./freqwords";
 import { cefrRate, pronounceGuide } from "./pronounce";
 import type { VocabStory } from "./vocabstories";
 import { CONTRACTIONS, normalizeAnswer } from "./speech";

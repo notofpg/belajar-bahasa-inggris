@@ -62,6 +62,54 @@ export function writeShellSnapshot(snapshot: ShellSnapshot): void {
 
 export type ShellStatus = "memuat" | "lambat" | "gagal";
 
+/** r90: HP lemah/hemat data tidak dipaksa parse chunk aplikasi
+ *  penuh hanya karena membuka Beranda. Di perangkat seperti itu
+ *  chunk dimuat saat niat nyata (ketuk Lanjut/tab); perangkat
+ *  lega tetap prefetch saat idle supaya ketukan terasa instan. */
+function perangkatLemah(): boolean {
+  try {
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean; effectiveType?: string };
+    };
+    if (nav.connection?.saveData) return true;
+    if (nav.connection?.effectiveType === "2g"
+      || nav.connection?.effectiveType === "slow-2g") return true;
+    if (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 3) return true;
+    if (typeof nav.hardwareConcurrency === "number"
+      && nav.hardwareConcurrency <= 4) return true;
+  } catch { /* anggap lega */ }
+  return false;
+}
+
+/** Kode galat aman: nama + pesan + fungsi teratas, tanpa data. */
+function kodeGalatShell(error: unknown): string {
+  const err = error instanceof Error ? error : new Error(String(error));
+  const bingkai = (err.stack ?? "").split("\n").slice(1, 4)
+    .map((baris) => {
+      const cocok = baris.match(/at\s+(?:async\s+)?([A-Za-z_$][\w$.]*)/)
+        ?? baris.match(/^([A-Za-z_$][\w$.]*)@/);
+      return cocok?.[1] ?? "";
+    })
+    .filter(Boolean)
+    .join(" \u2190 ");
+  return (`${err.name}: ${err.message}`
+    + (bingkai ? ` @ ${bingkai}` : "")).slice(0, 220);
+}
+
+/** r90 cache bust aman: chunk lama/baru tercampur di cache
+ *  service worker adalah penyebab klasik "gagal dibuka" sesudah
+ *  deploy. Hapus Cache Storage saja (progres di localStorage/
+ *  server tidak disentuh), lalu muat ulang sekali terjaga sesi. */
+async function bersihkanCacheChunk(): Promise<void> {
+  try {
+    if ("caches" in window) {
+      const kunci = await caches.keys();
+      await Promise.all(kunci.map((k) => caches.delete(k)));
+    }
+  } catch { /* abaikan */ }
+}
+
 const NAV: { id: ShellTab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Beranda", icon: Home },
   { id: "learn", label: "Belajar", icon: BookOpen },
@@ -76,12 +124,13 @@ const NAV: { id: ShellTab; label: string; icon: typeof Home }[] = [
  * Tidak pernah menunggu data/musik/font/service worker.
  */
 export function BerandaShell({
-  snapshot, status, pendingLanjut, pendingTab, onLanjut, onRetry, onTab,
+  snapshot, status, pendingLanjut, pendingTab, kodeGalat, onLanjut, onRetry, onTab,
 }: {
   snapshot: ShellSnapshot | null;
   status: ShellStatus;
   pendingLanjut: boolean;
   pendingTab: ShellTab;
+  kodeGalat?: string;
   onLanjut: () => void;
   onRetry: () => void;
   onTab: (tab: ShellTab) => void;
@@ -166,10 +215,17 @@ export function BerandaShell({
               ? "Gagal memuat. Progresmu aman — ketuk Coba lagi, sesudahnya langsung belajar."
               : pendingLanjut
                 ? "Pelajaranmu sedang disiapkan, langsung terbuka begitu siap."
-                : status === "lambat"
-                  ? "Koneksi lambat, tapi Beranda sudah terbuka. Ketuk Lanjut, pelajarannya menyusul."
-                  : "Satu langkah ini saja. Sisanya menunggu gilirannya."}
+                : pendingTab !== "home"
+                  ? "Layarnya sedang disiapkan, langsung terbuka begitu siap."
+                  : status === "lambat"
+                    ? "Koneksi lambat, tapi Beranda sudah terbuka. Ketuk Lanjut, pelajarannya menyusul."
+                    : "Satu langkah ini saja. Sisanya menunggu gilirannya."}
           </p>
+          {status === "gagal" && kodeGalat && (
+            <p className="mt-1 break-words text-center text-[12px] font-semibold opacity-80">
+              Kode galat: {kodeGalat}
+            </p>
+          )}
           {status === "lambat" && !pendingLanjut && (
             <button
               type="button"
@@ -228,42 +284,76 @@ export function AppShell() {
   const [status, setStatus] = useState<ShellStatus>("memuat");
   const [pendingLanjut, setPendingLanjut] = useState(false);
   const [pendingTab, setPendingTab] = useState<ShellTab>("home");
+  const [kodeGalat, setKodeGalat] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [diminta, setDiminta] = useState(false);
   const gagalRef = useRef(0);
+  const mulaiRef = useRef(false);
 
   useEffect(() => {
     if (snapshot) document.documentElement.dataset.theme = snapshot.theme;
   }, [snapshot]);
 
+  // r90: perangkat lega prefetch saat idle (2 detik, tab terlihat);
+  // HP lemah/hemat data menunggu ketukan nyata. Beranda shell
+  // tetap ringan dan bisa digeser/diketuk tanpa freeze parse.
   useEffect(() => {
+    if (diminta) return undefined;
+    // Tanpa snapshot (kunjungan pertama/cache bersih) shell tidak
+    // tahu langkah nyata, jadi aplikasi dimuat segera sesudah
+    // paint pertama di semua perangkat. Pengguna lama yang punya
+    // snapshot di HP lemah tetap ringan sampai ketukan nyata.
+    if (snapshot && perangkatLemah()) return undefined;
+    const t = setTimeout(() => {
+      if (document.visibilityState === "visible") setDiminta(true);
+    }, snapshot ? 2000 : 600);
+    return () => clearTimeout(t);
+  }, [diminta, snapshot]);
+
+  useEffect(() => {
+    if (!diminta || mulaiRef.current) return undefined;
+    mulaiRef.current = true;
     let hidup = true;
     const lambat = setTimeout(() => {
       if (hidup) setStatus((s) => (s === "memuat" ? "lambat" : s));
     }, 10000);
-    // Sesudah frame pertama tergambar: shell tidak menunggu parse
-    // modul berat, modul berat tidak menunggu ketukan pengguna.
-    const raf = requestAnimationFrame(() => {
-      setTimeout(() => {
-        import("./App")
-          .then((m) => {
-            if (!hidup) return;
-            clearTimeout(lambat);
-            setAppComp(() => m.App as AppComponent);
-          })
-          .catch(() => {
-            if (!hidup) return;
-            clearTimeout(lambat);
-            gagalRef.current += 1;
-            setStatus("gagal");
-          });
-      }, 0);
-    });
+    import("./App")
+      .then((m) => {
+        if (!hidup) return;
+        clearTimeout(lambat);
+        setAppComp(() => m.App as AppComponent);
+      })
+      .catch(async (err: unknown) => {
+        if (!hidup) return;
+        clearTimeout(lambat);
+        gagalRef.current += 1;
+        const kode = kodeGalatShell(err);
+        setKodeGalat(kode);
+        try {
+          localStorage.setItem("eq-last-error", JSON.stringify({
+            kode, at: new Date().toISOString(), version: "shell",
+          }));
+        } catch { /* abaikan */ }
+        // Chunk tercampur cache lama: bersihkan Cache Storage
+        // lalu muat ulang SEKALI (terjaga sesi). Progres aman.
+        let sudahReload = false;
+        try {
+          sudahReload = Boolean(sessionStorage.getItem("eq-shell-cache-reload"));
+          if (!sudahReload) sessionStorage.setItem("eq-shell-cache-reload", "1");
+        } catch { /* lanjut ke status gagal */ }
+        if (!sudahReload) {
+          await bersihkanCacheChunk();
+          window.location.reload();
+          return;
+        }
+        mulaiRef.current = false;
+        setStatus("gagal");
+      });
     return () => {
       hidup = false;
-      cancelAnimationFrame(raf);
       clearTimeout(lambat);
     };
-  }, [attempt]);
+  }, [diminta, attempt]);
 
   if (AppComp) {
     return <AppComp autoLanjut={pendingLanjut} initialTab={pendingTab} />;
@@ -274,17 +364,21 @@ export function AppShell() {
       status={status}
       pendingLanjut={pendingLanjut}
       pendingTab={pendingTab}
-      onLanjut={() => setPendingLanjut(true)}
+      kodeGalat={kodeGalat}
+      onLanjut={() => { setPendingLanjut(true); setDiminta(true); }}
       onRetry={() => {
         if (gagalRef.current >= 2) {
-          window.location.reload();
+          void bersihkanCacheChunk().then(() => window.location.reload());
           return;
         }
+        mulaiRef.current = false;
         setStatus("memuat");
+        setKodeGalat("");
         setPendingLanjut(true);
+        setDiminta(true);
         setAttempt((a) => a + 1);
       }}
-      onTab={(tab) => setPendingTab(tab)}
+      onTab={(tab) => { setPendingTab(tab); if (tab !== "home") setDiminta(true); }}
     />
   );
 }

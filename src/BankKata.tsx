@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Search, Volume2, X } from "lucide-react";
 import {
-  BANK_LEVELS, BANK_THEMES, BANK_TOTAL, FREQ_THEME_ID, bankWords,
+  BANK_LEVELS, BANK_THEMES, BANK_TOTAL,
   type BankLevel, type BankWord,
 } from "./wordbank";
+import { FREQ_THEME_ID, bankWordsAll as bankWords } from "./freqwords";
 import { blankWordInSentence, cefrRate, wordFormInSentence } from "./exercises";
 import { pronounceGuide } from "./pronounce";
 import { speak } from "./speech";

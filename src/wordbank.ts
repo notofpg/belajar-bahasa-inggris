@@ -10,7 +10,10 @@
 // kata dari sini sesuai tingkat pengguna (exercises.ts).
 
 import { BANK_EXTRA_RAW } from "./bankextra";
-import { FREQ_RAW } from "./freqbank";
+// r90 P0 HP lemah: freqbank.ts (±179 KB, 1.792 kata gelombang
+// frekuensi) TIDAK lagi diimpor di sini. Peta/Beranda hanya
+// memakai kata tema; gelombang frekuensi hidup di freqwords.ts
+// dan hanya dimuat chunk lazy (soal, Bank Kata).
 
 export type BankLevel = "A1" | "A2" | "B1" | "B2" | "C1";
 export const BANK_LEVELS: BankLevel[] = ["A1", "A2", "B1", "B2", "C1"];
@@ -876,27 +879,7 @@ export type BankWord = {
  * Tema ini SENGAJA bukan BANK_THEMES: tema di sana otomatis jadi unit
  * peta, dan menambah unit menggeser indeks pelajaran lama.
  */
-export const FREQ_THEME_ID = "frekuensi";
-export const FREQ_BANK_WORDS: BankWord[] = (["A1", "A2", "B1", "B2", "C1"] as BankLevel[])
-  .flatMap((level) => (FREQ_RAW[level] ?? "")
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const p = line.split("|");
-      return {
-        en: p[0] ?? "",
-        id: p[1] ?? "",
-        example: p[2] ?? "",
-        exampleId: p[3] ?? "",
-        level,
-        themeId: FREQ_THEME_ID,
-        themeTitle: "Kata Paling Sering",
-        v2: p[4],
-        v3: p[5],
-      };
-    }));
-
+// (gelombang frekuensi pindah ke freqwords.ts, chunk lazy r90)
 export const BANK_WORDS: BankWord[] = [
   ...BANK_THEMES.flatMap((theme) =>
     BANK_LEVELS.flatMap((level) =>
@@ -916,11 +899,12 @@ export const BANK_WORDS: BankWord[] = [
       })),
     ),
   ),
-  ...FREQ_BANK_WORDS,
 ];
 
-export const BANK_TOTAL = BANK_WORDS.length;
-export const BANK_VERB_TOTAL = BANK_WORDS.filter((w) => w.v2).length;
+/** Total kamus jujur: kata tema di sini + 1.792 kata gelombang
+ *  frekuensi di freqwords.ts (chunk lazy). Tes r90 menjaga
+ *  angka ini sama dengan jumlah kedua kolamnya. */
+export const BANK_TOTAL = BANK_WORDS.length + 1792;
 
 export function bankWords(level?: BankLevel, themeId?: string): BankWord[] {
   return BANK_WORDS.filter(
@@ -930,21 +914,4 @@ export function bankWords(level?: BankLevel, themeId?: string): BankWord[] {
 
 export function bankTheme(themeId: string): BankTheme {
   return BANK_THEMES.find((t) => t.id === themeId) ?? (BANK_THEMES[0] as BankTheme);
-}
-
-/**
- * Kata Hari Ini dari Bank Kata: berganti tiap tanggal, sesuai level
- * pengguna (bank kini sampai C1). Deterministik:
- * tanggal + level yang sama selalu memberi kata yang sama hari itu.
- */
-export function wordOfDayBank(dateKey: string, level: string): BankWord {
-  const bankLevel = (BANK_LEVELS.includes(level as BankLevel) ? level : "C1") as BankLevel;
-  const pool = bankWords(bankLevel);
-  let h = 2166136261;
-  const seed = `${dateKey}-${bankLevel}`;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return pool[Math.abs(h) % pool.length] as BankWord;
 }

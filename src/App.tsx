@@ -1,15 +1,15 @@
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import {
-ArrowUp, Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
+Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
 Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
-Flag, History, Home, Library, Lock, Map as MapIcon, MapPin, MessagesSquare, Mic, Moon, Mountain,
-PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Search, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
+History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
+PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
-Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
+Briefcase, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
-import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, UNITS, checkpointLabel, rumusOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
+import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 // r88 P0 HP lemah: modul soal (exercises.ts 292 KB) TIDAK lagi
 // ikut bundle awal. Beranda/Belajar tampil tanpa mem-parse-nya;
 // chunk soal dimuat saat idle sesudah Beranda siap atau saat
@@ -22,9 +22,9 @@ import {
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, courseSequence, currentCourseNodeId, deferReviewItem, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
+checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, deferReviewItem, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
-SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
+SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
 import type { AnswerRecord, LessonProgressSnapshot } from "./LessonRunner";
@@ -41,8 +41,7 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 } from "./Mascot";
 import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
-import { cefrRate, pronounceGuide } from "./pronounce";
-import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
+import { isSpeechActive, listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
 // Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
@@ -129,8 +128,16 @@ const TranslatorStudio = lazy(() =>
 // pengantar pertama dibuka; progres & isi sesi tidak berubah.
 const LessonRunner = lazy(() =>
   import("./LessonRunner").then((m) => ({ default: m.LessonRunner })));
-const MateriDibacakan = lazy(() =>
-  import("./LessonRunner").then((m) => ({ default: m.MateriDibacakan })));
+
+// r90 P0 HP lemah + peta jelek: tab Belajar (peta berkelok +
+// perpustakaan) dan pengantar pelajaran chunk lazy tersendiri.
+// Beranda tidak membayar parse-nya; ketukan Belajar memuat
+// chunk peta saja dengan fallback daftar langkah yang tetap
+// bisa diketuk (LearnFallback di bawah), bukan spinner kosong.
+const LearnScreen = lazy(() =>
+  import("./LearnTab").then((m) => ({ default: m.LearnScreen })));
+const LessonIntro = lazy(() =>
+  import("./LessonIntro").then((m) => ({ default: m.LessonIntro })));
 
 /**
  * r75 temuan vision r74 (P0): tab Belajar kosong dua kali reload dan
@@ -220,6 +227,41 @@ class ScreenBoundary extends Component<
       </div>
     );
   }
+}
+
+/** r90: fallback tab Belajar selama chunk peta tiba — daftar
+ *  langkah ringan yang langsung bisa diketuk, bukan layar
+ *  kosong/spinner. Langkah yang sama persis dengan Beranda. */
+function LearnFallback({ stepTitle, onContinue }: {
+  stepTitle: string;
+  onContinue: () => void;
+}) {
+  return (
+    <div className="py-3" role="status" aria-label="Memuat Peta Kursus">
+      <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
+      <p className="mt-0.5 text-[13px] font-semibold text-[var(--dim)]">
+        Petanya lagi dibuka. Langkahmu tetap bisa jalan sekarang:
+      </p>
+      <button
+        type="button"
+        onClick={onContinue}
+        aria-label={`Lanjut belajar: ${stepTitle}`}
+        className="btn3d mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-[17px] font-bold text-white"
+      >
+        <Play size={21} fill="currentColor" aria-hidden="true" />
+        <span className="truncate">Lanjut: {stepTitle}</span>
+      </button>
+      <div aria-hidden="true" className="mt-5 flex flex-col items-center gap-5">
+        {[0, 26, 42, 26, 0].map((geser, i) => (
+          <span
+            key={i}
+            className="h-[54px] w-[54px] rounded-full bg-[var(--surface2)]"
+            style={{ transform: `translateX(${geser}px)` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function ScreenLoading() {
@@ -544,14 +586,26 @@ export function App({
         .requestIdleCallback;
       return ric ? ric(fn, { timeout: ms }) : window.setTimeout(fn, ms);
     };
+    // r90: preload tidak boleh merebut CPU Beranda di HP lemah.
+    // Perangkat lemah/hemat data: chunk soal + mesin sesi hanya
+    // dimuat saat ketukan nyata. Perangkat lega: idle sabar.
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean };
+    };
+    const lemah = Boolean(nav.connection?.saveData)
+      || (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 3)
+      || (typeof nav.hardwareConcurrency === "number"
+        && nav.hardwareConcurrency <= 4);
+    if (lemah) return undefined;
     const t1 = idle(() => {
       void loadExercises()
         .then(() => { if (hidup) setExSiap(true); })
         .catch(() => { /* ketukan sesi mencoba lagi */ });
-    }, 1500);
+    }, 9000);
     const t2 = idle(() => {
       void import("./LessonRunner").catch(() => { /* dimuat saat sesi dibuka */ });
-    }, 4000);
+    }, 14000);
     return () => {
       hidup = false;
       window.clearTimeout(t1);
@@ -804,8 +858,8 @@ export function App({
         stateRef.current.music, stateRef.current.musicVolume);
       const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
         .requestIdleCallback;
-      if (ric) ric(mulai, { timeout: 1500 });
-      else setTimeout(mulai, 900);
+      if (ric) ric(mulai, { timeout: 4000 });
+      else setTimeout(mulai, 2500);
     };
     document.addEventListener("pointerdown", startOnGesture, { once: true });
     document.addEventListener("keydown", startOnGesture, { once: true });
@@ -838,7 +892,9 @@ export function App({
         if (/dengar|putar suara|mikrofon|berbicara|merekam/i.test(label)) return;
       }
       const kind: SoundKind = marked === "primary" || marked === "select" ? marked : "tap";
-      playSound(kind, stateRef.current.sound);
+      // r90 INP: AudioContext/bunyi tidak menahan paint ketukan
+      // (mis. pindah tab Belajar); bunyi menyusul frame berikut.
+      requestAnimationFrame(() => playSound(kind, stateRef.current.sound));
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
@@ -2087,6 +2143,9 @@ export function App({
         )}
         {tab === "learn" && (
           <ScreenBoundary label="Belajar" onContinue={startTeacherStep}>
+          <Suspense fallback={(
+            <LearnFallback stepTitle={langkahBerikut.title} onContinue={startTeacherStep} />
+          )}>
           <LearnScreen
             state={state}
             step={langkahBerikut}
@@ -2111,6 +2170,7 @@ export function App({
             onReview={() => startPractice("review")}
             onOpenTranslator={openTranslator}
           />
+          </Suspense>
           </ScreenBoundary>
         )}
         {tab === "practice" && (
@@ -3225,6 +3285,17 @@ function HomeScreen({
   // Wadah setinggi ruang tersisa persis, jadi tetap satu layar di HP
   // pendek 360x568 sampai laptop.
   const [aturTarget, setAturTarget] = useState(false);
+  // r90 Beranda minimal: ubin aplikasi lain + avatar Bibo/Saka
+  // tampil sesudah idle, bukan ikut paint/decode pertama.
+  const [ubinSiap, setUbinSiap] = useState(false);
+  useEffect(() => {
+    const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+      .requestIdleCallback;
+    const id = ric
+      ? ric(() => setUbinSiap(true), { timeout: 2500 })
+      : window.setTimeout(() => setUbinSiap(true), 1200);
+    return () => window.clearTimeout(id);
+  }, []);
   const goalReached = state.today.xp >= state.dailyGoal;
   // Angka menit hanya milik hari ini (WIB); sisa kemarin tidak tampil
   // sebagai menit hari ini sebelum reset berkala berjalan.
@@ -3371,6 +3442,7 @@ function HomeScreen({
           48px dan teks terbaca, bukan ubin 42px huruf 11px.
           Progresnya terpisah dan itu tertulis, bukan cuma di
           aria-label. */}
+      {ubinSiap && (<>
       <p className="shrink-0 text-center text-[12px] font-black uppercase tracking-wider text-[var(--dim)]">Aplikasi lain · progres terpisah</p>
       <div className="grid shrink-0 grid-cols-2 gap-2">
         <a
@@ -3402,6 +3474,7 @@ function HomeScreen({
           </span>
         </a>
       </div>
+      </>)}
     </div>
   );
 }
@@ -3567,1224 +3640,6 @@ function TodayPanel({
         </span>
       </button>
     </section>
-  );
-}
-
-// ============================ PETA KURSUS (r49, dirapikan r50) ============================
-// Kursus profesional satu urutan, dari tahu satu-dua kata sampai
-// translator. Daftar ini courseSequence() — urutan yang sama persis
-// dengan tombol Lanjut di Beranda, jadi posisinya tidak bisa beda:
-// node "Kamu di sini" adalah langkah Beranda sekarang, sebelumnya
-// selesai/terbuka, sesudahnya terkunci sampai gilirannya. Peta 357
-// pelajaran lama tetap ada sebagai Perpustakaan opsional.
-//
-// r49 (pilihan eksplisit pengguna 23 Des 2026): peta DARI BAWAH KE
-// ATAS naik tingkatan, seperti naik gunung — Titik mulai dan Tahap 1
-// di paling bawah, Tahap 2-5 makin ke atas, Puncak Tahap 6 Translator
-// di paling atas. Yang sudah selesai ada di bawah pengguna, tujuan di
-// atasnya. Semua node tetap dirender (tidak ada placeholder garis
-// kosong seperti bug r46). r65: content-visibility dilepas dari
-// simpul peta dan kartu Perpustakaan — uji ulang r64 dua kali
-// melihat peta Belajar kosong sesudah scroll otomatis ke posisi
-// pengguna, menghalangi simpul Sekolah dan video. Simpul sekarang
-// selalu tergambar dan bisa diketuk; layar mendarat di node
-// "Kamu di sini" dengan tombol Lanjut melayang berlabel langkahnya.
-
-const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string }[] = [
-  { stage: "Tahap 1 · Berani bicara", desc: "Nama, kabar, makan, keluarga — kalimat pendek yang dipakai tiap hari.", color: "#58cc02", dark: "#46a302" },
-  { stage: "Tahap 2 · Cerita & rencana", desc: "Kemarin (verb 2), besok, bisa dan harus, kota dan perjalanan.", color: "#1cb0f6", dark: "#1899d6" },
-  { stage: "Tahap 3 · Ngobrol sungguhan", desc: "Pernah dan sudah (have + verb 3), pendapat dengan alasan, cerita utuh.", color: "#a560d8", dark: "#8b46c7" },
-  { stage: "Tahap 4 · Lancar & tepat", desc: "Pengandaian, bahasa kerja, presentasi dan rapat.", color: "#ff9600", dark: "#e08600" },
-  { stage: "Tahap 5 · Master", desc: "Diskusi bernuansa, idiom, bahasa halus, argumen.", color: "#ff4b8a", dark: "#d63a6e" },
-];
-
-function CourseScreen({
-  state, step, onOpenLesson, onLocked, onTeacherStep, onCheckpoint, onReview,
-  onOpenTranslator, onOpenLibrary,
-}: {
-  state: GameState;
-  step: TeacherStep;
-  onOpenLesson: (l: FlatLesson) => void;
-  onLocked: (message?: string) => void;
-  onTeacherStep: () => void;
-  onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
-  /** r55: Ingat lagi dulu simpul/tombol tersendiri berlabel jujur. */
-  onReview: () => void;
-  onOpenTranslator: () => void;
-  onOpenLibrary: () => void;
-}) {
-  // r89 HP lemah: geser peta me-render ulang layar ini tiap
-  // jendela berpindah; posisi/simpul saat ini/progres tidak
-  // boleh dihitung ulang dari nol tiap render geser.
-  const pos = useMemo(() => coursePosition(state), [state]);
-  const sequence = useMemo(() => courseSequence(), []);
-  const currentId = useMemo(
-    () => currentCourseNodeId(state, step), [state, step]);
-  const currentAt = useMemo(
-    () => sequence.findIndex((n) => n.id === currentId),
-    [sequence, currentId]);
-  const currentRef = useRef<HTMLDivElement>(null);
-  const mapScrollRef = useRef<HTMLDivElement>(null);
-  // r86 P0 HP lemah (pengguna: "ngeleg banget, halaman Belajar
-  // ga bisa di buka"): 455 simpul dulu dirender utuh sekaligus
-  // (tombol+ikon+label, ribuan DOM, ±47 ribu px) sehingga tab
-  // Belajar membeku di HP kelas bawah. Sekarang hanya jendela
-  // simpul di sekitar posisi gulir yang dirender utuh; simpul
-  // jauh diruntuhkan jadi SATU spacer per rentang setinggi
-  // persis sama (r88: jendela diperkecil ±24 -> ±10 dan 455
-  // placeholder jadi belasan spacer, DOM peta turun drastis),
-  // jadi urutan bawah-ke-atas, tinggi total, gerbang tahap,
-  // Puncak, Titik mulai, dan posisi "Kamu di sini" tidak
-  // berubah. Menggeser memindahkan jendelanya (throttle rAF).
-  const JENDELA_PETA = 10;
-  const [pusatPeta, setPusatPeta] = useState(currentAt >= 0 ? currentAt : 0);
-  const pusatPetaRef = useRef(pusatPeta);
-  const geserRafRef = useRef(0);
-  const onMapScroll = () => {
-    if (geserRafRef.current) return;
-    geserRafRef.current = requestAnimationFrame(() => {
-      geserRafRef.current = 0;
-      const wadah = mapScrollRef.current;
-      if (!wadah || sequence.length === 0) return;
-      const frac = Math.min(1, Math.max(0,
-        (wadah.scrollTop + wadah.clientHeight / 2) / Math.max(1, wadah.scrollHeight)));
-      // Visual terbalik: atas = akhir urutan, bawah = awal.
-      const at = Math.round((1 - frac) * (sequence.length - 1));
-      if (Math.abs(at - pusatPetaRef.current) > 5) {
-        pusatPetaRef.current = at;
-        setPusatPeta(at);
-      }
-    });
-  };
-  const progress = useMemo(() => coreProgress(state), [state]);
-  const pendingExam = useMemo(() => pendingStageExam(state), [state]);
-  const scrollToCurrent = (smooth: boolean) => {
-    if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 5) {
-      pusatPetaRef.current = currentAt;
-      setPusatPeta(currentAt);
-    }
-    const wadah = mapScrollRef.current;
-    const el = currentRef.current;
-    if (!wadah) return;
-    if (!el) {
-      // Simpul saat ini tidak ketemu: kepala peta tetap terlihat
-      // (di luar wadah scroll) dan wadah kembali ke atasnya yang
-      // berisi Puncak — tidak pernah ruang kosong.
-      wadah.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
-      return;
-    }
-    // Geser WADAH peta sendiri, bukan halaman: posisi dihitung dari
-    // geometri wadah yang sama, jadi restorasi scroll browser /
-    // wadah induk Muse / sesi panjang tidak bisa membuang
-    // pengguna ke area kosong.
-    const rectEl = el.getBoundingClientRect();
-    const rectWadah = wadah.getBoundingClientRect();
-    // r85 temuan vision r84 (overlay peta): simpul saat ini
-    // ditengahkan sedikit ke atas, jadi bar melayang Posisi/Lanjut
-    // di bawah tidak menutupinya di HP pendek maupun desktop.
-    const tujuan = wadah.scrollTop
-      + (rectEl.top - rectWadah.top)
-      - Math.max(0, (wadah.clientHeight - rectEl.height) / 2 - 56);
-    wadah.scrollTo({
-      top: Math.max(0, tujuan),
-      behavior: smooth ? "smooth" : "auto",
-    });
-  };
-  useLayoutEffect(() => {
-    scrollToCurrent(false);
-    const raf = requestAnimationFrame(() => {
-      // Verifikasi sekali sesudah font/ikon menetap: simpul saat
-      // ini wajib terlihat DI DALAM wadah; bila belum, tengahkan
-      // sekali lagi. Tidak ada timer berulang yang menyeret
-      // pengguna yang sudah menggeser sendiri di sesi panjang.
-      const wadah = mapScrollRef.current;
-      const el = currentRef.current;
-      if (!wadah || !el) return;
-      const r = el.getBoundingClientRect();
-      const w = wadah.getBoundingClientRect();
-      if (r.bottom < w.top || r.top > w.bottom) scrollToCurrent(false);
-    });
-    // r75: reload/ganti tab/sesi panjang bisa membuat wadah belum
-    // berukuran saat layout pertama; verifikasi sekali lagi sesudah
-    // layout menetap. Hanya menggeser bila simpul saat ini benar-
-    // benar di luar wadah, jadi pengguna yang sudah menggeser
-    // sendiri tidak diseret.
-    const tunda = setTimeout(() => {
-      const wadah = mapScrollRef.current;
-      const el = currentRef.current;
-      if (!wadah || !el || wadah.clientHeight === 0) return;
-      const r = el.getBoundingClientRect();
-      const w = wadah.getBoundingClientRect();
-      if (r.bottom < w.top || r.top > w.bottom) scrollToCurrent(false);
-    }, 350);
-    return () => { cancelAnimationFrame(raf); clearTimeout(tunda); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  // Tahap tak dikenal tidak boleh membuat simpul hilang dari peta.
-  // r89: pengelompokan simpul per tahap dihitung SEKALI (urutan
-  // statis); dulu tiap render geser memindai 455 simpul untuk
-  // tiap tahap (5x) plus membangun ulang daftar tahapnya.
-  const stages = useMemo(() => [
-    ...COURSE_STAGES,
-    ...[...new Set(sequence.map((n) => n.stage))]
-      .filter((stage) => !COURSE_STAGES.some((s) => s.stage === stage))
-      .map((stage) => ({
-        stage, desc: "Langkah kursus berikutnya.",
-        color: "#58cc02", dark: "#46a302",
-      })),
-  ], [sequence]);
-  const nodesByStage = useMemo(() => {
-    const grup = new Map<string, { node: (typeof sequence)[number]; at: number }[]>();
-    sequence.forEach((node, at) => {
-      const daftar = grup.get(node.stage);
-      if (daftar) daftar.push({ node, at });
-      else grup.set(node.stage, [{ node, at }]);
-    });
-    return grup;
-  }, [sequence]);
-
-  return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-x-clip py-3">
-      <div className="flex shrink-0 items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
-          <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
-            Naik dari bawah ke atas · jalur kursus {progress.done}/{progress.total} pelajaran selesai
-          </p>
-        </div>
-      </div>
-      <div className="mt-2.5 grid shrink-0 grid-cols-2 gap-2" role="group" aria-label="Pilih peta">
-        <span className="flex h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-3 font-display text-[15px] font-bold text-white" aria-current="page">
-          Jalur Kursus
-        </span>
-        <button
-          type="button"
-          onClick={onOpenLibrary}
-          aria-label="Buka Perpustakaan, 357 pelajaran opsional per tema dan level"
-          className="flex h-10 items-center justify-center rounded-xl border-2 border-b-[3px] border-[var(--border)] bg-[var(--surface)] px-3 font-display text-[15px] font-bold text-[var(--dim)]"
-        >
-          Perpustakaan
-        </button>
-      </div>
-      <div className="mt-2.5 shrink-0">
-        <SpeechRow guide="qori" mood="encourage" size={38}>
-          <p className="font-semibold leading-snug">
-            {pos.finished
-              ? "Kamu sudah naik sampai atas! Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `Jalur kursus ${progress.done}/${progress.total} pelajaran selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
-          </p>
-        </SpeechRow>
-      </div>
-
-      {/* Legenda warna simpul (r67 keluhan pengguna): setiap warna
-          punya arti yang sama di seluruh peta. */}
-      {/* r76: legenda membungkus penuh di HP/desktop, tidak digeser
-          menyamping sampai terpotong. */}
-      <div className="mt-2.5 flex shrink-0 flex-wrap gap-1.5" role="list" aria-label="Arti warna simpul peta">
-        {[
-          { bg: "var(--accent)", fg: "#fff", icon: <Check size={13} strokeWidth={3.5} />, label: "Hijau = pelajaran selesai" },
-          { bg: "#ff9600", fg: "#fff", icon: <Star size={13} fill="currentColor" />, label: "Oranye = kamu di sini" },
-          { bg: "var(--gold)", fg: "#5c4300", icon: <Sparkles size={13} />, label: "Kuning = bonus" },
-          { bg: "var(--locked)", fg: "var(--locked-icon)", icon: <Lock size={12} />, label: "Abu = terkunci" },
-          { bg: "#7c3aed", fg: "#fff", icon: <GraduationCap size={13} />, label: "Ungu = ujian tahap" },
-          { bg: "var(--surface)", fg: "var(--accent-dark)", icon: <Star size={13} fill="currentColor" />, label: "Putih = terbuka" },
-        ].map((l) => (
-          <span key={l.label} role="listitem" className="flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3 text-[13px] font-bold">
-            <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: l.bg, color: l.fg }}>{l.icon}</span>
-            {l.label}
-          </span>
-        ))}
-      </div>
-
-      {(sequence.length === 0 || currentAt < 0) && (
-        <button
-          type="button"
-          onClick={onTeacherStep}
-          aria-label={`Buka langkah ini: ${step.title}`}
-          className="btn3d mt-2.5 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 font-display text-[16px] font-bold text-white"
-        >
-          <Play size={19} fill="currentColor" aria-hidden="true" />
-          <span className="truncate">Buka langkah ini: {step.title}</span>
-        </button>
-      )}
-
-      {/* r55: Ingat lagi dulu tombol tersendiri berlabel jujur, bukan
-          menumpang simpul berikutnya. Mengetuk simpul Dengar/Bicara/
-          pelajaran membuka isi simpul itu sendiri, bukan antrean
-          ulangan ini. */}
-      {step.kind === "review" && (
-        <button
-          type="button"
-          onClick={onReview}
-          aria-label={`Ingat lagi dulu: total antrean ${step.count} materi, blok ini ${step.blockCount} soal materi yang sudah kamu selesaikan waktunya diulang`}
-          className="btn3d mt-2.5 flex w-full shrink-0 items-center gap-2.5 rounded-2xl bg-[var(--blue)] px-3.5 py-3 text-left text-white"
-          style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}
-        >
-          <RotateCcw size={22} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-[15px] font-bold leading-tight">
-              Ingat lagi dulu · total {step.count} materi
-            </span>
-            <span className="block text-[12.5px] font-semibold leading-snug opacity-95">
-              Blok ini {step.blockCount} soal ulangan materi yang sudah kamu selesaikan, tanpa pilihan jawaban.
-            </span>
-          </span>
-          <Play size={18} fill="currentColor" className="shrink-0" aria-hidden="true" />
-        </button>
-      )}
-
-      <div
-        ref={mapScrollRef}
-        onScroll={onMapScroll}
-        data-course-scroll="true"
-        data-map-window-center={pusatPeta}
-        data-map-window-size={JENDELA_PETA * 2 + 1}
-        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-40"
-        aria-label="Peta Kursus, geser untuk melihat tahap lain"
-      >
-      {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
-      <section
-        aria-label="Puncak · Tahap 6 Translator"
-        className="eq-hero mt-3 p-3 text-white"
-        style={{ background: "var(--blue-dark)", boxShadow: "0 5px 0 #1273a3" }}
-      >
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5c4300]"
-            style={{ background: "var(--gold)", "--node-shadow": "var(--gold-dark)" } as React.CSSProperties}
-          >
-            <Crown size={22} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-black uppercase tracking-wide opacity-90">
-              Puncak · di atas Tahap 5
-            </p>
-            <h3 className="font-display text-[16px] font-bold leading-tight">
-              Tahap 6 · Translator &amp; Interpreter
-            </h3>
-            <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold leading-snug opacity-95">
-              36 tugas menerjemahkan Indonesia ⇄ Inggris, dari kalimat sampai artikel.
-            </p>
-          </div>
-          <span className="flex shrink-0 items-end gap-1" aria-hidden="true">
-            <Mascot size={36} mood={pos.finished ? "celebrate" : "happy"} />
-            <NamedAvatar guide="you" mood="happy" size={28} />
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenTranslator}
-          aria-label="Buka Translator and Interpreter Academy"
-          className="btn3d mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 font-display text-[15px] font-bold text-[#0b5a80]"
-          style={{ "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
-        >
-          <GraduationCap size={20} /> Buka Translator Academy
-        </button>
-      </section>
-
-      {[...stages].reverse().map(({ stage, desc }) => {
-        const stageNumber = stages.findIndex((s) => s.stage === stage) + 1;
-        const nodes = nodesByStage.get(stage) ?? [];
-        if (nodes.length === 0) return null;
-        // r63 penyebut tahap stabil: hanya pelajaran tahap ini,
-        // bukan simpul sisipan yang jumlahnya bisa berubah.
-        const stageLessons = nodes.filter(({ node }) => node.kind === "lesson");
-        const stageDone = stageLessons.filter(
-          ({ node }) => Boolean(state.completed[node.id])).length;
-        const stageTotal = stageLessons.length;
-        const stageComplete = stageDone === stageTotal && stageTotal > 0;
-        const stageCurrent = nodes.some(({ at }) => at === currentAt);
-        const stageStatus = stageComplete
-          ? "Tahap ini tuntas — lanjut naik ke tahap di atasnya"
-          : stageCurrent
-            ? "Kamu sedang mendaki tahap ini"
-            : stageDone > 0
-              ? "Masih ada yang terbuka di tahap ini, boleh dikerjakan kapan saja"
-              : "Di atas sana — terbuka sesudah tahap di bawahnya";
-        // r88: rentang simpul jauh dari jendela diruntuhkan jadi
-        // satu spacer (tinggi persis: simpul 104px, ujian tahap
-        // 132px + margin 12px), bukan satu div per simpul.
-        type BarisPeta =
-          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number }
-          | { jenis: "simpul"; node: (typeof nodes)[number]["node"]; at: number };
-        const barisPeta: BarisPeta[] = [];
-        for (const { node, at } of [...nodes].reverse()) {
-          const jauh = at !== currentAt && Math.abs(at - pusatPeta) > JENDELA_PETA;
-          if (!jauh) {
-            barisPeta.push({ jenis: "simpul", node, at });
-            continue;
-          }
-          const tinggi = node.kind === "checkpoint"
-            && node.checkpoint.kind === "evaluasi" ? 144 : 104;
-          const terakhir = barisPeta[barisPeta.length - 1];
-          if (terakhir?.jenis === "spacer") {
-            terakhir.jumlah += 1;
-            terakhir.tinggi += tinggi;
-          } else {
-            barisPeta.push({
-              jenis: "spacer", kunci: `spacer-${node.id}`, jumlah: 1, tinggi,
-            });
-          }
-        }
-        return (
-          <section key={stage} aria-label={stage} className="mt-3">
-            {/* Jalur berkelok r50 (referensi pengguna): node bulat
-                kecil bergeser kiri-kanan seperti peta level game,
-                banyak ruang kosong, label mungil di bawah node.
-                Bawah-ke-atas: node pertama tahap ini di bawah,
-                berikutnya makin ke atas. Qori + Kamu berdiri di
-                samping node saat ini. */}
-            <div className="relative">
-              {barisPeta.map((baris) => {
-                if (baris.jenis === "spacer") {
-                  return (
-                    <div
-                      key={baris.kunci}
-                      data-map-placeholder="true"
-                      data-map-placeholder-count={baris.jumlah}
-                      aria-hidden="true"
-                      style={{ height: baris.tinggi }}
-                    />
-                  );
-                }
-                const { node, at } = baris;
-                const isCurrent = at === currentAt;
-                const ujianTahap = node.kind === "checkpoint"
-                  && node.checkpoint.kind === "evaluasi";
-                const done = node.kind === "lesson"
-                  ? Boolean(state.completed[node.id])
-                  : node.checkpoint.kind === "evaluasi"
-                    ? stageExamPassed(state, node.checkpoint)
-                    : (state.teacherDone ?? []).includes(node.id);
-                // Kunci sama persis isCourseNodeLocked, tetapi
-                // posisi + ujian tertunda dihitung sekali di atas,
-                // bukan 455 kali (coursePosition per simpul).
-                const locked = done || pos.finished ? false
-                  : pendingExam && node.coreIndex >= pos.coreIndex
-                    && node.id !== pendingExam.id ? true
-                  : node.coreIndex > pos.coreIndex;
-                // r76: SATU sinyal posisi saja ("Kamu di sini").
-                // Dulu pelajaran berikutnya (mis. Lebih Besar,
-                // Paling Besar) ikut berlabel bintang kedua
-                // di samping sisipan yang sedang dikerjakan, jadi
-                // ada dua sinyal bintang yang membingungkan.
-                const title = node.kind === "lesson" ? node.lesson.title : checkpointLabel(node.checkpoint);
-                // r77: pelajaran tepat sesudah sisipan yang sedang
-                // dikerjakan (mis. Lebih Besar sesudah Cerita Kata)
-                // bukan sinyal posisi kedua: labelnya urutan, warnanya
-                // redup, satu-satunya "Kamu di sini" tetap oranye.
-                const sesudahSisipan = !isCurrent && !done && !locked
-                  && node.kind === "lesson"
-                  && sequence[currentAt]?.kind === "checkpoint"
-                  && node.coreIndex === sequence[currentAt]?.coreIndex;
-                const bonus = node.kind === "checkpoint" && !ujianTahap;
-                // r67: warna = status, bukan warna unit. Hijau selesai,
-                // oranye kamu di sini, kuning bonus, abu terkunci,
-                // ungu ujian tahap, putih terbuka berikutnya.
-                // Prioritas tunggal: terkunci abu, posisi sekarang
-                // oranye (walau sudah pernah selesai), ujian ungu,
-                // bonus kuning (centang bila selesai), pelajaran
-                // selesai hijau, terbuka berikutnya putih.
-                const nodeBg = locked ? "var(--locked)"
-                  : sesudahSisipan ? "var(--surface2)"
-                  : isCurrent ? "#ff9600"
-                  : ujianTahap ? "#7c3aed"
-                  : bonus ? "var(--gold)"
-                  : done ? "var(--accent)"
-                  : "var(--surface)";
-                const nodeFg = locked ? "var(--locked-icon)"
-                  : bonus && !isCurrent ? "#5c4300"
-                  : !done && !isCurrent && !ujianTahap && !bonus ? "var(--accent-dark)"
-                  : "#fff";
-                const nodeShadow = locked ? "var(--locked-shadow)"
-                  : isCurrent ? "#e08600"
-                  : ujianTahap ? "#5b21b6"
-                  : bonus ? "var(--gold-dark)"
-                  : done ? "var(--accent-dark)"
-                  : "var(--border)";
-                const statusLabel = locked ? "Terkunci"
-                  : sesudahSisipan ? "Sesudah sisipan ini"
-                  : isCurrent ? "Kamu di sini"
-                  : done ? (bonus ? "Bonus · selesai" : "Selesai")
-                  : ujianTahap ? "Ujian tahap"
-                  : bonus ? "Bonus"
-                  : "Terbuka";
-                const Icon = done ? Check : locked ? Lock
-                  : node.kind === "checkpoint"
-                    ? node.checkpoint.kind === "video" ? MonitorPlay
-                      : node.checkpoint.kind === "speaking" ? Mic
-                        : node.checkpoint.kind === "writing" ? PenLine
-                          // r76: ikon simpul sama isi — cerita kata
-                          // buku, ulangan putar ulang, topi wisuda
-                          // hanya ujian tahap.
-                          : node.checkpoint.kind === "kata" ? BookOpen
-                            : node.checkpoint.kind === "ulangan" ? RotateCcw
-                              : GraduationCap
-                    : Star;
-                const geser = [0, 26, 42, 26, 0, -26, -42, -26][at % 8] ?? 0;
-                return (
-                  <div
-                    key={node.id}
-                    ref={isCurrent ? currentRef : undefined}
-                    data-course-node={node.id}
-                    data-current={isCurrent ? "true" : undefined}
-                    className={`relative flex items-start justify-center ${isCurrent ? "h-[122px]" : ujianTahap ? "mt-3 h-[132px]" : "h-[104px]"}`}
-                  >
-                    {isCurrent && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-6 z-10 flex items-end gap-0.5"
-                        style={{ [geser >= 0 ? "left" : "right"]: "6%" } as React.CSSProperties}
-                      >
-                        <Mascot size={52} mood="encourage" />
-                        <NamedAvatar guide="you" mood="happy" size={38} />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={isCurrent
-                        ? `Kamu di sini: ${title}. Ketuk untuk membuka ${title}.`
-                        : locked
-                          ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
-                          : done
-                            ? `${title}, sudah selesai. Ketuk untuk mengulang.`
-                            : sesudahSisipan
-                              ? `${title}, pelajaran berikutnya sesudah sisipan yang sedang kamu kerjakan. Ketuk untuk membuka.`
-                              : `${title}, sudah terbuka. Ketuk untuk membuka.`}
-                      onClick={() => {
-                        // r55: simpul membuka isinya sendiri (simpul
-                        // Dengar membuka dengar), bukan antrean
-                        // ulangan yang kebetulan jatuh tempo.
-                        if (locked) {
-                          const pending = pendingStageExam(state);
-                          onLocked(pending && node.coreIndex >= pos.coreIndex
-                            ? `"${title}" masih terkunci: lulus ${pending.title} dulu (skor 70+) untuk membuka tahap berikutnya. Belum lulus boleh coba lagi, tanpa hukuman.`
-                            : `"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
-                          return;
-                        }
-                        if (node.kind === "lesson") onOpenLesson(node.lesson);
-                        else onCheckpoint(node.checkpoint, node.lesson);
-                      }}
-                      className={`relative flex w-[132px] flex-col items-center gap-1 ${isCurrent || ujianTahap ? "pt-7" : "pt-1"}`}
-                      style={{ transform: `translateX(${geser}px)` }}
-                    >
-                      {isCurrent ? (
-                        <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] px-2.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-wide text-[var(--accent-dark)] shadow">
-                          Kamu di sini
-                        </span>
-                      ) : ujianTahap ? (
-                        <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 font-display text-[10px] font-black uppercase tracking-wide text-white shadow" style={{ background: locked ? "var(--locked-icon)" : "#7c3aed" }}>
-                          Ujian tahap
-                        </span>
-                      ) : null}
-                      <span
-                        className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
-                          isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[60px] w-[60px]" : "h-[54px] w-[54px]"}`}
-                        style={{
-                          background: nodeBg,
-                          color: nodeFg,
-                          border: sesudahSisipan
-                            ? "3px solid var(--border)"
-                            : !locked && !done && !isCurrent && !ujianTahap && !bonus
-                              ? "3px solid var(--accent)" : undefined,
-                          "--node-shadow": nodeShadow,
-                        } as React.CSSProperties}
-                      >
-                        <Icon
-                          size={isCurrent ? 28 : 24}
-                          strokeWidth={2.6}
-                          fill={Icon === Star ? "currentColor" : "none"}
-                        />
-                      </span>
-                      <span className={`w-full line-clamp-2 text-center text-[11px] font-bold leading-tight ${
-                        isCurrent ? "text-[#e08600]" : "text-[var(--dim)]"}`}>
-                        {title}
-                      </span>
-                      {!isCurrent && (<span className={`rounded-full px-2 py-px text-[10px] font-black uppercase tracking-wide ${
-                        isCurrent ? "bg-[#ff9600] text-white"
-                        : done ? "bg-[var(--good-bg)] text-[var(--good-text)]"
-                        : bonus && !locked ? "bg-[#fff3c4] text-[#7a5b00]"
-                        : ujianTahap && !locked ? "bg-[#f3e8ff] text-[#7c3aed]"
-                        : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
-                        {statusLabel}
-                      </span>)}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            {/* Gerbang tahap di kaki tahapnya: mendaki ke atas, kamu
-                melewati gerbang ini dulu, baru node-node tahap ini. */}
-            <div
-              className="mt-1.5 rounded-2xl px-3 py-2.5 text-white"
-              style={{ background: "var(--accent-dark)", boxShadow: "0 4px 0 var(--accent)" }}
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/25 font-display text-[17px] font-bold"
-                >
-                  {stageComplete ? <Check size={19} strokeWidth={3} /> : stageNumber}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-[15px] font-bold leading-tight">{stage}</h3>
-                  <p className="mt-0.5 line-clamp-2 text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
-                </div>
-                <span className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-[12px] font-black">
-                  {stageDone}/{stageTotal} pelajaran inti tahap ini
-                </span>
-              </div>
-              <div
-                className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/30"
-                role="progressbar"
-                aria-valuenow={stageTotal ? Math.round((stageDone / stageTotal) * 100) : 0}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={`${stage}: ${stageDone} dari ${stageTotal} pelajaran inti tahap ini selesai`}
-              >
-                <div
-                  className="h-full rounded-full bg-white"
-                  style={{ width: `${stageDone > 0 && stageTotal ? Math.max(3, (stageDone / stageTotal) * 100) : 0}%` }}
-                />
-              </div>
-              <p className="mt-1 flex items-center gap-1 text-[12px] font-bold">
-                <ArrowUp size={14} aria-hidden="true" /> {stageStatus}
-                {stageNumber > 1 ? ` · Masuk tahap ini lewat Ujian Tahap ${stageNumber - 1} dulu` : ""}
-                {(() => {
-                  const ujian = nodes.find(({ node }) => node.kind === "checkpoint"
-                    && node.checkpoint.kind === "evaluasi");
-                  if (!ujian) return "";
-                  const sisa = nodes.filter(({ node }) => node.kind === "lesson"
-                    && !state.completed[node.id]).length;
-                  return stageExamPassed(state, ujian.node.kind === "checkpoint" ? ujian.node.checkpoint : ujian.node.lesson as never)
-                    ? ` · ${ujian.node.kind === "checkpoint" ? ujian.node.checkpoint.title : ""} sudah lulus`
-                    : ` · ${ujian.node.kind === "checkpoint" ? ujian.node.checkpoint.title : ""}: ${sisa} pelajaran lagi, lulus skor 70`;
-                })()}
-              </p>
-            </div>
-          </section>
-        );
-      })}
-
-      {/* Titik mulai di paling bawah: awal pendakian */}
-      <div className="eq-card mt-3 flex items-center gap-2.5 p-3">
-        <span
-          aria-hidden="true"
-          className="node3d flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white"
-          style={{ background: "var(--accent)", "--node-shadow": "var(--accent-dark)" } as React.CSSProperties}
-        >
-          <Flag size={19} fill="currentColor" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-[15px] font-bold leading-tight">Titik mulai</p>
-          <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold leading-snug text-[var(--dim)]">
-            Satu-dua kata dulu, naik tahap demi tahap.
-          </p>
-        </div>
-        <span className="flex shrink-0 items-end gap-1" aria-hidden="true">
-          <Mascot size={38} mood="encourage" />
-          <NamedAvatar guide="you" mood="happy" size={30} />
-        </span>
-      </div>
-
-      </div>
-
-      {/* Satu pintu melayang r50: hanya Posisi saya + Lanjut, ramping
-          dan di dalam margin layar; Perpustakaan cukup dari tab di
-          atas peta. Isi peta diberi ruang bawah secukupnya (pb-28)
-          supaya kartu/node terakhir tidak tertutup bar ini, tanpa
-          menyisakan area kosong besar di bawah Titik mulai. */}
-      <div
-        className="pointer-events-none fixed inset-x-0 z-40"
-        style={{ bottom: "calc(4.9rem + var(--eq-bottom-clearance))" }}
-      >
-        <div className="mx-auto flex w-full max-w-xl items-stretch gap-2 px-4 md:max-w-[680px] lg:max-w-[840px]">
-          <button
-            type="button"
-            onClick={() => scrollToCurrent(true)}
-            aria-label="Ke posisi saya di Peta Kursus"
-            className="pointer-events-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--accent)] bg-[var(--surface)] text-[var(--good-text)] shadow-lg"
-          >
-            <MapPin size={21} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            data-sound="primary"
-            onClick={onTeacherStep}
-            aria-label={`Lanjut belajar: ${step.title}, langkah yang sama dengan tombol Lanjut Beranda`}
-            className="btn3d pointer-events-auto flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] px-3 font-display text-[16px] font-bold text-white shadow-lg"
-          >
-            <Play size={20} fill="currentColor" aria-hidden="true" />
-            <span className="truncate">
-              {pos.done === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}: {step.title}
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================ BELAJAR: PERPUSTAKAAN (r47) ============================
-// Perpustakaan ATAS KE BAWAH per tingkatan, seperti membaca daftar
-// tingkatan: Tingkatan A1 di paling atas, lalu A2, B1, B2, C1, dan
-// Puncak di paling bawah. Semua 119 unit selalu ada di halaman dan
-// terlihat saat digeser — tidak ada lagi peta bawah-ke-atas dengan
-// placeholder garis putus-putus kosong (bug r46: dari atas hanya
-// Puncak + garis yang terlihat, unitnya puluhan ribu piksel di bawah
-// jendela render). Ringan di HP: kartu unit memakai content-visibility
-// (browser melewati render kartu di luar layar) dan pelajaran hanya
-// dirender saat unit dibuka. Kunci/progres persis aturan lama
-// (isUnlocked), posisi pengguna ditandai dan unitnya terbuka duluan.
-
-const LIBRARY_LEVELS: { cefr: string; label: string }[] = [
-  { cefr: "A1", label: "Pemula" },
-  { cefr: "A2", label: "Dasar" },
-  { cefr: "B1", label: "Menengah" },
-  { cefr: "B2", label: "Menengah atas" },
-  { cefr: "C1", label: "Mahir" },
-];
-
-function LearnScreen({
-  state, step, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
-  onCheckpoint, onReview, onOpenTranslator,
-}: {
-  state: GameState;
-  step: TeacherStep;
-  onOpenVerb: () => void;
-  onOpenBank: () => void;
-  onOpenVideo: () => void;
-  onOpenLesson: (l: FlatLesson) => void;
-  onExam: (unitId: string) => void;
-  onLocked: (message?: string) => void;
-  /** Langkah satu pintu yang sama persis dengan tombol Lanjut Beranda. */
-  onTeacherStep: () => void;
-  onCheckpoint: (cp: TeacherCheckpoint, lesson: FlatLesson) => void;
-  onReview: () => void;
-  onOpenTranslator: () => void;
-}) {
-  const [mode, setMode] = useState<"kursus" | "perpustakaan">("kursus");
-  const current = nextLesson(state);
-  // Langkah satu pintu yang sama dengan tombol Lanjut di Beranda: bila
-  // yang menunggu review/ulangan/video/bicara, peta mengatakannya,
-  // bukan pura-pura pelajaran ini langkah sekarang.
-  const teacherStep = step;
-  const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
-  const [levelFilter, setLevelFilter] = useState<string>("Semua");
-  const [query, setQuery] = useState("");
-  const [openUnits, setOpenUnits] = useState<ReadonlySet<string>>(
-    () => new Set([current.unit.id]),
-  );
-  const currentUnitRef = useRef<HTMLDivElement>(null);
-  // r88 P0 HP lemah: Perpustakaan 119 unit dulu dirender utuh
-  // sekaligus. Sekarang jendela ±12 unit di sekitar posisi
-  // gulir yang dirender utuh; unit tertutup yang jauh
-  // diruntuhkan jadi spacer setinggi persis sama (kartu 68px
-  // + jarak 8px). Unit terbuka dan unit posisi pengguna
-  // selalu utuh. Cari/saring tetap melintasi semua 119 unit.
-  const JENDELA_UNIT = 12;
-  const [pusatUnit, setPusatUnit] = useState(0);
-  const pusatUnitRef = useRef(0);
-  const unitRafRef = useRef(0);
-  const libraryScrollRef = useRef<HTMLDivElement>(null);
-  const posisiSayaRef = useRef(false);
-  const geserPusatUnit = (at: number) => {
-    pusatUnitRef.current = at;
-    setPusatUnit(at);
-  };
-
-  const lessonsByUnit = useMemo(() => {
-    const map = new Map<string, FlatLesson[]>();
-    for (const lesson of ALL_LESSONS) {
-      const list = map.get(lesson.unit.id);
-      if (list) list.push(lesson);
-      else map.set(lesson.unit.id, [lesson]);
-    }
-    return map;
-  }, []);
-  const gateTotals = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const lesson of ALL_LESSONS) {
-      map.set(lesson.unit.cefr, (map.get(lesson.unit.cefr) ?? 0) + 1);
-    }
-    return map;
-  }, []);
-  const gateDone = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const lesson of ALL_LESSONS) {
-      if (state.completed[lesson.id]) {
-        map.set(lesson.unit.cefr, (map.get(lesson.unit.cefr) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [state.completed]);
-  // Kunci persis aturan game.ts (r21): posisi jalur inti dan semua di
-  // bawahnya terbuka, perpustakaan terbuka sampai level yang dipelajari.
-  const lessonUnlocked = (lesson: FlatLesson): boolean =>
-    isUnlocked(state, lesson.index);
-
-  const q = query.trim().toLowerCase();
-  const visibleUnits = UNITS
-    .map((unit, at) => ({ unit, nomor: at + 1 }))
-    .filter(({ unit, nomor }) =>
-      (levelFilter === "Semua" || unit.cefr === levelFilter)
-      && (!q
-        || unit.title.toLowerCase().includes(q)
-        || unit.desc.toLowerCase().includes(q)
-        || `unit ${nomor}`.includes(q)))
-    .map((entry, at) => ({ ...entry, at }));
-  const onLibraryScroll = () => {
-    if (unitRafRef.current) return;
-    unitRafRef.current = requestAnimationFrame(() => {
-      unitRafRef.current = 0;
-      const wadah = libraryScrollRef.current;
-      if (!wadah || visibleUnits.length === 0) return;
-      const frac = Math.min(1, Math.max(0,
-        (wadah.scrollTop + wadah.clientHeight / 2) / Math.max(1, wadah.scrollHeight)));
-      const at = Math.round(frac * (visibleUnits.length - 1));
-      if (Math.abs(at - pusatUnitRef.current) > 6) geserPusatUnit(at);
-    });
-  };
-
-  useEffect(() => {
-    // Posisi saya mengosongkan cari/saring DAN memusatkan
-    // jendela ke unit pengguna; reset ini tidak boleh menimpanya.
-    if (posisiSayaRef.current) { posisiSayaRef.current = false; return; }
-    geserPusatUnit(0);
-    if (libraryScrollRef.current) libraryScrollRef.current.scrollTop = 0;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, levelFilter]);
-
-  const toggleUnit = (unitId: string, at?: number) => {
-    if (at !== undefined) geserPusatUnit(at);
-    setOpenUnits((prev) => {
-      const next = new Set(prev);
-      if (next.has(unitId)) next.delete(unitId);
-      else next.add(unitId);
-      return next;
-    });
-  };
-
-  if (mode === "kursus") {
-    return (
-      <CourseScreen
-        state={state}
-        step={step}
-        onOpenLesson={onOpenLesson}
-        onLocked={onLocked}
-        onTeacherStep={onTeacherStep}
-        onCheckpoint={onCheckpoint}
-        onReview={onReview}
-        onOpenTranslator={onOpenTranslator}
-        onOpenLibrary={() => setMode("perpustakaan")}
-      />
-    );
-  }
-
-  return (
-    <div
-      ref={libraryScrollRef}
-      onScroll={onLibraryScroll}
-      className="h-full min-h-0 overflow-y-auto overscroll-contain py-4 pb-28"
-      data-library-scroll="true"
-      data-library-window-size={JENDELA_UNIT * 2 + 1}
-      data-library-total={visibleUnits.length}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-display text-[24px] font-bold leading-tight">Perpustakaan</h2>
-          <p className="text-sm font-semibold text-[var(--dim)]">
-            Jalur kursusmu: {coreProgress(state).done}/{coreProgress(state).total} pelajaran
-            selesai (angka yang sama dengan Beranda &amp; Peta Kursus).
-            Perpustakaan ini {UNITS.length} unit · {ALL_LESSONS.length} pelajaran
-            opsional tambahan, dari atas (A1) turun ke bawah (C1).
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            posisiSayaRef.current = true;
-            setLevelFilter("Semua");
-            setQuery("");
-            geserPusatUnit(Math.max(0, UNITS.findIndex((u) => u.id === current.unit.id)));
-            setOpenUnits((prev) => new Set(prev).add(current.unit.id));
-            setTimeout(() => {
-              currentUnitRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-            }, 80);
-          }}
-          className="shrink-0 rounded-full border-2 border-b-4 border-[var(--blue)] bg-[var(--info-bg)] px-3.5 py-2 font-display text-sm font-bold text-[var(--info-text)]"
-        >
-          Posisi saya
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={() => setMode("kursus")}
-        aria-label="Kembali ke Jalur Kursus, urutan yang sama dengan tombol Lanjut Beranda"
-        className="mt-3 w-full rounded-2xl bg-[var(--accent)] px-3 py-2.5 font-display font-bold text-white"
-      >
-        ← Jalur Kursus
-      </button>
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenVerb}
-          aria-label="Buka Belajar Verb, kata kerja verb 1 verb 2 verb 3"
-          className="eq-tile flex items-center gap-2 bg-[#f3e8ff] px-3 py-2.5 text-left font-display text-[15px] font-bold leading-tight text-[#5b21b6]"
-          style={{ borderBottomColor: "#a560d8" }}
-        >
-          <Repeat size={20} className="shrink-0" /> Belajar Verb
-        </button>
-        <button
-          type="button"
-          onClick={onOpenBank}
-          aria-label={`Buka Kamus Bank Kata, ${BANK_TOTAL} entri rujukan per tema dan level A1 sampai C1, bukan target jalur kursus`}
-          className="eq-tile flex items-center gap-2 bg-[var(--info-bg)] px-3 py-2.5 text-left font-display text-[15px] font-bold leading-tight text-[var(--info-text)]"
-          style={{ borderBottomColor: "var(--blue-dark)" }}
-        >
-          <BookOpen size={20} className="shrink-0" /> Kamus Bank Kata · {BANK_TOTAL} entri
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={onOpenVideo}
-        aria-label="Buka Video Tutorial, video guru sungguhan level A1 sampai C1 yang diputar langsung di dalam aplikasi"
-        className="eq-tile mt-2.5 flex w-full items-center gap-2 bg-[#ffe9e9] px-3 py-2.5 text-left font-display text-[15px] font-bold leading-tight text-[#8c1d1d]"
-        style={{ borderBottomColor: "#d33131" }}
-      >
-        <MonitorPlay size={20} className="shrink-0" /> Video Tutorial · guru sungguhan, diputar di sini
-      </button>
-
-      {/* Cari + saring tingkatan: 119 unit tetap gampang ditemukan di HP */}
-      <label className="mt-4 flex items-center gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-        <Search size={18} className="shrink-0 text-[var(--dim)]" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari unit, mis. keluarga, kerja, unit 12"
-          aria-label="Cari unit Perpustakaan"
-          className="min-w-0 flex-1 bg-transparent font-semibold outline-none placeholder:text-[var(--dim)]"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label="Hapus pencarian unit"
-            className="shrink-0 rounded-full p-1 text-[var(--dim)]"
-          >
-            <X size={18} />
-          </button>
-        )}
-      </label>
-      <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Saring tingkatan Perpustakaan">
-        {["Semua", ...LIBRARY_LEVELS.map((l) => l.cefr)].map((cefr) => {
-          const levelLabel = LIBRARY_LEVELS.find((l) => l.cefr === cefr)?.label;
-          const count = cefr === "Semua"
-            ? UNITS.length
-            : UNITS.filter((u) => u.cefr === cefr).length;
-          const active = levelFilter === cefr;
-          return (
-            <button
-              key={cefr}
-              type="button"
-              onClick={() => setLevelFilter(cefr)}
-              aria-pressed={active}
-              aria-label={cefr === "Semua" ? `Tampilkan semua tingkatan, ${count} unit` : `Tampilkan tingkatan ${cefr} ${levelLabel}, ${count} unit`}
-              className={`rounded-full border-2 px-3 py-1.5 font-display text-sm font-bold ${
-                active
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
-            >
-              {cefr === "Semua" ? "Semua" : `${cefr} ${levelLabel}`} · {count}
-            </button>
-          );
-        })}
-      </div>
-      <p className="mt-2 text-[13px] font-semibold text-[var(--dim)]" aria-live="polite">
-        Menampilkan {visibleUnits.length} dari {UNITS.length} unit
-        {levelFilter !== "Semua" ? ` tingkatan ${levelFilter}` : ""}
-        {q ? ` untuk "${query.trim()}"` : ""}. Ketuk unit untuk membuka pelajarannya.
-      </p>
-
-      {visibleUnits.length === 0 && (
-        <div className="eq-card mt-4 p-4 text-center">
-          <p className="font-display font-bold">Tidak ada unit yang cocok.</p>
-          <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-            Coba kata lain, atau tampilkan semua tingkatan lagi.
-          </p>
-          <button
-            type="button"
-            onClick={() => { setQuery(""); setLevelFilter("Semua"); }}
-            className="btn3d mt-3 rounded-2xl bg-[var(--accent)] px-4 py-2.5 font-display font-bold text-white"
-          >
-            Tampilkan semua unit
-          </button>
-        </div>
-      )}
-
-      {LIBRARY_LEVELS.map(({ cefr, label }) => {
-        const levelUnits = visibleUnits.filter(({ unit }) => unit.cefr === cefr);
-        if (levelUnits.length === 0) return null;
-        const total = gateTotals.get(cefr) ?? 0;
-        const doneCount = gateDone.get(cefr) ?? 0;
-        // r88 jendela unit: unit tertutup jauh dari posisi gulir
-        // diruntuhkan jadi spacer (kartu 68px + jarak 8px).
-        type BarisUnit =
-          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number }
-          | { jenis: "unit"; unit: (typeof levelUnits)[number]["unit"]; nomor: number; at: number };
-        const barisUnit: BarisUnit[] = [];
-        for (const entry of levelUnits) {
-          const jauh = !openUnits.has(entry.unit.id)
-            && entry.unit.id !== current.unit.id
-            && Math.abs(entry.at - pusatUnit) > JENDELA_UNIT;
-          if (!jauh) {
-            barisUnit.push({ jenis: "unit", ...entry });
-            continue;
-          }
-          const terakhir = barisUnit[barisUnit.length - 1];
-          if (terakhir?.jenis === "spacer") {
-            terakhir.jumlah += 1;
-            terakhir.tinggi += 68 + 8;
-          } else {
-            barisUnit.push({
-              jenis: "spacer", kunci: `unit-spacer-${entry.unit.id}`,
-              jumlah: 1, tinggi: 68,
-            });
-          }
-        }
-        return (
-          <section key={cefr} aria-label={`Tingkatan ${cefr} ${label}`} className="mt-5">
-            <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] px-3.5 py-2.5">
-              <h3 className="min-w-0 font-display text-[17px] font-bold leading-tight">
-                Tingkatan {cefr} · {label}
-              </h3>
-              <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-[13px] font-black text-[var(--dim)]">
-                Perpustakaan opsional {doneCount}/{total}
-              </span>
-            </div>
-            <div className="mt-2 flex flex-col gap-2">
-              {barisUnit.map((baris) => {
-                if (baris.jenis === "spacer") {
-                  return (
-                    <div
-                      key={baris.kunci}
-                      data-library-placeholder="true"
-                      data-library-placeholder-count={baris.jumlah}
-                      aria-hidden="true"
-                      style={{ height: baris.tinggi }}
-                    />
-                  );
-                }
-                const { unit, nomor, at } = baris;
-                const unitLessons = lessonsByUnit.get(unit.id) ?? [];
-                const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
-                const unitComplete = unitLessons.length > 0 && unitDone === unitLessons.length;
-                const anyOpen = unitLessons.some(
-                  (l) => state.completed[l.id] || lessonUnlocked(l),
-                );
-                const isCurrentUnit = !allDone && current.unit.id === unit.id;
-                const open = openUnits.has(unit.id);
-                return (
-                  <div
-                    key={unit.id}
-                    ref={isCurrentUnit ? currentUnitRef : undefined}
-                    className={`eq-card overflow-hidden ${
-                      isCurrentUnit ? "border-[var(--accent)]" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleUnit(unit.id, at)}
-                      aria-expanded={open}
-                      aria-label={`Unit ${nomor}: ${unit.title}, tingkatan ${unit.cefr}, ${unitDone} dari ${unitLessons.length} pelajaran selesai${isCurrentUnit ? ", posisi kamu di unit ini" : ""}${anyOpen ? "" : ", masih terkunci"}. Ketuk untuk ${open ? "menutup" : "membuka"} pelajarannya.`}
-                      className="flex h-[63px] w-full items-center gap-3 px-3 text-left"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold"
-                        style={{
-                          background: unitComplete ? "var(--accent)" : isCurrentUnit ? "#ff9600" : anyOpen ? "var(--surface)" : "var(--locked)",
-                          color: unitComplete || isCurrentUnit ? "#fff" : anyOpen ? "var(--accent-dark)" : "var(--locked-icon)",
-                          border: anyOpen && !unitComplete && !isCurrentUnit ? "2px solid var(--accent)" : undefined,
-                          boxShadow: `0 3px 0 ${unitComplete ? "var(--accent-dark)" : isCurrentUnit ? "#e08600" : anyOpen ? "var(--border)" : "var(--locked-shadow)"}`,
-                        }}
-                      >
-                        {nomor}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-display text-[16px] font-bold leading-tight">
-                          {unit.title}
-                        </span>
-                        <span className="block truncate text-[13px] font-semibold text-[var(--dim)]">
-                          {isCurrentUnit
-                            ? `Kamu di sini · ${current.title}`
-                            : `Unit ${nomor} · ${unit.cefr} · ${unitDone}/${unitLessons.length} selesai · ${unit.desc}`}
-                        </span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-black ${
-                          unitComplete
-                            ? "bg-[var(--good-bg)] text-[var(--good-text)]"
-                            : anyOpen
-                              ? "bg-[var(--surface2)] text-[var(--dim)]"
-                              : "bg-[var(--locked)] text-[var(--locked-icon)]"}`}
-                      >
-                        {unitComplete ? "Tuntas" : anyOpen ? `${unitDone}/${unitLessons.length}` : "Terkunci"}
-                      </span>
-                      <ChevronDown
-                        size={20}
-                        aria-hidden="true"
-                        className={`shrink-0 text-[var(--dim)] transition-transform ${open ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                    {open && (
-                      <div className="border-t-2 border-[var(--border)] px-2 py-2">
-                        <div className="grid gap-1.5">
-                          {unitLessons.map((lesson, at) => {
-                            const done = state.completed[lesson.id];
-                            const unlocked = lessonUnlocked(lesson);
-                            const isCurrent = !allDone && current.id === lesson.id;
-                            const LessonIcon = done ? Check : unlocked ? Star : Lock;
-                            return (
-                              <button
-                                key={lesson.id}
-                                type="button"
-                                aria-label={
-                                  isCurrent
-                                    ? `Kamu di sini: ${lesson.title}, bintang yang terbuka di posisimu. Ketuk untuk langkah yang sama dengan tombol Beranda.`
-                                    : done
-                                      ? `${lesson.title}, selesai, ${done.stars} bintang. Ketuk untuk mengulang.`
-                                      : unlocked
-                                        ? `${lesson.title}. Ketuk untuk mulai.`
-                                        : `${lesson.title}, masih terkunci. Selesaikan pelajaran sebelumnya dulu.`
-                                }
-                                onClick={() => (isCurrent
-                                  ? onTeacherStep()
-                                  : unlocked || done
-                                    ? onOpenLesson(lesson)
-                                    : onLocked(`"${lesson.title}" masih terkunci. Perpustakaan terbuka sampai tingkatan yang sedang kamu pelajari; lanjutkan Jalur Kursus dulu, nanti unit ini terbuka sendiri.`))}
-                                className={`flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left ${
-                                  isCurrent
-                                    ? "border-2 border-[var(--accent)] bg-[var(--good-bg)]"
-                                    : "bg-[var(--surface2)]"}`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className="node3d flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                                  style={{
-                                    background: done ? "var(--accent)" : isCurrent ? "#ff9600" : unlocked ? "var(--surface)" : "var(--locked)",
-                                    color: done || isCurrent ? "#fff" : unlocked ? "var(--accent-dark)" : "var(--locked-icon)",
-                                    border: unlocked && !done && !isCurrent ? "2px solid var(--accent)" : undefined,
-                                    "--node-shadow": done ? "var(--accent-dark)" : isCurrent ? "#e08600" : unlocked ? "var(--border)" : "var(--locked-shadow)",
-                                  } as React.CSSProperties}
-                                >
-                                  <LessonIcon size={19} strokeWidth={2.6} />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                  {isCurrent && (
-                                    <span className="block font-display text-[12px] font-bold uppercase tracking-wide text-[var(--accent-dark)]">
-                                      Kamu di sini · {teacherStep.kind === "lesson" ? "mulai" : teacherStep.title}
-                                    </span>
-                                  )}
-                                  <span className={`block font-display text-[15px] font-bold leading-tight ${done || unlocked ? "" : "text-[var(--dim)]"}`}>
-                                    {at + 1}. {lesson.title}
-                                  </span>
-                                  <span className="block text-[12px] font-bold leading-tight text-[var(--dim)]">
-                                    {isCurrent ? "Langkahmu sekarang" : done ? "Selesai · boleh diulang" : unlocked ? "Terbuka" : "Terkunci · selesaikan jalur dulu"}
-                                  </span>
-                                  {done && (
-                                    <span className="mt-0.5 flex gap-0.5" aria-hidden="true">
-                                      {[1, 2, 3].map((n) => (
-                                        <Star
-                                          key={n}
-                                          size={13}
-                                          className={n <= done.stars ? "text-[var(--gold)]" : "text-[var(--border)]"}
-                                          fill="currentColor"
-                                        />
-                                      ))}
-                                    </span>
-                                  )}
-                                </span>
-                                {isCurrent && <Mascot size={36} mood="happy" />}
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            aria-label={
-                              unitComplete
-                                ? state.exams[unit.id]?.passed
-                                  ? `Ujian Pengulangan ${unit.title}, sudah lulus skor terbaik ${state.exams[unit.id]?.best}. Ketuk untuk mengulang ujian.`
-                                  : unit.id === "u1"
-                                    ? `Ujian Akhir Unit 1 ${unit.title} siap: 8 tugas dengan teman baru. Ketuk untuk mulai.`
-                                    : `Ujian Pengulangan ${unit.title} siap: 12 soal campuran materi unit ini. Ketuk untuk mulai.`
-                                : `Ujian Pengulangan ${unit.title} belum terbuka. Selesaikan ${unitLessons.length - unitDone} pelajaran lagi di unit ini.`
-                            }
-                            onClick={() =>
-                              unitComplete
-                                ? onExam(unit.id)
-                                : onLocked(
-                                    `Ujian Pengulangan terbuka setelah semua pelajaran unit "${unit.title}" selesai (${unitDone}/${unitLessons.length}). Belajar berikutnya tidak terkunci oleh ujian.`,
-                                  )
-                            }
-                            className="flex w-full items-center gap-2.5 rounded-2xl bg-[var(--surface2)] px-2.5 py-2 text-left"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="node3d flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                              style={{
-                                background: unitComplete ? "var(--gold)" : "var(--locked)",
-                                color: unitComplete ? "#5c4300" : "var(--locked-icon)",
-                                "--node-shadow": unitComplete ? "var(--gold-dark)" : "var(--locked-shadow)",
-                              } as React.CSSProperties}
-                            >
-                              {unitComplete ? <GraduationCap size={20} /> : <Lock size={17} />}
-                            </span>
-                            <span className="min-w-0 flex-1 font-display text-[15px] font-bold leading-tight">
-                              {unitComplete
-                                ? state.exams[unit.id]?.passed
-                                  ? `Ujian lulus · ${state.exams[unit.id]?.best} · ulangi?`
-                                  : state.exams[unit.id]
-                                    ? `Ujian Pengulangan · terakhir ${state.exams[unit.id]?.last}`
-                                    : "Ujian Pengulangan · siap!"
-                                : `Ujian Pengulangan · ${unitDone}/${unitLessons.length} pelajaran`}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
-
-      {/* Puncak di paling bawah: akhir tingkatan, bukan di atas */}
-      <div className="mt-6 flex flex-col items-center rounded-3xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-center">
-        <span
-          className={`node3d flex h-[52px] w-[52px] items-center justify-center rounded-full ${
-            allDone ? "text-[#5c4300]" : "text-[var(--locked-icon)]"
-          }`}
-          style={{
-            background: allDone ? "var(--gold)" : "var(--locked)",
-            "--node-shadow": allDone ? "var(--gold-dark)" : "var(--locked-shadow)",
-          } as React.CSSProperties}
-          aria-hidden="true"
-        >
-          <Crown size={26} />
-        </span>
-        <p className="mt-2 font-display text-[17px] font-bold leading-tight">
-          {allDone ? "Puncak tercapai! Semua tingkatan selesai." : "Puncak: Mahir Berbahasa Inggris"}
-        </p>
-        <p className="mt-1 max-w-sm text-sm font-semibold text-[var(--dim)]">
-          Sesudah Tingkatan C1 di atas. Menyelesaikan perpustakaan adalah fondasi
-          kuat, bukan sertifikat C1 resmi.
-        </p>
-      </div>
-    </div>
   );
 }
 
@@ -6435,363 +5290,6 @@ function ProfileScreen({
     </div>
   );
 }
-
-// ============================ PENGANTAR PELAJARAN ============================
-// Seperti les singkat satu layar: judul, contoh dengar-tirukan, kata
-// baru (maksimal 6, dengan bunyinya), penjelasan ringkas, satu tombol.
-
-function LessonIntro({
-  lesson, done, boost, initialPhase, onPhase, onClose, onStart, ex,
-}: {
-  lesson: FlatLesson;
-  /** Modul soal yang sudah dimuat (chunk lazy r88). */
-  ex: ExercisesModule;
-  done: boolean;
-  boost: boolean;
-  initialPhase: number;
-  onPhase: (phase: number) => void;
-  onClose: () => void;
-  onStart: () => void;
-}) {
-  // Alur jelas untuk pemula absolut, SATU langkah per layar:
-  // Penjelasan -> (Rumus) -> Cerita & kata -> latihan. Kata baru
-  // tidak lagi grid daftar hafalan (r40): kata tampil sebagai
-  // penopang di bawah kalimat/dialog/bacaan tempat kata itu dipakai,
-  // didengar dan ditirukan di dalam kalimatnya.
-  const [langkah, setLangkahState] = useState(
-    Math.min(2, Math.max(0, initialPhase)));
-  const setLangkah = (phase: number) => {
-    setLangkahState(phase);
-    onPhase(phase);
-  };
-  const vocab = lesson.vocab;
-  const examples = lesson.examples;
-  // r18: pelajaran yang membuka pola baru punya langkah Rumus sendiri —
-  // pola kalimatnya ditulis jelas seperti rumus, bukan tersirat di
-  // penjelasan. Sesudah itu rumus dipakai dua kali di latihan tanpa
-  // pilihan, masuk jadwal pengulangan, dan diuji di ulangan/evaluasi.
-  const rumus = rumusOf(lesson.id);
-  const namaLangkah = rumus
-    ? ["Penjelasan", "Rumus", "Cerita & kata"]
-    : ["Penjelasan", "Cerita & kata"];
-  // r53: kartu konteks tidak mengulang kalimat yang sama. Dulu
-  // Pelajaran 1 menampilkan "Nice to meet you" dua kali (contoh +
-  // kalimat, beda tanda titik saja) dan "My name is Andi" lagi
-  // sesudah "Hello! My name is Andi." — 10 kartu untuk 7 kata,
-  // pemula nol menggeser jauh sebelum latihan mulai.
-  const normalKonteks = (t: string) =>
-    t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  const konteksMentah = [
-    ...examples.map((e) => ({ en: e.en, id: e.id, note: e.note as string | undefined })),
-    ...(lesson.dialogue
-      ? [{
-          en: lesson.dialogue.line,
-          // Arti kalimatnya dulu (konteks Indonesia), balasannya di
-          // catatan. Dulu yang tampil hanya "Balasan yang tepat: …"
-          // sehingga pertanyaan Emma tidak pernah diterjemahkan.
-          id: lesson.dialogue.lineId
-            ?? `Balasan yang tepat: ${lesson.dialogue.answer}`,
-          note: lesson.dialogue.lineId
-            ? `${lesson.dialogue.why} Balasan yang tepat: ${lesson.dialogue.answer}`
-            : lesson.dialogue.why,
-        }]
-      : []),
-    ...(lesson.reading
-      ? [{ en: lesson.reading.text, id: lesson.reading.q, note: undefined }]
-      : []),
-    ...lesson.sentences.map((c) => ({ en: c.en, id: c.id, note: undefined })),
-  ];
-  const konteksKalimat = konteksMentah.filter((c, i) => {
-    const kunci = normalKonteks(c.en);
-    return !konteksMentah.slice(0, i).some((prev) => {
-      const prevKunci = normalKonteks(prev.en);
-      return prevKunci === kunci || prevKunci.includes(kunci);
-    });
-  });
-  const kataDiKonteks = new Set(
-    vocab
-      .filter((w) => konteksKalimat.some((c) => ex.textContainsWord(c.en, w.en)))
-      .map((w) => w.en.toLowerCase()),
-  );
-  const kataPendukung = vocab.filter(
-    (w) => !kataDiKonteks.has(w.en.toLowerCase()));
-  // Kata pendukung yang berbagi kalimat konteks yang sama tampil
-  // satu kartu (r53: friend + goodbye dalam "Goodbye, my friend."),
-  // bukan dua kartu kalimat yang sama persis.
-  const pendukungGroups = [...kataPendukung.reduce((map, w) => {
-    const ctx = ex.vocabContextFor(lesson, w);
-    const example = ctx?.example ?? w.en;
-    const group = map.get(example) ?? {
-      example, exampleId: ctx?.exampleId ?? "", words: [] as typeof kataPendukung,
-    };
-    group.words.push(w);
-    map.set(example, group);
-    return map;
-  }, new Map<string, { example: string; exampleId: string; words: typeof kataPendukung }>()).values()];
-  const terakhir = namaLangkah.length - 1;
-  const namaIni = namaLangkah[langkah];
-  return (
-    <div className="eq-fixed-top eq-dots fixed inset-0 z-40 flex flex-col">
-      <div className="pt-safe">
-        <div className="mx-auto w-full max-w-xl px-4 pt-2 md:max-w-[680px] lg:max-w-[840px]">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => (langkah > 0 ? setLangkah(langkah - 1) : onClose())}
-              aria-label={langkah > 0 ? "Langkah sebelumnya" : "Kembali"}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface2)]"
-            >
-              <ChevronDown size={26} className="rotate-90" />
-            </button>
-            <div className="flex flex-1 items-center gap-1.5" aria-label={`Langkah ${langkah + 1} dari ${namaLangkah.length}: ${namaIni}`}>
-              {namaLangkah.map((n, i) => (
-                <span key={n} className={`h-2.5 flex-1 rounded-full ${i <= langkah ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} />
-              ))}
-            </div>
-            <span className="shrink-0 font-display text-sm font-bold text-[var(--dim)]">{langkah + 1}/{namaLangkah.length}</span>
-          </div>
-          <p className="mt-1 text-xs font-black uppercase tracking-wider" style={{ color: lesson.unit.dark }}>
-            {lesson.unit.cefr} · {lesson.unit.title}{done ? " · Sudah selesai" : ""}
-          </p>
-          <h2 className="font-display text-[24px] font-bold leading-tight">{lesson.title}</h2>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-xl px-4 py-3 md:max-w-[680px] lg:max-w-[840px]" key={langkah}>
-          {namaIni === "Penjelasan" && (
-            <>
-              <h3 className="font-display text-lg font-bold">Langkah 1 · Penjelasan guru</h3>
-              <p className="mt-1 text-[17px] font-bold leading-snug">{lesson.goal}</p>
-              <div className="mt-3">
-                <SpeechRow guide="teacher" mood="encourage" size={52}>
-                  <div className="grid gap-1.5">
-                    {lesson.explain.split(/(?<=[.!?])\s+/).filter(Boolean).map((sentence) => (
-                      <p key={sentence} className="font-semibold leading-snug">{sentence}</p>
-                    ))}
-                  </div>
-                </SpeechRow>
-              </div>
-              <MateriDibacakan
-                text={`Tujuan pelajaran ini: ${lesson.goal}. ${lesson.explain}`}
-                lang="id"
-                label="Qori bacakan penjelasannya"
-              />
-              <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Sesudah ini: baca cerita dan kalimatnya, kata baru hidup di dalamnya, baru latihan satu soal per layar.
-                Salah tidak apa-apa — belajar tidak pernah berhenti.
-                Bintang: 3 bila skor 90+ dan soal bicara benar-benar
-                diucapkan, 2 bila 70+, 1 bila selesai di bawah 70.
-                Di luar dan tidak bisa bicara? Ketik saja per soal —
-                bintang sesi maksimal 2, karena bintang ketiga adalah
-                bintang bicara yang belum dinilai. Soal bicara yang
-                dilewati juga belum dinilai, bukan gagal.
-                {boost && <span className="font-display font-bold text-[#7a5b00]"> Boost XP 2x aktif!</span>}
-              </p>
-            </>
-          )}
-
-          {namaIni === "Rumus" && rumus && (
-            <>
-              <h3 className="font-display text-lg font-bold">Langkah {langkah + 1} · Rumus: {rumus.judul}</h3>
-              <div className="mt-3 rounded-3xl border-2 border-[var(--blue)] bg-[var(--info-bg)] p-4">
-                <p className="font-display text-[19px] font-bold leading-snug text-[var(--info-text)]">{rumus.pola}</p>
-                <p className="mt-1.5 font-semibold leading-snug text-[var(--info-text)]">{rumus.arti}</p>
-              </div>
-              <div className="mt-3 grid gap-2">
-                {rumus.contoh.map((c) => (
-                  <div key={c.en} className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
-                    <div className="min-w-0">
-                      <p className="font-display text-[17px] font-bold leading-tight">{c.en}</p>
-                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Dengarkan: ${c.en}`}
-                      onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                    >
-                      <Volume2 size={20} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3">
-                <SpeechRow guide="teacher" mood="encourage" size={48}>
-                  <p className="font-semibold leading-snug">
-                    Jebakannya: {rumus.jebakan} Nanti rumus ini kamu pakai sendiri di latihan, tanpa pilihan jawaban, lalu diulang lagi {SRS_SCHEDULE_LABEL} sampai nempel.
-                  </p>
-                </SpeechRow>
-              </div>
-            </>
-          )}
-
-          {namaIni === "Rumus" && rumus && (
-            <MateriDibacakan
-              text={`Rumus ${rumus.judul}. ${rumus.pola}. ${rumus.arti}`}
-              lang="id"
-              label="Qori bacakan rumusnya"
-              segments={[
-                { text: `Rumus ${rumus.judul}. Polanya begini.`, lang: "id" },
-                ...polaSegments(rumus.pola),
-                { text: rumus.arti, lang: "id" },
-                { text: "Contohnya.", lang: "id" },
-                ...rumus.contoh.flatMap((c) => [
-                  { text: c.en, lang: "en" as const },
-                  { text: `Artinya ${c.id}`, lang: "id" as const },
-                ]),
-                { text: `Jebakannya: ${rumus.jebakan}`, lang: "id" },
-              ]}
-            />
-          )}
-
-          {namaIni === "Cerita & kata" && (
-            <>
-              <h3 className="font-display text-lg font-bold">
-                Langkah {langkah + 1} · Cerita &amp; kata
-              </h3>
-              <p className="mt-0.5 text-sm font-semibold text-[var(--dim)]">
-                Kata baru tidak dihafalkan sendirian. Baca kalimatnya,
-                dengarkan, tirukan keras-keras; arti kata ada di bawah
-                kalimat tempat kata itu dipakai.
-              </p>
-              <MateriDibacakan
-                text={examples.map((e) => e.en).join(" ")}
-                lang="en"
-                label="Dengarkan semua kalimat cerita"
-                segments={examples.flatMap((e) => [
-                  { text: e.en, lang: "en" as const },
-                  { text: `Artinya: ${e.id}`, lang: "id" as const },
-                ])}
-              />
-              <div className="mt-3 grid gap-3">
-                {konteksKalimat.map((c, i) => {
-                  const chips = vocab.filter(
-                    (w) => ex.textContainsWord(c.en, w.en));
-                  return (
-                    <SpeechRow
-                      key={`${c.en}-${i}`}
-                      guide={i % 2 === 0 ? "friend" : "you"}
-                      mood="happy"
-                      size={44}
-                      side={i % 2 === 0 ? "left" : "right"}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-display text-lg font-bold leading-snug">{c.en}</p>
-                        <button
-                          type="button"
-                          aria-label={`Dengarkan kalimat: ${c.en}`}
-                          onClick={() => speak(c.en, cefrRate(lesson.unit.cefr))}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
-                        >
-                          <Volume2 size={20} />
-                        </button>
-                      </div>
-                      <p className="text-sm font-semibold text-[var(--dim)]">{c.id}</p>
-                      {c.note && (
-                        <p className="mt-0.5 text-xs font-bold text-[var(--blue-dark)]">
-                          {c.note}
-                        </p>
-                      )}
-                      {chips.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {chips.map((w) => (
-                            <button
-                              key={w.en}
-                              type="button"
-                              aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar kata ini.`}
-                              onClick={() => speak(w.en, cefrRate(lesson.unit.cefr))}
-                              className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
-                            >
-                              {["red","blue","green","yellow","black","white","orange","pink","purple","brown","grey","gray"].includes(w.en.toLowerCase()) && (
-                                <span aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 rounded-full border border-black/25 align-[-2px]" style={{ background: w.en.toLowerCase() }} />
-                              )}
-                              {w.en}
-                              <span className="font-semibold text-[var(--dim)]">
-                                {" "}{pronounceGuide(w.en)} = {w.id}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </SpeechRow>
-                  );
-                })}
-              </div>
-              {kataPendukung.length > 0 && (
-                <div className="mt-4">
-                  <h4 className="font-display font-bold">Kata pendukung di kalimatnya</h4>
-                  <div className="mt-2 grid gap-2">
-                    {pendukungGroups.map((group) => (
-                      <div
-                        key={group.example}
-                        className="rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
-                      >
-                        <p className="font-semibold leading-snug">
-                          {group.example}
-                        </p>
-                        {group.exampleId && (
-                          <p className="text-sm font-semibold text-[var(--dim)]">
-                            {group.exampleId}
-                          </p>
-                        )}
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {group.words.map((w) => (
-                            <button
-                              key={w.en}
-                              type="button"
-                              aria-label={`${w.en}, dibaca ${pronounceGuide(w.en)}, artinya ${w.id}. Ketuk untuk dengar.`}
-                              onClick={() => speak(
-                                group.example, cefrRate(lesson.unit.cefr))}
-                              className="rounded-full border-2 border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-left text-[13px] font-bold leading-tight"
-                            >
-                              {["red","blue","green","yellow","black","white","orange","pink","purple","brown","grey","gray"].includes(w.en.toLowerCase()) && (
-                                <span aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 rounded-full border border-black/25 align-[-2px]" style={{ background: w.en.toLowerCase() }} />
-                              )}
-                              {w.en}
-                              <span className="font-semibold text-[var(--dim)]">
-                                {" "}{pronounceGuide(w.en)} = {w.id}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <p className="mt-3 text-sm font-semibold text-[var(--dim)]">
-                Latihannya memakai kalimat dan kata di halaman ini,
-                berurutan: dengar-tirukan, dengar dan pilih artinya,
-                susun dan lengkapi, ngobrol, baru tulis dan ucapkan
-                sendiri. Tidak ada materi yang ditanyakan sebelum
-                diajarkan.
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="border-t-2 border-[var(--border)] bg-[var(--surface)]">
-        <div className="eq-bottom-pad">
-          <div className="mx-auto w-full max-w-xl px-4 py-3 md:max-w-[680px] lg:max-w-[840px]">
-            <button
-              type="button"
-              data-sound="primary"
-              onClick={() => (langkah < terakhir ? setLangkah(langkah + 1) : onStart())}
-              aria-label={langkah < terakhir ? `Lanjut ke langkah ${langkah + 2}: ${namaLangkah[langkah + 1]}` : done ? "Ulangi latihan" : "Mulai latihan"}
-              className="btn3d flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 font-display text-lg font-bold uppercase tracking-wide text-white"
-            >
-              <Play size={22} fill="currentColor" />
-              {langkah < terakhir ? `Lanjut · ${namaLangkah[langkah + 1]}` : done ? "Ulangi Latihan" : "Mulai Latihan"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 
 // ============================ SELESAI ============================
 // Satu avatar, bintang, satu baris hasil, satu tombol Lanjut.
