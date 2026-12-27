@@ -467,3 +467,51 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .eq-dots { background-image: none; }
   .anim-bob { animation: none; }
 }
+
+/* ===== r91 peta ala Duolingo + anti-jank HP lemah =====
+   Jalur berkelok digambar titik-titik penghubung antar simpul
+   (satu span per simpul terlihat) dan simpul hantu di spacer
+   virtualisasi (satu latar CSS per rentang, nol DOM tambahan),
+   jadi scroll cepat tidak lagi memperlihatkan ruang kosong
+   yang terasa seperti lag. */
+.eq-map-trail {
+  position: absolute;
+  z-index: 0;
+  height: 0;
+  border-top: 7px dotted var(--map-trail, var(--locked-icon));
+  border-radius: 999px;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.eq-map-spacer {
+  background-repeat: repeat-y;
+  background-position-x: center;
+  background-size: 248px 768px;
+  background-image:
+    radial-gradient(circle at 124px 48px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 162px 144px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 186px 240px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 162px 336px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 124px 432px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 86px 528px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 62px 624px, var(--locked) 0 21px, transparent 22px),
+    radial-gradient(circle at 86px 720px, var(--locked) 0 21px, transparent 22px);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .eq-map-spacer { opacity: 0.55; }
+}
+:root[data-theme="dark"] .eq-map-spacer { opacity: 0.55; }
+
+/* HP sentuh: animasi terus-menerus dan transisi shadow/filter
+   adalah repaint per frame di GPU kelas bawah. Ring posisi
+   jadi statis (tetap terlihat), bar musik diam, tombol hanya
+   bergerak transform-nya. */
+@media (pointer: coarse) {
+  .anim-pulse-ring::after { animation: none; opacity: 0.35; transform: scale(1.14); }
+  .music-bars span { animation: none; transform: scaleY(0.7); }
+  .btn3d { transition: transform 0.06s ease; }
+  .btn3d:disabled { filter: none; }
+  .node3d { transition: transform 0.08s ease; box-shadow: 0 5px 0 var(--node-shadow, rgba(0,0,0,0.22)); }
+  .eq-row { transition: transform 0.08s ease; }
+  .char-tap { transition: none; }
+}

@@ -46,12 +46,16 @@ export function Mascot({
   className = "",
   style,
   costume,
+  priority = false,
 }: {
   size?: number;
   mood?: MascotMood;
   className?: string;
   style?: React.CSSProperties;
   costume?: CostumeId;
+  /** r91: gambar yang langsung terlihat (kepala/simpul peta) dimuat
+   *  segera; sisanya tetap lazy supaya tidak merebut CPU HP lemah. */
+  priority?: boolean;
 }) {
   const contextCostume = useContext(CostumeContext);
   const outfit = costume ?? contextCostume;
@@ -62,7 +66,8 @@ export function Mascot({
       width={size}
       height={size}
       alt="Qori, maskot rubah Belajar Bahasa Inggris"
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       draggable={false}
       className={`char-tap shrink-0 select-none object-contain ${celebrate ? "anim-pop" : ""} ${className}`}
@@ -122,10 +127,12 @@ export function PlayerAvatar({
   character,
   size = 72,
   className = "",
+  priority = false,
 }: {
   character?: PlayerCharacterId;
   size?: number;
   className?: string;
+  priority?: boolean;
 }) {
   const contextCharacter = useContext(PlayerCharacterContext);
   const chosen = character ?? contextCharacter;
@@ -136,7 +143,8 @@ export function PlayerAvatar({
       width={size}
       height={size}
       alt={`Kamu, karakter ${label.toLowerCase()}`}
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       draggable={false}
       className={`char-tap shrink-0 select-none object-contain ${className}`}

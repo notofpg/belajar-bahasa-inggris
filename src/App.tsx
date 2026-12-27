@@ -252,10 +252,10 @@ function LearnFallback({ stepTitle, onContinue }: {
         <span className="truncate">Lanjut: {stepTitle}</span>
       </button>
       <div aria-hidden="true" className="mt-5 flex flex-col items-center gap-5">
-        {[0, 26, 42, 26, 0].map((geser, i) => (
+        {[0, 38, 62, 38, 0].map((geser, i) => (
           <span
             key={i}
-            className="h-[54px] w-[54px] rounded-full bg-[var(--surface2)]"
+            className="h-[58px] w-[58px] rounded-full bg-[var(--surface2)]"
             style={{ transform: `translateX(${geser}px)` }}
           />
         ))}
@@ -2283,7 +2283,7 @@ export function App({
       </main>
 
       {/* Navigasi bawah */}
-      <nav inert={overlayOpen} className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)] shadow-[0_-4px_18px_rgba(70,163,2,0.10)]`} aria-label="Menu utama">
+      <nav inert={overlayOpen} className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)]`} aria-label="Menu utama">
         {/* r23: di Muse menu diangkat dari bilah bawah Muse (dalam
             aliran Beranda root Muse sudah mengangkatnya, tinggal napas
             ekstra; menu melayang tab lain diangkat penuh). Di website

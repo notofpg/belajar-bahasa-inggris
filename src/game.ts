@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, checkpointL
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.27-r90";
+export const APP_VERSION = "2026.12.27-r91";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -1277,8 +1277,14 @@ export type CourseNode =
 
 /** Urutan kursus persis seperti dijalankan tombol Beranda: pelajaran
  *  inti + gerbangnya, ditutup Evaluasi Akhir. Peta Kursus menggambar
- *  daftar ini, jadi Beranda dan peta tidak bisa lagi tidak sinkron. */
+ *  daftar ini, jadi Beranda dan peta tidak bisa lagi tidak sinkron.
+ *  r91: urutannya statis, jadi dibangun sekali lalu dipakai ulang —
+ *  membuka tab Belajar berulang tidak membayar bangun 455 simpul
+ *  (dan pemindaian checkpoint per pelajaran) tiap kali. Pemanggil
+ *  tidak boleh mengubah array ini. */
+let courseSequenceCache: CourseNode[] | null = null;
 export function courseSequence(): CourseNode[] {
+  if (courseSequenceCache) return courseSequenceCache;
   const out: CourseNode[] = [];
   CORE_PATH.forEach((lesson, coreIndex) => {
     for (const checkpoint of checkpointsAt(lesson.id)) {
@@ -1299,6 +1305,7 @@ export function courseSequence(): CourseNode[] {
     out.push({ kind: "checkpoint", id: akhir.id, coreIndex: CORE_PATH.length,
       checkpoint: akhir, lesson: last, stage: "Tahap 5 · Master" });
   }
+  courseSequenceCache = out;
   return out;
 }
 
