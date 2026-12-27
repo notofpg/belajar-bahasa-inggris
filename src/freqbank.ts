@@ -70,7 +70,7 @@ force|kekuatan / memaksa|Do not force yourself to run.|Jangan memaksa dirimu ber
 education|pendidikan|Education opens doors.|Pendidikan membuka pintu kesempatan.
 foot|kaki (telapak)|My foot hurts after walking far.|Kaki saya sakit setelah berjalan jauh.
 boyfriend|pacar laki-laki|Her boyfriend lives in another city.|Pacarnya tinggal di kota lain.
-girl friend|teman perempuan|My girl friend studies with me.|Teman perempuan saya belajar bersama saya.
+girlfriend|pacar perempuan|My girlfriend studies with me.|Pacar saya belajar bersama saya.
 food|makanan|Good food gives us energy.|Makanan yang baik memberi kita tenaga.
 side|sisi / samping|Sit by my side.|Duduklah di samping saya.
 airplane|pesawat|The airplane flies over the sea.|Pesawatnya terbang di atas laut.

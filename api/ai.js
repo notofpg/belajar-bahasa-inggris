@@ -177,7 +177,7 @@ function sameAiText(a, b) {
 }
 export function normalizeTutorReply(value, userMessage) {
   if (!value || typeof value !== "object") return null;
-  const reply = clipAiText(value.reply, 600);
+  let reply = clipAiText(value.reply, 600);
   if (!reply) return null;
   let correction = clipAiText(value.correction, 240);
   if (sameAiText(correction, userMessage)) correction = "";
@@ -193,6 +193,23 @@ export function normalizeTutorReply(value, userMessage) {
     const berbagi = isi(correction).some((w) => kataPengguna.has(w)
       || [...kataPengguna].some((k) => k.startsWith(w.slice(0, 4)) || w.startsWith(k.slice(0, 4))));
     if (kataPengguna.size > 0 && !berbagi) { correction = ""; naturalRaw = ""; }
+  }
+  // r85 temuan vision r84 (tutor wake): balasan percakapan yang
+  // tidak berbagi kata isi apa pun dengan pesan pengguna (mis.
+  // pengguna cerita bangun pagi, Qori menjawab topik lain) adalah
+  // nonsequitur. Ganti dengan pengakuan yang mengutip pesan
+  // pengguna sendiri dan mengajak lanjut, bukan topik nyasar.
+  {
+    const fungsi = new Set(["a","an","the","i","you","he","she","it","we","they","is","are","am","was","were","to","of","in","on","at","for","with","and","or","my","your","me","do","does","did","can","will","saya","aku","kamu","dia","kami","kita","mereka","yang","dan","di","ke","dari","untuk","dengan","ini","itu","tidak","ada","sudah","akan","bisa","mau","ingin"]);
+    const isi = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w.length >= 3 && !fungsi.has(w));
+    const kataPengguna = isi(userMessage);
+    const gabungan = `${reply} ${correction}`;
+    const berbagi = isi(gabungan).some((w) => kataPengguna.some(
+      (k) => k === w || k.startsWith(w.slice(0, 4)) || w.startsWith(k.slice(0, 4))));
+    if (kataPengguna.length >= 2 && !berbagi && !correction) {
+      reply = `Kamu bilang: "${clipAiText(userMessage, 160)}". Aku dengar kok. Ceritakan satu kalimat lagi tentang itu ya, pelan-pelan saja.`;
+      naturalRaw = "";
+    }
   }
   let natural = clipAiText(naturalRaw, 240);
   if (sameAiText(natural, correction) || sameAiText(natural, userMessage)) natural = "";

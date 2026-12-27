@@ -178,7 +178,23 @@ function KartuVideo({
   // Diputar di tempat: autoplay supaya satu ketukan langsung jalan,
   // playsinline supaya tidak dilempar ke aplikasi/layar lain di HP,
   // subtitle dinyalakan untuk video bahasa Inggris.
-  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1&cc_lang_pref=en" : ""}`;
+  // r85 temuan vision r84 (subtitle BBC masih Indonesia): hl=id
+  // membuat pemutar memilih trek subtitle Indonesia walau
+  // cc_lang_pref=en. Video bahasa Inggris sekarang hl=en +
+  // cc_lang_pref=en, dan sesudah pemutar siap trek captions
+  // diperintah eksplisit ke bahasa Inggris lewat JS API resmi.
+  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=${v.bahasa !== "Indonesia" ? "en" : "id"}&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1&cc_lang_pref=en" : ""}`;
+  const paksaSubtitleInggris = () => {
+    if (v.bahasa === "Indonesia") return;
+    const jendela = iframeRef.current?.contentWindow;
+    if (!jendela) return;
+    for (const pesan of [
+      { event: "command", func: "loadModule", args: ["captions"] },
+      { event: "command", func: "setOption", args: ["captions", "track", { languageCode: "en" }] },
+    ]) {
+      jendela.postMessage(JSON.stringify(pesan), "https://www.youtube.com");
+    }
+  };
   return (
     <article ref={kartuRef} className="eq-card overflow-hidden">
       <div className="relative w-full" style={{ aspectRatio: "16/9", background: "#1d2b16" }}>
@@ -202,6 +218,11 @@ function KartuVideo({
                 iframeRef.current?.contentWindow?.postMessage(
                   JSON.stringify({ event: "listening", id: v.id }),
                   "https://www.youtube.com");
+                // Trek captions baru ada sesudah modulnya dimuat;
+                // perintah diulang beberapa kali di awal putar.
+                paksaSubtitleInggris();
+                window.setTimeout(paksaSubtitleInggris, 1200);
+                window.setTimeout(paksaSubtitleInggris, 3000);
               }}
               referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -346,6 +367,9 @@ export function VideoTutorial({
     : "A1";
   const [level, setLevel] = useState<string>(levelAwal);
   const [pilih, setPilih] = useState<string>("semua");
+  // r85 temuan vision r84 (BBC search 0): katalog tidak punya
+  // pencarian, jadi mencari "BBC" tidak menemukan apa-apa.
+  const [cari, setCari] = useState("");
   const [diputar, setDiputar] = useState<string | null>(null); // satu pemutar saja, HP tetap ringan
   const [rangkuman, setRangkuman] = useState<string | null>(null); // Rangkuman Qori (r20)
   const [details, setDetails] = useState<Record<string, VideoDetail>>({});
@@ -415,9 +439,17 @@ export function VideoTutorial({
   }, []);
 
   const fokus = focusVideoId ? VIDEO_TUTORIAL.filter((v) => v.id === focusVideoId) : null;
-  const selevel = level === "semua"
+  // Pencarian melintasi semua level: "BBC" menemukan semua video
+  // BBC Learning English walau katalog sedang dibuka di level A1.
+  const kataCari = cari.trim().toLowerCase();
+  const hasilCari = kataCari
+    ? VIDEO_TUTORIAL.filter((v) =>
+      `${v.judul} ${v.kanal} ${v.topik} ${v.level} ${v.unit}`.toLowerCase()
+        .includes(kataCari))
+    : null;
+  const selevel = hasilCari ?? (level === "semua"
     ? VIDEO_TUTORIAL
-    : VIDEO_TUTORIAL.filter((v) => v.level === level);
+    : VIDEO_TUTORIAL.filter((v) => v.level === level));
   const topikAda = VIDEO_TOPIK.filter((t) => selevel.some((v) => v.topik === t));
   // r58: video pendek sebelum video 10 menit — di dalam tiap topik
   // urut dari yang paling pendek, dan kelompok topiknya pun dibuka
@@ -466,6 +498,22 @@ export function VideoTutorial({
 
           {!fokus && (
             <>
+              <label className="mt-4 block">
+                <span className="sr-only">Cari video tutorial</span>
+                <input
+                  type="search"
+                  value={cari}
+                  onChange={(e) => { setDiputar(null); setCari(e.target.value); }}
+                  placeholder="Cari video, mis. BBC, grammar, perkenalan"
+                  aria-label="Cari video tutorial"
+                  className="h-12 w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 font-semibold text-[var(--text)]"
+                />
+              </label>
+              {hasilCari && (
+                <p className="mt-2 text-sm font-bold text-[var(--dim)]" role="status">
+                  {hasilCari.length} video cocok dengan “{cari.trim()}” dari semua level.
+                </p>
+              )}
               <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Pilih level video">
                 {[["semua", "Semua level"], ...VIDEO_LEVEL.map((l) => [l, `Level ${l}`])].map(([id, label]) => (
                   <button
@@ -722,9 +770,16 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
             <p className="text-[11px] font-black uppercase tracking-wide text-[var(--accent-dark)]">Rangkuman Qori · Bahasa Indonesia</p>
             <h2 className="truncate font-display text-[17px] font-bold leading-tight">{v.judul}</h2>
           </div>
-          <span className="shrink-0 rounded-full bg-[var(--surface2)] px-2.5 py-1 text-xs font-black">{i + 1}/{adegan.length}</span>
+          <span className="shrink-0 rounded-full bg-[var(--surface2)] px-2.5 py-1 text-xs font-black">Adegan {i + 1} dari {adegan.length}</span>
         </div>
-        <div className="h-2 shrink-0 overflow-hidden rounded-full bg-[var(--border)]" aria-hidden="true">
+        <div
+          className="h-2 shrink-0 overflow-hidden rounded-full bg-[var(--border)]"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={adegan.length}
+          aria-valuenow={i + 1}
+          aria-label={`Kemajuan rangkuman Qori adegan ${i + 1} dari ${adegan.length}`}
+        >
           <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-500" style={{ width: `${((i + 1) / adegan.length) * 100}%` }} />
         </div>
 

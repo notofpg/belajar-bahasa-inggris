@@ -50,9 +50,11 @@ export function listeningPitch(
   speakers: readonly string[], speaker?: string,
 ): number {
   if (!speaker) return 1;
-  if (SPEAKER_LOWER.test(speaker)) return 0.94;
-  if (SPEAKER_HIGHER.test(speaker)) return 1.08;
-  return speakers.indexOf(speaker) === 0 ? 0.96 : 1.07;
+  // r85 temuan vision r84 (kresek): geseran nada diperkecil lagi
+  // (0,97/1,04) — cukup membedakan tokoh, artefak TTS HP minimal.
+  if (SPEAKER_LOWER.test(speaker)) return 0.97;
+  if (SPEAKER_HIGHER.test(speaker)) return 1.04;
+  return speakers.indexOf(speaker) === 0 ? 0.98 : 1.03;
 }
 
 export type ListeningGloss = {

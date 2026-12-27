@@ -12,7 +12,7 @@ import {
 import { difficultyLabel, srsFocusWords, type GameState } from "./game";
 import { SpeechRow } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
-import { speak, stopSpeaking, ttsSupported } from "./speech";
+import { SPEECH_STOPPED_EVENT, speak, stopSpeaking, ttsSupported } from "./speech";
 
 // Listening Studio (r41): listening bertingkat A1-C1, satu pintu.
 // Tombol utama selalu memilihkan audio berikutnya sesuai level dan
@@ -93,6 +93,17 @@ export function ListeningStudio({
   useEffect(() => () => {
     playSeqRef.current += 1;
     stopSpeaking();
+  }, []);
+  // r85: tombol Berhenti melayang global menghentikan suara dari
+  // mana pun; status putar di layar ini ikut berhenti, antrean
+  // baris berikutnya tidak jalan sendiri.
+  useEffect(() => {
+    const berhenti = () => {
+      playSeqRef.current += 1;
+      setPlayingLine(null);
+    };
+    window.addEventListener(SPEECH_STOPPED_EVENT, berhenti);
+    return () => window.removeEventListener(SPEECH_STOPPED_EVENT, berhenti);
   }, []);
 
   const focusWords = useMemo(() => srsFocusWords(state, 12), [state]);
@@ -610,16 +621,32 @@ export function ListeningStudio({
                 </div>
               )}
 
+              {/* r85 temuan vision r84 (Listening terkunci): suara
+                  gagal/diam tidak lagi mengunci jalan ke pertanyaan.
+                  Tetap jujur: belum mendengar dinyatakan apa adanya,
+                  bukan dianggap sudah dengar. */}
               <button
                 type="button"
-                disabled={plays === 0 && !transcriptManual}
+                disabled={plays === 0 && !transcriptManual && !ttsFailed}
                 onClick={() => { stopAudio(); setStep("soal"); }}
                 className="btn3d mt-4 w-full rounded-2xl bg-[var(--accent)] px-4 py-4 font-display text-lg font-bold uppercase tracking-wide text-white"
               >
-                {plays === 0 && !transcriptManual
+                {plays === 0 && !transcriptManual && !ttsFailed
                   ? "Dengarkan Dulu, Baru Jawab"
-                  : "Sudah Dengarkan, Jawab Pertanyaan"}
+                  : plays === 0
+                    ? "Suara Belum Keluar — Tetap Jawab"
+                    : "Sudah Dengarkan, Jawab Pertanyaan"}
               </button>
+              {plays === 0 && !ttsFailed && (
+                <button
+                  type="button"
+                  onClick={() => { stopAudio(); setStep("soal"); }}
+                  aria-label="Lewati audio dulu, jawab pertanyaan tanpa mendengar"
+                  className="mt-2 w-full px-4 py-2 font-display text-sm font-bold text-[var(--dim)] underline decoration-2 underline-offset-2"
+                >
+                  Lewati dulu — jawab tanpa audio
+                </button>
+              )}
             </div>
           )}
 

@@ -2874,7 +2874,11 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
   const perLevel = new Map<string, number>();
   let sering = 0;
   for (const { checkpoint } of kataUrut) {
-    checkpoint.minutes = 5;
+    // r85 temuan vision r84 (hitungan 11/13 klaim 8): sesi Cerita
+    // Kata isinya 13 soal (1 baca + 8 tulis kata + 2 ucap +
+    // percakapan + susun kalimat), bukan 8. Labelnya sekarang
+    // menyebut 13 soal dan ±8 menit apa adanya.
+    checkpoint.minutes = 8;
     if (checkpoint.level) {
       const next = (perLevel.get(checkpoint.level) ?? 0) + 1;
       perLevel.set(checkpoint.level, next);
@@ -2885,11 +2889,11 @@ export const TEACHER_CHECKPOINTS: TeacherCheckpoint[] = [
       // "Kata Paling Sering" menyesatkan. Hanya gelombang
       // frekuensi sungguhan (freqIndex) yang menyandang nama itu.
       checkpoint.title = `Cerita Kata ${checkpoint.level} · ${next}`;
-      checkpoint.desc = `8 kata & frasa ${checkpoint.level} kehidupan sehari-hari dalam cerita pendek: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.`;
+      checkpoint.desc = `8 kata & frasa ${checkpoint.level} kehidupan sehari-hari dalam cerita pendek, 13 soal: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.`;
     } else {
       sering += 1;
       checkpoint.title = `Kata Paling Sering · ${sering}`;
-      checkpoint.desc = "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.";
+      checkpoint.desc = "8 kata bahasa Inggris yang paling sering dipakai, hidup dalam cerita pendek, 13 soal: pelajari dulu artinya, baca, tulis dan ucapkan kata intinya, ngobrol, lalu susun kalimat.";
     }
   }
 }

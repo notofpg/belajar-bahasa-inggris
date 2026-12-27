@@ -3,7 +3,7 @@ import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
 import { ajarTampilTerbuka, answerMatches, kunciAjar, petunjukTanpaJawaban, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
-import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, trackAiAudioSource, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
+import { SPEECH_STOPPED_EVENT, aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, trackAiAudioSource, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
 import { api } from "./api";
 
 // Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
@@ -347,6 +347,22 @@ export function LessonRunner({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // r85: tombol Berhenti melayang global — status suara di sesi ini
+  // ikut berhenti, tidak menggantung "Sedang berbunyi".
+  useEffect(() => {
+    const berhenti = () => {
+      suaraTokenRef.current += 1;
+      stopAiRef.current?.();
+      stopAiRef.current = null;
+      setCatatanAudio("");
+      setSpeaking(false);
+      setSpeechStarted(false);
+      setSuaraAiMenyiapkan(false);
+    };
+    window.addEventListener(SPEECH_STOPPED_EVENT, berhenti);
+    return () => window.removeEventListener(SPEECH_STOPPED_EVENT, berhenti);
+  }, []);
+
   // r70: antrean kosong/indeks habis BUKAN layar kosong. Jalan
   // selesai selalu ada dan catatan yang sudah terkumpul tetap
   // diserahkan ke onFinish, tidak dibuang.
@@ -476,7 +492,17 @@ export function LessonRunner({
       // yang sama; ia dijadwalkan ulangan lewat SRS, bukan jebakan.
       if (!exam && !noRetry && !reviewBlock && !isRetry && ex.type !== "match"
         && !skipped) {
-        setQueue((q) => [...q, { ...ex, id: `${ex.id}-retry`, instruction: `Coba lagi: ${ex.instruction}` }]);
+        // r85: ulangan tidak mengulang urutan pilihan yang sama —
+        // pengecoh diacak ulang supaya yang diingat isinya, bukan
+        // posisi jawabannya.
+        const opsiAcak = ex.options && ex.options.length > 1
+          ? [...ex.options].sort(() => Math.random() - 0.5)
+          : ex.options;
+        setQueue((q) => [...q, {
+          ...ex, id: `${ex.id}-retry`,
+          instruction: `Coba lagi: ${ex.instruction}`,
+          options: opsiAcak,
+        }]);
       }
     }
   }
@@ -911,11 +937,21 @@ export function LessonRunner({
   // membocorkan jawaban dan tinggal disalin. Bantuan sekarang
   // hanya petunjuk cara/arti (ajar soal ini), bukan kuncinya;
   // jawaban lengkap baru muncul di umpan balik sesudah menjawab.
+  // r85 temuan vision r84 (Bantuan generik, boyfriend tak dibantu):
+  // petunjuk sesudah jawaban dikosongkan sering tinggal kalimat
+  // umum. Bantuan sekarang menyebut arti kata yang dicari secara
+  // spesifik (mis. boyfriend: "pacar laki-laki") tanpa menulis kata
+  // Inggrisnya, jadi benar-benar membantu mengingat.
+  const artiSpesifik = ex.mistakeId && ex.mistakeEn
+    && ex.mistakeEn.trim().split(/\s+/).length <= 3
+    && ex.answer.trim().toLowerCase() !== ex.mistakeId.trim().toLowerCase()
+    ? `Kata yang dicari artinya "${ex.mistakeId}". `
+    : "";
   const bantuanTerbuka = dibantu && feedback === null ? (
-    <p className="mt-3 rounded-xl bg-[var(--surface2)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
+    <p className="mt-2 rounded-xl bg-[var(--surface2)] px-3 py-2 text-[14px] font-semibold leading-snug" role="status">
       {ex.ajar
-        ? `Petunjuknya: ${petunjukTanpaJawaban(ex.ajar, ex.answer, ex.answerAlternatives ?? [])}`
-        : "Baca soalnya pelan-pelan, lalu coba jawab dengan kata yang sudah kamu pelajari. Kalau tetap lupa, ketuk Lewati — materinya diulang lagi, bukan dihukum."}
+        ? `Petunjuknya: ${artiSpesifik}${petunjukTanpaJawaban(ex.ajar, ex.answer, ex.answerAlternatives ?? [])}`
+        : `${artiSpesifik}Baca soalnya pelan-pelan, lalu coba jawab dengan kata yang sudah kamu pelajari. Kalau tetap lupa, ketuk Lewati — materinya diulang lagi, bukan dihukum.`}
       <span className="text-[var(--dim)]"> Belum dihitung bisa sendiri.</span>
     </p>
   ) : null;
@@ -1042,6 +1078,12 @@ export function LessonRunner({
               {buatTombolBantuan(true)}
             </div>
           )}
+          {/* Soal tanpa strip petunjuk tetap punya pintu Bantuan. */}
+          {(exam || !ex.ajar || ex.contohDialog) && buatTombolBantuan(false)}
+          {/* r85 temuan vision r84 (menutup lembar menghilangkan
+              hint): sesudah Bantuan dibuka dan lembar ditutup,
+              petunjuknya tetap tampil di layar soal. */}
+          {!ajarTerbuka && bantuanTerbuka}
           {ajarTerbuka && ((exam) || ex.ajar) && (
             <div className="fixed inset-0 z-50 flex items-end" role="dialog" aria-modal="true"
               aria-label={exam ? "Keterangan ujian" : ajarBaru ? "Pelajari dulu" : labelPetunjuk}>
@@ -1080,11 +1122,8 @@ export function LessonRunner({
                         : ex.perkenalanSendiri === "bicara"
                           ? " Dengarkan contoh suaranya dulu, lalu ucapkan perkenalanmu sendiri. Boleh dilewati: bicara yang dilewati hasilnya belum terverifikasi, bukan gagal dan bukan sempurna."
                           : " Belum ingat? Ketuk Lewati — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya diulang lagi, bukan hukuman."}`
-                      : petunjukTanpaJawaban(ex.ajar ?? "", ex.answer, ex.answerAlternatives ?? [])}
+                      : `${dibantu ? artiSpesifik : ""}${petunjukTanpaJawaban(ex.ajar ?? "", ex.answer, ex.answerAlternatives ?? [])}`}
                   </p>
-                  {/* r83: petunjuk di atas sudah versi tanpa jawaban;
-                      kotak Bantuan yang sama tidak diulang di lembar ini. */}
-                  {!exam && !ex.ajar && bantuanTerbuka}
                   <button
                     type="button"
                     onClick={() => setAjarTerbuka(false)}

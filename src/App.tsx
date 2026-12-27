@@ -1399,9 +1399,15 @@ export function App() {
     // (atau dijawab dengan Ketik kali ini) tidak menghukum bintang
     // dan skor. Kemampuan bicara dinyatakan belum dinilai terpisah;
     // bintang dari soal yang benar-benar dikerjakan, termasuk ketik.
+    // r85 temuan vision r84 (ringkasan skip dinilai): soal yang
+    // dilewati di belajar biasa dulu tetap masuk penyebut akurasi
+    // (kecuali bicara), jadi melewati soal menurunkan nilai padahal
+    // layar hasil bilang "dilewati belum dinilai". Sekarang penyebut
+    // belajar biasa hanya soal yang benar-benar dijawab; ujian
+    // tetap menghitung lewati sebagai belum bisa (r30).
     const total = Math.max(1, sess.examUnitId
       ? examScored.length
-      : semua.length - skippedSpeaking);
+      : scored.length);
     const accuracy = Math.round((correct / total) * 100);
     // r75 temuan vision r74: bintang 3 penuh padahal bicara
     // dilewati dan hanya dijawab ketik. Bintang ketik dan bicara
@@ -1411,7 +1417,8 @@ export function App() {
     const bintangMentah = correct === 0
       ? 0
       : accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
-    const stars = skippedSpeaking + typedSpeaking > 0
+    const adaDilewati = records.some((r) => r.skipped && !r.retry);
+    const stars = skippedSpeaking + typedSpeaking > 0 || adaDilewati
       ? Math.min(2, bintangMentah)
       : bintangMentah;
     const lesson = sess.kind === "lesson" ? sess.lesson : undefined;
@@ -3319,9 +3326,12 @@ function CourseScreen({
     // pengguna ke area kosong.
     const rectEl = el.getBoundingClientRect();
     const rectWadah = wadah.getBoundingClientRect();
+    // r85 temuan vision r84 (overlay peta): simpul saat ini
+    // ditengahkan sedikit ke atas, jadi bar melayang Posisi/Lanjut
+    // di bawah tidak menutupinya di HP pendek maupun desktop.
     const tujuan = wadah.scrollTop
       + (rectEl.top - rectWadah.top)
-      - (wadah.clientHeight - rectEl.height) / 2;
+      - Math.max(0, (wadah.clientHeight - rectEl.height) / 2 - 56);
     wadah.scrollTo({
       top: Math.max(0, tujuan),
       behavior: smooth ? "smooth" : "auto",
@@ -5047,6 +5057,7 @@ function TutorScreen({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Tulis pesanmu…"
+            aria-label="Tulis pesan untuk AI Tutor"
             autoComplete="off"
             autoCapitalize="sentences"
             onFocus={(e) => fokusDiAtasKeyboard(e.currentTarget)}
@@ -6353,7 +6364,9 @@ function FinishScreen({
               ? " · maksimal 2 karena dijawab ketik, bintang bicara belum dinilai"
               : info.skippedSpeaking > 0
                 ? " · maksimal 2 karena bicara dilewati, bintang bicara belum dinilai"
-                : ""}
+                : info.skipped > 0
+                  ? " · maksimal 2 karena ada soal dilewati, belum dinilai"
+                  : ""}
           </p>
           <p className="mt-3 font-display text-lg font-bold">{praise}</p>
           {bicaraBelumDinilai > 0 && (

@@ -3,9 +3,80 @@
 // Bunyi tombol/efek ada di sound.ts; modul ini memberi tahu sound.ts saat
 // pengucapan mulai/selesai agar bunyi tombol tidak menutupinya.
 import { speechScore } from "./exercises";
-import { notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext } from "./sound";
+import {
+  notifyMicActive, unlockAudioContext,
+  notifySpeechEnded as notifySpeechEndedSound,
+  notifySpeechStarted as notifySpeechStartedSound,
+} from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicActive, notifySpeechEnded, notifySpeechStarted, unlockAudioContext, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicActive, unlockAudioContext, type SoundKind } from "./sound";
+
+/**
+ * r85 temuan vision r84 (Dengarkan semua tanpa Stop): hanya sebagian
+ * layar yang punya tombol Berhenti sendiri; Dengarkan di Bank Kata,
+ * Verb, studio, cerita, dan tutor tidak bisa dihentikan selain
+ * mengetuk Dengarkan lain. Sekarang SATU tombol Berhenti melayang
+ * muncul selama suara apa pun berbunyi (semua jalur lewat
+ * notifySpeechStarted di bawah), dan hilang saat suara selesai atau
+ * dihentikan. Mengetuknya menghentikan sungguhan (stopSpeaking:
+ * token naik, antrean lama tidak lanjut) dan memberi tahu layar
+ * yang sedang memutar lewat event agar statusnya ikut berhenti,
+ * bukan menggantung "Sedang berbunyi".
+ */
+export const SPEECH_STOPPED_EVENT = "eq-speech-stopped";
+let tombolBerhentiTimer: ReturnType<typeof setTimeout> | null = null;
+
+function sembunyikanTombolBerhenti(): void {
+  if (tombolBerhentiTimer) clearTimeout(tombolBerhentiTimer);
+  tombolBerhentiTimer = null;
+  try { document.getElementById("eq-tombol-berhenti")?.remove(); } catch { /* abaikan */ }
+}
+
+function tampilkanTombolBerhenti(text: string, rate: number, durationMs?: number): void {
+  try {
+    if (!document.getElementById("eq-tombol-berhenti")) {
+      const tombol = document.createElement("button");
+      tombol.id = "eq-tombol-berhenti";
+      tombol.type = "button";
+      tombol.textContent = "■ Berhenti";
+      tombol.setAttribute("aria-label", "Berhenti mendengarkan");
+      tombol.style.cssText = [
+        "position:fixed", "right:14px",
+        "bottom:calc(96px + var(--eq-bottom-clearance, 0px))",
+        "z-index:95", "min-height:48px", "padding:10px 18px",
+        "border-radius:999px", "border:2px solid var(--red-dark,#d33131)",
+        "background:var(--red,#ff4b4b)", "color:#fff",
+        "font:800 15px Nunito,system-ui,sans-serif",
+        "box-shadow:0 4px 0 var(--red-dark,#d33131)", "cursor:pointer",
+      ].join(";");
+      tombol.addEventListener("click", () => {
+        stopSpeaking();
+        try { window.dispatchEvent(new Event(SPEECH_STOPPED_EVENT)); } catch { /* abaikan */ }
+      });
+      document.body.appendChild(tombol);
+    }
+    // Pengaman: tombol tidak menggantung selamanya bila event
+    // selesai suara tidak pernah datang (bug TTS sebagian HP).
+    const perkiraanMs = durationMs !== undefined && durationMs > 0
+      ? durationMs + 1500
+      : (text.length / (13 * Math.max(0.4, rate))) * 1000 + 2500;
+    if (tombolBerhentiTimer) clearTimeout(tombolBerhentiTimer);
+    tombolBerhentiTimer = setTimeout(
+      sembunyikanTombolBerhenti, Math.min(240000, Math.max(3000, perkiraanMs)));
+  } catch { /* tombol gagal tampil tidak boleh merusak suara */ }
+}
+
+export function notifySpeechStarted(
+  text: string, rate: number, durationMs?: number,
+): void {
+  notifySpeechStartedSound(text, rate, durationMs);
+  tampilkanTombolBerhenti(text, rate, durationMs);
+}
+
+export function notifySpeechEnded(): void {
+  notifySpeechEndedSound();
+  sembunyikanTombolBerhenti();
+}
 
 /**
  * r82 bukti HP vision (Di Warung): audio terpotong dan kresek di
@@ -17,20 +88,26 @@ export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicAct
  * teruji: tepi buffer selalu mendekati nol, ekornya sunyi.
  */
 export const PCM_TAIL_PAD_MS = 200;
+// r85 temuan vision r84 (kresek masih terdengar): fade 8/30 ms
+// terlalu pendek untuk keluaran HP kelas bawah dan sampel pertama
+// langsung menghantam. Sekarang ada bantalan sunyi 60 ms di awal,
+// fade-in 18 ms, fade-out 60 ms — tepi benar-benar dari/ke nol.
+export const PCM_HEAD_PAD_MS = 60;
 
 export function preparePcmChannel(
   samples: Float32Array, sampleRate: number,
 ): Float32Array {
+  const head = Math.max(0, Math.round((sampleRate * PCM_HEAD_PAD_MS) / 1000));
   const pad = Math.max(0, Math.round((sampleRate * PCM_TAIL_PAD_MS) / 1000));
-  const out = new Float32Array(samples.length + pad);
-  out.set(samples);
-  const fadeIn = Math.min(out.length, Math.round(sampleRate * 0.008));
+  const out = new Float32Array(head + samples.length + pad);
+  out.set(samples, head);
+  const fadeIn = Math.min(samples.length, Math.round(sampleRate * 0.018));
   for (let i = 0; i < fadeIn; i += 1) {
-    out[i] = (out[i] ?? 0) * (fadeIn <= 1 ? 1 : i / (fadeIn - 1));
+    out[head + i] = (out[head + i] ?? 0) * (fadeIn <= 1 ? 1 : i / (fadeIn - 1));
   }
-  const fadeOut = Math.min(samples.length, Math.round(sampleRate * 0.03));
+  const fadeOut = Math.min(samples.length, Math.round(sampleRate * 0.06));
   for (let i = 0; i < fadeOut; i += 1) {
-    const at = samples.length - fadeOut + i;
+    const at = head + samples.length - fadeOut + i;
     out[at] = (out[at] ?? 0) * (fadeOut <= 1 ? 0 : 1 - i / (fadeOut - 1));
   }
   return out;
