@@ -171,7 +171,10 @@ export function petunjukTanpaJawaban(
     // Frasa panjang dulu, supaya kalimat jawaban utuh kosong sekali
     // jalan dan tidak menyisakan potongannya.
     .sort((a, b) => b.length - a.length);
+  const ajarLower = ajar.toLowerCase();
   for (const k of kunci) {
+    // Jalan cepat: batang jawaban tidak ada di petunjuk sama sekali.
+    if (!ajarLower.includes(k.toLowerCase().split(/\s+/)[0] ?? "")) continue;
     const pola = k
       .split(/\s+/)
       .map((kata) => kata.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -187,6 +190,13 @@ export function petunjukTanpaJawaban(
     if (!k.includes(" ") && !k.includes("'")) {
       hasil = hasil.replace(
         new RegExp(`(^|[^\\p{L}\\p{N}'])(${pola})(?:n't|'(?:t|s|re|ve|ll|d))(?![\\p{L}\\p{N}'])`, "giu"),
+        "$1___",
+      );
+      // r83 temuan vision r82 (Bantuan): bentuk berimbuhan jawaban
+      // juga membocorkan (goes/went-ish stem, playing, played,
+      // bigger) — kosongkan juga, polanya tetap terbaca.
+      hasil = hasil.replace(
+        new RegExp(`(^|[^\\p{L}\\p{N}'])(${pola})(?:s|es|ed|ing|er|est|ly)(?![\\p{L}\\p{N}'])`, "giu"),
         "$1___",
       );
     }
@@ -2274,12 +2284,19 @@ export function kataFrekuensiExercises(
     "Dewi", "Emma", "Nara", "Qori", "Rina", "Maya", "Raka", "Sinta",
     "Dimas", "Ana"];
   const teksCerita = cerita.sentences.map(([en]) => en).join(" ");
+  // r83 temuan vision r82 (placeholder Tokoh): 294 dari 320 cerita
+  // dulu menampilkan placeholder tokoh generik. Cerita tanpa nama tokoh
+  // kini jujur menyebut fokusnya dari judul Indonesianya sendiri,
+  // dan kejadiannya alur awal -> akhir, bukan kalimat pertama saja.
   const tokohCerita = cerita.tokoh
     || namaCerita.filter((nama) => teksCerita.includes(nama)).join(" dan ")
-    || "Tokoh cerita ini";
+    || cerita.titleId;
+  const awalCerita = cerita.sentences[0]?.[1] ?? cerita.titleId;
+  const akhirCerita = cerita.sentences[cerita.sentences.length - 1]?.[1];
   const kejadianCerita = cerita.kejadian
-    ?? cerita.sentences[0]?.[1]
-    ?? cerita.titleId;
+    ?? (akhirCerita && akhirCerita !== awalCerita
+      ? `${awalCerita} Di akhir: ${akhirCerita}`
+      : awalCerita);
 
   const baca: Exercise = {
     id: "k-baca", type: "reading", tag: "vocab-story",

@@ -3,7 +3,7 @@ import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
 import { ajarTampilTerbuka, answerMatches, kunciAjar, petunjukTanpaJawaban, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
-import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
+import { aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, trackAiAudioSource, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
 import { api } from "./api";
 
 // Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
@@ -464,8 +464,10 @@ export function LessonRunner({
         setShake(true);
         setTimeout(() => setShake(false), 450);
       }
+      // r83: yang dilewati jujur tidak dipaksa muncul lagi di sesi
+      // yang sama; ia dijadwalkan ulangan lewat SRS, bukan jebakan.
       if (!exam && !noRetry && !reviewBlock && !isRetry && ex.type !== "match"
-        && !(skipped && ex.type === "speaking")) {
+        && !skipped) {
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-retry`, instruction: `Coba lagi: ${ex.instruction}` }]);
       }
     }
@@ -1069,11 +1071,11 @@ export function LessonRunner({
                         : ex.perkenalanSendiri === "bicara"
                           ? " Dengarkan contoh suaranya dulu, lalu ucapkan perkenalanmu sendiri. Boleh dilewati: bicara yang dilewati hasilnya belum terverifikasi, bukan gagal dan bukan sempurna."
                           : " Belum ingat? Ketuk Lewati — jujur lebih baik daripada menebak. Soal yang dilewati dihitung belum bisa untuk skor dan materinya diulang lagi, bukan hukuman."}`
-                      : ajarBaru
-                        ? ex.ajar
-                        : petunjukTanpaJawaban(ex.ajar ?? "", ex.answer, ex.answerAlternatives ?? [])}
+                      : petunjukTanpaJawaban(ex.ajar ?? "", ex.answer, ex.answerAlternatives ?? [])}
                   </p>
-                  {!exam && bantuanTerbuka}
+                  {/* r83: petunjuk di atas sudah versi tanpa jawaban;
+                      kotak Bantuan yang sama tidak diulang di lembar ini. */}
+                  {!exam && !ex.ajar && bantuanTerbuka}
                   <button
                     type="button"
                     onClick={() => setAjarTerbuka(false)}
@@ -1095,7 +1097,7 @@ export function LessonRunner({
                     <span className="font-semibold text-[var(--dim)]"> · {ex.cerita.titleId}</span>
                   </p>
                   <p className="mt-1 text-sm font-bold leading-snug text-[var(--blue-dark)]">
-                    Tokoh: {ex.cerita.tokoh}
+                    Tokoh / fokus cerita: {ex.cerita.tokoh}
                   </p>
                   <p className="text-sm font-semibold leading-snug text-[var(--dim)]">
                     Kejadian: {ex.cerita.kejadian}
@@ -1694,14 +1696,14 @@ export function LessonRunner({
       <div className="eq-bottom-pad">
         {feedback === null ? (
           <div className="mx-auto flex w-full max-w-xl items-center gap-3 px-4 py-3 md:max-w-[680px] lg:max-w-[840px]">
-            {/* r25: jalan jujur bila belum ingat. Di ujian semua tipe
-                soal boleh dilewati (dulu hanya speaking, sisanya
-                memaksa menebak); di belajar biasa speaking boleh
-                dilewati, tipe lain memakai tombol Bantuan. */}
-            {(exam || ex.type === "speaking") && (
+            {/* r83 temuan vision r82 (Lewati): jalan jujur bila belum
+                ingat ada di SEMUA tipe soal, bukan hanya ujian/bicara.
+                Dilewati = belum bisa, materinya diulang lagi, bukan
+                hukuman dan bukan pura-pura bisa. */}
+            {(
               <button
                 type="button"
-                aria-label={exam ? "Lewati soal ujian ini, belum ingat" : "Lewati soal bicara ini"}
+                aria-label={exam ? "Lewati soal ujian ini, belum ingat" : "Lewati soal ini, belum ingat"}
                 onClick={() => record(false, true, "")}
                 className="eq-card shrink-0 px-4 py-3 font-display font-bold text-[var(--dim)]"
               >
@@ -1767,7 +1769,7 @@ export function LessonRunner({
                         note: feedback.note,
                         score: ex.type === "speaking" ? lastScore : null,
                         retry: !feedback.correct && !noRetry && !reviewBlock && !isRetry && ex.type !== "match"
-                          && !(feedback.skipped && ex.type === "speaking"),
+                          && !feedback.skipped,
                         reviewDeferred: Boolean(reviewBlock) && !feedback.correct
                           && ex.type !== "speaking",
                       })}
@@ -1891,6 +1893,7 @@ async function playAiVoiceAudio(
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = playbackRate;
+    trackAiAudioSource(src);
     src.connect(ctx.destination);
     await ctx.resume();
     if (ctx.state !== "running") {
@@ -2008,6 +2011,7 @@ export function MateriDibacakan({ text, lang, label, segments: givenSegments }: 
       if (!buffer) return false;
       const src = ctx.createBufferSource();
       src.buffer = buffer;
+      trackAiAudioSource(src);
       src.connect(ctx.destination);
       await ctx.resume();
       if (token !== tokenRef.current) return true;

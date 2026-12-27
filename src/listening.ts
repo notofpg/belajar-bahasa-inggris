@@ -30,9 +30,30 @@ export const LISTENING_LEVELS: ListeningLevel[] = ["A1", "A2", "B1", "B2", "C1"]
 export type ListeningLine = {
   /** Nama pembicara; kosong untuk monolog narator. */
   speaker?: string;
+  /** Peran pembicara di situasi ini (pembeli/penjual/dst), bila jelas. */
+  role?: string;
   en: string;
   id: string;
 };
+
+/**
+ * r83 temuan vision r82 (peran Warung tertukar): nada dulu mengikuti
+ * urutan bicara — pembicara pertama selalu lebih rendah. Di Warung
+ * Sari (pembeli, perempuan) bicara duluan jadi bersuara rendah dan
+ * Pak Haji (penjual, laki-laki) bersuara tinggi: tertukar. Sekarang
+ * nada mengikuti tokohnya: nama laki-laki/Pak lebih rendah, nama
+ * perempuan/Bu lebih tinggi, peran netral dibedakan urutan.
+ */
+const SPEAKER_LOWER = /^(pak\b|andi|bima|bimo|budi|fajar|raka|dodi|rian|dimas)/i;
+const SPEAKER_HIGHER = /^(bu\b|sari|dewi|dina|emma|laras|maya|nara|rina|qori|dokter sari)/i;
+export function listeningPitch(
+  speakers: readonly string[], speaker?: string,
+): number {
+  if (!speaker) return 1;
+  if (SPEAKER_LOWER.test(speaker)) return 0.94;
+  if (SPEAKER_HIGHER.test(speaker)) return 1.08;
+  return speakers.indexOf(speaker) === 0 ? 0.96 : 1.07;
+}
 
 export type ListeningGloss = {
   en: string;
@@ -79,10 +100,10 @@ export const LISTENINGS: GradedListening[] = [
     title: "At the Warung", titleId: "Di Warung",
     topic: "Belanja harian",
     lines: [
-      { speaker: "Sari", en: "Good morning, Pak Haji. I want two eggs and a banana, please.", id: "Selamat pagi, Pak Haji. Saya mau dua telur dan satu pisang." },
-      { speaker: "Pak Haji", en: "Good morning, Sari. Here you are. Anything else?", id: "Selamat pagi, Sari. Ini dia. Ada lagi?" },
-      { speaker: "Sari", en: "Yes, one bottle of water. How much is it?", id: "Ya, satu botol air. Berapa harganya?" },
-      { speaker: "Pak Haji", en: "Ten thousand rupiah. Thank you, Sari.", id: "Sepuluh ribu rupiah. Terima kasih, Sari." },
+      { speaker: "Sari", role: "pembeli", en: "Good morning, Pak Haji. I want two eggs and a banana, please.", id: "Selamat pagi, Pak Haji. Saya mau dua telur dan satu pisang." },
+      { speaker: "Pak Haji", role: "penjual warung", en: "Good morning, Sari. Here you are. Anything else?", id: "Selamat pagi, Sari. Ini dia. Ada lagi?" },
+      { speaker: "Sari", role: "pembeli", en: "Yes, one bottle of water. How much is it?", id: "Ya, satu botol air. Berapa harganya?" },
+      { speaker: "Pak Haji", role: "penjual warung", en: "Ten thousand rupiah. Thank you, Sari.", id: "Sepuluh ribu rupiah. Terima kasih, Sari." },
     ],
     gloss: [
       { en: "want", id: "mau / ingin", example: "I want two eggs and a banana, please.", exampleId: "Saya mau dua telur dan satu pisang." },

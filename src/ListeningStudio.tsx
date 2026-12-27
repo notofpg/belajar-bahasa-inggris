@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {
   LISTENINGS, LISTENING_BASE_RATE, LISTENING_LEVELS, LISTENING_STATS,
-  checkDictation, listeningFocusWords, listeningWordCount, nextListening,
+  checkDictation, listeningFocusWords, listeningPitch, listeningWordCount, nextListening,
   type DictationResult, type GradedListening, type ListeningGloss,
   type ListeningLevel, type ListeningQuestion,
 } from "./listening";
@@ -115,8 +115,8 @@ export function ListeningStudio({
    */
   function pitchOf(item: GradedListening, speaker?: string): number {
     if (item.kind !== "percakapan" || !speaker) return 1;
-    const speakers = [...new Set(item.lines.map((l) => l.speaker).filter(Boolean))];
-    return speakers.indexOf(speaker) === 0 ? 0.96 : 1.07;
+    const speakers = [...new Set(item.lines.map((l) => l.speaker).filter(Boolean))] as string[];
+    return listeningPitch(speakers, speaker);
   }
 
   function stopAudio() {
@@ -161,8 +161,18 @@ export function ListeningStudio({
         pitchOf(item, line.speaker),
         () => {
           if (seq !== playSeqRef.current) return;
-          setTtsFailed(true);
-          setPlayingLine(null);
+          // r83: suara perangkat diam bukan akhir — coba suara AI
+          // (jalur speech.ts tanpa onError) untuk baris yang sama,
+          // urutan percakapan tetap jalan sesudahnya.
+          const aiOk = speak(line.en, rateOf(item), () => {
+            if (seq !== playSeqRef.current) return;
+            if (single || index + 1 >= item.lines.length) { playAt(index + 1); return; }
+            window.setTimeout(() => playAt(index + 1), 380);
+          }, undefined, pitchOf(item, line.speaker));
+          if (!aiOk) {
+            setTtsFailed(true);
+            setPlayingLine(null);
+          }
         },
       );
       if (!ok) {
@@ -756,7 +766,9 @@ export function ListeningStudio({
                       <Volume2 size={20} className="mt-0.5 shrink-0 text-[var(--blue-dark)]" />
                       <span className="text-[17px] font-bold leading-snug">
                         {line.speaker && (
-                          <span className="text-[var(--blue-dark)]">{line.speaker}: </span>
+                          <span className="text-[var(--blue-dark)]">
+                            {line.speaker}{line.role ? ` (${line.role})` : ""}:{" "}
+                          </span>
                         )}
                         {line.en}
                         <span className="block text-sm font-semibold text-[var(--dim)]">

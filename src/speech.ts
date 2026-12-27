@@ -359,6 +359,34 @@ export function claimSpeech(): number {
   return speechToken;
 }
 
+// r83 temuan vision r82 (audio queue/stop): suara AI (PCM) yang sedang
+// berbunyi dulu tidak bisa dihentikan tombol Berhenti/tab lain —
+// stopSpeaking hanya membatalkan TTS perangkat, sumber PCM lanjut
+// sendiri dan menimpa suara berikutnya. Sekarang SATU sumber AI aktif
+// dicatat di sini; stopSpeaking dan ketukan Dengarkan baru
+// menghentikannya sungguhan sebelum suara berikutnya mulai.
+let activeAiSource: AudioBufferSourceNode | null = null;
+
+export function trackAiAudioSource(src: AudioBufferSourceNode): void {
+  if (activeAiSource && activeAiSource !== src) {
+    try { activeAiSource.stop(); } catch { /* sudah berhenti */ }
+  }
+  activeAiSource = src;
+  const prev = src.onended;
+  src.onended = (ev) => {
+    if (activeAiSource === src) activeAiSource = null;
+    prev?.call(src, ev);
+  };
+}
+
+export function stopAiAudioSource(): void {
+  const src = activeAiSource;
+  activeAiSource = null;
+  if (src) {
+    try { src.stop(); } catch { /* sudah berhenti */ }
+  }
+}
+
 export function currentSpeechToken(): number {
   return speechToken;
 }
@@ -495,6 +523,7 @@ async function cobaSuaraAiCadangan(
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = Math.max(0.62, Math.min(1.05, rate / 0.88));
+    trackAiAudioSource(src);
     src.connect(ctx.destination);
     await ctx.resume();
     if (ctx.state !== "running" || token !== speechToken) {
@@ -539,6 +568,9 @@ export function speak(
   onError?: () => void,
 ): boolean {
   const token = ++speechToken;
+  // r83: ketukan baru menang atas suara AI lama dan catatan lama.
+  stopAiAudioSource();
+  try { document.getElementById("eq-catatan-suara")?.remove(); } catch { /* abaikan */ }
   // r79: buka konteks audio bersama selagi masih dalam gestur ketukan,
   // supaya suara AI cadangan yang datang sesudah jaringan boleh bunyi.
   unlockAudioContext();
@@ -679,7 +711,7 @@ export function speak(
             return;
           }
           retryOrFail(true);
-        }, 1300);
+        }, index === 0 && !chunkRetried ? 2600 : 1500);
         try { synth.resume(); } catch { /* abaikan */ }
         synth.speak(utter);
       };
@@ -707,9 +739,79 @@ export function speak(
   }
 }
 
+
+/**
+ * r83 temuan vision r82 (tutor): balasan Qori campuran Indonesia +
+ * kutipan Inggris dulu dibacakan satu suara Inggris, jadi penjelasan
+ * Indonesianya bunyi kacau. Sekarang segmen Indonesia dibaca suara
+ * Indonesia dan kutipan Inggris suara Inggris, berurutan satu antrean,
+ * bisa dihentikan stopSpeaking seperti suara lain.
+ */
+export function speakMixed(text: string, rate = 0.95): boolean {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return false;
+  // Tanpa kutipan: tebak bahasa utamanya dari kata penanda.
+  const hasQuote = /"[^"]+"/.test(clean);
+  const baseLang = hasQuote ? "id" : guessQuotedLang(clean, "");
+  const segments = segmentMixedText(clean, baseLang);
+  if (segments.length === 1 && segments[0]?.lang === "en") {
+    return speak(clean, rate);
+  }
+  const token = ++speechToken;
+  stopAiAudioSource();
+  unlockAudioContext();
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return false;
+    const queue: SpeechSegment[] = segments.flatMap((seg) =>
+      chunkForSpeech(seg.text, 150).map((chunk) => ({ text: chunk, lang: seg.lang })));
+    if (queue.length === 0) return false;
+    synth.cancel();
+    notifySpeechStarted(clean, rate);
+    let index = 0;
+    const next = () => {
+      if (token !== speechToken) return;
+      const seg = queue[index];
+      if (!seg) { notifySpeechEnded(); return; }
+      const utter = new SpeechSynthesisUtterance(seg.text);
+      utter.lang = seg.lang === "id" ? "id-ID" : "en-US";
+      utter.rate = rate;
+      const voice = bestDeviceVoice(synth, seg.lang);
+      if (voice) utter.voice = voice;
+      let advanced = false;
+      const advance = () => {
+        if (advanced || token !== speechToken) return;
+        advanced = true;
+        index += 1;
+        next();
+      };
+      utter.onstart = () => notifySpeechStarted(seg.text, rate);
+      utter.onend = advance;
+      utter.onerror = (e) => {
+        if (e.error === "canceled" || e.error === "interrupted") return;
+        advance();
+      };
+      // Pengawas senyap: potongan yang tidak pernah bunyi tidak
+      // menggantung antrean; lanjut ke potongan berikutnya.
+      window.setTimeout(() => { if (!advanced) advance(); },
+        Math.max(4000, seg.text.length * 220));
+      try { synth.resume(); } catch { /* abaikan */ }
+      window.setTimeout(() => { if (token === speechToken) synth.speak(utter); },
+        index === 0 ? 50 : 0);
+    };
+    next();
+    return true;
+  } catch {
+    if (token === speechToken) notifySpeechEnded();
+    return false;
+  }
+}
+
 /** Hentikan suara yang sedang diputar. */
 export function stopSpeaking(): void {
   speechToken += 1; // event selesai ucapan lama tidak berlaku lagi
+  stopAiAudioSource();
+  try { document.getElementById("eq-catatan-suara")?.remove(); } catch { /* abaikan */ }
   try {
     window.speechSynthesis?.cancel();
     window.speechSynthesis?.resume();

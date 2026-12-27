@@ -39,7 +39,7 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { pronounceGuide } from "./pronounce";
-import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, stopSpeaking, type SoundKind } from "./speech";
+import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
 // Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
@@ -480,8 +480,13 @@ export function App() {
       document.removeEventListener("keydown", touch);
     };
   }, []);
+  // r83 temuan vision r82 (streak): membaca Perpustakaan/peta di tab
+  // Belajar dan memilih latihan di tab Latihan dulu tidak dihitung
+  // sama sekali, jadi menit/streak bisa 0 padahal belajar sungguhan.
+  // Sekarang tab belajar ikut dihitung, tetap hanya selama ada
+  // interaksi/suara/video (diam >60 detik tetap tidak dihitung).
   const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen || translatorOpen)
-    || tab === "speaking";
+    || tab === "speaking" || tab === "learn" || tab === "practice";
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
     // r75 temuan vision r74: menit diklaim 30 padahal nyata ±4 dan
@@ -4962,14 +4967,24 @@ function TutorScreen({
               <NamedAvatar guide="qori" mood="happy" size={44} className="mt-0.5" />
               <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
                 <p className="font-semibold leading-relaxed">{m.text}</p>
-                <button
-                  type="button"
-                  aria-label="Dengarkan balasan Qori"
-                  onClick={() => speak(m.text, 0.92)}
-                  className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-sm font-bold text-[var(--blue)]"
-                >
-                  <Volume2 size={15} /> Dengarkan
-                </button>
+                <span className="mt-1 inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Dengarkan balasan Qori"
+                    onClick={() => speakMixed(m.text, 0.95)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-sm font-bold text-[var(--blue)]"
+                  >
+                    <Volume2 size={15} /> Dengarkan
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Berhenti mendengarkan balasan Qori"
+                    onClick={() => stopSpeaking()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-sm font-bold text-[var(--red)]"
+                  >
+                    Berhenti
+                  </button>
+                </span>
                 {m.correction && (
                   <div className="mt-2 rounded-2xl bg-[var(--good-bg)] p-3">
                     <p className="text-xs font-black uppercase tracking-wide text-[var(--good-text)]">Kalimat yang benar</p>

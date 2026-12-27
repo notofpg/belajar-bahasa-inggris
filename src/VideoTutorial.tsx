@@ -642,6 +642,10 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
   const [main, setMain] = useState(true);
   const [suara, setSuara] = useState(true);
   const [jawab, setJawab] = useState<Record<number, number>>({});
+  // r83: subtitle mengikuti potongan narasi yang sedang dibaca, dan
+  // transkrip rangkuman bahasa Indonesia bisa dibuka kapan saja.
+  const [subtitleAktif, setSubtitleAktif] = useState("");
+  const [transkripTerbuka, setTranskripTerbuka] = useState(false);
   const a = adegan[Math.min(i, adegan.length - 1)] as AdeganQori;
   const iRef = useRef(i); iRef.current = i;
   const berhenti = () => { try { window.speechSynthesis?.cancel(); } catch { /* tidak ada suara */ } };
@@ -651,6 +655,7 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
   // tampil, dan timer memastikan adegan tetap jalan bila suara diam
   // (Chrome Android kadang tidak membunyikan TTS tanpa suara id).
   useEffect(() => {
+    setSubtitleAktif("");
     if (!main || a.jenis === "latihan") return;
     let hidup = true;
     const next = () => {
@@ -681,7 +686,7 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
           const u = new SpeechSynthesisUtterance(teks);
           u.lang = "id-ID"; u.rate = 0.98;
           if (id) u.voice = id;
-          u.onstart = () => notifySpeechStarted(teks, 0.98);
+          u.onstart = () => { notifySpeechStarted(teks, 0.98); setSubtitleAktif(teks); };
           u.onend = () => { ke2 += 1; bicara(); };
           u.onerror = (e) => {
             if (e.error === "canceled" || e.error === "interrupted") return;
@@ -721,6 +726,29 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
           <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-500" style={{ width: `${((i + 1) / adegan.length) * 100}%` }} />
         </div>
 
+        <button type="button" aria-expanded={transkripTerbuka}
+          aria-label="Transkrip rangkuman Qori dalam bahasa Indonesia"
+          onClick={() => setTranskripTerbuka((v) => !v)}
+          className="shrink-0 self-start rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-[13px] font-bold text-[var(--blue-dark)]">
+          {transkripTerbuka ? "Tutup transkrip Indonesia" : "Transkrip rangkuman (Bahasa Indonesia)"}
+        </button>
+        {transkripTerbuka && (
+          <div className="max-h-[38dvh] shrink-0 overflow-y-auto rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5" role="region" aria-label="Isi transkrip rangkuman">
+            {adegan.map((ad, n) => (
+              <div key={n} className="mb-2.5 last:mb-0">
+                <p className="font-display text-[13px] font-black uppercase tracking-wide text-[var(--dim)]">{n + 1}. {ad.judul}</p>
+                <p className="text-[14px] font-semibold leading-snug">{ad.narasi}</p>
+                {ad.jenis === "papan" && ad.baris.map((b) => (
+                  <p key={b} className="text-[13.5px] font-semibold leading-snug text-[var(--dim)]">{b}</p>
+                ))}
+              </div>
+            ))}
+            <p className="text-[12px] font-bold text-[var(--dim)]">
+              Ini transkrip rangkuman Qori berbahasa Indonesia, bukan transkrip kata per kata video aslinya.
+            </p>
+          </div>
+        )}
+
         {/* Papan tulis Qori */}
         <section key={i} aria-label={a.judul} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border-4 text-white"
           style={{ background: "linear-gradient(165deg,#2c4a34,#1b3020)", borderColor: "#8a6a45" }}>
@@ -730,7 +758,7 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
               <ul className="mt-2.5 flex flex-col gap-2">
                 {a.baris.map((b, n) => (
                   <li key={b} className="anim-slide-up rounded-xl bg-white/10 px-3 py-2 font-display text-[16px] font-bold leading-snug"
-                    style={{ animationDelay: `${0.35 + n * 0.55}s`, animationFillMode: "both" }}>{b}</li>
+                    style={{ animationDelay: `${n * 0.08}s`, animationFillMode: "both" }}>{b}</li>
                 ))}
               </ul>
             )}
@@ -738,7 +766,7 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
               <ul className="mt-2 flex flex-col gap-1.5">
                 {r.kata.map((k, n) => (
                   <li key={k.en} className="anim-slide-up flex items-center gap-2.5 rounded-xl bg-white/10 px-3 py-1.5"
-                    style={{ animationDelay: `${n * 0.3}s`, animationFillMode: "both" }}>
+                    style={{ animationDelay: `${n * 0.05}s`, animationFillMode: "both" }}>
                     <button type="button" onClick={() => dengarInggris(k.en)} aria-label={`Dengar bunyi ${k.en}`}
                       className="btn3d flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
                       style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}>
@@ -756,7 +784,7 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
               <ul className="mt-2 flex flex-col gap-2">
                 {r.contoh.map((c, n) => (
                   <li key={c.en} className="anim-slide-up flex items-center gap-2.5 rounded-xl bg-white/10 px-3 py-2"
-                    style={{ animationDelay: `${n * 0.35}s`, animationFillMode: "both" }}>
+                    style={{ animationDelay: `${n * 0.05}s`, animationFillMode: "both" }}>
                     <button type="button" onClick={() => dengarInggris(c.en)} aria-label={`Dengar dan tirukan: ${c.en}`}
                       className="btn3d flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--blue)] text-white"
                       style={{ "--btn-shadow": "var(--blue-dark)" } as React.CSSProperties}>
@@ -807,7 +835,15 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
           {/* Qori + subtitle narasi, selalu terbaca walau suara diam */}
           <div className="flex shrink-0 items-end gap-2 bg-black/25 px-3 py-2">
             <Mascot size={52} mood={a.jenis === "latihan" && selesaiSoal ? "celebrate" : "encourage"} />
-            <p className="min-w-0 flex-1 text-[13.5px] font-bold leading-snug" aria-live="polite">{a.narasi}</p>
+            <p className="min-w-0 flex-1 text-[13.5px] font-bold leading-snug" aria-live="polite">
+              {subtitleAktif && a.narasi.includes(subtitleAktif) ? (
+                <>
+                  <span className="text-white/60">{a.narasi.slice(0, a.narasi.indexOf(subtitleAktif))}</span>
+                  <span className="rounded bg-[#ffe9a8] px-1 text-[#1b3020]">{subtitleAktif}</span>
+                  <span className="text-white/60">{a.narasi.slice(a.narasi.indexOf(subtitleAktif) + subtitleAktif.length)}</span>
+                </>
+              ) : a.narasi}
+            </p>
           </div>
         </section>
 

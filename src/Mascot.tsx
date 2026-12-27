@@ -1,21 +1,18 @@
 import { createContext, useContext, type ReactNode } from "react";
+// Adapter website: gambar karakter sebagai data URI teks (push GitHub
+// hanya menerima file teks); gambarnya sama dengan preview Muse.
 import {
   qoriPenjelajahImg as qoriPenjelajah,
   qoriPelajarImg as qoriPelajar,
   qoriMahkotaImg as qoriMahkota,
   qoriKokiImg as qoriKoki,
   qoriAstronotImg as qoriAstronot,
-  naraImg,
-  buSariImg,
-  buRatnaImg,
-  emmaImg,
-  kamuImg,
-  kamuCewekImg,
+  naraImg, buSariImg, buRatnaImg, emmaImg, kamuImg, kamuCewekImg,
 } from "./characters-data";
 
 // Karakter Belajar Bahasa Inggris adalah gambar ilustrasi flat-cartoon
 // (bukan digambar pakai kode): wajah jelas, ramah, satu gaya untuk semua.
-// Berkasnya kecil (256px WebP transparan) dan hanya dimuat saat tampil,
+// Berkasnya kecil (384px WebP transparan) dan hanya dimuat saat tampil,
 // jadi aplikasi tetap ringan. Karakter diam saat idle; bergerak halus
 // hanya saat diketuk (CSS .char-tap) atau saat merayakan (anim-pop).
 
@@ -231,8 +228,13 @@ export function NamedAvatar({
   return (
     <div className={`flex shrink-0 flex-col items-center ${className}`}>
       <GuideAvatar guide={guide} mood={mood} size={size} />
-      <span className="mt-0.5 max-w-[72px] text-center text-[11px] font-black leading-tight text-[var(--dim)]">
+      <span className="mt-0.5 max-w-[76px] text-center text-[11px] font-black leading-tight text-[var(--dim)]">
         {GUIDE_INFO[guide].name}
+        {/* r83: peran tertulis di bawah nama (Bu Sari penjual pasar,
+            Kamu pemain) supaya peran percakapan tidak tertukar. */}
+        <span className="block text-[9.5px] font-bold leading-tight opacity-80">
+          {GUIDE_INFO[guide].role}
+        </span>
       </span>
     </div>
   );
