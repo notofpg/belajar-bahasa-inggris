@@ -2,14 +2,153 @@
 // speech recognition untuk speaking (bila browser mendukung).
 // Bunyi tombol/efek ada di sound.ts; modul ini memberi tahu sound.ts saat
 // pengucapan mulai/selesai agar bunyi tombol tidak menutupinya.
-import { speechScore } from "./exercises";
 import {
   notifyMicActive, unlockAudioContext,
   notifySpeechEnded as notifySpeechEndedSound,
   notifySpeechStarted as notifySpeechStartedSound,
 } from "./sound";
 
-export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicActive, unlockAudioContext, type SoundKind } from "./sound";
+export { playSound, setMusicEnabled, isMusicWanted, isSpeechActive, notifyMicActive, unlockAudioContext, duckMusic, type SoundKind } from "./sound";
+
+// r88 P0 HP lemah: penilaian ucapan + normalisasi jawaban hidup
+// di sini, bukan di exercises.ts. Dulu speech.ts mengimpor
+// speechScore dari exercises, jadi modul soal 292 KB ikut
+// bundle awal hanya untuk satu fungsi skor. Sekarang exercises
+// me-re-export nama yang sama; perilaku tidak berubah.
+export const CONTRACTIONS: Record<string, string> = {
+  "i'm": "i am", "i'd": "i would", "you're": "you are", "he's": "he is", "she's": "she is",
+  "it's": "it is", "we're": "we are", "they're": "they are",
+  "i've": "i have", "we've": "we have", "you've": "you have", "they've": "they have",
+  "i'll": "i will", "you'll": "you will", "he'll": "he will", "she'll": "she will",
+  "we'll": "we will", "they'll": "they will", "it'll": "it will",
+  "don't": "do not", "doesn't": "does not", "didn't": "did not",
+  "isn't": "is not", "aren't": "are not", "wasn't": "was not", "weren't": "were not",
+  "haven't": "have not", "hasn't": "has not", "hadn't": "had not",
+  "can't": "cannot", "couldn't": "could not", "won't": "will not",
+  "wouldn't": "would not", "shouldn't": "should not", "mustn't": "must not",
+  "let's": "let us", "that's": "that is", "what's": "what is",
+  "where's": "where is", "how's": "how is", "there's": "there is",
+  "cannot": "cannot", "can not": "cannot",
+};
+
+export function normalizeAnswer(s: string): string {
+  const cleaned = s
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/[.,!?;:"()]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Kontraksi dan bentuk penuh sama-sama benar: "I'm" = "I am",
+  // "don't" = "do not". Dulu jawaban benar seperti itu ditolak.
+  const ejaanAs: Record<string, string> = {
+    neighbor: "neighbour", neighbors: "neighbours",
+    favorite: "favourite", favorites: "favourites",
+    color: "colour", colors: "colours",
+    center: "centre", centers: "centres",
+    realize: "realise", realized: "realised",
+    organize: "organise", organized: "organised",
+    traveled: "travelled", traveling: "travelling",
+    theater: "theatre", program: "programme",
+  };
+  const expanded = cleaned
+    .split(" ")
+    .map((w) => ejaanAs[w] ?? w)
+    // r71: kontraksi tanpa apostrof yang diketik apa adanya
+    // (theyre, dont, cant, im) adalah kata yang sama, bukan salah.
+    .map((w) => CONTRACTIONS[w]
+      ?? (["were", "ill", "shed", "wed", "here", "there", "where"]
+        .includes(w)
+        ? w
+        : CONTRACTIONS[`${w.slice(0, -1)}'${w.slice(-1)}`]
+          ?? CONTRACTIONS[`${w.slice(0, -2)}'${w.slice(-2)}`]
+          ?? w))
+    .join(" ");
+  return expanded.replace(/\bcan not\b/g, "cannot").replace(/\s+/g, " ").trim();
+}
+
+
+// Kata yang bunyinya sama: pengenal suara boleh memilih ejaan mana pun.
+const HOMOPHONES: Record<string, string> = {
+  too: "to", two: "to", four: "for", sea: "see", write: "right",
+  their: "there", "they're": "there", here: "hear", weak: "week",
+  meat: "meet", son: "sun", won: "one", by: "buy", bye: "buy",
+  no: "know", knew: "new", flower: "flour", piece: "peace",
+  wait: "weight", ate: "eight", hour: "our", read: "red",
+  weigh: "way", dye: "die", plain: "plane", sail: "sale",
+};
+
+function speechTokens(s: string): string[] {
+  return normalizeAnswer(s)
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => HOMOPHONES[w] ?? w);
+}
+
+/**
+ * Skor kemiripan ucapan 0-100 dari kata yang dikenali pengenal suara,
+ * memakai urutan kata terpanjang yang cocok (LCS). Urutan acak dan kata
+ * tambahan kini mengurangi skor (dulu keduanya tetap 100). Ini BUKAN
+ * penilaian fonetik/pengucapan per bunyi.
+ */
+export function speechScore(spoken: string, target: string): number {
+  const a = speechTokens(spoken);
+  const b = speechTokens(target);
+  if (b.length === 0 || a.length === 0) return 0;
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const row = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = a[i - 1] === b[j - 1]
+        ? (prev[j - 1] ?? 0) + 1
+        : Math.max(prev[j] ?? 0, row[j - 1] ?? 0);
+    }
+    prev = row;
+  }
+  const lcs = prev[b.length] ?? 0;
+  return Math.round((lcs / Math.max(a.length, b.length)) * 100);
+}
+
+export type SpeechBreakdown = {
+  /** % kata target yang dikenali mikrofon (bukan nilai fonetik). */
+  recognized: number;
+  /** % kata target yang terucap lengkap (tanpa hukuman kata tambahan). */
+  completeness: number;
+  matched: number;
+  total: number;
+  missing: string[];
+  fluencyLabel: string;
+  clarityLabel: string;
+};
+
+/**
+ * Pisahkan penilaian speaking jadi aspek jujur dari teks pengenal suara:
+ * kata dikenali, kelengkapan, kelancaran (dari jumlah kata terucap),
+ * kejelasan (kata dikenali). TIDAK menilai bunyi per huruf/fonetik/aksen.
+ */
+export function speechBreakdown(spoken: string, target: string): SpeechBreakdown {
+  const a = speechTokens(spoken);
+  const b = speechTokens(target);
+  const recognized = speechScore(spoken, target);
+  // Kelengkapan: kata target yang muncul berurutan di ucapan.
+  let matched = 0;
+  const missing: string[] = [];
+  const pool = [...a];
+  for (const w of b) {
+    const idx = pool.indexOf(w);
+    if (idx >= 0) { matched++; pool.splice(idx, 1); } else missing.push(w);
+  }
+  const completeness = b.length ? Math.round((matched / b.length) * 100) : 0;
+  const fluencyLabel = a.length === 0 ? "Belum terdengar"
+    : completeness >= 85 ? "Mengalir, hampir lengkap"
+    : completeness >= 55 ? "Cukup mengalir, ada yang terlewat"
+    : "Pelan-pelan saja, ulangi per potongan";
+  const clarityLabel = recognized >= 85 ? "Kata-katamu jelas dikenali"
+    : recognized >= 55 ? "Sebagian kata dikenali"
+    : "Banyak kata belum dikenali — dekatkan HP, bicara lebih jelas";
+  return { recognized, completeness, matched, total: b.length, missing, fluencyLabel, clarityLabel };
+}
+
+
 
 /**
  * r85 temuan vision r84 (Dengarkan semua tanpa Stop): hanya sebagian

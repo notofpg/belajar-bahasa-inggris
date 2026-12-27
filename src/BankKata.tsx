@@ -43,10 +43,19 @@ export function WordBank({
       : BANK_THEMES[0]);
   const { words, totalMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
+    // r88 temuan vision (cari/filter level): pencarian melintasi
+    // SEMUA level seperti Video Tutorial — mencari kata tidak
+    // boleh kosong hanya karena level terpilih beda. Yang persis
+    // sama/awalan tampil dulu, lalu urutan level A1 ke C1.
     const base = q
-      ? bankWords(level).filter(
-          (w) => w.en.toLowerCase().includes(q) || w.id.toLowerCase().includes(q),
-        )
+      ? bankWords()
+          .filter((w) => w.en.toLowerCase().includes(q) || w.id.toLowerCase().includes(q))
+          .sort((a, b) => {
+            const skor = (w: BankWord) => w.en.toLowerCase() === q ? 0
+              : w.en.toLowerCase().startsWith(q) ? 1 : 2;
+            return skor(a) - skor(b)
+              || BANK_LEVELS.indexOf(a.level) - BANK_LEVELS.indexOf(b.level);
+          })
       : bankWords(level, themeId);
     // Maksimal 60 baris dirender agar layar ringan; jumlah sebenarnya
     // tetap ditampilkan jujur di judul hasil cari.
@@ -103,7 +112,7 @@ export function WordBank({
 
           <label className="mt-3 flex items-center gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
             <Search size={20} className="shrink-0 text-[var(--dim)]" />
-            <span className="sr-only">Cari kata di bank kata level {level}</span>
+            <span className="sr-only">Cari kata di bank kata, semua level</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -146,13 +155,13 @@ export function WordBank({
 
           <h3 className="mt-5 font-display text-xl font-bold">
             {query.trim()
-              ? `Hasil cari di level ${level} (${totalMatches}${totalMatches > words.length ? `, ${words.length} pertama ditampilkan` : ""})`
+              ? `Hasil cari semua level (${totalMatches}${totalMatches > words.length ? `, ${words.length} pertama ditampilkan` : ""})`
               : `${theme?.title} · ${level} · ${totalMatches} kata${totalMatches > words.length ? ` (${words.length} pertama ditampilkan, cari untuk sisanya)` : ""}`}
           </h3>
 
           {words.length === 0 ? (
             <p className="mt-3 font-semibold text-[var(--dim)]">
-              Kata itu belum ada di level {level}. Coba level lain, atau cari kata yang lebih pendek.
+              Kata itu belum ada di Bank Kata. Coba kata yang lebih pendek atau ejaan lain.
             </p>
           ) : (
             <div className="divide-y-2 divide-[var(--border)]">
@@ -179,7 +188,7 @@ export function WordBank({
                         </span>
                         <span className="block text-sm font-semibold text-[var(--dim)]">
                           {w.id}
-                          {query.trim() ? ` · Tema ${w.themeTitle}` : ""}
+                          {query.trim() ? ` · Level ${w.level} · Tema ${w.themeTitle}` : ""}
                           {w.v2 ? ` · verb 2 ${w.v2} · verb 3 ${w.v3}` : ""}
                         </span>
                       </button>

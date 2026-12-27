@@ -10,13 +10,15 @@ Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, Volume
 Briefcase, MonitorPlay, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
 import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, UNITS, checkpointLabel, rumusOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
+// r88 P0 HP lemah: modul soal (exercises.ts 292 KB) TIDAK lagi
+// ikut bundle awal. Beranda/Belajar tampil tanpa mem-parse-nya;
+// chunk soal dimuat saat idle sesudah Beranda siap atau saat
+// sesi pertama dibuka (loadExercises di bawah). Tipe saja yang
+// diimpor statis (terhapus saat build).
+import type { Exercise, SkillId } from "./exercises";
 import {
-cefrRate, cefrTestSet, conversationSet, grammarSet, lessonExercises,
-listeningSet, practiceExercises, practiceHistoryKeys, readingSet,
-reviewExercises, sentenceSet, skillSet,
-kataFrekuensiExercises, kataFrekuensiWords, speakingSet, textContainsWord, unit1ListeningExercises, unit1SpeakingExercises, vocabContextFor, teacherTestExercises, translationSet, unitExamSet, verbExercises, vocabularySet,
-type Exercise, type SkillId,
-} from "./exercises";
+  BerandaShell, readShellSnapshot, writeShellSnapshot, type ShellTab,
+} from "./Shell";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
@@ -39,7 +41,7 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 } from "./Mascot";
 import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
-import { pronounceGuide } from "./pronounce";
+import { cefrRate, pronounceGuide } from "./pronounce";
 import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
@@ -56,15 +58,33 @@ import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupport
 // tampil di Profil, jadi jangan dihitung saat bundle pertama
 // dimuat. Dihitung sekali saat Profil dibuka, lalu di-cache.
 let taughtWordTotalCache: number | null = null;
-function taughtWordTotal(): number {
-  if (taughtWordTotalCache === null) {
-    taughtWordTotalCache = new Set([
-      ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
-      ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
-        .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
-    ]).size;
-  }
+/** null sampai chunk soal tiba (Profil menampilkan … sebentar,
+ *  bukan angka salah); diisi sekali oleh loadExercises. */
+function taughtWordTotal(): number | null {
   return taughtWordTotalCache;
+}
+function primeTaughtWordTotal(ex: ExercisesModule): void {
+  if (taughtWordTotalCache !== null) return;
+  taughtWordTotalCache = new Set([
+    ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
+    ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
+      .flatMap((cp) => ex.kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
+  ]).size;
+}
+
+// r88: pemuat chunk soal satu pintu. Janji yang sama dipakai
+// preload idle dan ketukan sesi, jadi chunk tidak dimuat dua
+// kali; kegagalan membersihkan janji supaya ketukan berikutnya
+// mencoba lagi, bukan macet selamanya.
+type ExercisesModule = typeof import("./exercises");
+let exercisesPromise: Promise<ExercisesModule> | null = null;
+let exercisesLoaded: ExercisesModule | null = null;
+function loadExercises(): Promise<ExercisesModule> {
+  if (exercisesLoaded) return Promise.resolve(exercisesLoaded);
+  exercisesPromise ??= import("./exercises")
+    .then((m) => { exercisesLoaded = m; primeTaughtWordTotal(m); return m; })
+    .catch((err: unknown) => { exercisesPromise = null; throw err; });
+  return exercisesPromise;
 }
 const TAUGHT_WORD_TARGET = 3000;
 const fmtId = (n: number) => n.toLocaleString("id-ID");
@@ -122,11 +142,24 @@ const MateriDibacakan = lazy(() =>
  */
 class ScreenBoundary extends Component<
   { label: string; onContinue: () => void; children: ReactNode },
-  { gagal: boolean; coba: number }
+  { gagal: boolean; coba: number; kode: string }
 > {
-  state = { gagal: false, coba: 0 };
-  static getDerivedStateFromError() { return { gagal: true }; }
-  render() {
+  override state = { gagal: false, coba: 0, kode: "" };
+  static getDerivedStateFromError(error: unknown) {
+    // r88 diagnostik aman: nama + pesan galat saja (tanpa data
+    // progres), tampil sebagai kode kecil dan tersimpan lokal,
+    // supaya screenshot pengguna berikutnya menyebut penyebab
+    // sebenarnya, bukan sekadar "gagal dibuka".
+    const err = error instanceof Error ? error : new Error(String(error));
+    const kode = `${err.name}: ${err.message}`.slice(0, 160);
+    try {
+      localStorage.setItem("eq-last-error", JSON.stringify({
+        kode, at: new Date().toISOString(), version: APP_VERSION,
+      }));
+    } catch { /* abaikan */ }
+    return { gagal: true, kode };
+  }
+  override render() {
     if (!this.state.gagal) {
       return <div key={this.state.coba} className="flex min-h-0 flex-1 flex-col">{this.props.children}</div>;
     }
@@ -137,6 +170,11 @@ class ScreenBoundary extends Component<
           Layar ini gagal dibuka barusan. Progresmu aman dan tidak
           hilang. Kamu tetap bisa lanjut belajar dari langkahmu.
         </p>
+        {this.state.kode && (
+          <p className="mt-1.5 break-words text-[12px] font-semibold text-[var(--dim)]">
+            Kode galat: {this.state.kode}
+          </p>
+        )}
         <button
           type="button"
           onClick={this.props.onContinue}
@@ -146,7 +184,23 @@ class ScreenBoundary extends Component<
         </button>
         <button
           type="button"
-          onClick={() => this.setState((s) => ({ gagal: false, coba: s.coba + 1 }))}
+          onClick={() => {
+            // r88 pemulihan cache lama: render ulang sekali;
+            // bila masih gagal, kemungkinan chunk lama/baru
+            // tercampur di cache service worker — muat ulang
+            // halaman sekali (terjaga sesi) untuk mengambil
+            // berkas segar. Progres di penyimpanan tidak disentuh.
+            if (this.state.coba >= 1) {
+              try {
+                if (!sessionStorage.getItem("eq-boundary-reload")) {
+                  sessionStorage.setItem("eq-boundary-reload", "1");
+                  window.location.reload();
+                  return;
+                }
+              } catch { /* lanjut render ulang */ }
+            }
+            this.setState((s) => ({ gagal: false, coba: s.coba + 1, kode: "" }));
+          }}
           className="mt-2.5 flex h-11 w-full items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-4 font-display font-bold text-[var(--dim)]"
         >
           Coba buka layar ini lagi
@@ -302,16 +356,45 @@ function Confetti() {
   );
 }
 
-export function App() {
+export function App({
+  autoLanjut = false, initialTab,
+}: {
+  /** Ketukan Lanjut di shell ringan sebelum aplikasi siap:
+   *  dijalankan persis begitu progres selesai dimuat. */
+  autoLanjut?: boolean;
+  initialTab?: ShellTab;
+} = {}) {
   const queryClient = useQueryClient();
   const remote = useQuery({ queryKey: ["eq-state"], queryFn: () => api.getState({}) });
   const [state, setState] = useState<GameState>(() => defaultState());
   const [ready, setReady] = useState(false);
+  // r88 P0 HP lemah: tidak ada splash pengunci. Selama progres
+  // dimuat, yang tampil BerandaShell yang sama dengan shell
+  // awal (snapshot streak/XP/langkah terakhir), tombol Lanjut
+  // mengantre, dan kegagalan/lambat punya jalan keluar yang
+  // langsung belajar. Progres tidak pernah ditimpa keadaan
+  // bawaan: simpan tetap terkunci sampai ready.
+  const [shellSnapshot] = useState(() => readShellSnapshot());
+  const [pendingLanjut, setPendingLanjut] = useState(autoLanjut);
+  const [muatLambat, setMuatLambat] = useState(false);
+  const [exSiap, setExSiap] = useState(() => exercisesLoaded !== null);
+  // r88 P0 Beranda parah: langkah satu pintu (termasuk antrean
+  // review) dihitung SEKALI per perubahan progres dan dipakai
+  // Beranda/Belajar/peta/snapshot — dulu 3-4 kali per render
+  // plus timer, di HP lemah terasa sebagai lag di mana-mana.
+  const langkahBerikut = useMemo(() => nextTeacherStep(state), [state]);
+  const autoLanjutDone = useRef(false);
+  useEffect(() => {
+    if (ready) return undefined;
+    const t = setTimeout(() => setMuatLambat(true), 6000);
+    return () => clearTimeout(t);
+  }, [ready]);
   // r78 temuan vision r77: Profil sempat terpental ke Beranda.
   // Tab terakhir disimpan per sesi browser dan dipulihkan saat
   // aplikasi dimuat ulang, jadi membuka Profil tidak kembali ke
   // Beranda hanya karena halaman/state dimuat ulang.
   const [tab, setTab] = useState<Tab>(() => {
+    if (initialTab) return initialTab;
     try {
       const saved = sessionStorage.getItem("eq-tab");
       return saved === "learn" || saved === "practice"
@@ -388,15 +471,18 @@ export function App() {
     setMessages(remote.data.messages);
     if (loaded.activeIntro && !loaded.activeSession) {
       const lesson = ALL_LESSONS.find((l) => l.id === loaded.activeIntro?.lessonId);
-      if (lesson) setIntro(lesson);
+      if (lesson) void openIntro(lesson);
     }
     setReady(true);
     // r79 temuan vision r78: muat ulang di tengah sesi kembali ke
     // Beranda dan jawaban terakhir terasa hilang. Sesi tersimpan
     // dibuka lagi persis di soal, pilihan, ketikan, dan umpan balik
     // terakhir; keluar tetap bisa lewat tombol X.
-    // r80 temuan vision r79: auto-resume hanya sesi segar (<=24 jam);
-    // sesi lama tetap tersimpan, aplikasi membuka Beranda.
+    // r80 temuan vision r79: sesi lama tidak lagi memaksa terbuka
+    // selamanya. Auto-resume hanya untuk sesi yang disentuh dalam
+    // 24 jam terakhir; yang lebih lama tetap tersimpan dan lanjut
+    // persis bila pelajarannya dibuka lagi dengan sengaja, tapi
+    // aplikasi membuka Beranda seperti biasa.
     if (loaded.activeSession
       && Date.now() - (loaded.activeSession.updatedAt || 0) <= 24 * 3600000) {
       const saved = loaded.activeSession;
@@ -416,6 +502,75 @@ export function App() {
       });
     }
   }, [remote.data, ready]);
+
+  // r88: snapshot kecil untuk shell pembuka berikutnya. Ditulis
+  // dari progres asli (streak/XP/langkah/jalur), jadi cold start
+  // berikutnya Beranda langsung jujur tanpa mem-parse progres
+  // utuh dan tanpa menunggu jaringan.
+  useEffect(() => {
+    if (!ready) return;
+    const step = langkahBerikut;
+    const core = coreProgress(state);
+    writeShellSnapshot({
+      streak: state.streak,
+      xp: state.xp,
+      stepTitle: step.title,
+      coreDone: core.done,
+      coreTotal: core.total,
+      theme: state.theme,
+    });
+  }, [ready, state, langkahBerikut]);
+
+  // r88: chunk soal + mesin sesi dimuat saat idle SESUDAH
+  // Beranda siap, bukan sebelum layar pertama. Ketukan Lanjut
+  // yang datang lebih dulu tetap menunggu janji yang sama.
+  useEffect(() => {
+    if (!ready) return undefined;
+    let hidup = true;
+    const idle = (fn: () => void, ms: number) => {
+      const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+        .requestIdleCallback;
+      return ric ? ric(fn, { timeout: ms }) : window.setTimeout(fn, ms);
+    };
+    const t1 = idle(() => {
+      void loadExercises()
+        .then(() => { if (hidup) setExSiap(true); })
+        .catch(() => { /* ketukan sesi mencoba lagi */ });
+    }, 1500);
+    const t2 = idle(() => {
+      void import("./LessonRunner").catch(() => { /* dimuat saat sesi dibuka */ });
+    }, 4000);
+    return () => {
+      hidup = false;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [ready]);
+
+  // r88: ketukan Lanjut di shell (sebelum aplikasi/progres
+  // siap) dijalankan sekali persis sesudah progres termuat —
+  // pemulihan kesalahan membuka pelajaran langsung, bukan
+  // mengembalikan pengguna ke Beranda untuk mengetuk lagi.
+  // Sesi/pengantar yang dipulihkan otomatis menang (pengguna
+  // memang sedang di tengahnya), antrean dianggap terpenuhi.
+  useEffect(() => {
+    if (!ready || !pendingLanjut || autoLanjutDone.current) return;
+    autoLanjutDone.current = true;
+    setPendingLanjut(false);
+    if (sessionRef.current || intro) return;
+    const s = stateRef.current;
+    const brandNew = !s.levelChecked && s.xp === 0
+      && Object.keys(s.completed).length === 0;
+    if (brandNew) {
+      update((st) => ({ ...st, levelChecked: true, difficulty: 0, jumpIndex: 0 }));
+      setTab("home");
+      const first = ALL_LESSONS[0];
+      if (first) void openIntro(first);
+      return;
+    }
+    startTeacherStep();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pendingLanjut, intro]);
 
   function enqueueSave(snapshot: GameState) {
     const gen = saveGen.current;
@@ -540,7 +695,10 @@ export function App() {
       const lewat = Math.min(6, Math.max(0, Math.round((kini - terakhir) / 1000)));
       terakhir = kini;
       if (document.visibilityState !== "visible") return;
-      // r82 temuan streak: suara berbunyi = belajar aktif, menit dihitung.
+      // r82 temuan streak: mendengarkan bacaan/audio panjang tanpa
+      // menyentuh layar >60 detik dulu berhenti dihitung, jadi
+      // target menit (dan api streak) tidak tercapai padahal sedang
+      // belajar sungguhan. Suara yang sedang berbunyi = belajar aktif.
       if (!videoPlaying && !isSpeechActive(kini)
         && kini - lastInteractionRef.current > 60000) return;
       if (lewat === 0) return;
@@ -627,7 +785,15 @@ export function App() {
       const target = e.target as HTMLElement | null;
       if (stateRef.current.music && target?.closest?.("[data-music-toggle]")) return;
       musicStarted.current = true;
-      setMusicEnabled(stateRef.current.music, stateRef.current.musicVolume);
+      // r88 P0 INP HP lemah: decode lagu tidak boleh menahan
+      // ketukan pertama (sering tombol Lanjut). Musik menyusul
+      // saat idle; ketukan belajar jalan duluan.
+      const mulai = () => setMusicEnabled(
+        stateRef.current.music, stateRef.current.musicVolume);
+      const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+        .requestIdleCallback;
+      if (ric) ric(mulai, { timeout: 1500 });
+      else setTimeout(mulai, 900);
     };
     document.addEventListener("pointerdown", startOnGesture, { once: true });
     document.addEventListener("keydown", startOnGesture, { once: true });
@@ -780,7 +946,24 @@ export function App() {
     setSession({ ...sess, key, initialProgress: null });
   }
 
-  function openIntro(lesson: FlatLesson) {
+  // r88: sesi/pengantar menunggu chunk soal (biasanya sudah
+  // termuat saat idle). Gagal muat = toast jujur + bisa ketuk
+  // lagi, tidak pernah macet di tombol utama.
+  async function soalSiap(): Promise<ExercisesModule | null> {
+    try {
+      const ex = await loadExercises();
+      setExSiap(true);
+      return ex;
+    } catch {
+      pushToast("Soal belum termuat",
+        "Koneksi sedang lambat. Progresmu aman — ketuk lagi sebentar lagi.", "heart");
+      return null;
+    }
+  }
+
+  async function openIntro(lesson: FlatLesson) {
+    const ex = await soalSiap();
+    if (!ex) return;
     setIntro(lesson);
     update((st) => ({
       ...st,
@@ -789,7 +972,9 @@ export function App() {
     }), { silentAchievements: true });
   }
 
-  function startLesson(lesson: FlatLesson) {
+  async function startLesson(lesson: FlatLesson) {
+    const ex = await soalSiap();
+    if (!ex) return;
     // Hearts unlimited: pelajaran tidak pernah terblokir nyawa.
     setIntro(null);
     update((st) => ({ ...st, activeIntro: null }), { silentAchievements: true });
@@ -798,7 +983,7 @@ export function App() {
       kind: "lesson",
       title: lesson.title,
       // Soal bervariasi tiap percobaan agar jawaban tidak sekadar dihafal.
-      exercises: lessonExercises(lesson, `-${Date.now()}`),
+      exercises: ex.lessonExercises(lesson, `-${Date.now()}`),
       lesson,
       loseHearts: false,
     });
@@ -809,7 +994,7 @@ export function App() {
    * selesai, soal campuran materi unit itu, hasil + pembahasan di
    * akhir. Tidak mengunci belajar berikutnya, boleh diulang kapan saja.
    */
-  function startExam(unitId: string, skipIntro = false) {
+  async function startExam(unitId: string, skipIntro = false) {
     const status = unitExamStatuses(stateRef.current).find((u) => u.unitId === unitId);
     if (!status) return;
     if (!status.ready) {
@@ -826,6 +1011,8 @@ export function App() {
       setExamIntro(unitId);
       return;
     }
+    const ex = await soalSiap();
+    if (!ex) return;
     setExamIntro(null);
     setExamResult(null);
     setFinish(null);
@@ -836,14 +1023,21 @@ export function App() {
       title: unitId === "u1"
         ? `Ujian Akhir Unit 1: ${status.unitTitle}`
         : `Ujian Pengulangan: ${status.unitTitle}`,
-      exercises: unitExamSet(unitId, `-${status.record?.attempts ?? 0}`),
+      exercises: ex.unitExamSet(unitId, `-${status.record?.attempts ?? 0}`),
       practiceId: `exam-unit-${unitId}`,
       examUnitId: unitId,
       loseHearts: false,
     });
   }
 
-  function startPractice(id: string) {
+  async function startPractice(id: string) {
+    // Studio satu pintu (Listening/Writing/Reading) chunk-nya
+    // sendiri; jangan ditahan chunk soal.
+    if (id === "listening" || id === "daily-listening") { setListeningOpen({}); return; }
+    if (id === "writing" || id === "daily-writing") { setWritingOpen({}); return; }
+    if (id === "reading" || id === "daily-reading") { setReadingOpen({}); return; }
+    const ex = await soalSiap();
+    if (!ex) return;
     const current = stateRef.current;
     const done = ALL_LESSONS.filter((l) => current.completed[l.id]);
     const pool = unlockedLessons;
@@ -880,25 +1074,25 @@ export function App() {
         pushToast("Review belum jatuh tempo", `Semua materimu sudah diulang tepat waktu. Review berikutnya ${when}. Mengulang pada waktunya membuat ingatan lebih kuat.`, "target");
         return;
       }
-      exercises = reviewExercises(due);
+      exercises = ex.reviewExercises(due);
       title = "Review Ingatan";
     } else if (id === "verb" || id.startsWith("verb-")) {
       const mode = id === "verb-dasar" ? "dasar"
         : id === "verb-bentuk" ? "bentuk"
         : id === "verb-kalimat" ? "kalimat"
         : "campuran";
-      exercises = verbExercises(8, mode);
+      exercises = ex.verbExercises(8, mode);
       title = mode === "dasar" ? "Verb Dasar"
         : mode === "bentuk" ? "Verb 1, 2, 3"
         : mode === "kalimat" ? "Verb: Benar atau Salah?"
         : "Kuis Verb";
     } else if (id === "quick") {
       // Latihan Cepat: 6 soal fokus materi terakhir/terlemah.
-      exercises = practiceExercises({ ...practiceOpts, mode: "quick", count: 6 });
+      exercises = ex.practiceExercises({ ...practiceOpts, mode: "quick", count: 6 });
       title = "Latihan Cepat";
     } else if (id === "challenge" || id === "daily-challenge") {
       // Tantangan Campuran: 10 soal luas dari semua materi terbuka + verb.
-      exercises = practiceExercises({ ...practiceOpts, mode: "challenge", count: 10 });
+      exercises = ex.practiceExercises({ ...practiceOpts, mode: "challenge", count: 10 });
       title = "Tantangan Campuran";
     } else if (id === "listening" || id === "daily-listening") {
       // r41: Listening satu pintu ke audio bertingkat A1-C1 (dengar
@@ -907,10 +1101,10 @@ export function App() {
       setListeningOpen({});
       return;
     } else if (id === "speaking") {
-      exercises = speakingSet(pool, 6, focusWords);
+      exercises = ex.speakingSet(pool, 6, focusWords);
       title = "Latihan Bicara";
     } else if (id === "conversation") {
-      exercises = conversationSet(pool, focusWords);
+      exercises = ex.conversationSet(pool, focusWords);
       title = "Simulasi Percakapan";
     } else if (id === "writing" || id === "daily-writing") {
       // r39: Writing satu pintu ke tugas menulis bebas bertingkat
@@ -927,14 +1121,14 @@ export function App() {
     } else if (id.startsWith("quick-")) {
       const minutes = Number(id.slice(6)) || 5;
       const count = minutes <= 5 ? 6 : minutes <= 10 ? 12 : 18;
-      exercises = practiceExercises({
+      exercises = ex.practiceExercises({
         ...practiceOpts, mode: minutes <= 5 ? "quick" : "challenge", count,
       });
       title = `Latihan ${minutes} Menit`;
     } else if (id.startsWith("intensive-")) {
       const minutes = Number(id.slice(10)) || 30;
       const count = minutes <= 30 ? 24 : 36;
-      exercises = practiceExercises({ ...practiceOpts, mode: "challenge", count });
+      exercises = ex.practiceExercises({ ...practiceOpts, mode: "challenge", count });
       title = `Intensive Training ${minutes} Menit`;
     } else if (id === "weakness") {
       const rec = adaptiveRecommendation(stateRef.current);
@@ -949,14 +1143,14 @@ export function App() {
       const skill = skillFor[rec.practiceId] ?? "vocabulary";
       if (skill === "reading") { setReadingOpen({}); return; }
       if (skill === "listening") { setListeningOpen({}); return; }
-      exercises = skillSet(skill, pool, 10, focusWords);
+      exercises = ex.skillSet(skill, pool, 10, focusWords);
       title = "Weakness Training";
     } else if (id.startsWith("daily-")) {
       const skill = id.slice(6) as SkillId;
       if (skill === "writing") { setWritingOpen({}); return; }
       if (skill === "listening") { setListeningOpen({}); return; }
       if (skill === "reading") { setReadingOpen({}); return; }
-      exercises = skillSet(skill, pool, 8, focusWords);
+      exercises = ex.skillSet(skill, pool, 8, focusWords);
       title = `Daily Training: ${skill}`;
     } else if (id.startsWith("skill-")) {
       // Free practice: skill-<skill>-<CEFR>, materi level pilihan pengguna.
@@ -976,19 +1170,19 @@ export function App() {
         return;
       }
       const levelPool = ALL_LESSONS.filter((l) => l.unit.cefr === cefr);
-      exercises = skillSet(skill, levelPool.length > 0 ? levelPool : pool, 8, focusWords);
+      exercises = ex.skillSet(skill, levelPool.length > 0 ? levelPool : pool, 8, focusWords);
       title = `Free Practice ${cefr}: ${skill}`;
     } else if (id === "vocabulary") {
-      exercises = vocabularySet(pool, 8);
+      exercises = ex.vocabularySet(pool, 8);
       title = "Vocabulary Training";
     } else if (id === "grammar") {
-      exercises = grammarSet(pool, 8);
+      exercises = ex.grammarSet(pool, 8);
       title = "Grammar Training";
     } else if (id === "sentence") {
-      exercises = sentenceSet(pool, 8);
+      exercises = ex.sentenceSet(pool, 8);
       title = "Sentence Construction";
     } else if (id === "translation") {
-      exercises = translationSet(pool, 8);
+      exercises = ex.translationSet(pool, 8);
       title = "Translation Practice";
     } else if (id.startsWith("teacher-test-")) {
       const cp = TEACHER_CHECKPOINTS.find((c) => c.id === id.slice(13));
@@ -1005,7 +1199,7 @@ export function App() {
       return;
     } else if (id.startsWith("exam-cefr-")) {
       const cefr = id.slice(10).toUpperCase();
-      exercises = cefrTestSet(cefr, unlockedLessons);
+      exercises = ex.cefrTestSet(cefr, unlockedLessons);
       title = `Tes Level ${cefr}`;
     } else if (id === "exam-sim") {
       // Simulasi hanya dari materi yang sudah dipelajari, bukan materi
@@ -1015,11 +1209,11 @@ export function App() {
         return;
       }
       exercises = [
-        ...vocabularySet(done, 5),
-        ...grammarSet(done, 5),
-        ...listeningSet(done, 4),
-        ...readingSet(done).slice(0, 3),
-        ...translationSet(done, 3),
+        ...ex.vocabularySet(done, 5),
+        ...ex.grammarSet(done, 5),
+        ...ex.listeningSet(done, 4),
+        ...ex.readingSet(done).slice(0, 3),
+        ...ex.translationSet(done, 3),
       ];
       title = "Simulasi Ujian";
     }
@@ -1032,7 +1226,7 @@ export function App() {
     // berlaku walau sesi ditinggal di tengah.
     if (id === "quick" || id === "challenge" || id === "daily-challenge"
       || id.startsWith("quick-") || id.startsWith("intensive-")) {
-      const keys = practiceHistoryKeys(exercises);
+      const keys = ex.practiceHistoryKeys(exercises);
       update((st) => ({
         ...st,
         recentQuestions: [...st.recentQuestions, ...keys].slice(-160),
@@ -1060,7 +1254,7 @@ export function App() {
    * berikutnya, belum lulus dapat ulasan terarah dan boleh coba
    * lagi tanpa hukuman. Yang salah masuk SRS.
    */
-  function startTeacherTest(cp: TeacherCheckpoint) {
+  async function startTeacherTest(cp: TeacherCheckpoint) {
     if (cp.kind === "evaluasi" && !checkpointReady(stateRef.current, cp)
       && !stageExamPassed(stateRef.current, cp)) {
       pushToast(
@@ -1070,7 +1264,9 @@ export function App() {
       );
       return;
     }
-    const exercises = teacherTestExercises(
+    const ex = await soalSiap();
+    if (!ex) return;
+    const exercises = ex.teacherTestExercises(
       cp, new Set(Object.keys(stateRef.current.completed)));
     if (exercises.length === 0) {
       pushToast("Belum ada materi untuk diuji",
@@ -1114,12 +1310,15 @@ export function App() {
       // (kata yang paling sering dipakai) tidak masuk bundel
       // awal. Bila chunk gagal, sesi tetap jalan dengan kalimat
       // contoh kata, tidak pernah macet di tombol utama.
-      void import("./vocabstories")
-        .then(({ VOCAB_STORIES }) => ({
-          story: VOCAB_STORIES[cp.id], pool: VOCAB_STORIES,
-        }))
-        .catch(() => undefined)
-        .then((hasil) => {
+      void Promise.all([
+        import("./vocabstories")
+          .then(({ VOCAB_STORIES }) => ({
+            story: VOCAB_STORIES[cp.id], pool: VOCAB_STORIES,
+          }))
+          .catch(() => undefined),
+        soalSiap(),
+      ]).then(([hasil, ex]) => {
+          if (!ex) return;
           openSession({
             kind: "practice",
             // Judul sesi menyebut cerita yang benar-benar dikerjakan,
@@ -1127,10 +1326,10 @@ export function App() {
             title: hasil?.story
               ? `${cp.title}: ${hasil.story.titleId}`
               : cp.title,
-            exercises: kataFrekuensiExercises(cp, hasil?.story, hasil?.pool),
+            exercises: ex.kataFrekuensiExercises(cp, hasil?.story, hasil?.pool),
             practiceId: `teacher:${cp.id}`,
             loseHearts: false,
-            vocabWords: kataFrekuensiWords(cp).map((w) => ({ en: w.en, id: w.id })),
+            vocabWords: ex.kataFrekuensiWords(cp).map((w) => ({ en: w.en, id: w.id })),
           });
         });
       return;
@@ -1149,13 +1348,16 @@ export function App() {
     // r55 simpul Bicara Unit 1: contoh Qori, lalu nama/kabar/asal
     // sendiri (bukan kalimat acak pelajaran selesai).
     if (cp.id === "bicara-kenalan") {
-      setFinish(null);
-      openSession({
+      void soalSiap().then((ex) => {
+        if (!ex) return;
+        setFinish(null);
+        openSession({
         kind: "practice",
         title: cp.title,
-        exercises: unit1SpeakingExercises(),
-        practiceId: `teacher:${cp.id}`,
-        loseHearts: false,
+          exercises: ex.unit1SpeakingExercises(),
+          practiceId: `teacher:${cp.id}`,
+          loseHearts: false,
+        });
       });
       return;
     }
@@ -1165,13 +1367,16 @@ export function App() {
     const doneCore = CORE_PATH.slice(pos.start, Math.max(pos.coreIndex, pos.start))
       .filter((l) => stateRef.current.completed[l.id]);
     const pool = doneCore.length > 0 ? doneCore.slice(-4) : [lesson];
-    setFinish(null);
-    openSession({
+    void soalSiap().then((ex) => {
+      if (!ex) return;
+      setFinish(null);
+      openSession({
       kind: "practice",
       title: cp.title,
-      exercises: speakingSet(pool, 4, srsFocusWords(stateRef.current, 12)),
-      practiceId: `teacher:${cp.id}`,
-      loseHearts: false,
+        exercises: ex.speakingSet(pool, 4, srsFocusWords(stateRef.current, 12)),
+        practiceId: `teacher:${cp.id}`,
+        loseHearts: false,
+      });
     });
   }
 
@@ -1302,8 +1507,9 @@ export function App() {
       if (!rec.correct && (!rec.skipped || examSkip)) {
         // Hearts unlimited: jawaban salah tidak mengurangi nyawa.
         if (rec.exercise.mistakeEn && rec.exercise.mistakeId && mistakePair) {
-          // r80 temuan vision r79: salah diberi jeda 1 jam di semua
-          // sesi, antrean tidak naik sesudah muat ulang.
+          // r80 temuan vision r79: salah diberi jeda 1 jam di
+          // semua sesi, supaya total antrean tidak naik sesudah
+          // muat ulang. Ulangan seketika tetap ada di akhir sesi.
           const dueAt = Date.now() + 3600000;
           const existing = next.mistakes.find((m) =>
             reviewPairKey(m.en, m.id) === mistakePair);
@@ -1722,24 +1928,28 @@ export function App() {
     return true;
   }
 
+  // r88 P0 HP lemah (pengguna macet di splash r87): progres
+  // yang lambat/gagal dimuat tidak lagi mengunci layar.
+  // Beranda shell tampil seketika dari snapshot terakhir;
+  // Lanjut mengantre dan membuka pelajaran langsung begitu
+  // progres tiba; gagal/lambat memberi tombol coba lagi yang
+  // juga langsung belajar sesudahnya. Tidak ada yang menunggu
+  // musik, font, atau service worker.
   if (!ready) {
     return (
-      <div className="eq-min-satu-layar flex flex-col items-center justify-center gap-4 bg-[var(--bg)] px-6 text-center">
-        <Mascot size={110} />
-        <p className="font-display text-xl font-bold">Belajar Bahasa Inggris</p>
-        <p className="font-semibold text-[var(--dim)]">
-          {remote.isError ? "Gagal memuat progres. Periksa koneksimu lalu muat ulang." : "Menyiapkan petualanganmu…"}
-        </p>
-        {remote.isError && (
-          <button
-            type="button"
-            onClick={() => void queryClient.invalidateQueries({ queryKey: ["eq-state"] })}
-            className="btn3d rounded-2xl bg-[var(--accent)] px-5 py-3 font-display font-bold text-white"
-          >
-            Coba lagi
-          </button>
-        )}
-      </div>
+      <BerandaShell
+        snapshot={shellSnapshot}
+        status={remote.isError ? "gagal" : muatLambat ? "lambat" : "memuat"}
+        pendingLanjut={pendingLanjut}
+        pendingTab={tab}
+        onLanjut={() => setPendingLanjut(true)}
+        onRetry={() => {
+          setPendingLanjut(true);
+          setMuatLambat(false);
+          void queryClient.invalidateQueries({ queryKey: ["eq-state"] });
+        }}
+        onTab={(t) => setTab(t)}
+      />
     );
   }
 
@@ -1789,14 +1999,24 @@ export function App() {
   // Sekarang Beranda DAN Belajar satu layar terkunci: kepala +
   // menu bawah selalu terlihat, peta menggeser wadahnya sendiri.
   const berandaSatuLayar = tab === "home" || tab === "learn";
+  // r88 temuan vision (overlay inert): selama layar penuh
+  // (pengantar/sesi/hasil/studio/video/toko) terbuka, latar
+  // Beranda/menu tidak boleh bisa diketuk, difokus keyboard,
+  // atau dibaca pembaca layar di belakangnya.
+  const overlayOpen = Boolean(
+    session || intro || finish || examIntro || stageExamIntro
+    || examResult || placementResult || verbOpen || bankOpen
+    || videoOpen || readingOpen || writingOpen || listeningOpen
+    || translatorOpen || shopOpen,
+  );
   return (
-    <div className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
+    <div data-soal-siap={exSiap ? "true" : undefined} className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
 
       {/* Header status: pill berwarna ringkas + tombol Musik yang jelas.
           Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
-      <header className="sticky top-0 z-30 shrink-0 border-b-2 border-[var(--border)] bg-[var(--bg)]">
+      <header inert={overlayOpen} className="sticky top-0 z-30 shrink-0 border-b-2 border-[var(--border)] bg-[var(--bg)]">
         <div className="pt-safe">
           <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5 md:max-w-[680px] lg:max-w-[840px]">
             <div
@@ -1843,11 +2063,11 @@ export function App() {
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main key={tab} className={`mx-auto w-full max-w-xl px-4 md:max-w-[680px] lg:max-w-[840px] ${tab === "home" ? "eq-home-wrap min-h-0 flex-1" : tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "eq-main-bottom"}`}>
+      <main inert={overlayOpen} key={tab} className={`mx-auto w-full max-w-xl px-4 md:max-w-[680px] lg:max-w-[840px] ${tab === "home" ? "eq-home-wrap min-h-0 flex-1 overflow-y-auto overscroll-contain" : tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "eq-main-bottom"}`}>
         {tab === "home" && (
           <HomeScreen
             state={state}
-            step={nextTeacherStep(state)}
+            step={langkahBerikut}
             allDone={allDone}
             onStartNext={startTeacherStep}
             onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
@@ -1857,6 +2077,7 @@ export function App() {
           <ScreenBoundary label="Belajar" onContinue={startTeacherStep}>
           <LearnScreen
             state={state}
+            step={langkahBerikut}
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
             onOpenVideo={() => setVideoOpen(true)}
@@ -1990,7 +2211,7 @@ export function App() {
       </main>
 
       {/* Navigasi bawah */}
-      <nav className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)] shadow-[0_-4px_18px_rgba(70,163,2,0.10)]`} aria-label="Menu utama">
+      <nav inert={overlayOpen} className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)] shadow-[0_-4px_18px_rgba(70,163,2,0.10)]`} aria-label="Menu utama">
         {/* r23: di Muse menu diangkat dari bilah bawah Muse (dalam
             aliran Beranda root Muse sudah mengangkatnya, tinggal napas
             ekstra; menu melayang tab lain diangkat penuh). Di website
@@ -2026,6 +2247,7 @@ export function App() {
       {intro && !session && (
         <Suspense fallback={<ScreenLoading />}>
         <LessonIntro
+          ex={exercisesLoaded as ExercisesModule}
           lesson={intro}
           done={Boolean(state.completed[intro.id])}
           boost={state.boost}
@@ -2121,8 +2343,14 @@ export function App() {
           onAnswer={handleAnswer}
           onFinish={handleFinish}
           onQuit={() => {
-            // r80: Keluar disengaja menutup sesi sungguhan (snapshot
-            // dihapus+disimpan seketika); reload tanpa Keluar tetap resume.
+            // r80 temuan vision r79: Keluar dulu hanya menutup
+            // layar, snapshot sesi tetap tersimpan dan muat ulang
+            // membuka lagi sesi lama itu selamanya. Keluar yang
+            // disengaja sekarang menutup sesi sungguhan: snapshot
+            // dihapus, snapshot terlambat diblokir, dan hapusnya
+            // disimpan seketika. Jawaban yang sudah tercatat
+            // (SRS/bank kesalahan) tetap tersimpan. Muat ulang di
+            // tengah sesi TANPA Keluar tetap resume persis (r79).
             if (session.key) finishedSessionKeys.current.add(session.key);
             sessionRef.current = null;
             setSession(null);
@@ -2145,7 +2373,7 @@ export function App() {
       {finish && !session && (
         <FinishScreen
           info={finish}
-          nextStepTitle={nextTeacherStep(state).title}
+          nextStepTitle={langkahBerikut.title}
           onClose={() => { setFinish(null); setTab("home"); }}
           onNext={() => {
             setFinish(null);
@@ -2336,13 +2564,16 @@ export function App() {
               // pilih nama/kabar/tempat tinggalnya. Simpul tercatat
               // selesai sesudah sesi dengar itu, bukan antrean ulangan.
               if (id === "video-bbc-kenalan") {
-                setFinish(null);
-                openSession({
-                  kind: "practice",
-                  title: "Dengar penutur asli berkenalan",
-                  exercises: unit1ListeningExercises(),
-                  practiceId: `teacher:${id}`,
-                  loseHearts: false,
+                void soalSiap().then((ex) => {
+                  if (!ex) return;
+                  setFinish(null);
+                  openSession({
+                    kind: "practice",
+                    title: "Dengar penutur asli berkenalan",
+                    exercises: ex.unit1ListeningExercises(),
+                    practiceId: `teacher:${id}`,
+                    loseHearts: false,
+                  });
                 });
                 return;
               }
@@ -2983,6 +3214,8 @@ function HomeScreen({
   // pendek 360x568 sampai laptop.
   const [aturTarget, setAturTarget] = useState(false);
   const goalReached = state.today.xp >= state.dailyGoal;
+  // Angka menit hanya milik hari ini (WIB); sisa kemarin tidak tampil
+  // sebagai menit hari ini sebelum reset berkala berjalan.
   const menitHariIni = state.today.date === todayKey()
     ? Math.floor(state.today.seconds / 60) : 0;
   const menitTercapai = dailyTargetReached(state);
@@ -3005,7 +3238,7 @@ function HomeScreen({
     : "Pelajaran berikutnya";
 
   return (
-    <div className="eq-home flex h-full flex-col justify-center gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
+    <div className="eq-home flex min-h-full flex-col [&>*:first-child]:mt-auto [&>*:last-child]:mb-auto gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
         className="eq-home-hero eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
         style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}
@@ -3354,10 +3587,11 @@ const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string 
 ];
 
 function CourseScreen({
-  state, onOpenLesson, onLocked, onTeacherStep, onCheckpoint, onReview,
+  state, step, onOpenLesson, onLocked, onTeacherStep, onCheckpoint, onReview,
   onOpenTranslator, onOpenLibrary,
 }: {
   state: GameState;
+  step: TeacherStep;
   onOpenLesson: (l: FlatLesson) => void;
   onLocked: (message?: string) => void;
   onTeacherStep: () => void;
@@ -3368,7 +3602,6 @@ function CourseScreen({
   onOpenLibrary: () => void;
 }) {
   const pos = coursePosition(state);
-  const step = nextTeacherStep(state);
   const sequence = useMemo(() => courseSequence(), []);
   const currentId = currentCourseNodeId(state, step);
   const currentAt = sequence.findIndex((n) => n.id === currentId);
@@ -3378,12 +3611,14 @@ function CourseScreen({
   // ga bisa di buka"): 455 simpul dulu dirender utuh sekaligus
   // (tombol+ikon+label, ribuan DOM, ±47 ribu px) sehingga tab
   // Belajar membeku di HP kelas bawah. Sekarang hanya jendela
-  // ±24 simpul di sekitar posisi gulir yang dirender utuh;
-  // simpul jauh hanya pembungkus kosong setinggi persis sama,
+  // simpul di sekitar posisi gulir yang dirender utuh; simpul
+  // jauh diruntuhkan jadi SATU spacer per rentang setinggi
+  // persis sama (r88: jendela diperkecil ±24 -> ±10 dan 455
+  // placeholder jadi belasan spacer, DOM peta turun drastis),
   // jadi urutan bawah-ke-atas, tinggi total, gerbang tahap,
   // Puncak, Titik mulai, dan posisi "Kamu di sini" tidak
   // berubah. Menggeser memindahkan jendelanya (throttle rAF).
-  const JENDELA_PETA = 24;
+  const JENDELA_PETA = 10;
   const [pusatPeta, setPusatPeta] = useState(currentAt >= 0 ? currentAt : 0);
   const pusatPetaRef = useRef(pusatPeta);
   const geserRafRef = useRef(0);
@@ -3397,7 +3632,7 @@ function CourseScreen({
         (wadah.scrollTop + wadah.clientHeight / 2) / Math.max(1, wadah.scrollHeight)));
       // Visual terbalik: atas = akhir urutan, bawah = awal.
       const at = Math.round((1 - frac) * (sequence.length - 1));
-      if (Math.abs(at - pusatPetaRef.current) > 12) {
+      if (Math.abs(at - pusatPetaRef.current) > 5) {
         pusatPetaRef.current = at;
         setPusatPeta(at);
       }
@@ -3406,7 +3641,7 @@ function CourseScreen({
   const progress = coreProgress(state);
   const pendingExam = pendingStageExam(state);
   const scrollToCurrent = (smooth: boolean) => {
-    if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 12) {
+    if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 5) {
       pusatPetaRef.current = currentAt;
       setPusatPeta(currentAt);
     }
@@ -3639,6 +3874,31 @@ function CourseScreen({
             : stageDone > 0
               ? "Masih ada yang terbuka di tahap ini, boleh dikerjakan kapan saja"
               : "Di atas sana — terbuka sesudah tahap di bawahnya";
+        // r88: rentang simpul jauh dari jendela diruntuhkan jadi
+        // satu spacer (tinggi persis: simpul 104px, ujian tahap
+        // 132px + margin 12px), bukan satu div per simpul.
+        type BarisPeta =
+          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number }
+          | { jenis: "simpul"; node: (typeof nodes)[number]["node"]; at: number };
+        const barisPeta: BarisPeta[] = [];
+        for (const { node, at } of [...nodes].reverse()) {
+          const jauh = at !== currentAt && Math.abs(at - pusatPeta) > JENDELA_PETA;
+          if (!jauh) {
+            barisPeta.push({ jenis: "simpul", node, at });
+            continue;
+          }
+          const tinggi = node.kind === "checkpoint"
+            && node.checkpoint.kind === "evaluasi" ? 144 : 104;
+          const terakhir = barisPeta[barisPeta.length - 1];
+          if (terakhir?.jenis === "spacer") {
+            terakhir.jumlah += 1;
+            terakhir.tinggi += tinggi;
+          } else {
+            barisPeta.push({
+              jenis: "spacer", kunci: `spacer-${node.id}`, jumlah: 1, tinggi,
+            });
+          }
+        }
         return (
           <section key={stage} aria-label={stage} className="mt-3">
             {/* Jalur berkelok r50 (referensi pengguna): node bulat
@@ -3648,24 +3908,22 @@ function CourseScreen({
                 berikutnya makin ke atas. Qori + Kamu berdiri di
                 samping node saat ini. */}
             <div className="relative">
-              {[...nodes].reverse().map(({ node, at }) => {
-                const isCurrent = at === currentAt;
-                const ujianTahap = node.kind === "checkpoint"
-                  && node.checkpoint.kind === "evaluasi";
-                // r86 jendela peta: simpul jauh dari posisi gulir
-                // hanya pembungkus kosong setinggi sama (DOM isi
-                // tidak dibuat, kunci/judul/ikon tidak dihitung).
-                if (!isCurrent && Math.abs(at - pusatPeta) > JENDELA_PETA) {
+              {barisPeta.map((baris) => {
+                if (baris.jenis === "spacer") {
                   return (
                     <div
-                      key={node.id}
-                      data-course-node={node.id}
+                      key={baris.kunci}
                       data-map-placeholder="true"
+                      data-map-placeholder-count={baris.jumlah}
                       aria-hidden="true"
-                      className={`relative flex items-start justify-center ${ujianTahap ? "mt-3 h-[132px]" : "h-[104px]"}`}
+                      style={{ height: baris.tinggi }}
                     />
                   );
                 }
+                const { node, at } = baris;
+                const isCurrent = at === currentAt;
+                const ujianTahap = node.kind === "checkpoint"
+                  && node.checkpoint.kind === "evaluasi";
                 const done = node.kind === "lesson"
                   ? Boolean(state.completed[node.id])
                   : node.checkpoint.kind === "evaluasi"
@@ -3961,10 +4219,11 @@ const LIBRARY_LEVELS: { cefr: string; label: string }[] = [
 ];
 
 function LearnScreen({
-  state, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
+  state, step, onOpenVerb, onOpenBank, onOpenVideo, onOpenLesson, onExam, onLocked, onTeacherStep,
   onCheckpoint, onReview, onOpenTranslator,
 }: {
   state: GameState;
+  step: TeacherStep;
   onOpenVerb: () => void;
   onOpenBank: () => void;
   onOpenVideo: () => void;
@@ -3982,7 +4241,7 @@ function LearnScreen({
   // Langkah satu pintu yang sama dengan tombol Lanjut di Beranda: bila
   // yang menunggu review/ulangan/video/bicara, peta mengatakannya,
   // bukan pura-pura pelajaran ini langkah sekarang.
-  const teacherStep = nextTeacherStep(state);
+  const teacherStep = step;
   const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
   const [levelFilter, setLevelFilter] = useState<string>("Semua");
   const [query, setQuery] = useState("");
@@ -3990,6 +4249,22 @@ function LearnScreen({
     () => new Set([current.unit.id]),
   );
   const currentUnitRef = useRef<HTMLDivElement>(null);
+  // r88 P0 HP lemah: Perpustakaan 119 unit dulu dirender utuh
+  // sekaligus. Sekarang jendela ±12 unit di sekitar posisi
+  // gulir yang dirender utuh; unit tertutup yang jauh
+  // diruntuhkan jadi spacer setinggi persis sama (kartu 68px
+  // + jarak 8px). Unit terbuka dan unit posisi pengguna
+  // selalu utuh. Cari/saring tetap melintasi semua 119 unit.
+  const JENDELA_UNIT = 12;
+  const [pusatUnit, setPusatUnit] = useState(0);
+  const pusatUnitRef = useRef(0);
+  const unitRafRef = useRef(0);
+  const libraryScrollRef = useRef<HTMLDivElement>(null);
+  const posisiSayaRef = useRef(false);
+  const geserPusatUnit = (at: number) => {
+    pusatUnitRef.current = at;
+    setPusatUnit(at);
+  };
 
   const lessonsByUnit = useMemo(() => {
     const map = new Map<string, FlatLesson[]>();
@@ -4029,9 +4304,32 @@ function LearnScreen({
       && (!q
         || unit.title.toLowerCase().includes(q)
         || unit.desc.toLowerCase().includes(q)
-        || `unit ${nomor}`.includes(q)));
+        || `unit ${nomor}`.includes(q)))
+    .map((entry, at) => ({ ...entry, at }));
+  const onLibraryScroll = () => {
+    if (unitRafRef.current) return;
+    unitRafRef.current = requestAnimationFrame(() => {
+      unitRafRef.current = 0;
+      const wadah = libraryScrollRef.current;
+      if (!wadah || visibleUnits.length === 0) return;
+      const frac = Math.min(1, Math.max(0,
+        (wadah.scrollTop + wadah.clientHeight / 2) / Math.max(1, wadah.scrollHeight)));
+      const at = Math.round(frac * (visibleUnits.length - 1));
+      if (Math.abs(at - pusatUnitRef.current) > 6) geserPusatUnit(at);
+    });
+  };
 
-  const toggleUnit = (unitId: string) => {
+  useEffect(() => {
+    // Posisi saya mengosongkan cari/saring DAN memusatkan
+    // jendela ke unit pengguna; reset ini tidak boleh menimpanya.
+    if (posisiSayaRef.current) { posisiSayaRef.current = false; return; }
+    geserPusatUnit(0);
+    if (libraryScrollRef.current) libraryScrollRef.current.scrollTop = 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, levelFilter]);
+
+  const toggleUnit = (unitId: string, at?: number) => {
+    if (at !== undefined) geserPusatUnit(at);
     setOpenUnits((prev) => {
       const next = new Set(prev);
       if (next.has(unitId)) next.delete(unitId);
@@ -4044,6 +4342,7 @@ function LearnScreen({
     return (
       <CourseScreen
         state={state}
+        step={step}
         onOpenLesson={onOpenLesson}
         onLocked={onLocked}
         onTeacherStep={onTeacherStep}
@@ -4056,7 +4355,14 @@ function LearnScreen({
   }
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto overscroll-contain py-4 pb-28" data-library-scroll="true">
+    <div
+      ref={libraryScrollRef}
+      onScroll={onLibraryScroll}
+      className="h-full min-h-0 overflow-y-auto overscroll-contain py-4 pb-28"
+      data-library-scroll="true"
+      data-library-window-size={JENDELA_UNIT * 2 + 1}
+      data-library-total={visibleUnits.length}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[24px] font-bold leading-tight">Perpustakaan</h2>
@@ -4070,8 +4376,10 @@ function LearnScreen({
         <button
           type="button"
           onClick={() => {
+            posisiSayaRef.current = true;
             setLevelFilter("Semua");
             setQuery("");
+            geserPusatUnit(Math.max(0, UNITS.findIndex((u) => u.id === current.unit.id)));
             setOpenUnits((prev) => new Set(prev).add(current.unit.id));
             setTimeout(() => {
               currentUnitRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -4193,6 +4501,31 @@ function LearnScreen({
         if (levelUnits.length === 0) return null;
         const total = gateTotals.get(cefr) ?? 0;
         const doneCount = gateDone.get(cefr) ?? 0;
+        // r88 jendela unit: unit tertutup jauh dari posisi gulir
+        // diruntuhkan jadi spacer (kartu 68px + jarak 8px).
+        type BarisUnit =
+          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number }
+          | { jenis: "unit"; unit: (typeof levelUnits)[number]["unit"]; nomor: number; at: number };
+        const barisUnit: BarisUnit[] = [];
+        for (const entry of levelUnits) {
+          const jauh = !openUnits.has(entry.unit.id)
+            && entry.unit.id !== current.unit.id
+            && Math.abs(entry.at - pusatUnit) > JENDELA_UNIT;
+          if (!jauh) {
+            barisUnit.push({ jenis: "unit", ...entry });
+            continue;
+          }
+          const terakhir = barisUnit[barisUnit.length - 1];
+          if (terakhir?.jenis === "spacer") {
+            terakhir.jumlah += 1;
+            terakhir.tinggi += 68 + 8;
+          } else {
+            barisUnit.push({
+              jenis: "spacer", kunci: `unit-spacer-${entry.unit.id}`,
+              jumlah: 1, tinggi: 68,
+            });
+          }
+        }
         return (
           <section key={cefr} aria-label={`Tingkatan ${cefr} ${label}`} className="mt-5">
             <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] px-3.5 py-2.5">
@@ -4203,8 +4536,20 @@ function LearnScreen({
                 Perpustakaan opsional {doneCount}/{total}
               </span>
             </div>
-            <div className="mt-2 grid gap-2">
-              {levelUnits.map(({ unit, nomor }) => {
+            <div className="mt-2 flex flex-col gap-2">
+              {barisUnit.map((baris) => {
+                if (baris.jenis === "spacer") {
+                  return (
+                    <div
+                      key={baris.kunci}
+                      data-library-placeholder="true"
+                      data-library-placeholder-count={baris.jumlah}
+                      aria-hidden="true"
+                      style={{ height: baris.tinggi }}
+                    />
+                  );
+                }
+                const { unit, nomor, at } = baris;
                 const unitLessons = lessonsByUnit.get(unit.id) ?? [];
                 const unitDone = unitLessons.filter((l) => state.completed[l.id]).length;
                 const unitComplete = unitLessons.length > 0 && unitDone === unitLessons.length;
@@ -4222,10 +4567,10 @@ function LearnScreen({
                   >
                     <button
                       type="button"
-                      onClick={() => toggleUnit(unit.id)}
+                      onClick={() => toggleUnit(unit.id, at)}
                       aria-expanded={open}
                       aria-label={`Unit ${nomor}: ${unit.title}, tingkatan ${unit.cefr}, ${unitDone} dari ${unitLessons.length} pelajaran selesai${isCurrentUnit ? ", posisi kamu di unit ini" : ""}${anyOpen ? "" : ", masih terkunci"}. Ketuk untuk ${open ? "menutup" : "membuka"} pelajarannya.`}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+                      className="flex h-[63px] w-full items-center gap-3 px-3 text-left"
                     >
                       <span
                         aria-hidden="true"
@@ -5514,11 +5859,11 @@ function ProfileScreen({
           <div className="flex flex-wrap justify-between gap-1 font-display text-sm font-bold">
             <span>Materi kata di jalur kursus</span>
             <span className="text-[var(--dim)]">
-              {fmtId(taughtWordTotal())} kata diajarkan di jalur
+              {taughtWordTotal() === null ? "…" : fmtId(taughtWordTotal() as number)} kata diajarkan di jalur
             </span>
           </div>
           <div className="mt-2">
-            <ProgressBar pct={Math.min(100, (taughtWordTotal() / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
+            <ProgressBar pct={Math.min(100, ((taughtWordTotal() ?? 0) / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
           </div>
           <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
             Kata diajarkan lewat cerita, dengar-tirukan, tulis dan ucapkan
@@ -6068,9 +6413,11 @@ function ProfileScreen({
 // baru (maksimal 6, dengan bunyinya), penjelasan ringkas, satu tombol.
 
 function LessonIntro({
-  lesson, done, boost, initialPhase, onPhase, onClose, onStart,
+  lesson, done, boost, initialPhase, onPhase, onClose, onStart, ex,
 }: {
   lesson: FlatLesson;
+  /** Modul soal yang sudah dimuat (chunk lazy r88). */
+  ex: ExercisesModule;
   done: boolean;
   boost: boolean;
   initialPhase: number;
@@ -6135,7 +6482,7 @@ function LessonIntro({
   });
   const kataDiKonteks = new Set(
     vocab
-      .filter((w) => konteksKalimat.some((c) => textContainsWord(c.en, w.en)))
+      .filter((w) => konteksKalimat.some((c) => ex.textContainsWord(c.en, w.en)))
       .map((w) => w.en.toLowerCase()),
   );
   const kataPendukung = vocab.filter(
@@ -6144,7 +6491,7 @@ function LessonIntro({
   // satu kartu (r53: friend + goodbye dalam "Goodbye, my friend."),
   // bukan dua kartu kalimat yang sama persis.
   const pendukungGroups = [...kataPendukung.reduce((map, w) => {
-    const ctx = vocabContextFor(lesson, w);
+    const ctx = ex.vocabContextFor(lesson, w);
     const example = ctx?.example ?? w.en;
     const group = map.get(example) ?? {
       example, exampleId: ctx?.exampleId ?? "", words: [] as typeof kataPendukung,
@@ -6292,7 +6639,7 @@ function LessonIntro({
               <div className="mt-3 grid gap-3">
                 {konteksKalimat.map((c, i) => {
                   const chips = vocab.filter(
-                    (w) => textContainsWord(c.en, w.en));
+                    (w) => ex.textContainsWord(c.en, w.en));
                   return (
                     <SpeechRow
                       key={`${c.en}-${i}`}

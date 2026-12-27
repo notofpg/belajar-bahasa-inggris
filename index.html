@@ -31,7 +31,10 @@
     <script src="theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;600;700;900&display=swap" rel="stylesheet" />
+    <!-- r88 P0 HP lemah: font tidak memblokir layar pertama; dimuat
+         async, shell tampil dengan font sistem dulu. -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;600;700;900&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;600;700;900&display=swap" rel="stylesheet" /></noscript>
   </head>
   <body>
     <div id="root"></div>

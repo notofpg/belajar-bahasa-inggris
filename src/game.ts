@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, checkpointL
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.27-r87";
+export const APP_VERSION = "2026.12.27-r88";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -947,21 +947,54 @@ export type ReviewReconstruction = "dialogue" | "reading" | "grammar" | "verb-fo
 const reviewNorm = (x: string) => x.trim().toLowerCase()
   .replace(/[.!?]+$/g, "").replace(/\s+/g, " ");
 
-let knownReviewPairs: Set<string> | null = null;
-function knownPair(en: string, id: string): boolean {
-  if (!knownReviewPairs) {
-    knownReviewPairs = new Set<string>();
-    for (const lesson of ALL_LESSONS) {
-      for (const pair of [...lesson.vocab, ...lesson.sentences, ...lesson.examples]) {
-        knownReviewPairs.add(reviewPairKey(pair.en, pair.id));
-      }
+// r88 P0 HP lemah (Beranda/Belajar parah di Realme C35, antrean
+// review 38): dulu reviewReconstructionKind memindai 357
+// pelajaran + normalisasi regex untuk SETIAP butir antrean, dan
+// courseDueSrs/nextTeacherStep dipanggil berulang tiap render
+// Beranda/Belajar/timer. Di HP lemah itu ratusan ms per render.
+// Sekarang indeks dibangun SEKALI (satu lintasan kurikulum),
+// sesudahnya semua lookup Set/Map, dan verdict reviewItemUsable
+// di-cache per butir (fungsi murni, hasil tidak berubah).
+type ReviewIndexes = {
+  known: Set<string>;
+  dialogue: Set<string>;
+  reading: Set<string>;
+  grammar: Set<string>;
+  verbByV1: Map<string, (typeof VERBS)[number]>;
+};
+let reviewIndexes: ReviewIndexes | null = null;
+function indexesReview(): ReviewIndexes {
+  if (reviewIndexes) return reviewIndexes;
+  const known = new Set<string>();
+  const dialogue = new Set<string>();
+  const reading = new Set<string>();
+  const grammar = new Set<string>();
+  for (const lesson of ALL_LESSONS) {
+    for (const pair of [...lesson.vocab, ...lesson.sentences, ...lesson.examples]) {
+      known.add(reviewPairKey(pair.en, pair.id));
     }
-    for (const verb of VERBS) {
-      knownReviewPairs.add(reviewPairKey(verb.v1, verb.id));
-      knownReviewPairs.add(reviewPairKey(verb.example, verb.exampleId));
+    if (lesson.dialogue && lesson.dialogue.options.includes(lesson.dialogue.answer)) {
+      dialogue.add(`${reviewNorm(lesson.dialogue.line)}\n${reviewNorm(lesson.dialogue.answer)}`);
+    }
+    if (lesson.reading && lesson.reading.options.includes(lesson.reading.answer)) {
+      reading.add(`${reviewNorm(lesson.reading.text)}\n${reviewNorm(lesson.reading.answer)}`);
+      reading.add(`${reviewNorm(`${lesson.reading.text} — ${lesson.reading.q}`)}\n${reviewNorm(lesson.reading.answer)}`);
+    }
+    if (lesson.grammar.options.includes(lesson.grammar.answer)) {
+      grammar.add(`${reviewNorm(lesson.grammar.q.replace("___", lesson.grammar.answer))}\n${reviewNorm(lesson.grammar.why)}`);
     }
   }
-  return knownReviewPairs.has(reviewPairKey(en, id));
+  const verbByV1 = new Map<string, (typeof VERBS)[number]>();
+  for (const verb of VERBS) {
+    known.add(reviewPairKey(verb.v1, verb.id));
+    known.add(reviewPairKey(verb.example, verb.exampleId));
+    if (!verbByV1.has(reviewNorm(verb.v1))) verbByV1.set(reviewNorm(verb.v1), verb);
+  }
+  reviewIndexes = { known, dialogue, reading, grammar, verbByV1 };
+  return reviewIndexes;
+}
+function knownPair(en: string, id: string): boolean {
+  return indexesReview().known.has(reviewPairKey(en, id));
 }
 
 /** Sumber lengkap yang bisa dibangun ulang persis di layar review. */
@@ -970,26 +1003,12 @@ export function reviewReconstructionKind(
 ): ReviewReconstruction | null {
   const en = m.en.trim();
   const id = m.id.trim();
-  if (m.type === "conversation" && ALL_LESSONS.some((l) =>
-    l.dialogue && reviewNorm(l.dialogue.line) === reviewNorm(en)
-    && reviewNorm(l.dialogue.answer) === reviewNorm(id)
-    && l.dialogue.options.includes(l.dialogue.answer))) {
-    return "dialogue";
-  }
-  if (m.type === "reading" && ALL_LESSONS.some((l) =>
-    l.reading && reviewNorm(l.reading.answer) === reviewNorm(id)
-    && (reviewNorm(l.reading.text) === reviewNorm(en)
-      || reviewNorm(`${l.reading.text} — ${l.reading.q}`) === reviewNorm(en))
-    && l.reading.options.includes(l.reading.answer))) {
-    return "reading";
-  }
-  if (m.type === "grammar" && ALL_LESSONS.some((l) =>
-    reviewNorm(l.grammar.q.replace("___", l.grammar.answer)) === reviewNorm(en)
-    && reviewNorm(l.grammar.why) === reviewNorm(id)
-    && l.grammar.options.includes(l.grammar.answer))) {
-    return "grammar";
-  }
-  const verb = VERBS.find((v) => reviewNorm(v.v1) === reviewNorm(en));
+  const idx = indexesReview();
+  const kunci = `${reviewNorm(en)}\n${reviewNorm(id)}`;
+  if (m.type === "conversation" && idx.dialogue.has(kunci)) return "dialogue";
+  if (m.type === "reading" && idx.reading.has(kunci)) return "reading";
+  if (m.type === "grammar" && idx.grammar.has(kunci)) return "grammar";
+  const verb = idx.verbByV1.get(reviewNorm(en));
   if (verb && id.includes("→")
     && id.includes(verb.v1) && id.includes(verb.v2) && id.includes(verb.v3)) {
     return "verb-forms";
@@ -997,7 +1016,19 @@ export function reviewReconstructionKind(
   return null;
 }
 
+const usableCache = new Map<string, boolean>();
+
 export function reviewItemUsable(m: SrsItem): boolean {
+  const cacheKey = `${m.type}\n${m.en}\n${m.id}`;
+  const cached = usableCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const verdict = reviewItemUsableHitung(m);
+  if (usableCache.size >= 4000) usableCache.clear();
+  usableCache.set(cacheKey, verdict);
+  return verdict;
+}
+
+function reviewItemUsableHitung(m: SrsItem): boolean {
   const en = m.en.trim();
   const id = m.id.trim();
   if (!en || !id) return false;

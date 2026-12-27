@@ -307,3 +307,12 @@ export function pronounceGuide(en: string): string {
     .filter(Boolean);
   return parts.join(" ");
 }
+
+// r88: kecepatan bicara per level hidup di sini (modul kecil)
+// supaya pengantar pelajaran tidak menarik exercises.ts.
+export function cefrRate(cefr: string): number {
+  if (cefr === "A1") return 0.8;
+  if (cefr === "A2") return 0.88;
+  if (cefr === "B1") return 0.95;
+  return 1;
+}

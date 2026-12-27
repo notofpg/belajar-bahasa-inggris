@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { Mascot, SpeechRow } from "./Mascot";
 import { pronounceGuide } from "./pronounce";
-import { bestDeviceVoice, chunkForSpeech, notifySpeechEnded, notifySpeechStarted, setMusicEnabled, speak, stopSpeaking } from "./speech";
+import { bestDeviceVoice, chunkForSpeech, duckMusic, notifySpeechEnded, notifySpeechStarted, speak, stopSpeaking } from "./speech";
 import { VIDEO_DETAIL_LOADERS } from "./video-thumbs";
 import type { RangkumanQori, VideoDetail, VideoLevel } from "./video-types";
 
@@ -348,7 +348,7 @@ function KartuVideo({
 }
 
 export function VideoTutorial({
-  onClose, onPraktik, musicOn, musicVolume, onPlayingChange, focusVideoId, onTeacherDone, initialLevel,
+  onClose, onPraktik, onPlayingChange, focusVideoId, onTeacherDone, initialLevel,
 }: {
   onClose: () => void;
   onPraktik: (id: string) => void;
@@ -376,13 +376,18 @@ export function VideoTutorial({
   const [detailGagal, setDetailGagal] = useState<Record<string, boolean>>({});
   const [rangkumanMemuat, setRangkumanMemuat] = useState<string | null>(null);
   const [pernahDiputar, setPernahDiputar] = useState<Record<string, boolean>>({});
+  // r88 P0 HP lemah: katalog video tidak dirender utuh
+  // sekaligus (kartu + thumbnail + pengamat tiap kartu).
+  // Awalnya 8 kartu; sisanya tampil per ketukan tombol di
+  // bawah daftar. Cari/saring level/topik tetap melintasi
+  // semua video dan mengulang batasnya.
+  const [batasKartu, setBatasKartu] = useState(8);
+  useEffect(() => { setBatasKartu(8); }, [level, pilih, cari]);
   useEffect(() => {
     if (focusVideoId) void muatDetail(focusVideoId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusVideoId]);
   const detailJanjiRef = useRef<Record<string, Promise<VideoDetail | null>>>({});
-  const musikRef = useRef({ musicOn, musicVolume });
-  musikRef.current = { musicOn, musicVolume };
 
   // Detail satu video (thumbnail + rangkuman) dimuat sekali, hanya
   // saat kartunya mendekati layar atau Rangkumannya diketuk.
@@ -421,21 +426,24 @@ export function VideoTutorial({
     });
   };
 
-  // Video jalan = musik latar mati (pengaturanmu tidak diubah);
-  // pemutar ditutup / layar ditinggalkan = musik kembali seperti semula.
+  // r88: video jalan = musik latar di-duck (pelan sekali),
+  // bukan dimatikan lalu dinyalakan lagi — menyalakan lagi
+  // memicu decode ulang file lagu di HP lemah. Pengaturan
+  // musik pengguna tidak diubah; pemutar ditutup / layar
+  // ditinggalkan = volume kembali seperti semula.
   useEffect(() => {
     if (diputar) {
       stopSpeaking();
-      setMusicEnabled(false, musikRef.current.musicVolume);
-    } else if (musikRef.current.musicOn) {
-      setMusicEnabled(true, musikRef.current.musicVolume);
+      duckMusic(true);
+    } else {
+      duckMusic(false);
     }
     onPlayingChange?.(Boolean(diputar || rangkuman));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diputar, rangkuman]);
   useEffect(() => () => {
     onPlayingChange?.(false);
-    if (musikRef.current.musicOn) setMusicEnabled(true, musikRef.current.musicVolume);
+    duckMusic(false);
   }, []);
 
   const fokus = focusVideoId ? VIDEO_TUTORIAL.filter((v) => v.id === focusVideoId) : null;
@@ -467,7 +475,9 @@ export function VideoTutorial({
 
   return (
     <div className="eq-fixed-screen fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
-      <div className="pt-safe">
+      {/* r88 overlay inert: rangkuman terbuka = daftar di
+          belakangnya tidak bisa diketuk/difokus. */}
+      <div className="pt-safe" inert={Boolean(rangkuman)}>
         <div className="mx-auto w-full max-w-xl px-4 pb-32 pt-3">
           <button
             type="button"
@@ -550,11 +560,17 @@ export function VideoTutorial({
             </>
           )}
 
-          {kelompok.map(({ topik, daftar }) => (
+          {(() => {
+            let sisa = fokus ? Number.POSITIVE_INFINITY : batasKartu;
+            return kelompok.map(({ topik, daftar }) => {
+              const tampil = daftar.slice(0, Math.max(0, sisa));
+              sisa -= tampil.length;
+              if (tampil.length === 0) return null;
+              return (
             <section key={topik} className="mt-6" aria-label={`Video ${topik}`}>
               <h3 className="font-display text-xl font-bold">{topik}</h3>
               <div className="mt-2.5 flex flex-col gap-3.5">
-                {daftar.map((v, i) => (
+                {tampil.map((v, i) => (
                   <KartuVideo
                     key={v.id}
                     v={v}
@@ -584,7 +600,19 @@ export function VideoTutorial({
                 ))}
               </div>
             </section>
-          ))}
+              );
+            });
+          })()}
+          {!fokus && selevel.length > batasKartu && (
+            <button
+              type="button"
+              onClick={() => setBatasKartu((b) => b + 12)}
+              aria-label={`Tampilkan video berikutnya, ${selevel.length - batasKartu} video lagi`}
+              className="btn3d mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--accent)] px-4 font-display text-[16px] font-bold text-white"
+            >
+              Tampilkan video berikutnya · {selevel.length - batasKartu} lagi
+            </button>
+          )}
           {fokus && onTeacherDone && focusVideoId && (
             <div className="mt-5 grid gap-2">
               <button
