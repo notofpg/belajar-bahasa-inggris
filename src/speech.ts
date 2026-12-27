@@ -42,7 +42,10 @@ export function pcmBase64ToBuffer(
 ): AudioBuffer | null {
   const binary = atob(audio);
   const samples = Math.floor(binary.length / 2);
-  if (samples < sampleRate / 4) return null;
+  // r84 temuan vision r83 (Thank/Sorry kresek/senyap): audio AI
+  // kata pendek bisa <0,25 detik dan dulu dibuang sebagai tidak
+  // valid. Batasnya sekarang 40 ms; fade+bantalan tetap menjaga tepi.
+  if (samples < sampleRate * 0.04) return null;
   const raw = new Float32Array(samples);
   for (let i = 0; i < samples; i += 1) {
     const lo = binary.charCodeAt(i * 2);
@@ -523,6 +526,15 @@ async function cobaSuaraAiCadangan(
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = Math.max(0.62, Math.min(1.05, rate / 0.88));
+    // r84: onended dipasang SEBELUM trackAiAudioSource (dulu
+    // ditimpa sesudahnya, pelacakan sumber aktif rusak), dan
+    // Berhenti/ketukan baru tidak memanggil onEnd — antrean
+    // berikutnya tidak jalan sendiri sesudah audio dihentikan.
+    src.onended = () => {
+      if (token !== speechToken) return;
+      notifySpeechEnded();
+      onEnd?.();
+    };
     trackAiAudioSource(src);
     src.connect(ctx.destination);
     await ctx.resume();
@@ -532,10 +544,6 @@ async function cobaSuaraAiCadangan(
     document.getElementById("eq-catatan-suara")?.remove();
     notifySpeechStarted(text, rate, (buffer.duration / src.playbackRate.value) * 1000);
     onStart?.();
-    src.onended = () => {
-      notifySpeechEnded();
-      onEnd?.();
-    };
     src.start();
     return true;
   } catch {
@@ -696,8 +704,17 @@ export function speak(
         };
         utter.onerror = (event) => {
           if (token !== speechToken) return;
+          // r84 temuan vision r83 (antre senyap, replay terkunci):
+          // canceled/interrupted sesudah bunyi mulai dulu dibiarkan,
+          // rantai potongan macet selamanya dan onEnd tidak pernah
+          // datang. Sekarang potongan itu dianggap selesai dan
+          // antrean lanjut/selesai jujur.
           if ((event.error === "canceled" || event.error === "interrupted")
-            && chunkStarted) return;
+            && chunkStarted) {
+            index += 1;
+            speakChunk();
+            return;
+          }
           retryOrFail();
         };
         // r79: pengawas senyap di TIAP potongan, bukan hanya potongan
@@ -787,8 +804,8 @@ export function speakMixed(text: string, rate = 0.95): boolean {
       };
       utter.onstart = () => notifySpeechStarted(seg.text, rate);
       utter.onend = advance;
-      utter.onerror = (e) => {
-        if (e.error === "canceled" || e.error === "interrupted") return;
+      utter.onerror = () => {
+        // r84: canceled/interrupted tidak menggantung antrean tutor.
         advance();
       };
       // Pengawas senyap: potongan yang tidak pernah bunyi tidak

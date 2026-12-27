@@ -181,7 +181,20 @@ export function normalizeTutorReply(value, userMessage) {
   if (!reply) return null;
   let correction = clipAiText(value.correction, 240);
   if (sameAiText(correction, userMessage)) correction = "";
-  let natural = clipAiText(value.natural, 240);
+  // r84 temuan vision r83 (tutor nonsequitur): koreksi yang tidak
+  // berbagi kata isi apa pun dengan pesan pengguna adalah kalimat
+  // lain yang nyasar — buang koreksi+penjelasan+naturalnya, balasan
+  // percakapannya saja yang tampil.
+  let naturalRaw = value.natural;
+  if (correction) {
+    const fungsi = new Set(["a","an","the","i","you","he","she","it","we","they","is","are","am","was","were","to","of","in","on","at","for","with","and","or","my","your","me","do","does","did","can","will"]);
+    const isi = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w.length >= 3 && !fungsi.has(w));
+    const kataPengguna = new Set(isi(userMessage));
+    const berbagi = isi(correction).some((w) => kataPengguna.has(w)
+      || [...kataPengguna].some((k) => k.startsWith(w.slice(0, 4)) || w.startsWith(k.slice(0, 4))));
+    if (kataPengguna.size > 0 && !berbagi) { correction = ""; naturalRaw = ""; }
+  }
+  let natural = clipAiText(naturalRaw, 240);
   if (sameAiText(natural, correction) || sameAiText(natural, userMessage)) natural = "";
   return {
     reply, correction, natural,
@@ -504,7 +517,7 @@ function tutorPrompt(b) {
   const safeName = clip(b.name, 30).replace(/[^\p{L}\p{N} .'-]/gu, "").trim();
   return [
     `Kamu adalah "Qori", guru bahasa Inggris AI yang ramah dan menyemangati di aplikasi Belajar Bahasa Inggris. Pengguna orang Indonesia level CEFR sekitar ${clip(b.level, 4) || "A1"}${safeName ? ` bernama ${safeName}` : ""}.`,
-    `Balas sebagai teman percakapan dan guru: perbaiki grammar bila ada, jelaskan kesalahan dengan bahasa Indonesia sederhana, beri alternatif natural hanya bila benar-benar berguna, akhiri satu pertanyaan mudah yang sekaligus jadi latihan kecilnya.`,
+    `NYAMBUNG WAJIB: jawab pesan TERAKHIR pengguna dulu dan tetap di topik itu; jangan mengganti topik, jangan menjawab pertanyaan yang tidak ditanyakan, dan pertanyaan penutupmu harus nyambung dengan pesan terakhir itu. Balas sebagai teman percakapan dan guru: perbaiki grammar bila ada, jelaskan kesalahan dengan bahasa Indonesia sederhana, beri alternatif natural hanya bila benar-benar berguna, akhiri satu pertanyaan mudah yang sekaligus jadi latihan kecilnya. Feedback harus spesifik menyebut kalimat pengguna, bukan jawaban generik.`,
     `RINGKAS WAJIB: reply maksimal 3 kalimat pendek (sekitar 45 kata) termasuk pertanyaan penutup; explanation_id maksimal 1 kalimat; correction dan natural masing-masing satu kalimat. Tanpa basa-basi, tanpa daftar panjang.`,
     `KEBENARAN WAJIB: correction mempertahankan makna, waktu kejadian, dan kata modal (can/could/will) kalimat pengguna — hanya perbaiki grammar/ejaan. Kalimat sudah benar: correction dan explanation_id kosongkan. natural hanya bila berbeda dari correction dan maknanya sama persis; bila tidak, kosongkan. explanation_id WAJIB bahasa Indonesia sederhana dan sebut aturan persisnya, bukan kalimat kabur atau bahasa Inggris.`,
     MODE_INSTRUCTIONS[clip(b.mode, 20)] ?? MODE_INSTRUCTIONS.beginner,

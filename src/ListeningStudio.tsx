@@ -168,7 +168,15 @@ export function ListeningStudio({
             if (seq !== playSeqRef.current) return;
             if (single || index + 1 >= item.lines.length) { playAt(index + 1); return; }
             window.setTimeout(() => playAt(index + 1), 380);
-          }, undefined, pitchOf(item, line.speaker));
+          }, () => {
+            // r84 temuan vision r83 (Listening terkunci): suara AI
+            // yang benar-benar bunyi ikut dihitung putaran, tombol
+            // Jawab tidak terkunci padahal audio sudah didengar.
+            if (!counted && from === 0 && !single) {
+              counted = true;
+              setPlays((n) => n + 1);
+            }
+          }, pitchOf(item, line.speaker));
           if (!aiOk) {
             setTtsFailed(true);
             setPlayingLine(null);
@@ -194,8 +202,15 @@ export function ListeningStudio({
       if (seq === playSeqRef.current) setPlayingLine(null);
     }, undefined, 1, () => {
       if (seq !== playSeqRef.current) return;
-      setTtsFailed(true);
-      setPlayingLine(null);
+      // r84: dikte suara perangkat diam beralih suara AI seperti
+      // baris percakapan, bukan langsung dinyatakan gagal.
+      const aiOk = speak(item.dictation, rateOf(item), () => {
+        if (seq === playSeqRef.current) setPlayingLine(null);
+      });
+      if (!aiOk) {
+        setTtsFailed(true);
+        setPlayingLine(null);
+      }
     });
     if (!ok) {
       setTtsFailed(true);

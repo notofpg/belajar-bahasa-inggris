@@ -139,11 +139,16 @@ export function fokusDiAtasKeyboard(el: HTMLElement) {
  * Periksa pas satu layar HP tanpa scroll.
  */
 function BarisBicara({
-  guide, side = "left", kecil = false, children,
+  guide, side = "left", kecil = false, peran, children,
 }: {
   guide: GuideId;
   side?: "left" | "right";
   kecil?: boolean;
+  // r84 temuan vision r83 (peran Kamu/pelayan dialog): baris dialog
+  // dulu hanya menulis nama, peran tidak tampil sama sekali di
+  // percakapan. Peran konteks bisa menimpa peran tetap karakter
+  // (Kamu = Pembeli saat lawan bicara penjual/pelayan).
+  peran?: string;
   children: React.ReactNode;
 }) {
   const kanan = side === "right";
@@ -159,6 +164,9 @@ function BarisBicara({
       >
         <p className={`font-display text-[11px] font-black uppercase leading-tight tracking-wide ${kanan ? "text-[var(--good-text)]" : "text-[var(--blue-dark)]"}`}>
           {GUIDE_INFO[guide].name}
+          <span className="font-bold normal-case tracking-normal opacity-80">
+            {" "}· {peran ?? GUIDE_INFO[guide].role}
+          </span>
         </p>
         {children}
       </div>
@@ -933,6 +941,7 @@ export function LessonRunner({
           <div
             className="h-4 flex-1 overflow-hidden rounded-full bg-[var(--border)]"
             role="progressbar"
+            aria-valuemin={0}
             aria-valuenow={Math.min(index + (feedback ? 1 : 0), total)}
             aria-valuemax={total}
             aria-label={diUlangan
@@ -1172,13 +1181,15 @@ export function LessonRunner({
                   <p className="font-display text-[12px] font-black uppercase tracking-wide text-[var(--dim)]">
                     1 · Contoh dulu
                   </p>
-                  <BarisBicara guide={speaker} kecil>
+                  <BarisBicara guide={speaker} kecil
+                    peran={speaker === "seller" ? "Pelayan / penjual" : undefined}>
                     <p className="text-[14px] font-bold leading-snug">
                       {ex.contohDialog.tanya}{" "}
                       <span className="font-semibold text-[var(--dim)]">({ex.contohDialog.tanyaId})</span>
                     </p>
                   </BarisBicara>
-                  <BarisBicara guide="you" side="right" kecil>
+                  <BarisBicara guide="you" side="right" kecil
+                    peran={speaker === "seller" ? "Pembeli" : "Pemain"}>
                     <p className="text-[14px] font-bold leading-snug">
                       {ex.contohDialog.jawab}{" "}
                       <span className="font-semibold text-[var(--dim)]">({ex.contohDialog.jawabId})</span>
@@ -1189,7 +1200,8 @@ export function LessonRunner({
                   </p>
                 </>
               )}
-              <BarisBicara guide={speaker}>
+              <BarisBicara guide={speaker}
+                peran={speaker === "seller" ? "Pelayan / penjual" : undefined}>
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-bold leading-snug">{ex.prompt}</p>
@@ -1212,7 +1224,8 @@ export function LessonRunner({
                   )}
                 </div>
               </BarisBicara>
-              <BarisBicara guide="you" side="right">
+              <BarisBicara guide="you" side="right"
+                peran={speaker === "seller" ? "Pembeli" : "Pemain"}>
                 <p className="font-display text-[15px] font-bold leading-snug text-[var(--good-text)]">
                   Pilih jawabanmu di bawah ini
                 </p>

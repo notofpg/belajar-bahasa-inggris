@@ -3461,7 +3461,7 @@ function CourseScreen({
       <div
         ref={mapScrollRef}
         data-course-scroll="true"
-        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24"
+        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-40"
         aria-label="Peta Kursus, geser untuk melihat tahap lain"
       >
       {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}

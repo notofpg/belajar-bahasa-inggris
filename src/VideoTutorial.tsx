@@ -178,7 +178,7 @@ function KartuVideo({
   // Diputar di tempat: autoplay supaya satu ketukan langsung jalan,
   // playsinline supaya tidak dilempar ke aplikasi/layar lain di HP,
   // subtitle dinyalakan untuk video bahasa Inggris.
-  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1&cc_lang_pref=id" : ""}`;
+  const sumber = `https://www.youtube.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=id&enablejsapi=1${v.bahasa !== "Indonesia" ? "&cc_load_policy=1&cc_lang_pref=en" : ""}`;
   return (
     <article ref={kartuRef} className="eq-card overflow-hidden">
       <div className="relative w-full" style={{ aspectRatio: "16/9", background: "#1d2b16" }}>
@@ -311,8 +311,8 @@ function KartuVideo({
         {v.bahasa !== "Indonesia" && (
           <p className="text-xs font-bold text-[var(--dim)]">
             {v.bahasa === "Inggris pelan"
-              ? "Bahasa Inggris pelan — subtitle kunyalakan sendiri. Biasanya yang tampil subtitle Inggris (bagus untuk baca sambil dengar); subtitle Indonesia hanya ada bila kanal videonya menyediakannya — cek tombol CC di pemutar."
-              : "Bahasa Inggris kecepatan asli — subtitle kunyalakan sendiri, biasanya subtitle Inggris; subtitle Indonesia hanya bila kanal videonya menyediakannya (cek tombol CC). Dengarkan dulu, lalu ulangi dengan Rangkuman Qori bila ada yang terlewat."}
+              ? "Bahasa Inggris pelan — subtitle Inggris kunyalakan sendiri bila tersedia (bagus untuk baca sambil dengar). Subtitle Indonesia hanya ada bila kanal videonya menyediakannya — ganti lewat tombol CC di pemutar bila ada."
+              : "Bahasa Inggris kecepatan asli — subtitle Inggris kunyalakan sendiri bila tersedia; subtitle Indonesia hanya bila kanal videonya menyediakannya (ganti lewat tombol CC bila ada). Dengarkan dulu, lalu ulangi dengan Rangkuman Qori bila ada yang terlewat."}
           </p>
         )}
         <p className="text-xs font-bold text-[var(--dim)]">
@@ -648,7 +648,9 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
   const [transkripTerbuka, setTranskripTerbuka] = useState(false);
   const a = adegan[Math.min(i, adegan.length - 1)] as AdeganQori;
   const iRef = useRef(i); iRef.current = i;
-  const berhenti = () => { try { window.speechSynthesis?.cancel(); } catch { /* tidak ada suara */ } };
+  // r84: berhenti menghentikan semua jalur suara (perangkat + AI +
+  // antrean), bukan hanya speechSynthesis.
+  const berhenti = () => { stopSpeaking(); };
   useEffect(() => () => berhenti(), []);
 
   // Narasi Indonesia: suara id perangkat bila ada; subtitle selalu

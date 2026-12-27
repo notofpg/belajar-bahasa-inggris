@@ -770,21 +770,18 @@ function kataBantu(lesson: FlatLesson, text = ""): string {
   const list = (inText.length > 0 ? inText : lesson.vocab).slice(0, 6);
   return `Kata bantu: ${list.map((w) => `${w.en} = ${w.id}`).join(" · ")}.`;
 }
-function petunjukKata(en: string): string {
-  // Huruf petunjuk harus huruf pertama kata isinya sendiri (ear = e),
-  // bukan artikel/frasa di depannya (the ear bukan huruf t, apalagi c).
-  const bersih = en.replace(/[^A-Za-z ]/g, "").trim()
-    .replace(/^(a|an|the) /i, "");
-  const bunyi = pronounceGuide(en);
-  // Panduan bunyi yang sama persis dengan ejaannya (desk -> desk)
-  // adalah jawaban tertulis, bukan petunjuk (r25/r34).
-  const bunyiTeks = bunyi.toLowerCase() === en.toLowerCase()
-    ? "" : `, dibaca ${bunyi}`;
-  return `Petunjuk: diawali huruf "${bersih.charAt(0).toLowerCase()}", ${bersih.replace(/ /g, "").length} huruf${bunyiTeks}.`;
+function petunjukKata(_en: string): string {
+  // r84 temuan vision r83 (Bantuan/Petunjuk bocor huruf): huruf
+  // awal + jumlah huruf + panduan bunyi membuat jawaban tinggal
+  // ditebak dari ejaannya. Petunjuk sekarang hanya cara mengingat,
+  // tanpa satu huruf pun dari jawabannya.
+  return "Petunjuk: ingat bunyinya dari contoh yang baru kamu dengar, lalu tulis kata yang kamu ingat.";
 }
 function petunjukKalimat(en: string): string {
+  // r84: kata pertama kalimat juga bocoran; jumlah kata saja cukup
+  // sebagai penanda bentuk, isinya tetap dari ingatan.
   const kata = en.split(" ").filter(Boolean);
-  return `Petunjuk: kalimatnya ${kata.length} kata dan diawali "${kata[0] ?? ""}".`;
+  return `Petunjuk: kalimatnya ${kata.length} kata. Ingat urutannya dari cerita tadi.`;
 }
 
 // ---- Kata dalam kalimat (r40) ----
@@ -2443,6 +2440,15 @@ export function kataFrekuensiExercises(
     if (/^(i|we|she|he|they) (need|want|feel|like|love|miss|hope)\b/.test(t)) {
       return "tanggapan";
     }
+    // r84 temuan vision r83 (cerita nonsense cat/plane): pernyataan
+    // keluhan/keadaan ("My foot hurts.") dulu jatuh ke fungsi apa,
+    // pengecoh sefungsinya habis, lalu pengecoh authored nonsense
+    // ("The airplane is a cat.") yang tampil. Keluhan dijawab
+    // tanggapan/saran, bukan nama benda.
+    if (/\b(hurts?|tired|sick|hungry|thirsty|afraid|scared|sad|worried|broken|lost)\b/.test(t)
+      && !t.endsWith("?")) {
+      return "tanggapan";
+    }
     return "apa";
   };
   const fungsiIni = fungsiTanya(cerita.conversation.line);
@@ -2498,7 +2504,9 @@ export function kataFrekuensiExercises(
     tanggapan: ["Practice a little every day.",
       "Write your own sentence every day.",
       "Rest first, then practice again.",
-      "Ask your teacher for help."],
+      "Ask your teacher for help.",
+      "Sit down and rest first.",
+      "Take your time, I will help you."],
   };
   // Hanya pengecoh yang kata-katanya sudah diajarkan (atau hidup di
   // cerita ini) yang boleh tampil: gerbang kata belum diajarkan
@@ -2514,13 +2522,11 @@ export function kataFrekuensiExercises(
   // tempat), jadi kolam hanya cadangan bila sefungsi kurang.
   const pengecohCerita = [
     ...pengecohFungsi.slice(0, 2),
-    // r80: bila pengecoh sefungsi habis tersaring kata belum
-    // diajarkan (pertanyaan tempat Cerita A2-7), pengecoh authored
-    // cerita ini yang sekategori dipakai sebelum kolam acak.
-    ...(pengecohFungsi.length === 0
-      ? cerita.conversation.wrong.filter((x) =>
-        x !== cerita.conversation.answer)
-      : []),
+    // r84: pengecoh authored cerita TIDAK pernah dipakai lagi —
+    // ratusan di antaranya kalimat nonsense ("The airplane is a
+    // cat.", "Collect the bus.") yang membuat kunci ketebak dan
+    // tidak mengajar apa-apa. Cadangan hanya balasan sefungsi
+    // bersih, lalu kalimat cerita sendiri di bawah.
     ...balasanBersih.slice(0, 2),
     ...pengecohFungsi.slice(2),
     ...balasanBersih.slice(2),
@@ -4205,7 +4211,7 @@ function verbExerciseFor(
         // read: verb 2 ejaannya sama dengan verb 1 tetapi dibaca
         // "red" — mengutip verb 1 di sini membocorkan jawabannya.
         ajar: verb.v1 === verb.v2
-          ? `Kalimat kemarin memakai verb 2 dari kata "${verb.id}". Ejaannya sama dengan bentuk sekarang, tetapi dibaca berbeda: kemarin dibaca red. Petunjuk: diawali huruf "${verb.v2.charAt(0)}", ${verb.v2.length} huruf.`
+          ? `Kalimat kemarin memakai verb 2 dari kata "${verb.id}". Ejaannya sama dengan bentuk sekarang, tetapi dibaca berbeda: kemarin dibaca red. Ingat ejaannya dari contoh tadi.`
           : `Kalimat kemarin memakai verb 2 dari "${verb.v1}" (${verb.id}). ${petunjukKata(verb.v2)}`,
         prompt: `${verb.example.replace(new RegExp(`\\b${verb.v2}\\b`), "____")} (${verb.exampleId})`,
         answer: verb.v2,
