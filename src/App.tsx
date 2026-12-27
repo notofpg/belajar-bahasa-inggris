@@ -20,7 +20,7 @@ type Exercise, type SkillId,
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
-checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, courseSequence, currentCourseNodeId, deferReviewItem, difficultyLabel, isCourseNodeLocked, isUnlocked, levelOf, makeProgressExport,
+checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, courseSequence, currentCourseNodeId, deferReviewItem, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
@@ -51,11 +51,20 @@ import { isSpeechActive, listenOnce, playSound, polaSegments, recognitionSupport
 // 81 pelajaran inti + seluruh checkpoint kata), bukan angka tempelan.
 // Ini jumlah materi yang DIAJARKAN di jalur, bukan kata yang sudah
 // dikuasai pengguna (itu angka "Kosakata dikuasai" di dashboard).
-const TAUGHT_WORD_TOTAL = new Set([
-  ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
-  ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
-    .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
-]).size;
+// r86 HP lemah (splash nge-lag): hitungan 3.000 kata ini hanya
+// tampil di Profil, jadi jangan dihitung saat bundle pertama
+// dimuat. Dihitung sekali saat Profil dibuka, lalu di-cache.
+let taughtWordTotalCache: number | null = null;
+function taughtWordTotal(): number {
+  if (taughtWordTotalCache === null) {
+    taughtWordTotalCache = new Set([
+      ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
+      ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
+        .flatMap((cp) => kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
+    ]).size;
+  }
+  return taughtWordTotalCache;
+}
 const TAUGHT_WORD_TARGET = 3000;
 const fmtId = (n: number) => n.toLocaleString("id-ID");
 
@@ -3309,7 +3318,42 @@ function CourseScreen({
   const currentAt = sequence.findIndex((n) => n.id === currentId);
   const currentRef = useRef<HTMLDivElement>(null);
   const mapScrollRef = useRef<HTMLDivElement>(null);
+  // r86 P0 HP lemah (pengguna: "ngeleg banget, halaman Belajar
+  // ga bisa di buka"): 455 simpul dulu dirender utuh sekaligus
+  // (tombol+ikon+label, ribuan DOM, ±47 ribu px) sehingga tab
+  // Belajar membeku di HP kelas bawah. Sekarang hanya jendela
+  // ±42 simpul di sekitar posisi gulir yang dirender utuh;
+  // simpul jauh hanya pembungkus kosong setinggi persis sama,
+  // jadi urutan bawah-ke-atas, tinggi total, gerbang tahap,
+  // Puncak, Titik mulai, dan posisi "Kamu di sini" tidak
+  // berubah. Menggeser memindahkan jendelanya (throttle rAF).
+  const JENDELA_PETA = 42;
+  const [pusatPeta, setPusatPeta] = useState(currentAt >= 0 ? currentAt : 0);
+  const pusatPetaRef = useRef(pusatPeta);
+  const geserRafRef = useRef(0);
+  const onMapScroll = () => {
+    if (geserRafRef.current) return;
+    geserRafRef.current = requestAnimationFrame(() => {
+      geserRafRef.current = 0;
+      const wadah = mapScrollRef.current;
+      if (!wadah || sequence.length === 0) return;
+      const frac = Math.min(1, Math.max(0,
+        (wadah.scrollTop + wadah.clientHeight / 2) / Math.max(1, wadah.scrollHeight)));
+      // Visual terbalik: atas = akhir urutan, bawah = awal.
+      const at = Math.round((1 - frac) * (sequence.length - 1));
+      if (Math.abs(at - pusatPetaRef.current) > 12) {
+        pusatPetaRef.current = at;
+        setPusatPeta(at);
+      }
+    });
+  };
+  const progress = coreProgress(state);
+  const pendingExam = pendingStageExam(state);
   const scrollToCurrent = (smooth: boolean) => {
+    if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 12) {
+      pusatPetaRef.current = currentAt;
+      setPusatPeta(currentAt);
+    }
     const wadah = mapScrollRef.current;
     const el = currentRef.current;
     if (!wadah) return;
@@ -3384,7 +3428,7 @@ function CourseScreen({
         <div className="min-w-0">
           <h2 className="font-display text-[20px] font-bold leading-tight">Peta Kursus</h2>
           <p className="text-[13px] font-semibold leading-snug text-[var(--dim)]">
-            Naik dari bawah ke atas · jalur kursus {coreProgress(state).done}/{coreProgress(state).total} pelajaran selesai
+            Naik dari bawah ke atas · jalur kursus {progress.done}/{progress.total} pelajaran selesai
           </p>
         </div>
       </div>
@@ -3406,7 +3450,7 @@ function CourseScreen({
           <p className="font-semibold leading-snug">
             {pos.finished
               ? "Kamu sudah naik sampai atas! Sekarang Tahap 6: translator, plus perpustakaan untuk memperdalam."
-              : `Jalur kursus ${coreProgress(state).done}/${coreProgress(state).total} pelajaran selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
+              : `Jalur kursus ${progress.done}/${progress.total} pelajaran selesai. Langkah berikutnya: ${step.title}. Yang selesai di bawahmu, tujuan di atas.`}
           </p>
         </SpeechRow>
       </div>
@@ -3470,7 +3514,10 @@ function CourseScreen({
 
       <div
         ref={mapScrollRef}
+        onScroll={onMapScroll}
         data-course-scroll="true"
+        data-map-window-center={pusatPeta}
+        data-map-window-size={JENDELA_PETA * 2 + 1}
         className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-40"
         aria-label="Peta Kursus, geser untuk melihat tahap lain"
       >
@@ -3547,14 +3594,34 @@ function CourseScreen({
             <div className="relative">
               {[...nodes].reverse().map(({ node, at }) => {
                 const isCurrent = at === currentAt;
-                const locked = isCourseNodeLocked(state, node);
+                const ujianTahap = node.kind === "checkpoint"
+                  && node.checkpoint.kind === "evaluasi";
+                // r86 jendela peta: simpul jauh dari posisi gulir
+                // hanya pembungkus kosong setinggi sama (DOM isi
+                // tidak dibuat, kunci/judul/ikon tidak dihitung).
+                if (!isCurrent && Math.abs(at - pusatPeta) > JENDELA_PETA) {
+                  return (
+                    <div
+                      key={node.id}
+                      data-course-node={node.id}
+                      data-map-placeholder="true"
+                      aria-hidden="true"
+                      className={`relative flex items-start justify-center ${ujianTahap ? "mt-3 h-[132px]" : "h-[104px]"}`}
+                    />
+                  );
+                }
                 const done = node.kind === "lesson"
                   ? Boolean(state.completed[node.id])
                   : node.checkpoint.kind === "evaluasi"
                     ? stageExamPassed(state, node.checkpoint)
                     : (state.teacherDone ?? []).includes(node.id);
-                const ujianTahap = node.kind === "checkpoint"
-                  && node.checkpoint.kind === "evaluasi";
+                // Kunci sama persis isCourseNodeLocked, tetapi
+                // posisi + ujian tertunda dihitung sekali di atas,
+                // bukan 455 kali (coursePosition per simpul).
+                const locked = done || pos.finished ? false
+                  : pendingExam && node.coreIndex >= pos.coreIndex
+                    && node.id !== pendingExam.id ? true
+                  : node.coreIndex > pos.coreIndex;
                 // r76: SATU sinyal posisi saja ("Kamu di sini").
                 // Dulu pelajaran berikutnya (mis. Lebih Besar,
                 // Paling Besar) ikut berlabel bintang kedua
@@ -5391,11 +5458,11 @@ function ProfileScreen({
           <div className="flex flex-wrap justify-between gap-1 font-display text-sm font-bold">
             <span>Materi kata di jalur kursus</span>
             <span className="text-[var(--dim)]">
-              {fmtId(TAUGHT_WORD_TOTAL)} kata diajarkan di jalur
+              {fmtId(taughtWordTotal())} kata diajarkan di jalur
             </span>
           </div>
           <div className="mt-2">
-            <ProgressBar pct={Math.min(100, (TAUGHT_WORD_TOTAL / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
+            <ProgressBar pct={Math.min(100, (taughtWordTotal() / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
           </div>
           <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
             Kata diajarkan lewat cerita, dengar-tirukan, tulis dan ucapkan
