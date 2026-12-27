@@ -151,7 +151,19 @@ class ScreenBoundary extends Component<
     // supaya screenshot pengguna berikutnya menyebut penyebab
     // sebenarnya, bukan sekadar "gagal dibuka".
     const err = error instanceof Error ? error : new Error(String(error));
-    const kode = `${err.name}: ${err.message}`.slice(0, 160);
+    // r89: sertakan nama fungsi dari bingkai stack teratas
+    // (tanpa URL/data progres) supaya screenshot berikutnya
+    // menyebut fungsi penyebabnya, bukan hanya jenis galat.
+    const bingkai = (err.stack ?? "").split("\n").slice(1, 4)
+      .map((baris) => {
+        const cocok = baris.match(/at\s+(?:async\s+)?([A-Za-z_$][\w$.]*)/)
+          ?? baris.match(/^([A-Za-z_$][\w$.]*)@/);
+        return cocok?.[1] ?? "";
+      })
+      .filter(Boolean)
+      .join(" ← ");
+    const kode = (`${err.name}: ${err.message}`
+      + (bingkai ? ` @ ${bingkai}` : "")).slice(0, 220);
     try {
       localStorage.setItem("eq-last-error", JSON.stringify({
         kode, at: new Date().toISOString(), version: APP_VERSION,
@@ -3601,10 +3613,16 @@ function CourseScreen({
   onOpenTranslator: () => void;
   onOpenLibrary: () => void;
 }) {
-  const pos = coursePosition(state);
+  // r89 HP lemah: geser peta me-render ulang layar ini tiap
+  // jendela berpindah; posisi/simpul saat ini/progres tidak
+  // boleh dihitung ulang dari nol tiap render geser.
+  const pos = useMemo(() => coursePosition(state), [state]);
   const sequence = useMemo(() => courseSequence(), []);
-  const currentId = currentCourseNodeId(state, step);
-  const currentAt = sequence.findIndex((n) => n.id === currentId);
+  const currentId = useMemo(
+    () => currentCourseNodeId(state, step), [state, step]);
+  const currentAt = useMemo(
+    () => sequence.findIndex((n) => n.id === currentId),
+    [sequence, currentId]);
   const currentRef = useRef<HTMLDivElement>(null);
   const mapScrollRef = useRef<HTMLDivElement>(null);
   // r86 P0 HP lemah (pengguna: "ngeleg banget, halaman Belajar
@@ -3638,8 +3656,8 @@ function CourseScreen({
       }
     });
   };
-  const progress = coreProgress(state);
-  const pendingExam = pendingStageExam(state);
+  const progress = useMemo(() => coreProgress(state), [state]);
+  const pendingExam = useMemo(() => pendingStageExam(state), [state]);
   const scrollToCurrent = (smooth: boolean) => {
     if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 5) {
       pusatPetaRef.current = currentAt;
@@ -3703,7 +3721,10 @@ function CourseScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Tahap tak dikenal tidak boleh membuat simpul hilang dari peta.
-  const stages = [
+  // r89: pengelompokan simpul per tahap dihitung SEKALI (urutan
+  // statis); dulu tiap render geser memindai 455 simpul untuk
+  // tiap tahap (5x) plus membangun ulang daftar tahapnya.
+  const stages = useMemo(() => [
     ...COURSE_STAGES,
     ...[...new Set(sequence.map((n) => n.stage))]
       .filter((stage) => !COURSE_STAGES.some((s) => s.stage === stage))
@@ -3711,7 +3732,16 @@ function CourseScreen({
         stage, desc: "Langkah kursus berikutnya.",
         color: "#58cc02", dark: "#46a302",
       })),
-  ];
+  ], [sequence]);
+  const nodesByStage = useMemo(() => {
+    const grup = new Map<string, { node: (typeof sequence)[number]; at: number }[]>();
+    sequence.forEach((node, at) => {
+      const daftar = grup.get(node.stage);
+      if (daftar) daftar.push({ node, at });
+      else grup.set(node.stage, [{ node, at }]);
+    });
+    return grup;
+  }, [sequence]);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-x-clip py-3">
@@ -3855,9 +3885,7 @@ function CourseScreen({
 
       {[...stages].reverse().map(({ stage, desc }) => {
         const stageNumber = stages.findIndex((s) => s.stage === stage) + 1;
-        const nodes = sequence
-          .map((node, at) => ({ node, at }))
-          .filter(({ node }) => node.stage === stage);
+        const nodes = nodesByStage.get(stage) ?? [];
         if (nodes.length === 0) return null;
         // r63 penyebut tahap stabil: hanya pelajaran tahap ini,
         // bukan simpul sisipan yang jumlahnya bisa berubah.

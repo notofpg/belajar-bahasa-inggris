@@ -2,7 +2,7 @@ import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, checkpointL
 import { VERBS } from "./verbs";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.27-r88";
+export const APP_VERSION = "2026.12.27-r89";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -1304,14 +1304,30 @@ export function courseSequence(): CourseNode[] {
 
 /** Id node Peta Kursus yang sama dengan langkah tombol Beranda sekarang. */
 export function currentCourseNodeId(s: GameState, step = nextTeacherStep(s)): string {
-  if (step.kind === "lesson") return step.lesson.id;
-  if (step.kind === "review") {
-    // r55: Ingat lagi dulu tombol tersendiri di peta; penanda
-    // "Kamu di sini" tetap di simpul kursus berikutnya yang
-    // sebenarnya, dan mengetuk simpul itu membuka isinya sendiri.
-    return currentCourseNodeId(s, nextTeacherStep({ ...s, srs: [] }));
+  // r55: Ingat lagi dulu tombol tersendiri di peta; penanda
+  // "Kamu di sini" tetap di simpul kursus berikutnya yang
+  // sebenarnya, dan mengetuk simpul itu membuka isinya sendiri.
+  //
+  // r89 P0 HP asli (screenshot 18:52, 411 XP, jalur 6/81,
+  // antrean 38): "RangeError: Maximum call stack size exceeded"
+  // di tab Belajar. Akarnya rekursi lama hanya mengosongkan
+  // srs, padahal antrean review juga datang dari bank
+  // kesalahan lama (mistakes, ikut courseDueSrs dan tetap
+  // dipertahankan normalizeState sesudah migrasi ke SRS).
+  // Begitu srs dikosongkan, butir mistakes yang tadinya
+  // ter-dedupe muncul lagi sebagai review, jadi langkah
+  // berikutnya review lagi selamanya — tiap putaran
+  // menghitung ulang antrean, HP membeku lama lalu stack
+  // overflow. Sekarang iteratif, KEDUA sumber antrean
+  // dikosongkan, dan penjaga siklus membatasi putaran:
+  // bentuk progres apa pun tidak bisa lagi mengunci Belajar.
+  let langkah = step;
+  for (let jaga = 0; jaga < 4; jaga += 1) {
+    if (langkah.kind === "lesson") return langkah.lesson.id;
+    if (langkah.kind !== "review") return langkah.checkpoint.id;
+    langkah = nextTeacherStep({ ...s, srs: [], mistakes: [] });
   }
-  return step.checkpoint.id;
+  return coursePosition(s).lesson.id;
 }
 
 export type TeacherStep =
