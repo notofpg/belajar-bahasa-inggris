@@ -457,3 +457,13 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   }
   .animate-spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
 }
+
+/* r87 P0 HP lemah: pola titik latar + animasi goyang terus-menerus
+   memaksa repaint/composite tiap frame gulir di GPU kelas bawah.
+   Di perangkat sentuh latar jadi polos dan maskot diam; sinyal
+   posisi (ring berdenyut simpul saat ini) tetap ada. */
+@media (pointer: coarse) {
+  body { background-image: none; }
+  .eq-dots { background-image: none; }
+  .anim-bob { animation: none; }
+}

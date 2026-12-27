@@ -35,9 +35,12 @@ function swCacheVersion(): Plugin {
         // jadi tidak ada thumbnail/rangkuman yang diunduh di latar di
         // HP pengguna. Detail satu video baru dimuat saat kartunya
         // mendekati layar atau tombol rangkumannya diketuk.
-        .filter((name) => !name.startsWith("VideoTutorial-")
-          && !name.startsWith("video-detail-")
-          && !name.startsWith("video-thumbs-"))
+        // r87 P0 HP lemah: precache HANYA shell + bundle awal.
+        // Chunk layar lazy (termasuk musik & cerita) dulu ikut
+        // diunduh semua saat install, bersaing CPU/jaringan
+        // dengan pemakaian pertama di HP kelas bawah. Sekarang
+        // chunk lazy masuk runtime cache saat benar-benar dibuka.
+        .filter((name) => name.startsWith("index-"))
         .sort()
         .map((name) => `./assets/${name}`);
       // Nama cache di public/sw.js adalah "belajar-bahasa-inggris-<versi>".

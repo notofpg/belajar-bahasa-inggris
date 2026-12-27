@@ -25,7 +25,8 @@ addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nex
 SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, pendingStageExam, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
 todayKey, weakestType, type GameState, type TeacherStep,
 } from "./game";
-import { LessonRunner, MateriDibacakan, fokusDiAtasKeyboard, useKeyboardInset, type AnswerRecord, type LessonProgressSnapshot } from "./LessonRunner";
+import type { AnswerRecord, LessonProgressSnapshot } from "./LessonRunner";
+import { fokusDiAtasKeyboard, useKeyboardInset } from "./keyboard";
 import {
 TUTOR_MODES, adaptiveRecommendation, cefrEstimate,
 firstLessonIndexOfLevel, mastery, placementExercises, planSteps, scenarioExercises,
@@ -100,6 +101,16 @@ const ListeningStudio = lazy(() =>
 // hanya dimuat saat dibuka, bundel awal tidak bertambah.
 const TranslatorStudio = lazy(() =>
   import("./TranslatorStudio").then((m) => ({ default: m.TranslatorStudio })));
+
+// r87 P0 HP lemah ("ga bisa di pake sama sekali jadi berat
+// banget"): mesin sesi pelajaran adalah chunk besar yang dulu
+// ikut bundle awal, jadi Beranda/Belajar membayar parse-nya
+// sebelum bisa disentuh. Sekarang dimuat saat pelajaran/
+// pengantar pertama dibuka; progres & isi sesi tidak berubah.
+const LessonRunner = lazy(() =>
+  import("./LessonRunner").then((m) => ({ default: m.LessonRunner })));
+const MateriDibacakan = lazy(() =>
+  import("./LessonRunner").then((m) => ({ default: m.MateriDibacakan })));
 
 /**
  * r75 temuan vision r74 (P0): tab Belajar kosong dua kali reload dan
@@ -435,8 +446,18 @@ export function App() {
   useEffect(() => {
     if (!ready) return undefined;
     const tick = () => {
-      const refreshed = refreshDaily(stateRef.current);
-      if (JSON.stringify(refreshed) !== JSON.stringify(stateRef.current)) {
+      // r87 HP lemah: jangan JSON.stringify seluruh state tiap
+      // 15 detik hanya untuk tahu hari berganti. refreshDaily
+      // mempertahankan referensi nested yang tidak berubah,
+      // jadi perbandingan bidang ini cukup dan murah.
+      const sebelum = stateRef.current;
+      const refreshed = refreshDaily(sebelum);
+      if (refreshed.today !== sebelum.today
+        || refreshed.week !== sebelum.week
+        || refreshed.hearts !== sebelum.hearts
+        || refreshed.streak !== sebelum.streak
+        || refreshed.freeze !== sebelum.freeze
+        || refreshed.lastStudy !== sebelum.lastStudy) {
         stateRef.current = refreshed;
         setState(refreshed);
       }
@@ -496,6 +517,14 @@ export function App() {
   // interaksi/suara/video (diam >60 detik tetap tidak dihitung).
   const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen || translatorOpen)
     || tab === "speaking" || tab === "learn" || tab === "practice";
+  // r87 P0 HP lemah: detik belajar dulu langsung setState tiap
+  // 5 detik, jadi seluruh aplikasi (termasuk peta 455 simpul)
+  // dirender ulang + state disimpan berulang-ulang saat pengguna
+  // hanya membaca/menggeser. Sekarang detik ditampung di ref dan
+  // ditulis ke state per 30 detik, saat target tercapai, saat
+  // layar disembunyikan, atau saat keluar tab belajar. Menit &
+  // streak tetap jujur; yang berubah hanya frekuensi render.
+  const pendingStudyRef = useRef(0);
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
     // r75 temuan vision r74: menit diklaim 30 padahal nyata ±4 dan
@@ -515,8 +544,15 @@ export function App() {
       if (!videoPlaying && !isSpeechActive(kini)
         && kini - lastInteractionRef.current > 60000) return;
       if (lewat === 0) return;
+      pendingStudyRef.current += lewat;
+      const targetDetik = stateRef.current.dailyMinutes * 60;
+      const akanTercapai = stateRef.current.today.seconds < targetDetik
+        && stateRef.current.today.seconds + pendingStudyRef.current >= targetDetik;
+      if (pendingStudyRef.current < 30 && !akanTercapai) return;
+      const detik = pendingStudyRef.current;
+      pendingStudyRef.current = 0;
       const sebelum = stateRef.current;
-      update((st) => addStudySeconds(st, lewat), { silentAchievements: true });
+      update((st) => addStudySeconds(st, detik), { silentAchievements: true });
       if (sebelum.lastStudy !== todayKey() && stateRef.current.lastStudy === todayKey()) {
         pushToast(
           "Target hari ini tercapai!",
@@ -525,7 +561,23 @@ export function App() {
         );
       }
     }, 5000);
-    return () => clearInterval(interval);
+    const flushPending = () => {
+      if (pendingStudyRef.current <= 0) return;
+      const detik = pendingStudyRef.current;
+      pendingStudyRef.current = 0;
+      update((st) => addStudySeconds(st, detik), { silentAchievements: true });
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flushPending();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", flushPending);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", flushPending);
+      flushPending();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, belajarAktif, videoPlaying]);
 
@@ -1972,6 +2024,7 @@ export function App() {
 
       {/* Pengantar pelajaran */}
       {intro && !session && (
+        <Suspense fallback={<ScreenLoading />}>
         <LessonIntro
           lesson={intro}
           done={Boolean(state.completed[intro.id])}
@@ -1988,10 +2041,12 @@ export function App() {
           }}
           onStart={() => startLesson(intro)}
         />
+        </Suspense>
       )}
 
       {/* Sesi latihan */}
       {session && (
+        <Suspense fallback={<ScreenLoading />}>
         <LessonRunner
           title={session.title}
           exercises={session.exercises}
@@ -2083,6 +2138,7 @@ export function App() {
             update((st) => ({ ...st, music: next }));
           }}
         />
+        </Suspense>
       )}
 
       {/* Layar selesai */}
@@ -3322,12 +3378,12 @@ function CourseScreen({
   // ga bisa di buka"): 455 simpul dulu dirender utuh sekaligus
   // (tombol+ikon+label, ribuan DOM, ±47 ribu px) sehingga tab
   // Belajar membeku di HP kelas bawah. Sekarang hanya jendela
-  // ±42 simpul di sekitar posisi gulir yang dirender utuh;
+  // ±24 simpul di sekitar posisi gulir yang dirender utuh;
   // simpul jauh hanya pembungkus kosong setinggi persis sama,
   // jadi urutan bawah-ke-atas, tinggi total, gerbang tahap,
   // Puncak, Titik mulai, dan posisi "Kamu di sini" tidak
   // berubah. Menggeser memindahkan jendelanya (throttle rAF).
-  const JENDELA_PETA = 42;
+  const JENDELA_PETA = 24;
   const [pusatPeta, setPusatPeta] = useState(currentAt >= 0 ? currentAt : 0);
   const pusatPetaRef = useRef(pusatPeta);
   const geserRafRef = useRef(0);
