@@ -48,16 +48,17 @@ const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string 
   { stage: "Tahap 5 · Master", desc: "Diskusi, idiom, argumen halus.", color: "#ff4b8a", dark: "#d63a6e" },
 ];
 
-// r91 peta ala Duolingo: simpul besar berkelok kiri-kanan dengan
-// jalur titik penghubung, label terbaca di bawah simpul, banner
-// tahap berwarna ringkas. Geometri baris TETAP (96/112/118px)
-// supaya posisi scroll bisa dipetakan ke simpul dengan hitungan
-// pasti, bukan perkiraan fraksi tinggi total yang meleset
-// belasan simpul dan menyisakan placeholder kosong saat fling.
-const MAP_OFFSETS = [0, 38, 62, 38, 0, -38, -62, -38] as const;
-const MAP_ROW = 96;
-const MAP_ROW_EXAM = 112;
-const MAP_ROW_CURRENT = 118;
+// r92 peta rapi (screenshot HP asli 23:35 r91 berantakan):
+// simpul 54px (saat ini 62px), baris TETAP 112/124/136px —
+// cukup untuk simpul + label 2 baris + label KAMU DI SINI
+// TANPA tumpah ke simpul berikutnya (r91: baris 96px, isi
+// 116-158px, label/pill menimpa simpul di bawahnya). Offset
+// berkelok maks 54px supaya label 140px tidak kepotong tepi.
+// Geometri tetap supaya posisi scroll dipetakan pasti.
+const MAP_OFFSETS = [0, 34, 54, 34, 0, -34, -54, -34] as const;
+const MAP_ROW = 112;
+const MAP_ROW_EXAM = 124;
+const MAP_ROW_CURRENT = 136;
 const MAP_GATE = 92;
 const MAP_SUMMIT = 142;
 const MAP_START = 76;
@@ -71,9 +72,13 @@ function mapRowHeight(node: CourseNode, isCurrent: boolean): number {
 }
 function mapNodeCenterY(node: CourseNode, isCurrent: boolean): number {
   // Padding atas tombol (label KAMU DI SINI / UJIAN TAHAP) + setengah simpul.
-  if (isCurrent) return 30 + 35;
+  if (isCurrent) return 28 + 31;
   return node.kind === "checkpoint" && node.checkpoint.kind === "evaluasi"
-    ? 26 + 30 : 4 + 29;
+    ? 24 + 28 : 4 + 27;
+}
+function mapNodeRadius(node: CourseNode, isCurrent: boolean): number {
+  if (isCurrent) return 31;
+  return node.kind === "checkpoint" && node.checkpoint.kind === "evaluasi" ? 28 : 27;
 }
 
 function CourseScreen({
@@ -176,12 +181,12 @@ function CourseScreen({
     // pengguna ke area kosong.
     const rectEl = el.getBoundingClientRect();
     const rectWadah = wadah.getBoundingClientRect();
-    // r90 (overlay peta): simpul saat ini ditengahkan di area yang BENAR-BENAR
-    // terlihat, yaitu di atas bar melayang Posisi/Lanjut (±64px
-    // di dasar wadah) — dulu simpulnya persis ketutup bar itu.
+    // r92: bar Posisi/Lanjut sekarang footer dalam aliran di
+    // bawah wadah peta (bukan overlay), jadi tidak ada simpul
+    // yang tertutup bar; tengahkan di wadah apa adanya.
     const tujuan = wadah.scrollTop
       + (rectEl.top - rectWadah.top)
-      - Math.max(0, (wadah.clientHeight - 64 - rectEl.height) / 2);
+      - Math.max(0, (wadah.clientHeight - 8 - rectEl.height) / 2);
     wadah.scrollTo({
       top: Math.max(0, tujuan),
       behavior: smooth ? "smooth" : "auto",
@@ -376,7 +381,7 @@ function CourseScreen({
         >
           <RotateCcw size={19} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold">
-            Ingat lagi dulu · total {step.count} materi · Blok ini {step.blockCount} soal
+            Ingat lagi dulu · {step.count} materi · blok {step.blockCount} soal
           </span>
           <Play size={17} fill="currentColor" className="shrink-0" aria-hidden="true" />
         </button>
@@ -388,7 +393,7 @@ function CourseScreen({
         data-course-scroll="true"
         data-map-window-center={pusatPeta}
         data-map-window-size={JENDELA_PETA * 2 + 1}
-        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24"
+        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
         aria-label="Peta Kursus, naik dari bawah ke atas. Yang selesai di bawahmu, tujuan di atas. Geser untuk melihat tahap lain"
       >
       {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
@@ -555,13 +560,6 @@ function CourseScreen({
                   : bonus ? "var(--gold-dark)"
                   : done ? "var(--accent-dark)"
                   : "var(--border)";
-                const statusLabel = locked ? "Terkunci"
-                  : sesudahSisipan ? "Sesudah sisipan ini"
-                  : isCurrent ? "Kamu di sini"
-                  : done ? (bonus ? "Bonus · selesai" : "Selesai")
-                  : ujianTahap ? "Ujian tahap"
-                  : bonus ? "Bonus"
-                  : "Terbuka";
                 const Icon = done ? Check : locked ? Lock
                   : node.kind === "checkpoint"
                     ? node.checkpoint.kind === "video" ? MonitorPlay
@@ -575,9 +573,11 @@ function CourseScreen({
                               : GraduationCap
                     : Star;
                 const geser = mapOffset(at);
-                // r91 jalur titik ke simpul berikutnya di atas
-                // (tahap yang sama): inilah tanda berkelok ala
-                // Duolingo yang hilang di r90. Satu span ringan.
+                // r92 jalur titik rapi: segmen DIPENDEKKAN di kedua
+                // ujung (mulai/berakhir di tepi simpul, bukan pusat)
+                // dan label beralas warna latar, jadi titik tidak
+                // lagi menembus teks label seperti screenshot r91.
+                // Hijau hanya jalur yang sudah selesai; sisanya abu.
                 const berikut = sequence[at + 1];
                 const adaJalur = Boolean(berikut && berikut.stage === node.stage);
                 const dxJalur = adaJalur ? mapOffset(at + 1) - geser : 0;
@@ -585,8 +585,14 @@ function CourseScreen({
                   ? -(mapRowHeight(node, isCurrent) - mapNodeCenterY(node, isCurrent)
                     + mapNodeCenterY(berikut, at + 1 === currentAt))
                   : 0;
-                const panjangJalur = Math.hypot(dxJalur, dyJalur);
+                const jarakJalur = Math.hypot(dxJalur, dyJalur);
                 const sudutJalur = Math.atan2(dyJalur, dxJalur) * 180 / Math.PI;
+                const potongAwal = mapNodeRadius(node, isCurrent) + 5;
+                const potongAkhir = berikut
+                  ? mapNodeRadius(berikut, at + 1 === currentAt) + 5 : 0;
+                const panjangJalur = Math.max(0, jarakJalur - potongAwal - potongAkhir);
+                const uxJalur = jarakJalur > 0 ? dxJalur / jarakJalur : 0;
+                const uyJalur = jarakJalur > 0 ? dyJalur / jarakJalur : 0;
                 return (
                   <div
                     key={node.id}
@@ -602,11 +608,11 @@ function CourseScreen({
                         data-map-trail="true"
                         className="eq-map-trail"
                         style={{
-                          left: `calc(50% + ${geser}px)`,
-                          top: mapNodeCenterY(node, isCurrent),
+                          left: `calc(50% + ${geser + uxJalur * potongAwal}px)`,
+                          top: mapNodeCenterY(node, isCurrent) + uyJalur * potongAwal,
                           width: panjangJalur,
                           transform: `rotate(${sudutJalur}deg)`,
-                          "--map-trail": done || isCurrent
+                          "--map-trail": done
                             ? "var(--accent)" : "var(--locked-icon)",
                         } as React.CSSProperties}
                       />
@@ -614,11 +620,16 @@ function CourseScreen({
                     {isCurrent && (
                       <span
                         aria-hidden="true"
-                        className="absolute bottom-1 z-10 flex items-end gap-0.5"
-                        style={{ [geser >= 0 ? "left" : "right"]: "4%" } as React.CSSProperties}
+                        className="absolute z-10 flex items-end gap-0.5"
+                        style={{
+                          top: mapNodeCenterY(node, true) - 22,
+                          ...(geser <= 0
+                            ? { left: `calc(50% + ${geser + 42}px)` }
+                            : { right: `calc(50% - ${geser}px + 42px)` }),
+                        } as React.CSSProperties}
                       >
-                        <Mascot size={48} mood="encourage" priority />
-                        <PlayerAvatar size={34} priority />
+                        <Mascot size={42} mood="encourage" priority />
+                        <PlayerAvatar size={30} priority />
                       </span>
                     )}
                     <button
@@ -646,7 +657,7 @@ function CourseScreen({
                         if (node.kind === "lesson") onOpenLesson(node.lesson);
                         else onCheckpoint(node.checkpoint, node.lesson);
                       }}
-                      className={`relative z-[5] flex w-[150px] flex-col items-center gap-1 ${isCurrent ? "pt-[30px]" : ujianTahap ? "pt-[26px]" : "pt-1"}`}
+                      className={`relative z-[5] flex w-[140px] flex-col items-center gap-1 ${isCurrent ? "pt-[28px]" : ujianTahap ? "pt-[24px]" : "pt-1"}`}
                       style={{ transform: `translateX(${geser}px)` }}
                     >
                       {isCurrent ? (
@@ -660,7 +671,7 @@ function CourseScreen({
                       ) : null}
                       <span
                         className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
-                          isCurrent ? "anim-pulse-ring h-[70px] w-[70px]" : ujianTahap ? "h-[60px] w-[60px]" : "h-[58px] w-[58px]"}`}
+                          isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[56px] w-[56px]" : "h-[54px] w-[54px]"}`}
                         style={{
                           background: nodeBg,
                           color: nodeFg,
@@ -672,27 +683,19 @@ function CourseScreen({
                         } as React.CSSProperties}
                       >
                         <Icon
-                          size={isCurrent ? 32 : 26}
+                          size={isCurrent ? 28 : 24}
                           strokeWidth={2.6}
                           fill={Icon === Star ? "currentColor" : "none"}
                         />
                       </span>
-                      <span className={`w-full line-clamp-2 text-center text-[12.5px] font-bold leading-tight ${
+                      <span className={`w-full line-clamp-2 rounded-lg bg-[var(--bg)] px-1.5 py-0.5 text-center text-[12px] font-bold leading-[1.15] ${
                         isCurrent ? "text-[#e08600]"
                         : locked ? "text-[var(--dim)]" : "text-[var(--text)]"}`}>
                         {title}
                       </span>
-                      {/* r91: pill status hanya bonus/ujian — warna +
-                          ikon simpul sudah bercerita; pill di semua
-                          simpul membuat peta ramai dan berat di-paint. */}
-                      {!isCurrent && !locked && (bonus || ujianTahap) && (
-                        <span className={`rounded-full px-2 py-px text-[10px] font-black uppercase tracking-wide ${
-                          bonus && !locked ? "bg-[#fff3c4] text-[#7a5b00]"
-                          : ujianTahap && !locked ? "bg-[#f3e8ff] text-[#7c3aed]"
-                          : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
-                          {statusLabel}
-                        </span>
-                      )}
+                      {/* r92: pill status dihapus — warna + ikon +
+                          legenda sudah bercerita; pill membuat isi
+                          baris tumpah menimpa simpul berikutnya. */}
                     </button>
                   </div>
                 );
@@ -775,21 +778,17 @@ function CourseScreen({
 
       </div>
 
-      {/* Satu pintu melayang r50: hanya Posisi saya + Lanjut, ramping
-          dan di dalam margin layar; Perpustakaan cukup dari tab di
-          atas peta. Isi peta diberi ruang bawah secukupnya (pb-28)
-          supaya kartu/node terakhir tidak tertutup bar ini, tanpa
-          menyisakan area kosong besar di bawah Titik mulai. */}
-      <div
-        className="pointer-events-none fixed inset-x-0 z-40"
-        style={{ bottom: "calc(4.9rem + var(--eq-bottom-clearance))" }}
-      >
-        <div className="mx-auto flex w-full max-w-xl items-stretch gap-2 px-4 md:max-w-[680px] lg:max-w-[840px]">
+      {/* r92: Posisi saya + Lanjut jadi footer DALAM ALIRAN di
+          bawah wadah peta, bukan overlay melayang — bar melayang
+          selalu menutupi simpul di bawahnya (screenshot r91).
+          Wadah peta berakhir di atas bar ini. */}
+      <div className="shrink-0 pt-2">
+        <div className="flex w-full items-stretch gap-2">
           <button
             type="button"
             onClick={() => scrollToCurrent(true)}
             aria-label="Ke posisi saya di Peta Kursus"
-            className="pointer-events-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--accent)] bg-[var(--surface)] text-[var(--good-text)]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-b-4 border-[var(--accent)] bg-[var(--surface)] text-[var(--good-text)]"
           >
             <MapPin size={21} aria-hidden="true" />
           </button>
@@ -798,7 +797,7 @@ function CourseScreen({
             data-sound="primary"
             onClick={onTeacherStep}
             aria-label={`Lanjut belajar: ${step.title}, langkah yang sama dengan tombol Lanjut Beranda`}
-            className="btn3d pointer-events-auto flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] px-3 font-display text-[16px] font-bold text-white"
+            className="btn3d flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--accent)] px-3 font-display text-[16px] font-bold text-white"
           >
             <Play size={20} fill="currentColor" aria-hidden="true" />
             <span className="truncate">

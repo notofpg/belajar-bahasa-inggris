@@ -252,10 +252,10 @@ function LearnFallback({ stepTitle, onContinue }: {
         <span className="truncate">Lanjut: {stepTitle}</span>
       </button>
       <div aria-hidden="true" className="mt-5 flex flex-col items-center gap-5">
-        {[0, 38, 62, 38, 0].map((geser, i) => (
+        {[0, 34, 54, 34, 0].map((geser, i) => (
           <span
             key={i}
-            className="h-[58px] w-[58px] rounded-full bg-[var(--surface2)]"
+            className="h-[54px] w-[54px] rounded-full bg-[var(--surface2)]"
             style={{ transform: `translateX(${geser}px)` }}
           />
         ))}
@@ -3321,7 +3321,7 @@ function HomeScreen({
     : "Pelajaran berikutnya";
 
   return (
-    <div className="eq-home flex min-h-full flex-col [&>*:first-child]:mt-auto [&>*:last-child]:mb-auto gap-[clamp(4px,1dvh,10px)] py-1 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
+    <div className="eq-home flex min-h-full flex-col gap-[clamp(4px,1dvh,10px)] py-2 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
       <section
         className="eq-home-hero eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
         style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}

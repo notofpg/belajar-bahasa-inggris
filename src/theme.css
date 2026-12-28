@@ -468,8 +468,8 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   .anim-bob { animation: none; }
 }
 
-/* ===== r91 peta ala Duolingo + anti-jank HP lemah =====
-   Jalur berkelok digambar titik-titik penghubung antar simpul
+/* ===== r91/r92 peta ala Duolingo + anti-jank HP lemah =====
+   Jalur berkelok digambar titik-titik 5px antar tepi simpul
    (satu span per simpul terlihat) dan simpul hantu di spacer
    virtualisasi (satu latar CSS per rentang, nol DOM tambahan),
    jadi scroll cepat tidak lagi memperlihatkan ruang kosong
@@ -478,7 +478,7 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   position: absolute;
   z-index: 0;
   height: 0;
-  border-top: 7px dotted var(--map-trail, var(--locked-icon));
+  border-top: 5px dotted var(--map-trail, var(--locked-icon));
   border-radius: 999px;
   transform-origin: 0 50%;
   pointer-events: none;
@@ -486,16 +486,18 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
 .eq-map-spacer {
   background-repeat: repeat-y;
   background-position-x: center;
-  background-size: 248px 768px;
+  /* r92: baris 112px, offset [0,34,54,34,0,-34,-54,-34],
+     pusat simpul y=31px dari atas baris. */
+  background-size: 248px 896px;
   background-image:
-    radial-gradient(circle at 124px 48px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 162px 144px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 186px 240px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 162px 336px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 124px 432px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 86px 528px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 62px 624px, var(--locked) 0 21px, transparent 22px),
-    radial-gradient(circle at 86px 720px, var(--locked) 0 21px, transparent 22px);
+    radial-gradient(circle at 124px 31px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 158px 143px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 178px 255px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 158px 367px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 124px 479px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 591px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 70px 703px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 815px, var(--locked) 0 20px, transparent 21px);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .eq-map-spacer { opacity: 0.55; }

@@ -66,15 +66,21 @@ export type ShellStatus = "memuat" | "lambat" | "gagal";
  *  penuh hanya karena membuka Beranda. Di perangkat seperti itu
  *  chunk dimuat saat niat nyata (ketuk Lanjut/tab); perangkat
  *  lega tetap prefetch saat idle supaya ketukan terasa instan. */
-function perangkatLemah(): boolean {
+function hematData(): boolean {
   try {
     const nav = navigator as Navigator & {
-      deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
     };
     if (nav.connection?.saveData) return true;
     if (nav.connection?.effectiveType === "2g"
       || nav.connection?.effectiveType === "slow-2g") return true;
+  } catch { /* anggap lega */ }
+  return false;
+}
+function perangkatLemah(): boolean {
+  try {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (hematData()) return true;
     if (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 3) return true;
     if (typeof nav.hardwareConcurrency === "number"
       && nav.hardwareConcurrency <= 4) return true;
@@ -153,7 +159,7 @@ export function BerandaShell({
         </div>
       </header>
 
-      <main className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col justify-center px-4 md:max-w-[680px] lg:max-w-[840px]">
+      <main className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 md:max-w-[680px] lg:max-w-[840px]">
         <section
           className="eq-hero shrink-0 p-4 text-white"
           style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}
@@ -236,6 +242,71 @@ export function BerandaShell({
             </button>
           )}
         </section>
+
+        {/* r92: Beranda shell mengisi layar (screenshot 23:33:
+            kartu hijau melayang di tengah ruang kosong raksasa).
+            Kartu streak/jalur dari snapshot + ubin menu nyata
+            yang mengantre tab — semua ringan, tanpa chunk penuh. */}
+        <section
+          className="eq-card flex shrink-0 items-center gap-3 px-3 py-2.5"
+          aria-label="Streak dan jalur kursusmu"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#fff1e0] text-[#ff9600]">
+            <Flame size={24} fill="currentColor" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-[15px] font-bold leading-tight">
+              Streak {snapshot?.streak ?? 0} hari
+              {snapshot ? ` · jalur ${snapshot.coreDone}/${snapshot.coreTotal}` : ""}
+            </p>
+            <div
+              className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface2)]"
+              role="progressbar"
+              aria-valuenow={corePct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={snapshot
+                ? `Jalur kursus ${snapshot.coreDone} dari ${snapshot.coreTotal} pelajaran`
+                : "Jalur kursus"}
+            >
+              <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(2, corePct)}%` }} />
+            </div>
+          </div>
+          <span className="shrink-0 font-display text-[15px] font-black text-[var(--accent-dark)]">
+            {corePct}%
+          </span>
+        </section>
+
+        <div className="grid shrink-0 grid-cols-2 gap-2.5">
+          {([
+            { id: "learn" as ShellTab, label: "Belajar", desc: "Peta Kursus", icon: BookOpen, bg: "var(--good-bg)", fg: "var(--good-text)" },
+            { id: "practice" as ShellTab, label: "Latihan", desc: "Soal & studio", icon: Dumbbell, bg: "var(--info-bg)", fg: "var(--info-text)" },
+            { id: "speaking" as ShellTab, label: "Bicara", desc: "Ngomong", icon: Presentation, bg: "#f3e8ff", fg: "#7c3aed" },
+            { id: "profile" as ShellTab, label: "Profil", desc: "Progres & atur", icon: User, bg: "#fff3c4", fg: "#7a5b00" },
+          ]).map((ubin) => {
+            const UbinIcon = ubin.icon;
+            return (
+              <button
+                key={ubin.id}
+                type="button"
+                onClick={() => onTab(ubin.id)}
+                aria-label={`Buka ${ubin.label}: ${ubin.desc}`}
+                className="eq-row flex min-h-[64px] items-center gap-2.5 px-3 py-2 text-left"
+              >
+                <span
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+                  style={{ background: ubin.bg, color: ubin.fg }}
+                >
+                  <UbinIcon size={24} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-display text-[16px] font-bold leading-tight">{ubin.label}</span>
+                  <span className="block truncate text-[12.5px] font-semibold text-[var(--dim)]">{ubin.desc}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </main>
 
       <nav className="z-30 shrink-0 border-t-2 border-[var(--border)] bg-[var(--surface)]" aria-label="Menu utama">
@@ -294,19 +365,20 @@ export function AppShell() {
     if (snapshot) document.documentElement.dataset.theme = snapshot.theme;
   }, [snapshot]);
 
-  // r90: perangkat lega prefetch saat idle (2 detik, tab terlihat);
-  // HP lemah/hemat data menunggu ketukan nyata. Beranda shell
-  // tetap ringan dan bisa digeser/diketuk tanpa freeze parse.
+  // r92 (screenshot Beranda 23:33 masih ngeleg): HP lemah dulu
+  // menunggu ketukan, jadi parse chunk aplikasi penuh menumpuk
+  // persis saat ketukan Lanjut — terasa lag. Sekarang HP lemah
+  // (bukan hemat data/2G) preload saat idle 5 detik sesudah
+  // Beranda tampil dan tab terlihat; hemat data tetap menunggu
+  // ketukan nyata. Perangkat lega 2 detik, kunjungan pertama
+  // 600ms sesudah paint.
   useEffect(() => {
     if (diminta) return undefined;
-    // Tanpa snapshot (kunjungan pertama/cache bersih) shell tidak
-    // tahu langkah nyata, jadi aplikasi dimuat segera sesudah
-    // paint pertama di semua perangkat. Pengguna lama yang punya
-    // snapshot di HP lemah tetap ringan sampai ketukan nyata.
-    if (snapshot && perangkatLemah()) return undefined;
+    if (snapshot && hematData()) return undefined;
+    const tunda = !snapshot ? 600 : perangkatLemah() ? 5000 : 2000;
     const t = setTimeout(() => {
       if (document.visibilityState === "visible") setDiminta(true);
-    }, snapshot ? 2000 : 600);
+    }, tunda);
     return () => clearTimeout(t);
   }, [diminta, snapshot]);
 
