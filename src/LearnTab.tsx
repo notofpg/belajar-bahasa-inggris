@@ -3,7 +3,7 @@
 // lagi membayar parse 1.200 baris peta/perpustakaan; mengetuk
 // Belajar memuat chunk ini saja, dengan daftar langkah ringan
 // sebagai fallback selama chunk tiba (App.tsx).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp, BookOpen, Check, ChevronDown, Crown, Flag, GraduationCap, HelpCircle,
   Lock, MapPin, Mic, MonitorPlay, PenLine, Play, Repeat, RotateCcw, Search,
@@ -80,6 +80,130 @@ function mapNodeRadius(node: CourseNode, isCurrent: boolean): number {
   if (isCurrent) return 31;
   return node.kind === "checkpoint" && node.checkpoint.kind === "evaluasi" ? 28 : 27;
 }
+
+// r93 akar lag menu Belajar saat digeser: jendela virtualisasi
+// berpindah tiap ±3 simpul, dan dulu SELURUH simpul terlihat
+// (±29 tombol+ikon+label+jalur) dirender ulang tiap perpindahan
+// jendela di HP lemah. Simpul sekarang memo: simpul yang sudah
+// tampil tidak dirender ulang, hanya yang masuk/keluar jendela
+// yang dipasang/dilepas. Props-nya primitif + handler stabil.
+type SimpulPetaProps = {
+  node: CourseNode;
+  title: string;
+  isCurrent: boolean;
+  ujianTahap: boolean;
+  done: boolean;
+  locked: boolean;
+  sesudahSisipan: boolean;
+  bonus: boolean;
+  geser: number;
+  rowHeight: number;
+  centerY: number;
+  nodeBg: string;
+  nodeFg: string;
+  nodeShadow: string;
+  Icon: typeof Star;
+  jalur: { left: string; top: number; width: number; rotate: number; color: string } | null;
+  refSimpul?: (el: HTMLDivElement | null) => void;
+  onTap: (node: CourseNode, locked: boolean, title: string) => void;
+};
+const SimpulPeta = memo(function SimpulPeta({
+  node, title, isCurrent, ujianTahap, done, locked, sesudahSisipan,
+  bonus, geser, rowHeight, centerY, nodeBg, nodeFg, nodeShadow,
+  Icon, jalur, refSimpul, onTap,
+}: SimpulPetaProps) {
+  return (
+    <div
+      ref={refSimpul}
+      data-course-node={node.id}
+      data-current={isCurrent ? "true" : undefined}
+      className="relative flex items-start justify-center"
+      style={{ height: rowHeight }}
+    >
+      {jalur && (
+        <span
+          aria-hidden="true"
+          data-map-trail="true"
+          className="eq-map-trail"
+          style={{
+            left: jalur.left,
+            top: jalur.top,
+            width: jalur.width,
+            transform: `rotate(${jalur.rotate}deg)`,
+            "--map-trail": jalur.color,
+          } as React.CSSProperties}
+        />
+      )}
+      {isCurrent && (
+        <span
+          aria-hidden="true"
+          className="absolute z-10 flex items-end gap-0.5"
+          style={{
+            top: centerY - 22,
+            ...(geser <= 0
+              ? { left: `calc(50% + ${geser + 42}px)` }
+              : { right: `calc(50% - ${geser}px + 42px)` }),
+          } as React.CSSProperties}
+        >
+          <Mascot size={42} mood="encourage" priority />
+          <PlayerAvatar size={30} priority />
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label={isCurrent
+          ? `Kamu di sini: ${title}. Ketuk untuk membuka ${title}.`
+          : locked
+            ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
+            : done
+              ? `${title}, sudah selesai. Ketuk untuk mengulang.`
+              : sesudahSisipan
+                ? `${title}, pelajaran berikutnya sesudah sisipan yang sedang kamu kerjakan. Ketuk untuk membuka.`
+                : `${title}, sudah terbuka. Ketuk untuk membuka.`}
+        onClick={() => onTap(node, locked, title)}
+        className={`relative z-[5] flex w-[140px] flex-col items-center gap-1 ${isCurrent ? "pt-[28px]" : ujianTahap ? "pt-[24px]" : "pt-1"}`}
+        style={{ transform: `translateX(${geser}px)` }}
+      >
+        {isCurrent ? (
+          <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#ff9600] px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wide text-white">
+            Kamu di sini
+          </span>
+        ) : ujianTahap ? (
+          <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 font-display text-[10px] font-black uppercase tracking-wide text-white" style={{ background: locked ? "var(--locked-icon)" : "#7c3aed" }}>
+            Ujian tahap
+          </span>
+        ) : null}
+        <span
+          className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
+            isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[56px] w-[56px]" : "h-[54px] w-[54px]"}`}
+          style={{
+            background: nodeBg,
+            color: nodeFg,
+            border: sesudahSisipan
+              ? "3px solid var(--border)"
+              : !locked && !done && !isCurrent && !ujianTahap && !bonus
+                ? "3px solid var(--accent)" : undefined,
+            "--node-shadow": nodeShadow,
+          } as React.CSSProperties}
+        >
+          <Icon
+            size={isCurrent ? 28 : 24}
+            strokeWidth={2.6}
+            fill={Icon === Star ? "currentColor" : "none"}
+          />
+        </span>
+        <span className={`w-full line-clamp-2 rounded-lg bg-[var(--bg)] px-1.5 py-0.5 text-center text-[12px] font-bold leading-[1.15] ${
+          isCurrent ? "text-[#e08600]"
+          : locked ? "text-[var(--dim)]" : "text-[var(--text)]"}`}>
+          {title}
+        </span>
+        {/* r92: pill status dihapus — warna + ikon +
+            legenda sudah bercerita; pill membuat isi
+            baris tumpah menimpa simpul berikutnya. */}
+      </button>
+    </div>
+  );
+});
 
 function CourseScreen({
   state, step, onOpenLesson, onLocked, onTeacherStep, onCheckpoint, onReview,
@@ -160,6 +284,25 @@ function CourseScreen({
   // baris — simpul berkelok + "Kamu di sini" langsung terlihat.
   const [legendaOpen, setLegendaOpen] = useState(false);
   const pendingExam = useMemo(() => pendingStageExam(state), [state]);
+  // r93: handler ketuk simpul stabil (useCallback) supaya
+  // SimpulPeta memo benar-benar melewati render ulang saat
+  // jendela peta berpindah karena geseran.
+  const refSimpulSaatIni = useCallback((el: HTMLDivElement | null) => {
+    currentRef.current = el;
+  }, []);
+  const tapSimpul = useCallback((node: CourseNode, locked: boolean, title: string) => {
+    // r55: simpul membuka isinya sendiri (simpul Dengar membuka
+    // dengar), bukan antrean ulangan yang kebetulan jatuh tempo.
+    if (locked) {
+      const pending = pendingExam;
+      onLocked(pending && node.coreIndex >= pos.coreIndex
+        ? `"${title}" masih terkunci: lulus ${pending.title} dulu (skor 70+) untuk membuka tahap berikutnya. Belum lulus boleh coba lagi, tanpa hukuman.`
+        : `"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
+      return;
+    }
+    if (node.kind === "lesson") onOpenLesson(node.lesson);
+    else onCheckpoint(node.checkpoint, node.lesson);
+  }, [pendingExam, pos.coreIndex, step.title, onLocked, onOpenLesson, onCheckpoint]);
   const scrollToCurrent = (smooth: boolean) => {
     if (currentAt >= 0 && Math.abs(currentAt - pusatPetaRef.current) > 3) {
       pusatPetaRef.current = currentAt;
@@ -594,110 +737,33 @@ function CourseScreen({
                 const uxJalur = jarakJalur > 0 ? dxJalur / jarakJalur : 0;
                 const uyJalur = jarakJalur > 0 ? dyJalur / jarakJalur : 0;
                 return (
-                  <div
+                  <SimpulPeta
                     key={node.id}
-                    ref={isCurrent ? currentRef : undefined}
-                    data-course-node={node.id}
-                    data-current={isCurrent ? "true" : undefined}
-                    className="relative flex items-start justify-center"
-                    style={{ height: mapRowHeight(node, isCurrent) }}
-                  >
-                    {adaJalur && (
-                      <span
-                        aria-hidden="true"
-                        data-map-trail="true"
-                        className="eq-map-trail"
-                        style={{
-                          left: `calc(50% + ${geser + uxJalur * potongAwal}px)`,
-                          top: mapNodeCenterY(node, isCurrent) + uyJalur * potongAwal,
-                          width: panjangJalur,
-                          transform: `rotate(${sudutJalur}deg)`,
-                          "--map-trail": done
-                            ? "var(--accent)" : "var(--locked-icon)",
-                        } as React.CSSProperties}
-                      />
-                    )}
-                    {isCurrent && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute z-10 flex items-end gap-0.5"
-                        style={{
-                          top: mapNodeCenterY(node, true) - 22,
-                          ...(geser <= 0
-                            ? { left: `calc(50% + ${geser + 42}px)` }
-                            : { right: `calc(50% - ${geser}px + 42px)` }),
-                        } as React.CSSProperties}
-                      >
-                        <Mascot size={42} mood="encourage" priority />
-                        <PlayerAvatar size={30} priority />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={isCurrent
-                        ? `Kamu di sini: ${title}. Ketuk untuk membuka ${title}.`
-                        : locked
-                          ? `${title}, masih terkunci di atas. Selesaikan langkah di bawahnya dulu.`
-                          : done
-                            ? `${title}, sudah selesai. Ketuk untuk mengulang.`
-                            : sesudahSisipan
-                              ? `${title}, pelajaran berikutnya sesudah sisipan yang sedang kamu kerjakan. Ketuk untuk membuka.`
-                              : `${title}, sudah terbuka. Ketuk untuk membuka.`}
-                      onClick={() => {
-                        // r55: simpul membuka isinya sendiri (simpul
-                        // Dengar membuka dengar), bukan antrean
-                        // ulangan yang kebetulan jatuh tempo.
-                        if (locked) {
-                          const pending = pendingExam;
-                          onLocked(pending && node.coreIndex >= pos.coreIndex
-                            ? `"${title}" masih terkunci: lulus ${pending.title} dulu (skor 70+) untuk membuka tahap berikutnya. Belum lulus boleh coba lagi, tanpa hukuman.`
-                            : `"${title}" terbuka sesudah langkah di bawahnya selesai. Posisi kamu sekarang: ${step.title}.`);
-                          return;
-                        }
-                        if (node.kind === "lesson") onOpenLesson(node.lesson);
-                        else onCheckpoint(node.checkpoint, node.lesson);
-                      }}
-                      className={`relative z-[5] flex w-[140px] flex-col items-center gap-1 ${isCurrent ? "pt-[28px]" : ujianTahap ? "pt-[24px]" : "pt-1"}`}
-                      style={{ transform: `translateX(${geser}px)` }}
-                    >
-                      {isCurrent ? (
-                        <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#ff9600] px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wide text-white">
-                          Kamu di sini
-                        </span>
-                      ) : ujianTahap ? (
-                        <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 font-display text-[10px] font-black uppercase tracking-wide text-white" style={{ background: locked ? "var(--locked-icon)" : "#7c3aed" }}>
-                          Ujian tahap
-                        </span>
-                      ) : null}
-                      <span
-                        className={`node3d relative z-[5] flex shrink-0 items-center justify-center rounded-full ${
-                          isCurrent ? "anim-pulse-ring h-[62px] w-[62px]" : ujianTahap ? "h-[56px] w-[56px]" : "h-[54px] w-[54px]"}`}
-                        style={{
-                          background: nodeBg,
-                          color: nodeFg,
-                          border: sesudahSisipan
-                            ? "3px solid var(--border)"
-                            : !locked && !done && !isCurrent && !ujianTahap && !bonus
-                              ? "3px solid var(--accent)" : undefined,
-                          "--node-shadow": nodeShadow,
-                        } as React.CSSProperties}
-                      >
-                        <Icon
-                          size={isCurrent ? 28 : 24}
-                          strokeWidth={2.6}
-                          fill={Icon === Star ? "currentColor" : "none"}
-                        />
-                      </span>
-                      <span className={`w-full line-clamp-2 rounded-lg bg-[var(--bg)] px-1.5 py-0.5 text-center text-[12px] font-bold leading-[1.15] ${
-                        isCurrent ? "text-[#e08600]"
-                        : locked ? "text-[var(--dim)]" : "text-[var(--text)]"}`}>
-                        {title}
-                      </span>
-                      {/* r92: pill status dihapus — warna + ikon +
-                          legenda sudah bercerita; pill membuat isi
-                          baris tumpah menimpa simpul berikutnya. */}
-                    </button>
-                  </div>
+                    node={node}
+                    title={title}
+                    isCurrent={isCurrent}
+                    ujianTahap={ujianTahap}
+                    done={done}
+                    locked={locked}
+                    sesudahSisipan={sesudahSisipan}
+                    bonus={bonus}
+                    geser={geser}
+                    rowHeight={mapRowHeight(node, isCurrent)}
+                    centerY={mapNodeCenterY(node, isCurrent)}
+                    nodeBg={nodeBg}
+                    nodeFg={nodeFg}
+                    nodeShadow={nodeShadow}
+                    Icon={Icon}
+                    jalur={adaJalur ? {
+                      left: `calc(50% + ${geser + uxJalur * potongAwal}px)`,
+                      top: mapNodeCenterY(node, isCurrent) + uyJalur * potongAwal,
+                      width: panjangJalur,
+                      rotate: sudutJalur,
+                      color: done ? "var(--accent)" : "var(--locked-icon)",
+                    } : null}
+                    refSimpul={isCurrent ? refSimpulSaatIni : undefined}
+                    onTap={tapSimpul}
+                  />
                 );
               })}
             </div>

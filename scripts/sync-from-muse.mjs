@@ -44,6 +44,25 @@ const ADAPTERS = ["App.tsx", "Mascot.tsx", "GeminiSettings.tsx", "api.ts", "main
 // terakhirnya koreksi pola offline (AI bawaan website sendiri berlabel
 // via "server"), jadi labelnya diganti teks jujur setiap sinkronisasi.
 const WEBSITE_TEXT_PATCHES = {
+  // r93: Shell Beranda memakai gambar karakter; di website gambarnya
+  // data URI teks (characters-data.ts), bukan file webp biner yang
+  // tidak bisa ikut push snapshot.
+  "Shell.tsx": [[
+    `import qoriPenjelajah from "./assets/characters/qori-penjelajah.webp";
+import qoriPelajar from "./assets/characters/qori-pelajar.webp";
+import qoriMahkota from "./assets/characters/qori-mahkota.webp";
+import qoriKoki from "./assets/characters/qori-koki.webp";
+import qoriAstronot from "./assets/characters/qori-astronot.webp";
+import kamuImg from "./assets/characters/kamu.webp";
+import kamuCewekImg from "./assets/characters/kamu-cewek.webp";
+import biboImg from "./assets/characters/bibo.webp";
+import sakaImg from "./assets/characters/saka.webp";`,
+    `import {
+  qoriPenjelajahImg as qoriPenjelajah, qoriPelajarImg as qoriPelajar,
+  qoriMahkotaImg as qoriMahkota, qoriKokiImg as qoriKoki,
+  qoriAstronotImg as qoriAstronot, kamuImg, kamuCewekImg, biboImg, sakaImg,
+} from "./characters-data";`,
+  ]],
   // r78: batas input jawaban ketik LessonRunner (400, skema
   // answerCheck.given) ditulis lokal di website, bukan macro SDK.
   "LessonRunner.tsx": [[

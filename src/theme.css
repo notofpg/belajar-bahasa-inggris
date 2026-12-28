@@ -484,6 +484,10 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   pointer-events: none;
 }
 .eq-map-spacer {
+  /* r93: spacer setinggi puluhan ribu px dengan 8 gradien radial
+     tidak boleh ikut dicat ulang di luar layarnya saat peta
+     digeser di GPU kelas bawah. */
+  contain: strict;
   background-repeat: repeat-y;
   background-position-x: center;
   /* r92: baris 112px, offset [0,34,54,34,0,-34,-54,-34],

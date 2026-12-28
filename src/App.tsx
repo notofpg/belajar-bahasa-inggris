@@ -5,7 +5,7 @@ import {
 Award, BookOpen, CalendarDays, Check, ChevronDown, Clock, Cloud, Coins, Compass,
 Crown, Dumbbell, Flame, Footprints, Gem, GraduationCap, Hand, Headphones, Heart,
 History, Home, Library, Lock, Map as MapIcon, MessagesSquare, Mic, Moon, Mountain,
-PenLine, Play, Presentation, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
+PenLine, Play, Repeat, Rocket, RotateCcw, Send, Settings, Shield, ShoppingBag, Snowflake, Sparkles,
 Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, VolumeX, Zap,
 Briefcase, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
@@ -17,7 +17,9 @@ import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, type FlatLesson, type Teac
 // diimpor statis (terhapus saat build).
 import type { Exercise, SkillId } from "./exercises";
 import {
-  BerandaShell, readShellSnapshot, writeShellSnapshot, type ShellTab,
+  BerandaLayout, BerandaShell, BottomNav, StatusHeader,
+  readShellSnapshot, writeShellSnapshot,
+  type BerandaData, type ShellTab,
 } from "./Shell";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
@@ -39,7 +41,6 @@ import {
 COSTUMES, CostumeContext, Mascot, NamedAvatar, PLAYER_CHARACTERS, PlayerAvatar,
 PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 } from "./Mascot";
-import { biboImg, sakaImg } from "./characters-data";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { isSpeechActive, listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
 
@@ -411,12 +412,18 @@ function Confetti() {
 }
 
 export function App({
-  autoLanjut = false, initialTab,
+  autoLanjut = false, initialTab, autoAtur = false, autoMusicToggle = false,
 }: {
   /** Ketukan Lanjut di shell ringan sebelum aplikasi siap:
    *  dijalankan persis begitu progres selesai dimuat. */
   autoLanjut?: boolean;
   initialTab?: ShellTab;
+  /** Ketukan Atur target di shell: panel target langsung
+   *  terbuka di Beranda begitu aplikasi penuh siap. */
+  autoAtur?: boolean;
+  /** Ketukan Musik di shell: saklar musik dibalik sekali
+   *  begitu progres termuat. */
+  autoMusicToggle?: boolean;
 } = {}) {
   const queryClient = useQueryClient();
   const remote = useQuery({ queryKey: ["eq-state"], queryFn: () => api.getState({}) });
@@ -430,6 +437,10 @@ export function App({
   // bawaan: simpan tetap terkunci sampai ready.
   const [shellSnapshot] = useState(() => readShellSnapshot());
   const [pendingLanjut, setPendingLanjut] = useState(autoLanjut);
+  // r93: antrean Atur/Musik dari shell, diteruskan ke Beranda
+  // penuh; ketukan saat progres masih dimuat ikut mengantre.
+  const [pendingAtur, setPendingAtur] = useState(autoAtur);
+  const [pendingMusicToggle, setPendingMusicToggle] = useState(autoMusicToggle);
   const [muatLambat, setMuatLambat] = useState(false);
   const [exSiap, setExSiap] = useState(() => exercisesLoaded !== null);
   // r88 P0 Beranda parah: langkah satu pintu (termasuk antrean
@@ -456,6 +467,16 @@ export function App({
         ? saved : "home";
     } catch { return "home"; }
   });
+  // r93 akar lag menu Belajar: tab Belajar dulu di-unmount tiap
+  // pindah tab (remount + render kondisional), jadi kembali ke
+  // Belajar me-render ulang peta dari nol + scroll ulang ke
+  // simpul saat ini — terasa berat di HP lemah. Sekarang sesudah
+  // kunjungan pertama Belajar tetap terpasang (disembunyikan),
+  // posisi peta/perpustakaan awet dan kembali ke Belajar instan.
+  const [learnVisited, setLearnVisited] = useState(() => tab === "learn");
+  useEffect(() => {
+    if (tab === "learn") setLearnVisited(true);
+  }, [tab]);
   useEffect(() => {
     try { sessionStorage.setItem("eq-tab", tab); } catch { /* abaikan */ }
     // Tab baru selalu dibuka dari kepalanya, bukan sisa guliran tab
@@ -563,16 +584,15 @@ export function App({
   // utuh dan tanpa menunggu jaringan.
   useEffect(() => {
     if (!ready) return;
-    const step = langkahBerikut;
-    const core = coreProgress(state);
+    // r93: snapshot memuat SELURUH isi Beranda (berandaData),
+    // jadi shell berikutnya menampilkan Beranda yang persis
+    // sama dengan aplikasi penuh sejak frame pertama.
     writeShellSnapshot({
-      streak: state.streak,
-      xp: state.xp,
-      stepTitle: step.title,
-      coreDone: core.done,
-      coreTotal: core.total,
+      ...berandaData(state, langkahBerikut, ALL_LESSONS.every((l) => state.completed[l.id])),
       theme: state.theme,
     });
+    // allDone turunan state.completed, sudah tercakup [state].
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, state, langkahBerikut]);
 
   // r88: chunk soal + mesin sesi dimuat saat idle SESUDAH
@@ -593,8 +613,11 @@ export function App({
       deviceMemory?: number;
       connection?: { saveData?: boolean };
     };
+    // r93: RAM 4 GB (Realme C35 pengguna) bukan lega — batas
+    // <= 4 sama dengan perangkatLemah di Shell.tsx, supaya
+    // chunk soal/sesi tidak di-parse di tengah Beranda/Belajar.
     const lemah = Boolean(nav.connection?.saveData)
-      || (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 3)
+      || (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4)
       || (typeof nav.hardwareConcurrency === "number"
         && nav.hardwareConcurrency <= 4);
     if (lemah) return undefined;
@@ -741,10 +764,15 @@ export function App({
   // r87 P0 HP lemah: detik belajar dulu langsung setState tiap
   // 5 detik, jadi seluruh aplikasi (termasuk peta 455 simpul)
   // dirender ulang + state disimpan berulang-ulang saat pengguna
-  // hanya membaca/menggeser. Sekarang detik ditampung di ref dan
-  // ditulis ke state per 30 detik, saat target tercapai, saat
-  // layar disembunyikan, atau saat keluar tab belajar. Menit &
-  // streak tetap jujur; yang berubah hanya frekuensi render.
+  // hanya membaca/menggeser. Sekarang detik ditampung di ref.
+  // r93: flush berkala diperlonggar 30 -> 300 detik. Flush 30
+  // detik tetap me-render ulang SELURUH aplikasi (termasuk peta
+  // Belajar yang sedang digeser) + menyimpan state tiap setengah
+  // menit — jank berkala persis di menu Belajar. Sekarang state
+  // hanya ditulis saat target tercapai, layar disembunyikan,
+  // keluar tab belajar, atau 5 menit sekali sebagai pengaman.
+  // Menit & streak tetap jujur; yang berubah hanya frekuensi
+  // render.
   const pendingStudyRef = useRef(0);
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -772,7 +800,7 @@ export function App({
       const targetDetik = stateRef.current.dailyMinutes * 60;
       const akanTercapai = stateRef.current.today.seconds < targetDetik
         && stateRef.current.today.seconds + pendingStudyRef.current >= targetDetik;
-      if (pendingStudyRef.current < 30 && !akanTercapai) return;
+      if (pendingStudyRef.current < 300 && !akanTercapai) return;
       const detik = pendingStudyRef.current;
       pendingStudyRef.current = 0;
       const sebelum = stateRef.current;
@@ -871,6 +899,19 @@ export function App({
   useEffect(() => {
     if (musicStarted.current) setMusicEnabled(state.music, state.musicVolume);
   }, [state.music, state.musicVolume]);
+  // r93: ketukan Musik di shell Beranda (sebelum aplikasi penuh
+  // siap) dibalik sekali di sini begitu progres termuat — tombol
+  // yang sama, hasil yang sama, tidak ada ketukan yang hilang.
+  const autoMusicDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !pendingMusicToggle || autoMusicDone.current) return;
+    autoMusicDone.current = true;
+    const next = !stateRef.current.music;
+    musicStarted.current = true;
+    setMusicEnabled(next, stateRef.current.musicVolume);
+    update((st) => ({ ...st, music: next }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pendingMusicToggle]);
 
   // Bunyi ketuk lembut untuk semua tombol (satu pendengar terpusat, jadi
   // konsisten di semua layar termasuk pelajaran & menu Bicara):
@@ -966,15 +1007,19 @@ export function App({
       .filter((l) => state.completed[l.id]);
     return taught.length > 0 ? taught : [pos.lesson];
   }, [state]);
-  const allDone = ALL_LESSONS.every((l) => state.completed[l.id]);
+  // r93: turunan progres di-memo per perubahan state — dulu
+  // dihitung ulang tiap render (termasuk render geser peta dan
+  // ketukan menu), membuang CPU HP lemah untuk angka yang sama.
+  const allDone = useMemo(
+    () => ALL_LESSONS.every((l) => state.completed[l.id]), [state.completed]);
   const lvl = levelOf(state.xp);
-  const quests = dailyQuests(state);
-  const weak = weakestType(state);
+  const quests = useMemo(() => dailyQuests(state), [state]);
+  const weak = useMemo(() => weakestType(state), [state]);
   const doneCount = Object.keys(state.completed).length;
   // r58: SATU angka kemajuan di semua layar = pelajaran jalur kursus
   // selesai (dasar yang sama dengan Beranda & Peta Kursus), bukan
   // persen dari 357 pelajaran Perpustakaan yang opsional.
-  const coreNow = coreProgress(state);
+  const coreNow = useMemo(() => coreProgress(state), [state]);
   const progressPct = coreNow.total ? Math.round((coreNow.done / coreNow.total) * 100) : 0;
 
   // ---------- sesi belajar ----------
@@ -2017,17 +2062,11 @@ export function App({
           void queryClient.invalidateQueries({ queryKey: ["eq-state"] });
         }}
         onTab={(t) => setTab(t)}
+        onAtur={() => setPendingAtur(true)}
+        onToggleMusic={() => setPendingMusicToggle((v) => !v)}
       />
     );
   }
-
-  const navItems: { id: Tab; label: string; icon: LucideIcon }[] = [
-    { id: "home", label: "Beranda", icon: Home },
-    { id: "learn", label: "Belajar", icon: BookOpen },
-    { id: "practice", label: "Latihan", icon: Dumbbell },
-    { id: "speaking", label: "Bicara", icon: Presentation },
-    { id: "profile", label: "Profil", icon: User },
-  ];
 
   // Pengguna yang benar-benar baru: sambutan layar penuh tanpa header
   // dan tanpa menu bawah. Pengguna lama berprogres tidak pernah melihatnya.
@@ -2082,66 +2121,44 @@ export function App({
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
 
-      {/* Header status: pill berwarna ringkas + tombol Musik yang jelas.
-          Statistik pasif (bukan tombol), musik bisa diketuk kapan saja. */}
-      <header inert={overlayOpen} className="sticky top-0 z-30 shrink-0 border-b-2 border-[var(--border)] bg-[var(--bg)]">
-        <div className="pt-safe">
-          <div className="mx-auto flex w-full max-w-xl items-center gap-1.5 px-3 py-1.5 md:max-w-[680px] lg:max-w-[840px]">
-            <div
-              className="flex min-w-0 flex-1 items-center gap-1.5"
-              aria-label={`Streak ${state.streak} hari, ${state.xp} XP level ${lvl.level}`}
-            >
-              <span className="flex items-center gap-1 rounded-full bg-[#fff1e0] px-2 py-0.5 font-display text-[15px] font-bold text-[#e08600]">
-                <Flame size={19} fill={dailyTargetReached(state) && state.lastStudy === todayKey() ? "currentColor" : "none"} />{state.streak}
-              </span>
-              <span className="flex items-center gap-1 rounded-full bg-[var(--info-bg)] px-2 py-0.5 font-display text-[15px] font-bold text-[var(--blue-dark)]">
-                {state.xp}<span className="text-xs font-black">XP total</span>
-              </span>
-            </div>
-            <button
-              type="button"
-              data-sound="none"
-              data-music-toggle="true"
-              aria-pressed={state.music}
-              aria-label={state.music
-                ? "Musik latar menyala. Ketuk untuk mematikan musik."
-                : "Musik latar mati. Ketuk untuk menyalakan musik."}
-              onClick={() => {
-                const next = !state.music;
-                musicStarted.current = true;
-                setMusicEnabled(next, state.musicVolume);
-                update((st) => ({ ...st, music: next }));
-              }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 border-b-4 px-2.5 py-1 font-display text-sm font-bold ${
-                state.music
-                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-              }`}
-            >
-              {state.music ? (
-                <span className="music-bars" aria-hidden="true"><span /><span /><span /></span>
-              ) : (
-                <Music size={17} />
-              )}
-              Musik
-            </button>
-          </div>
-        </div>
-      </header>
+      {/* Header status: komponen yang sama persis dengan shell
+          Beranda (StatusHeader di Shell.tsx), jadi kepala tidak
+          berubah sesudah aplikasi penuh termuat. */}
+      <StatusHeader
+        inert={overlayOpen}
+        streak={state.streak}
+        xp={state.xp}
+        apiMenyala={dailyTargetReached(state) && state.lastStudy === todayKey()}
+        music={state.music}
+        onToggleMusic={() => {
+          const next = !state.music;
+          musicStarted.current = true;
+          setMusicEnabled(next, state.musicVolume);
+          update((st) => ({ ...st, music: next }));
+        }}
+      />
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
-      <main inert={overlayOpen} key={tab} className={`mx-auto w-full max-w-xl px-4 md:max-w-[680px] lg:max-w-[840px] ${tab === "home" ? "eq-home-wrap min-h-0 flex-1 overflow-y-auto overscroll-contain" : tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "eq-main-bottom"}`}>
+      <main inert={overlayOpen} className={`mx-auto w-full max-w-xl px-4 md:max-w-[680px] lg:max-w-[840px] ${tab === "home" || tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "eq-main-bottom"}`}>
         {tab === "home" && (
-          <HomeScreen
-            state={state}
-            step={langkahBerikut}
-            allDone={allDone}
-            onStartNext={startTeacherStep}
-            onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
-          />
+          <div className="eq-home-wrap min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <HomeScreen
+              state={state}
+              step={langkahBerikut}
+              allDone={allDone}
+              autoAtur={pendingAtur}
+              onStartNext={startTeacherStep}
+              onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
+            />
+          </div>
         )}
-        {tab === "learn" && (
+        {(tab === "learn" || learnVisited) && (
+          <div
+            className={tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+            inert={tab !== "learn"}
+            aria-hidden={tab !== "learn"}
+          >
           <ScreenBoundary label="Belajar" onContinue={startTeacherStep}>
           <Suspense fallback={(
             <LearnFallback stepTitle={langkahBerikut.title} onContinue={startTeacherStep} />
@@ -2172,6 +2189,7 @@ export function App({
           />
           </Suspense>
           </ScreenBoundary>
+          </div>
         )}
         {tab === "practice" && (
           <PracticeScreen
@@ -2282,38 +2300,14 @@ export function App({
         )}
       </main>
 
-      {/* Navigasi bawah */}
-      <nav inert={overlayOpen} className={`${berandaSatuLayar ? "shrink-0" : "fixed inset-x-0 bottom-0"} z-30 border-t-2 border-[var(--border)] bg-[var(--surface)]`} aria-label="Menu utama">
-        {/* r23: di Muse menu diangkat dari bilah bawah Muse (dalam
-            aliran Beranda root Muse sudah mengangkatnya, tinggal napas
-            ekstra; menu melayang tab lain diangkat penuh). Di website
-            kedua kelas ini hanya safe-area perangkat, tetap normal. */}
-        <div className={berandaSatuLayar ? "eq-flow-bottom-pad" : "eq-bottom-pad"}>
-          <div className="mx-auto grid w-full max-w-xl grid-cols-5">
-            {navItems.map((item) => {
-              const active = tab === item.id;
-              const NavIcon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={item.label}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => { stopSpeaking(); setTab(item.id); }}
-                  className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 font-display text-[11px] font-bold leading-none ${
-                    active ? "text-[var(--accent-dark)]" : "text-[var(--dim)]"
-                  }`}
-                >
-                  <span className={`flex h-8 w-12 items-center justify-center rounded-2xl border-2 transition ${active ? "anim-pop border-[var(--accent)] bg-[var(--good-bg)]" : "border-transparent"}`}>
-                    <NavIcon size={24} strokeWidth={active ? 2.6 : 2.2} />
-                  </span>
-                  <span className="max-w-full whitespace-nowrap text-[10px]">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </nav>
+      {/* Navigasi bawah: komponen yang sama persis dengan shell
+          Beranda (BottomNav di Shell.tsx). */}
+      <BottomNav
+        inert={overlayOpen}
+        active={tab}
+        melayang={!berandaSatuLayar}
+        onTab={(t) => { stopSpeaking(); setTab(t); }}
+      />
 
       {/* Pengantar pelajaran */}
       {intro && !session && (
@@ -3227,75 +3221,21 @@ function WelcomeScreen({
   );
 }
 
-// Bibo: maskot Belajar Public Speaking (burung indigo, jambul koral,
-// syal kuning). Saka: serigala guru Belajar Psikologi (kacamata,
-// sweater ungu). Gambar orisinal yang sama dengan aplikasi asalnya,
-// untuk kartu pintu masuk di Beranda: satu pintu masuk, tiga aplikasi
-// terpisah, progres masing-masing tidak dicampur.
-function BiboAvatar({ size = 64 }: { size?: number }) {
-  return (
-    <img
-      src={biboImg}
-      width={size}
-      height={size}
-      alt="Bibo, maskot Belajar Public Speaking"
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      className="char-tap shrink-0 select-none object-contain"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
-function SakaAvatar({ size = 64 }: { size?: number }) {
-  return (
-    <img
-      src={sakaImg}
-      width={size}
-      height={size}
-      alt="Saka, serigala guru Belajar Psikologi"
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      className="char-tap shrink-0 select-none object-contain"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
 // ============================ BERANDA ============================
-// Satu layar, satu tujuan: sapaan Qori satu baris, pelajaran berikutnya,
-// satu tombol LANJUT MAIN pas jempol, target satu baris. Sisanya
-// (quest, rencana, toko) ada di Profil.
+// Satu layar, satu tujuan: langkah berikutnya dari Qori, satu
+// tombol LANJUT besar pas jempol, streak/target satu baris,
+// Bibo/Saka kecil. Sisanya (quest, rencana, toko) ada di Profil.
+//
+// r93: isi Beranda dihitung SEKALI di berandaData dan dirender
+// BerandaLayout (Shell.tsx) — komponen yang sama persis dengan
+// shell pembuka. Snapshot shell ditulis dari berandaData yang
+// sama, jadi tampilan sejak frame pertama = tampilan sesudah
+// aplikasi penuh termuat. Tidak ada lagi Beranda shell generik
+// yang berubah jadi Beranda asli (keluhan pengguna 28 Des).
 
-function HomeScreen({
-  state, step, allDone, onStartNext, onSetMinutes,
-}: {
-  state: GameState;
-  step: TeacherStep;
-  allDone: boolean;
-  onStartNext: () => void;
-  onSetMinutes: (minutes: number) => void;
-}) {
-  // Beranda satu pintu (r17): Qori sudah menentukan langkah berikutnya,
-  // pengguna cukup menekan satu tombol. Review, ujian, Verb, Bank Kata,
-  // dan Video tidak lagi bersaing di sini — review/video/bicara datang
-  // sendiri pada waktunya, sisanya tetap lengkap di menu bawah.
-  // Wadah setinggi ruang tersisa persis, jadi tetap satu layar di HP
-  // pendek 360x568 sampai laptop.
-  const [aturTarget, setAturTarget] = useState(false);
-  // r90 Beranda minimal: ubin aplikasi lain + avatar Bibo/Saka
-  // tampil sesudah idle, bukan ikut paint/decode pertama.
-  const [ubinSiap, setUbinSiap] = useState(false);
-  useEffect(() => {
-    const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-      .requestIdleCallback;
-    const id = ric
-      ? ric(() => setUbinSiap(true), { timeout: 2500 })
-      : window.setTimeout(() => setUbinSiap(true), 1200);
-    return () => window.clearTimeout(id);
-  }, []);
+function berandaData(
+  state: GameState, step: TeacherStep, allDone: boolean,
+): BerandaData {
   const goalReached = state.today.xp >= state.dailyGoal;
   // Angka menit hanya milik hari ini (WIB); sisa kemarin tidak tampil
   // sebagai menit hari ini sebelum reset berkala berjalan.
@@ -3308,9 +3248,6 @@ function HomeScreen({
   const apiMenyala = menitTercapai && state.lastStudy === todayKey();
   const doneCount = Object.keys(state.completed).length;
   const core = coreProgress(state);
-  // Nomor pelajaran dari POSISI, bukan jumlah selesai: pelajaran jauh
-  // yang pernah selesai tidak boleh membuat Beranda bilang "ke-11"
-  // padahal bintangnya di peta pelajaran ke-1.
   const kindLabel = step.kind === "review" ? "Review ingatan"
     : step.kind === "ulangan" ? "Ulangan gugus"
     : step.kind === "evaluasi" ? "Ujian tahap"
@@ -3319,163 +3256,92 @@ function HomeScreen({
     : step.kind === "kata" ? "Cerita kata"
     : step.kind === "writing" ? "Menulis bebas"
     : "Pelajaran berikutnya";
+  return {
+    streak: state.streak,
+    xp: state.xp,
+    stepTitle: step.title,
+    coreDone: core.done,
+    coreTotal: core.total,
+    stageLabel: step.stage.split(" · ")[0] ?? step.stage,
+    kindLabel,
+    stepDesc: step.desc,
+    stepMinutes: step.minutes,
+    allDone,
+    celebrate: goalReached || allDone,
+    ctaLabel: doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut",
+    caption: step.kind === "evaluasi"
+      ? "Belum lulus boleh coba lagi, tanpa hukuman"
+      : "Satu langkah ini saja. Sisanya menunggu gilirannya.",
+    streakText: state.streak > 0 ? `Streak ${state.streak} hari` : "Api belum menyala",
+    targetText: menitTercapai
+      ? `${menitHariIni} mnt · target ${state.dailyMinutes} tercapai`
+      : `${menitHariIni}/${state.dailyMinutes} mnt`,
+    targetNote: menitTercapai
+      ? "Target tercapai, api menyala"
+      : state.today.date === todayKey() && state.today.seconds > 0
+        ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi${state.streak > 0 && state.lastStudy !== todayKey() ? " supaya streak lanjut" : ""}`
+        : state.streak > 0 && state.lastStudy !== todayKey()
+          ? "Hari ini belum dihitung — capai target supaya streak lanjut"
+          : "Belum mulai",
+    // Bar target: persen menit utuh, tapi detik yang sudah jalan
+    // tetap terlihat sebagai bar kecil (bukan 0% membingungkan).
+    menitPct: Math.max(menitPct, state.today.seconds > 0 ? 4 : 0),
+    apiMenyala,
+    costume: state.costume ?? "penjelajah",
+    playerCharacter: state.playerCharacter,
+    music: state.music,
+  };
+}
 
+function HomeScreen({
+  state, step, allDone, autoAtur = false, onStartNext, onSetMinutes,
+}: {
+  state: GameState;
+  step: TeacherStep;
+  allDone: boolean;
+  /** Ketukan Atur di shell: panel target langsung terbuka. */
+  autoAtur?: boolean;
+  onStartNext: () => void;
+  onSetMinutes: (minutes: number) => void;
+}) {
+  // Beranda satu pintu (r17): Qori sudah menentukan langkah berikutnya,
+  // pengguna cukup menekan satu tombol. Review, ujian, Verb, Bank Kata,
+  // dan Video tidak lagi bersaing di sini — review/video/bicara datang
+  // sendiri pada waktunya, sisanya tetap lengkap di menu bawah.
+  const [aturTarget, setAturTarget] = useState(autoAtur);
   return (
-    <div className="eq-home flex min-h-full flex-col gap-[clamp(4px,1dvh,10px)] py-2 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3">
-      <section
-        className="eq-home-hero eq-hero shrink-0 p-4 text-white [@media(max-height:610px)]:p-3"
-        style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}
-        aria-label="Langkah belajar berikutnya"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide">
-            {step.stage.split(" · ")[0]} · jalur {core.done}/{core.total}
-          </p>
-          <span className="flex shrink-0 items-end gap-1">
-            <Mascot size={44} mood={goalReached || allDone ? "celebrate" : "happy"} />
-            <NamedAvatar guide="you" mood="happy" size={36} />
-          </span>
-        </div>
-        <p className="eq-home-kicker mt-1 text-[13px] font-black uppercase tracking-wide opacity-90">
-          {allDone ? "Jalur guru tuntas" : `Langkah ini · ${kindLabel} · ±${step.minutes} menit`}
-        </p>
-        {/* r76: judul + keterangan langkah tidak dipotong clamp —
-            teksnya membungkus penuh di HP dan desktop. */}
-        <h2 className="eq-home-title mt-0.5 break-words font-display text-[24px] font-bold leading-tight [@media(max-height:610px)]:text-[21px]">{step.title}</h2>
-        <p className="eq-home-desc break-words text-[15px] font-semibold leading-[1.25] opacity-95 [@media(max-height:610px)]:text-sm">
-          {step.desc}
-        </p>
-        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={core.total ? Math.round((core.done / core.total) * 100) : 0} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur kursus ${core.done} dari ${core.total} pelajaran`}>
-          <div className="h-full rounded-full bg-white" style={{ width: `${core.total ? Math.max(2, (core.done / core.total) * 100) : 0}%` }} />
-        </div>
-        <button
-          type="button"
-          data-sound="primary"
-          onClick={onStartNext}
-          aria-label={`Lanjut belajar: ${kindLabel}, ${step.title}`}
-          className="eq-home-cta btn3d mx-auto mt-3 flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-2xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-14"
-          style={{ color: "var(--accent-dark)", "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
-        >
-          <Play size={24} fill="currentColor" />{" "}
-          {doneCount === 0 && step.kind === "lesson" ? "Mulai" : "Lanjut"}
-        </button>
-        <p className="eq-home-caption mt-2 text-center text-[13px] font-bold opacity-90">
-          {step.kind === "evaluasi"
-            ? "Belum lulus boleh coba lagi, tanpa hukuman"
-            : "Satu langkah ini saja. Sisanya menunggu gilirannya."}
-        </p>
-      </section>
-
-      {/* Streak + target menit: SATU baris yang selalu terlihat. Api
-          menyala saat target tercapai; pilihan target baru terbuka
-          kalau tombol Atur diketuk (juga ada di Profil > Pengaturan). */}
-      <section className="eq-home-streak eq-card relative shrink-0 px-3 py-2 [@media(max-height:610px)]:py-1.5 [@media(min-height:741px)]:py-3" aria-label="Streak dan target belajar hari ini">
-        <div className="flex items-center gap-2">
-          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full [@media(min-height:741px)]:h-11 [@media(min-height:741px)]:w-11 ${apiMenyala ? "bg-[#fff1e0] text-[#ff9600]" : "bg-[var(--surface2)] text-[var(--locked-icon)]"}`}>
-            <Flame size={24} fill={apiMenyala ? "currentColor" : "none"} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="flex items-baseline justify-between gap-2 font-display text-[13px] font-bold leading-tight tracking-tight [@media(min-height:741px)]:text-[15px] [@media(min-height:741px)]:tracking-normal">
-              <span className="min-w-0">{state.streak > 0 ? `Streak ${state.streak} hari` : "Api belum menyala"}</span>
-              <span className="shrink-0">· {menitTercapai ? `${menitHariIni} mnt · target ${state.dailyMinutes} tercapai` : `${menitHariIni}/${state.dailyMinutes} mnt`}</span>
-            </p>
-            <div
-              className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--border)]"
-              role="progressbar"
-              aria-valuenow={menitPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={`Target hari ini ${menitPct} persen`}
+    <BerandaLayout
+      data={berandaData(state, step, allDone)}
+      onLanjut={onStartNext}
+      aturOpen={aturTarget}
+      onAtur={() => setAturTarget((v) => !v)}
+      // r93: panel target dalam aliran (bukan melayang): panel
+      // melayang menutupi ubin aplikasi lain dan teksnya
+      // kepotong menu bawah di HP. Hero lentur menyusut,
+      // semua pilihan target terlihat penuh.
+      aturPanel={aturTarget ? (
+        <div className="anim-slide-up mt-2 flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface2)] p-3" role="group" aria-label="Pilih target menit per hari">
+          <span className="text-sm font-bold text-[var(--dim)]">Targetku:</span>
+          {DAILY_MINUTE_CHOICES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={state.dailyMinutes === m}
+              aria-label={`Target ${m} menit per hari`}
+              onClick={() => { onSetMinutes(m); setAturTarget(false); }}
+              className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
+                state.dailyMinutes === m
+                  ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+              }`}
             >
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${Math.max(menitPct, state.today.seconds > 0 ? 4 : 0)}%`, background: menitTercapai ? "#ff9600" : "var(--accent)" }}
-              />
-            </div>
-            <p className="mt-0.5 text-[12px] font-semibold leading-tight text-[var(--dim)]">
-              {menitTercapai
-                ? "Target tercapai, api menyala"
-                : state.today.date === todayKey() && state.today.seconds > 0
-                  ? `Kurang ${Math.max(1, Math.ceil((state.dailyMinutes * 60 - state.today.seconds) / 60))} mnt lagi${state.streak > 0 && state.lastStudy !== todayKey() ? " supaya streak lanjut" : ""}`
-                  : state.streak > 0 && state.lastStudy !== todayKey()
-                    ? "Hari ini belum dihitung — capai target supaya streak lanjut"
-                    : "Belum mulai"}
-
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-expanded={aturTarget}
-            aria-label="Atur target menit per hari"
-            onClick={() => setAturTarget((v) => !v)}
-            className="shrink-0 rounded-full border-2 border-b-4 border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-display text-sm font-bold text-[var(--dim)]"
-          >
-            Atur
-          </button>
+              {m} mnt
+            </button>
+          ))}
+          <span className="text-xs font-semibold text-[var(--dim)]">5 menit sungguhan lebih baik daripada 30 yang cuma niat.</span>
         </div>
-        {aturTarget && (
-          <div className="anim-slide-up absolute inset-x-0 top-full z-20 mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl" role="group" aria-label="Pilih target menit per hari">
-            <span className="text-sm font-bold text-[var(--dim)]">Targetku:</span>
-            {DAILY_MINUTE_CHOICES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={state.dailyMinutes === m}
-                aria-label={`Target ${m} menit per hari`}
-                onClick={() => { onSetMinutes(m); setAturTarget(false); }}
-                className={`rounded-full border-2 border-b-4 px-3 py-1 font-display text-sm font-bold ${
-                  state.dailyMinutes === m
-                    ? "border-[var(--accent-dark)] bg-[var(--accent)] text-white"
-                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                }`}
-              >
-                {m} mnt
-              </button>
-            ))}
-            <span className="text-xs font-semibold text-[var(--dim)]">5 menit sungguhan lebih baik daripada 30 yang cuma niat.</span>
-          </div>
-        )}
-      </section>
-
-      {/* Aplikasi lain: promosi satu baris, tidak bersaing dengan
-          tombol Lanjut. r68 aksesibilitas: target sentuh minimal
-          48px dan teks terbaca, bukan ubin 42px huruf 11px.
-          Progresnya terpisah dan itu tertulis, bukan cuma di
-          aria-label. */}
-      {ubinSiap && (<>
-      <p className="shrink-0 text-center text-[12px] font-black uppercase tracking-wider text-[var(--dim)]">Aplikasi lain · progres terpisah</p>
-      <div className="grid shrink-0 grid-cols-2 gap-2">
-        <a
-          href="https://belajar-public-speaking-id.vercel.app"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Buka Belajar Public Speaking, aplikasi terpisah untuk latihan berani bicara di depan umum, bersama Bibo"
-          className="eq-home-tile eq-tile flex min-h-[52px] items-center gap-2 bg-[var(--surface)] px-2.5 py-1.5 text-left"
-          style={{ borderBottomColor: "#4338ca" }}
-        >
-          <BiboAvatar size={32} />
-          <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[14px] font-bold leading-tight text-[var(--text)]">Public Speaking</span>
-            <span className="block text-[12px] font-bold leading-tight text-[#4338ca]">berani bicara bareng Bibo</span>
-          </span>
-        </a>
-        <a
-          href="https://belajar-psikologi.vercel.app"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Buka Belajar Psikologi, aplikasi terpisah untuk kuliah psikologi dan stoik, belajar mengontrol emosi dan nafsu, bersama Saka si serigala"
-          className="eq-home-tile eq-tile flex min-h-[52px] items-center gap-2 bg-[var(--surface)] px-2.5 py-1.5 text-left"
-          style={{ borderBottomColor: "#6d28d9" }}
-        >
-          <SakaAvatar size={32} />
-          <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-[14px] font-bold leading-tight text-[var(--text)]">Psikologi</span>
-            <span className="block text-[12px] font-bold leading-tight text-[#6d28d9]">kuliah psikologi bareng Saka</span>
-          </span>
-        </a>
-      </div>
-      </>)}
-    </div>
+      ) : undefined}
+    />
   );
 }
 
