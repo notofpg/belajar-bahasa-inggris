@@ -452,7 +452,9 @@ export function VideoTutorial({
   const kataCari = cari.trim().toLowerCase();
   const hasilCari = kataCari
     ? VIDEO_TUTORIAL.filter((v) =>
-      `${v.judul} ${v.kanal} ${v.topik} ${v.level} ${v.unit}`.toLowerCase()
+      // r94: isi rangkuman (kenapa/poin/latihan) ikut dicari,
+      // bukan hanya judul/kanal/topik.
+      `${v.judul} ${v.kanal} ${v.topik} ${v.level} ${v.unit} ${v.kenapa} ${v.poin.join(" ")} ${v.latihan}`.toLowerCase()
         .includes(kataCari))
     : null;
   const selevel = hasilCari ?? (level === "semua"

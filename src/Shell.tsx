@@ -1,35 +1,13 @@
-// r88 P0 HP lemah (Realme C35 pengguna macet di splash
-// "Menyiapkan petualanganmu…" sesudah r87): akar masalahnya
-// gerbang splash — tidak ada yang tampil sebelum bundle awal
-// ±1,66 MB selesai diunduh/di-parse DAN progres selesai dimuat,
-// jadi di HP lemah layar pertama adalah spinner tanpa jalan
-// keluar. Modul ini shell Beranda RINGAN: tanpa data kurikulum,
-// tanpa soal, tanpa musik, tanpa font yang memblokir. Ia tampil
-// seketika (chunk awal hanya React + shell ini), aplikasi penuh
-// dimuat di belakangnya, dan ketukan Lanjut mengantre lalu
-// langsung membuka langkah belajar begitu aplikasi siap.
-// Progres tidak pernah disentuh shell: angka yang tampil hanya
-// snapshot kecil terakhir yang ditulis aplikasi penuh.
-//
-// r93 (screenshot HP asli 28 Des 10:10, pengguna: "ko sekarang
-// tampilannya jelek si mending pas awal dan kalo lama lama
-// berubah jadi yang awal"): shell r92 adalah Beranda LAIN —
-// grid 4 kartu generik (Belajar/Latihan/Bicara/Profil, teks
-// Profil kepotong) yang sesudah aplikasi penuh termuat berubah
-// total jadi Beranda asli. Dua tampilan = terasa bug + jelek.
-// Sekarang SATU komponen BerandaLayout dipakai shell DAN
-// aplikasi penuh (App.tsx HomeScreen), dengan snapshot yang
-// memuat seluruh isi Beranda (tahap, jenis langkah, keterangan,
-// streak/target, kostum Qori, karakter Kamu, musik). Yang
-// terlihat sejak frame pertama adalah Beranda yang sama persis
-// dengan sesudah termuat: hero hijau Qori+Kamu, satu tombol
-// LANJUT besar, streak/target satu baris, Bibo/Saka kecil.
-// Tidak ada grid kartu saingan, tidak ada teks kepotong, tidak
-// ada layout yang bergeser/berubah sesudah load.
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+// r95: berkas ini HANYA komponen tampilan Beranda (kepala status,
+// menu bawah, BerandaLayout). Gerbang shell r88-r94 (snapshot,
+// antrean ketukan, preload/deteksi HP lemah, cache-bust) DICABUT:
+// di HP asli pengguna ia membuat tampilan berubah sesudah load,
+// ketukan pertama membeku, dan angka basi — "niat bikin ringan
+// malah bikin rusak". Aplikasi kini langsung dirender main.tsx,
+// satu tampilan sejak frame pertama seperti versi awal.
+import type { ReactNode } from "react";
 import {
-  BookOpen, Dumbbell, Flame, Home, Music, Play, Presentation,
-  RotateCcw, User,
+  BookOpen, Dumbbell, Flame, Home, Music, Play, Presentation, User,
 } from "lucide-react";
 import {
   qoriPenjelajahImg as qoriPenjelajah, qoriPelajarImg as qoriPelajar,
@@ -39,10 +17,8 @@ import {
 
 export type ShellTab = "home" | "learn" | "practice" | "speaking" | "profile";
 
-/** Seluruh isi Beranda yang tampil, satu sumber untuk shell dan
- *  aplikasi penuh. Aplikasi penuh menghitungnya dari progres
- *  asli (berandaData di App.tsx) dan menulisnya ke snapshot;
- *  shell membacanya apa adanya. */
+/** Seluruh isi Beranda yang tampil, dihitung aplikasi dari
+ *  progres asli (berandaData di App.tsx). */
 export type BerandaData = {
   streak: number;
   xp: number;
@@ -67,135 +43,6 @@ export type BerandaData = {
   music: boolean;
 };
 
-export type ShellSnapshot = BerandaData & {
-  theme: "system" | "light" | "dark";
-};
-
-const SNAPSHOT_KEY = "eq-shell-v1";
-
-export function readShellSnapshot(): ShellSnapshot | null {
-  try {
-    const raw = localStorage.getItem(SNAPSHOT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ShellSnapshot>;
-    if (typeof parsed.stepTitle !== "string" || !parsed.stepTitle) return null;
-    const coreDone = Number(parsed.coreDone) || 0;
-    const coreTotal = Number(parsed.coreTotal) || 0;
-    const streak = Number(parsed.streak) || 0;
-    // Snapshot lama (r92 ke bawah) belum memuat isi Beranda
-    // lengkap: bidang yang belum ada diberi nilai aman yang
-    // tingginya sama (hero flex-1 + tombol menempel di bawah
-    // hero), jadi peralihan ke aplikasi penuh tetap tidak
-    // menggeser blok apa pun. Sesudah aplikasi penuh sekali
-    // terbuka, snapshot baru lengkap dan isinya persis sama.
-    return {
-      streak,
-      xp: Number(parsed.xp) || 0,
-      stepTitle: parsed.stepTitle,
-      coreDone,
-      coreTotal,
-      stageLabel: typeof parsed.stageLabel === "string" && parsed.stageLabel
-        ? parsed.stageLabel : "Langkah ini",
-      kindLabel: typeof parsed.kindLabel === "string" ? parsed.kindLabel : "",
-      stepDesc: typeof parsed.stepDesc === "string" ? parsed.stepDesc : "",
-      stepMinutes: Number(parsed.stepMinutes) || 0,
-      allDone: Boolean(parsed.allDone),
-      celebrate: Boolean(parsed.celebrate),
-      ctaLabel: typeof parsed.ctaLabel === "string" && parsed.ctaLabel
-        ? parsed.ctaLabel : "Lanjut",
-      caption: typeof parsed.caption === "string" && parsed.caption
-        ? parsed.caption : "Satu langkah ini saja. Sisanya menunggu gilirannya.",
-      streakText: typeof parsed.streakText === "string" && parsed.streakText
-        ? parsed.streakText
-        : streak > 0 ? `Streak ${streak} hari` : "Api belum menyala",
-      targetText: typeof parsed.targetText === "string" ? parsed.targetText : "",
-      targetNote: typeof parsed.targetNote === "string" ? parsed.targetNote : "",
-      menitPct: Math.min(100, Math.max(0, Number(parsed.menitPct) || 0)),
-      apiMenyala: Boolean(parsed.apiMenyala),
-      costume: typeof parsed.costume === "string" ? parsed.costume : "penjelajah",
-      playerCharacter: parsed.playerCharacter === "cewek" ? "cewek" : "cowok",
-      music: Boolean(parsed.music),
-      theme: parsed.theme === "light" || parsed.theme === "dark"
-        ? parsed.theme : "system",
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Ditulis aplikasi penuh setiap progres/langkah berubah. Kecil
- *  (satu baris JSON), jadi shell berikutnya langsung tahu streak,
- *  XP, dan judul langkah tanpa mem-parse progres utuh. */
-export function writeShellSnapshot(snapshot: ShellSnapshot): void {
-  try {
-    const raw = JSON.stringify(snapshot);
-    if (localStorage.getItem(SNAPSHOT_KEY) !== raw) {
-      localStorage.setItem(SNAPSHOT_KEY, raw);
-    }
-  } catch { /* penyimpanan penuh/diblokir: shell tetap jalan */ }
-}
-
-export type ShellStatus = "memuat" | "lambat" | "gagal";
-
-/** r90: HP lemah/hemat data tidak dipaksa parse chunk aplikasi
- *  penuh hanya karena membuka Beranda. Di perangkat seperti itu
- *  chunk dimuat saat niat nyata (ketuk Lanjut/tab); perangkat
- *  lega tetap prefetch saat idle supaya ketukan terasa instan. */
-function hematData(): boolean {
-  try {
-    const nav = navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    };
-    if (nav.connection?.saveData) return true;
-    if (nav.connection?.effectiveType === "2g"
-      || nav.connection?.effectiveType === "slow-2g") return true;
-  } catch { /* anggap lega */ }
-  return false;
-}
-function perangkatLemah(): boolean {
-  try {
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    if (hematData()) return true;
-    // r93 akar lag Beranda HP asli: Realme C35 pengguna (RAM
-    // 4 GB, 8 core) dulu terbaca "lega" (deviceMemory 4 > 3,
-    // core 8 > 4), jadi chunk aplikasi penuh ±1 MB di-parse
-    // otomatis 2 detik sesudah Beranda tampil — layar membeku
-    // di tengah membaca, lalu layout berubah. RAM 4 GB di
-    // Android kelas bawah BUKAN lega: batasnya <= 4.
-    if (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4) return true;
-    if (typeof nav.hardwareConcurrency === "number"
-      && nav.hardwareConcurrency <= 4) return true;
-  } catch { /* anggap lega */ }
-  return false;
-}
-
-/** Kode galat aman: nama + pesan + fungsi teratas, tanpa data. */
-function kodeGalatShell(error: unknown): string {
-  const err = error instanceof Error ? error : new Error(String(error));
-  const bingkai = (err.stack ?? "").split("\n").slice(1, 4)
-    .map((baris) => {
-      const cocok = baris.match(/at\s+(?:async\s+)?([A-Za-z_$][\w$.]*)/)
-        ?? baris.match(/^([A-Za-z_$][\w$.]*)@/);
-      return cocok?.[1] ?? "";
-    })
-    .filter(Boolean)
-    .join(" \u2190 ");
-  return (`${err.name}: ${err.message}`
-    + (bingkai ? ` @ ${bingkai}` : "")).slice(0, 220);
-}
-
-/** r90 cache bust aman: chunk lama/baru tercampur di cache
- *  service worker adalah penyebab klasik "gagal dibuka" sesudah
- *  deploy. Hapus Cache Storage saja (progres di localStorage/
- *  server tidak disentuh), lalu muat ulang sekali terjaga sesi. */
-async function bersihkanCacheChunk(): Promise<void> {
-  try {
-    if ("caches" in window) {
-      const kunci = await caches.keys();
-      await Promise.all(kunci.map((k) => caches.delete(k)));
-    }
-  } catch { /* abaikan */ }
-}
 
 const NAV: { id: ShellTab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Beranda", icon: Home },
@@ -322,29 +169,23 @@ export function BottomNav({
  * progres asli) — DOM dan kelasnya identik, jadi tidak ada
  * perubahan tampilan sesudah aplikasi termuat.
  *
- * Hero flex-1 mengisi ruang tersisa dan tombol menempel di
- * bawah hero: layar tinggi tidak menyisakan ruang kosong
- * raksasa, judul/keterangan yang membungkus 1-2 baris tidak
- * menggeser streak/aplikasi lain/menu.
+ * r95 perbaikan screenshot HP asli: hero TIDAK lagi flex-1.
+ * Hero lentur + spacer tengah membuat tengah hijau kosong
+ * raksasa di HP tinggi, LANJUT jauh di bawah, kartu streak/
+ * aplikasi lain kepotong dan menu bawah hilang. Kini hero
+ * tinggi alami mengikuti isi, LANJUT menempel di bawah
+ * keterangan, lalu streak + aplikasi lain mengalir rapat
+ * sesudahnya — semua muat satu layar, menu bawah terlihat.
  */
 export function BerandaLayout({
-  data, ctaMode = "siap", note, kodeGalat,
-  onLanjut, onRetry, aturOpen = false, onAtur, aturPanel,
+  data, menyiapkan = false, onLanjut, aturOpen = false, onAtur, aturPanel,
 }: {
   data: BerandaData;
-  /** siap = LANJUT biasa; menyiapkan = ketukan diantrekan;
-   *  gagal = tombol Coba lagi di tempat yang sama. */
-  ctaMode?: "siap" | "menyiapkan" | "gagal";
-  /** Catatan status shell (lambat/gagal/antre) menggantikan
-   *  caption di slot yang sama, tingginya sama. */
-  note?: string;
-  kodeGalat?: string;
+  /** Progres masih dimuat: tombol yang sama, ketukan diantrekan. */
+  menyiapkan?: boolean;
   onLanjut: () => void;
-  onRetry?: () => void;
   aturOpen?: boolean;
   onAtur: () => void;
-  /** Panel pilihan target (aplikasi penuh); di shell ketukan
-   *  Atur mengantre dan panel terbuka begitu aplikasi siap. */
   aturPanel?: ReactNode;
 }) {
   const corePct = data.coreTotal > 0
@@ -355,14 +196,14 @@ export function BerandaLayout({
       ? `Langkah ini · ${data.kindLabel}${data.stepMinutes ? ` · ±${data.stepMinutes} menit` : ""}`
       : "Langkah ini";
   return (
-    <div className="eq-home flex min-h-full flex-col gap-[clamp(4px,1dvh,10px)] py-2 [@media(max-height:610px)]:py-0 [@media(min-height:741px)]:gap-3 [@media(min-height:741px)]:py-3 md:justify-center">
+    <div className="eq-home flex w-full flex-col gap-2.5 py-2 [@media(max-height:610px)]:gap-1.5 [@media(max-height:610px)]:py-1">
       <section
-        className="eq-home-hero eq-hero flex min-h-0 flex-1 flex-col p-4 text-white [@media(max-height:610px)]:p-3 md:max-h-[360px]"
+        className="eq-home-hero eq-hero flex shrink-0 flex-col p-4 text-white [@media(max-height:610px)]:p-3"
         style={{ background: "var(--accent)", boxShadow: "0 6px 0 var(--accent-dark)" }}
         aria-label="Langkah belajar berikutnya"
       >
         <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide">
+          <p className="min-w-0 break-words rounded-2xl bg-white/25 px-2.5 py-0.5 text-xs font-black uppercase leading-snug tracking-wide">
             {data.coreTotal > 0 ? `${data.stageLabel} · jalur ${data.coreDone}/${data.coreTotal}` : data.stageLabel}
           </p>
           <span className="flex shrink-0 items-end gap-1" aria-hidden="true">
@@ -405,32 +246,21 @@ export function BerandaLayout({
         <div className="mt-2.5 h-2 shrink-0 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={corePct} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur kursus ${data.coreDone} dari ${data.coreTotal} pelajaran`}>
           <div className="h-full rounded-full bg-white" style={{ width: `${data.coreTotal ? Math.max(2, (data.coreDone / data.coreTotal) * 100) : 0}%` }} />
         </div>
-        {/* Ruang lentur di tengah hero: tombol selalu menempel di
-            bawah hero, pas jempol, di HP pendek maupun tinggi. */}
-        <div className="min-h-2 flex-1" aria-hidden="true" />
-        {ctaMode === "gagal" ? (
-          <button
-            type="button"
-            onClick={onRetry}
-            aria-label="Coba lagi memuat, lalu langsung belajar"
-            className="eq-home-cta btn3d mx-auto flex h-16 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-14"
-            style={{ color: "var(--accent-dark)", "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
-          >
-            <RotateCcw size={24} /> Coba lagi
-          </button>
-        ) : (
-          <button
+        {/* Jarak tetap kecil: LANJUT menempel isi hero, bukan
+            melayang jauh di bawah ruang kosong. */}
+        <div className="h-3 shrink-0" aria-hidden="true" />
+        <button
             type="button"
             data-sound="primary"
             onClick={onLanjut}
-            aria-label={ctaMode === "menyiapkan"
+            aria-label={menyiapkan
               ? "Menyiapkan pelajaranmu, sebentar lagi terbuka"
               : `${data.ctaLabel} belajar: ${data.kindLabel ? `${data.kindLabel}, ` : ""}${data.stepTitle}`}
-            aria-busy={ctaMode === "menyiapkan"}
+            aria-busy={menyiapkan}
             className="eq-home-cta btn3d mx-auto flex h-16 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-4 font-display text-2xl font-bold uppercase tracking-wide [@media(max-height:610px)]:h-14"
             style={{ color: "var(--accent-dark)", "--btn-shadow": "rgba(0,0,0,0.22)" } as React.CSSProperties}
           >
-            {ctaMode === "menyiapkan" ? (
+            {menyiapkan ? (
               <>
                 <span className="h-6 w-6 animate-spin rounded-full border-[3px] border-[var(--accent)] border-t-transparent" aria-hidden="true" />
                 Menyiapkan…
@@ -439,15 +269,9 @@ export function BerandaLayout({
               <><Play size={24} fill="currentColor" /> {data.ctaLabel}</>
             )}
           </button>
-        )}
-        <p className="eq-home-caption mt-2 flex min-h-[34px] shrink-0 items-center justify-center text-center text-[13px] font-bold leading-snug opacity-90" role={note ? "status" : undefined}>
-          {note ?? data.caption}
+        <p className="eq-home-caption mt-2 shrink-0 text-center text-[13px] font-bold leading-snug opacity-90">
+          {data.caption}
         </p>
-        {ctaMode === "gagal" && kodeGalat && (
-          <p className="mt-1 break-words text-center text-[12px] font-semibold opacity-80">
-            Kode galat: {kodeGalat}
-          </p>
-        )}
       </section>
 
       {/* Streak + target menit: SATU baris yang selalu terlihat. Api
@@ -556,219 +380,3 @@ export function BerandaLayout({
   );
 }
 
-const BERANDA_AWAL: BerandaData = {
-  streak: 0,
-  xp: 0,
-  stepTitle: "Belajar Bahasa Inggris",
-  coreDone: 0,
-  coreTotal: 0,
-  stageLabel: "Langkah ini",
-  kindLabel: "",
-  stepDesc: "Satu langkah kecil hari ini, bareng Qori.",
-  stepMinutes: 0,
-  allDone: false,
-  celebrate: false,
-  ctaLabel: "Mulai",
-  caption: "Satu langkah ini saja. Sisanya menunggu gilirannya.",
-  streakText: "Api belum menyala",
-  targetText: "",
-  targetNote: "",
-  menitPct: 0,
-  apiMenyala: false,
-  costume: "penjelajah",
-  playerCharacter: "cowok",
-  music: false,
-};
-
-/**
- * Beranda yang bisa dipakai sejak frame pertama: kepala status,
- * panel langkah berikutnya, tombol Lanjut besar, menu bawah.
- * Tidak pernah menunggu data/musik/font/service worker, dan
- * tampilannya persis Beranda aplikasi penuh (BerandaLayout).
- */
-export function BerandaShell({
-  snapshot, status, pendingLanjut, pendingTab, kodeGalat,
-  onLanjut, onRetry, onTab, onAtur, onToggleMusic,
-}: {
-  snapshot: ShellSnapshot | null;
-  status: ShellStatus;
-  pendingLanjut: boolean;
-  pendingTab: ShellTab;
-  kodeGalat?: string;
-  onLanjut: () => void;
-  onRetry: () => void;
-  onTab: (tab: ShellTab) => void;
-  onAtur: () => void;
-  onToggleMusic: () => void;
-}) {
-  const data: BerandaData = snapshot ?? BERANDA_AWAL;
-  const [music, setMusic] = useState(data.music);
-  const note = status === "gagal"
-    ? "Gagal memuat. Progresmu aman — ketuk Coba lagi, sesudahnya langsung belajar."
-    : pendingLanjut
-      ? "Pelajaranmu sedang disiapkan, langsung terbuka begitu siap."
-      : pendingTab !== "home"
-        ? "Layarnya sedang disiapkan, langsung terbuka begitu siap."
-        : status === "lambat"
-          ? "Koneksi lambat, tapi Beranda sudah terbuka. Ketuk Lanjut, pelajarannya menyusul."
-          : undefined;
-  return (
-    <div className="eq-satu-layar flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]" data-shell="beranda">
-      <StatusHeader
-        streak={data.streak}
-        xp={data.xp}
-        apiMenyala={data.apiMenyala}
-        music={music}
-        onToggleMusic={() => { setMusic((v) => !v); onToggleMusic(); }}
-      />
-      <main className="eq-home-wrap mx-auto min-h-0 w-full max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 md:max-w-[680px] lg:max-w-[840px]">
-        <BerandaLayout
-          data={data}
-          ctaMode={status === "gagal" ? "gagal" : pendingLanjut ? "menyiapkan" : "siap"}
-          note={note}
-          kodeGalat={kodeGalat}
-          onLanjut={onLanjut}
-          onRetry={onRetry}
-          onAtur={onAtur}
-        />
-      </main>
-      <BottomNav active={pendingTab} onTab={onTab} />
-    </div>
-  );
-}
-
-type AppComponent = ComponentType<{
-  autoLanjut?: boolean;
-  initialTab?: ShellTab;
-  autoAtur?: boolean;
-  autoMusicToggle?: boolean;
-}>;
-
-/**
- * Pintu masuk aplikasi: shell tampil pada frame pertama, modul
- * aplikasi penuh (kurikulum, soal, studio) dimuat sesudahnya di
- * latar. Ketukan Lanjut/tab sebelum siap diantrekan dan
- * dijalankan persis begitu aplikasi penuh terbuka — tidak ada
- * splash yang mengunci layar, dan kegagalan muat punya tombol
- * coba lagi yang langsung belajar, bukan jalan buntu.
- */
-export function AppShell() {
-  const [snapshot] = useState<ShellSnapshot | null>(() => readShellSnapshot());
-  const [AppComp, setAppComp] = useState<AppComponent | null>(null);
-  const [status, setStatus] = useState<ShellStatus>("memuat");
-  const [pendingLanjut, setPendingLanjut] = useState(false);
-  const [pendingTab, setPendingTab] = useState<ShellTab>("home");
-  const [pendingAtur, setPendingAtur] = useState(false);
-  const [pendingMusicToggle, setPendingMusicToggle] = useState(false);
-  const [kodeGalat, setKodeGalat] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [diminta, setDiminta] = useState(false);
-  const gagalRef = useRef(0);
-  const mulaiRef = useRef(false);
-
-  useEffect(() => {
-    if (snapshot) document.documentElement.dataset.theme = snapshot.theme;
-  }, [snapshot]);
-
-  // r93 akar lag Beranda di HP asli pengguna: preload idle
-  // mem-parse chunk aplikasi penuh ±1 MB di tengah Beranda
-  // (Realme C35 terbaca "lega" oleh batas lama), layar membeku
-  // lalu tampilan berubah — persis keluhan "jelek, berubah
-  // jadi yang awal, masih ngeleg". Sekarang HP lemah (termasuk
-  // RAM 4 GB) TIDAK preload: Beranda shell yang tampil sudah
-  // Beranda asli dan tetap mulus; chunk dimuat saat niat nyata
-  // (ketuk Lanjut/tab/Atur/Musik) dengan tombol Menyiapkan di
-  // layout yang sama. Hemat data/2G sama. Perangkat lega tetap
-  // preload idle 2 detik, kunjungan pertama 600ms sesudah
-  // paint (sambutan pengguna baru butuh aplikasi penuh).
-  useEffect(() => {
-    if (diminta) return undefined;
-    if (snapshot && perangkatLemah()) return undefined;
-    const tunda = !snapshot ? 600 : 2000;
-    const t = setTimeout(() => {
-      if (document.visibilityState === "visible") setDiminta(true);
-    }, tunda);
-    return () => clearTimeout(t);
-  }, [diminta, snapshot]);
-
-  useEffect(() => {
-    if (!diminta || mulaiRef.current) return undefined;
-    mulaiRef.current = true;
-    let hidup = true;
-    const lambat = setTimeout(() => {
-      if (hidup) setStatus((s) => (s === "memuat" ? "lambat" : s));
-    }, 10000);
-    import("./App")
-      .then((m) => {
-        if (!hidup) return;
-        clearTimeout(lambat);
-        setAppComp(() => m.App as AppComponent);
-      })
-      .catch(async (err: unknown) => {
-        if (!hidup) return;
-        clearTimeout(lambat);
-        gagalRef.current += 1;
-        const kode = kodeGalatShell(err);
-        setKodeGalat(kode);
-        try {
-          localStorage.setItem("eq-last-error", JSON.stringify({
-            kode, at: new Date().toISOString(), version: "shell",
-          }));
-        } catch { /* abaikan */ }
-        // Chunk tercampur cache lama: bersihkan Cache Storage
-        // lalu muat ulang SEKALI (terjaga sesi). Progres aman.
-        let sudahReload = false;
-        try {
-          sudahReload = Boolean(sessionStorage.getItem("eq-shell-cache-reload"));
-          if (!sudahReload) sessionStorage.setItem("eq-shell-cache-reload", "1");
-        } catch { /* lanjut ke status gagal */ }
-        if (!sudahReload) {
-          await bersihkanCacheChunk();
-          window.location.reload();
-          return;
-        }
-        mulaiRef.current = false;
-        setStatus("gagal");
-      });
-    return () => {
-      hidup = false;
-      clearTimeout(lambat);
-    };
-  }, [diminta, attempt]);
-
-  if (AppComp) {
-    return (
-      <AppComp
-        autoLanjut={pendingLanjut}
-        initialTab={pendingTab}
-        autoAtur={pendingAtur}
-        autoMusicToggle={pendingMusicToggle}
-      />
-    );
-  }
-  return (
-    <BerandaShell
-      snapshot={snapshot}
-      status={status}
-      pendingLanjut={pendingLanjut}
-      pendingTab={pendingTab}
-      kodeGalat={kodeGalat}
-      onLanjut={() => { setPendingLanjut(true); setDiminta(true); }}
-      onRetry={() => {
-        if (gagalRef.current >= 2) {
-          void bersihkanCacheChunk().then(() => window.location.reload());
-          return;
-        }
-        mulaiRef.current = false;
-        setStatus("memuat");
-        setKodeGalat("");
-        setPendingLanjut(true);
-        setDiminta(true);
-        setAttempt((a) => a + 1);
-      }}
-      onTab={(tab) => { setPendingTab(tab); if (tab !== "home") setDiminta(true); }}
-      onAtur={() => { setPendingAtur(true); setDiminta(true); }}
-      onToggleMusic={() => { setPendingMusicToggle((v) => !v); setDiminta(true); }}
-    />
-  );
-}

@@ -437,7 +437,7 @@ farm|ladang / peternakan|The farm grows rice and corn.|Ladang itu menanam padi d
 balcony|balkon|Drink tea on the balcony.|Minumlah teh di balkon.
 camera|kamera|The camera takes clear photos.|Kamera itu mengambil foto yang jernih.
 sale|obral / penjualan|The sale starts on Monday.|Obralnya mulai hari Senin.
-store|toko|The store sells rice and soap.|Toko itu menjual beras dan sabun.
+store|toko / warung|The store sells rice and soap.|Toko itu menjual beras dan sabun.
 bakery|toko roti|The bakery opens at dawn.|Toko roti itu buka saat fajar.
 pharmacy|apotek|Buy medicine at the pharmacy.|Belilah obat di apotek.
 guest|tamu|The guest drinks warm tea.|Tamunya minum teh hangat.

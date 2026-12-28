@@ -781,8 +781,8 @@ function CourseScreen({
                   {stageComplete ? <Check size={19} strokeWidth={3} /> : stageNumber}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-display text-[15px] font-bold leading-tight">{stage}</h3>
-                  <p className="mt-0.5 truncate text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
+                  <h3 className="break-words font-display text-[15px] font-bold leading-tight">{stage}</h3>
+                  <p className="mt-0.5 break-words text-[12.5px] font-semibold leading-snug opacity-95">{desc}</p>
                 </div>
                 <span
                   className="shrink-0 rounded-full bg-white/25 px-2 py-0.5 text-[12px] font-black"
@@ -985,6 +985,12 @@ export function LearnScreen({
       && (!q
         || unit.title.toLowerCase().includes(q)
         || unit.desc.toLowerCase().includes(q)
+        // r94 P0 cari "warung" nol hasil: kata yang hanya ada di
+        // judul/deskripsi pelajaran (mis. "Ulangan: warung...")
+        // sekarang menemukan unitnya.
+        || unit.lessons.some((l) =>
+          l.title.toLowerCase().includes(q)
+          || l.goal.toLowerCase().includes(q))
         || `unit ${nomor}`.includes(q)))
     .map((entry, at) => ({ ...entry, at })), [levelFilter, q]);
   const onLibraryScroll = () => {

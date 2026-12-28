@@ -37,9 +37,16 @@ const SPEED_LABEL: Record<Speed, string> = {
   lambat: "Lambat", normal: "Normal", cepat: "Cepat",
 };
 
-function minutesOf(item: GradedListening): number {
+/** Durasi audio saja (r94 vision: 35 kata dilabeli ±4 menit terasa
+ *  mustahil — angka lama itu total latihan termasuk soal+dikte). */
+function audioMinutesOf(item: GradedListening): number {
   const listen = listeningWordCount(item) / (110 * LISTENING_BASE_RATE[item.level]);
-  return Math.max(3, Math.ceil(listen) + 3);
+  return Math.max(1, Math.ceil(listen));
+}
+
+/** Total satu sesi latihan: dengar + pertanyaan + dikte + transkrip. */
+function minutesOf(item: GradedListening): number {
+  return Math.max(3, audioMinutesOf(item) + 3);
 }
 
 function kindLabel(item: GradedListening): string {
@@ -379,7 +386,7 @@ export function ListeningStudio({
                   {next.level} · {kindLabel(next)} · {next.title} — {next.titleId}
                 </span>
                 <span className="block text-sm font-semibold opacity-90">
-                  {listeningWordCount(next)} kata didengar · ±{minutesOf(next)} menit ·{" "}
+                  {listeningWordCount(next)} kata didengar · audio ±{audioMinutesOf(next)} menit · total latihan ±{minutesOf(next)} menit ·{" "}
                   {next.gloss.length} kata sulit masuk Review Ingatan
                 </span>
                 {nextFocus.length > 0 && (
@@ -439,7 +446,7 @@ export function ListeningStudio({
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-[var(--dim)]">
-                          <Clock size={15} />±{minutesOf(r)} mnt
+                          <Clock size={15} />±{minutesOf(r)} mnt latihan
                         </span>
                       </button>
                     );

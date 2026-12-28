@@ -452,7 +452,7 @@ export const BANK_WORDS_RAW: Record<string, Partial<Record<BankLevel, BankRow[]>
       ["expensive", "mahal", "That phone is expensive.", "HP itu mahal."],
       ["buy", "membeli", "I buy vegetables at the market.", "Saya membeli sayur di pasar.", "bought", "bought"],
       ["sell", "menjual", "She sells cakes online.", "Dia menjual kue secara daring.", "sold", "sold"],
-      ["shop", "toko / berbelanja", "The shop opens at eight.", "Tokonya buka jam delapan.", "shopped", "shopped"],
+      ["shop", "toko / warung / berbelanja", "The shop opens at eight.", "Tokonya buka jam delapan.", "shopped", "shopped"],
       ["market", "pasar", "The market is busy in the morning.", "Pasar ramai di pagi hari."],
       ["pay", "membayar", "Pay at the counter, please.", "Silakan bayar di kasir.", "paid", "paid"],
       ["coin", "koin / uang logam", "I have a coin in my pocket.", "Saya punya koin di saku."],

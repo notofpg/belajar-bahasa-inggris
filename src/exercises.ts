@@ -356,6 +356,11 @@ function optionsFor(answer: string, pool: string[], rand: () => number, count = 
     // r79 temuan vision r78: pengecoh kata isi tidak lagi dihadapkan
     // kata fungsi/angka seperti were/half yang kategorinya jelas beda.
     if (!KATA_FUNGSI_OPSI.has(kunci) && KATA_FUNGSI_OPSI.has(key)) return false;
+    // r94 P0 pengecoh: kata sapaan (goodbye/hello/thanks) bukan
+    // pengecoh kata isi — "Can I ___ a glass of water?" pilihannya
+    // pernah have/to have/having/goodbye, kategorinya jelas beda.
+    const SAPAAN = ["goodbye", "hello", "hi", "thanks", "thank you", "please", "sorry", "welcome"];
+    if (!SAPAAN.includes(kunci) && SAPAAN.includes(key)) return false;
     seen.add(key);
     return true;
   });
@@ -750,6 +755,11 @@ function opsiDiajarkan(
   for (const candidate of pengganti) {
     if (kept.length >= 4) break;
     if (candidate === answer || kept.includes(candidate)) continue;
+    // r94: pengganti dari kolam unit tidak boleh kata sapaan
+    // untuk kunci kata isi (goodbye pernah menggantikan has).
+    const SAPAAN = ["goodbye", "hello", "hi", "thanks", "thank you", "please", "sorry", "welcome"];
+    if (!SAPAAN.includes(answer.toLowerCase())
+      && SAPAAN.includes(candidate.toLowerCase())) continue;
     if (kept.some((k) => kunciOpsi(k) === kunciOpsi(candidate))) continue;
     if (unknownEnglishTokens(candidate, taught, [answer]).length > 0) continue;
     kept.push(candidate);

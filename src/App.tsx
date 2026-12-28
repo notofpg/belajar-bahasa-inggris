@@ -10,17 +10,18 @@ Star, Sun, Swords, Target, Trash2, User, Users, UtensilsCrossed, Volume2, Volume
 Briefcase, Music, Smartphone, Smile, X, type LucideIcon,
 } from "lucide-react";
 import { ALL_LESSONS, CORE_PATH, TEACHER_CHECKPOINTS, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
-// r88 P0 HP lemah: modul soal (exercises.ts 292 KB) TIDAK lagi
-// ikut bundle awal. Beranda/Belajar tampil tanpa mem-parse-nya;
-// chunk soal dimuat saat idle sesudah Beranda siap atau saat
-// sesi pertama dibuka (loadExercises di bawah). Tipe saja yang
-// diimpor statis (terhapus saat build).
+// r95: modul soal jalur inti diimpor langsung. Lazy r88 membuat
+// ketukan Lanjut pertama menunggu/membeku di HP asli; soal adalah
+// inti aplikasi, bukan ruangan langka.
+import * as exercisesModule from "./exercises";
 import type { Exercise, SkillId } from "./exercises";
 import {
-  BerandaLayout, BerandaShell, BottomNav, StatusHeader,
-  readShellSnapshot, writeShellSnapshot,
-  type BerandaData, type ShellTab,
+  BerandaLayout, BottomNav, StatusHeader,
+  type BerandaData,
 } from "./Shell";
+import { LearnScreen } from "./LearnTab";
+import { LessonIntro } from "./LessonIntro";
+import { LessonRunner } from "./LessonRunner";
 import {
 ACHIEVEMENTS, APP_VERSION, EXAM_PASS_SCORE, LEVEL_SCOPE_LABEL, SHOP, TYPE_LABELS,
 adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
@@ -58,33 +59,20 @@ import { isSpeechActive, listenOnce, playSound, recognitionSupported, setMusicEn
 // tampil di Profil, jadi jangan dihitung saat bundle pertama
 // dimuat. Dihitung sekali saat Profil dibuka, lalu di-cache.
 let taughtWordTotalCache: number | null = null;
-/** null sampai chunk soal tiba (Profil menampilkan … sebentar,
- *  bukan angka salah); diisi sekali oleh loadExercises. */
-function taughtWordTotal(): number | null {
-  return taughtWordTotalCache;
-}
-function primeTaughtWordTotal(ex: ExercisesModule): void {
-  if (taughtWordTotalCache !== null) return;
-  taughtWordTotalCache = new Set([
+/** Dihitung sekali saat Profil pertama dibuka, bukan saat muat. */
+function taughtWordTotal(): number {
+  taughtWordTotalCache ??= new Set([
     ...CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())),
     ...TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata")
-      .flatMap((cp) => ex.kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
+      .flatMap((cp) => exercisesModule.kataFrekuensiWords(cp).map((w) => w.en.toLowerCase())),
   ]).size;
+  return taughtWordTotalCache;
 }
 
-// r88: pemuat chunk soal satu pintu. Janji yang sama dipakai
-// preload idle dan ketukan sesi, jadi chunk tidak dimuat dua
-// kali; kegagalan membersihkan janji supaya ketukan berikutnya
-// mencoba lagi, bukan macet selamanya.
-type ExercisesModule = typeof import("./exercises");
-let exercisesPromise: Promise<ExercisesModule> | null = null;
-let exercisesLoaded: ExercisesModule | null = null;
+type ExercisesModule = typeof exercisesModule;
+const exercisesLoaded: ExercisesModule = exercisesModule;
 function loadExercises(): Promise<ExercisesModule> {
-  if (exercisesLoaded) return Promise.resolve(exercisesLoaded);
-  exercisesPromise ??= import("./exercises")
-    .then((m) => { exercisesLoaded = m; primeTaughtWordTotal(m); return m; })
-    .catch((err: unknown) => { exercisesPromise = null; throw err; });
-  return exercisesPromise;
+  return Promise.resolve(exercisesModule);
 }
 const TAUGHT_WORD_TARGET = 3000;
 const fmtId = (n: number) => n.toLocaleString("id-ID");
@@ -122,23 +110,10 @@ const ListeningStudio = lazy(() =>
 const TranslatorStudio = lazy(() =>
   import("./TranslatorStudio").then((m) => ({ default: m.TranslatorStudio })));
 
-// r87 P0 HP lemah ("ga bisa di pake sama sekali jadi berat
-// banget"): mesin sesi pelajaran adalah chunk besar yang dulu
-// ikut bundle awal, jadi Beranda/Belajar membayar parse-nya
-// sebelum bisa disentuh. Sekarang dimuat saat pelajaran/
-// pengantar pertama dibuka; progres & isi sesi tidak berubah.
-const LessonRunner = lazy(() =>
-  import("./LessonRunner").then((m) => ({ default: m.LessonRunner })));
-
-// r90 P0 HP lemah + peta jelek: tab Belajar (peta berkelok +
-// perpustakaan) dan pengantar pelajaran chunk lazy tersendiri.
-// Beranda tidak membayar parse-nya; ketukan Belajar memuat
-// chunk peta saja dengan fallback daftar langkah yang tetap
-// bisa diketuk (LearnFallback di bawah), bukan spinner kosong.
-const LearnScreen = lazy(() =>
-  import("./LearnTab").then((m) => ({ default: m.LearnScreen })));
-const LessonIntro = lazy(() =>
-  import("./LessonIntro").then((m) => ({ default: m.LessonIntro })));
+// r95: Belajar, pengantar, dan mesin sesi jalur inti diimpor
+// langsung di atas. Lazy r87/r90 membuat ketukan Belajar/Lanjut
+// pertama membeku mem-parse chunk di HP asli pengguna; ruangan
+// langka (studio) tetap lazy di atas.
 
 /**
  * r75 temuan vision r74 (P0): tab Belajar kosong dua kali reload dan
@@ -411,55 +386,27 @@ function Confetti() {
   );
 }
 
-export function App({
-  autoLanjut = false, initialTab, autoAtur = false, autoMusicToggle = false,
-}: {
-  /** Ketukan Lanjut di shell ringan sebelum aplikasi siap:
-   *  dijalankan persis begitu progres selesai dimuat. */
-  autoLanjut?: boolean;
-  initialTab?: ShellTab;
-  /** Ketukan Atur target di shell: panel target langsung
-   *  terbuka di Beranda begitu aplikasi penuh siap. */
-  autoAtur?: boolean;
-  /** Ketukan Musik di shell: saklar musik dibalik sekali
-   *  begitu progres termuat. */
-  autoMusicToggle?: boolean;
-} = {}) {
+export function App() {
   const queryClient = useQueryClient();
   const remote = useQuery({ queryKey: ["eq-state"], queryFn: () => api.getState({}) });
   const [state, setState] = useState<GameState>(() => defaultState());
   const [ready, setReady] = useState(false);
-  // r88 P0 HP lemah: tidak ada splash pengunci. Selama progres
-  // dimuat, yang tampil BerandaShell yang sama dengan shell
-  // awal (snapshot streak/XP/langkah terakhir), tombol Lanjut
-  // mengantre, dan kegagalan/lambat punya jalan keluar yang
-  // langsung belajar. Progres tidak pernah ditimpa keadaan
-  // bawaan: simpan tetap terkunci sampai ready.
-  const [shellSnapshot] = useState(() => readShellSnapshot());
-  const [pendingLanjut, setPendingLanjut] = useState(autoLanjut);
-  // r93: antrean Atur/Musik dari shell, diteruskan ke Beranda
-  // penuh; ketukan saat progres masih dimuat ikut mengantre.
-  const [pendingAtur, setPendingAtur] = useState(autoAtur);
-  const [pendingMusicToggle, setPendingMusicToggle] = useState(autoMusicToggle);
-  const [muatLambat, setMuatLambat] = useState(false);
-  const [exSiap, setExSiap] = useState(() => exercisesLoaded !== null);
+  // r95: tanpa shell/snapshot. Selama progres dimuat Beranda yang
+  // sama tampil (angka bawaan sesaat), tombol Lanjut mengantre dan
+  // membuka pelajaran begitu progres tiba. Simpan terkunci
+  // sampai ready, progres tidak pernah ditimpa keadaan bawaan.
+  const [pendingLanjut, setPendingLanjut] = useState(false);
   // r88 P0 Beranda parah: langkah satu pintu (termasuk antrean
   // review) dihitung SEKALI per perubahan progres dan dipakai
   // Beranda/Belajar/peta/snapshot — dulu 3-4 kali per render
   // plus timer, di HP lemah terasa sebagai lag di mana-mana.
   const langkahBerikut = useMemo(() => nextTeacherStep(state), [state]);
   const autoLanjutDone = useRef(false);
-  useEffect(() => {
-    if (ready) return undefined;
-    const t = setTimeout(() => setMuatLambat(true), 6000);
-    return () => clearTimeout(t);
-  }, [ready]);
   // r78 temuan vision r77: Profil sempat terpental ke Beranda.
   // Tab terakhir disimpan per sesi browser dan dipulihkan saat
   // aplikasi dimuat ulang, jadi membuka Profil tidak kembali ke
   // Beranda hanya karena halaman/state dimuat ulang.
   const [tab, setTab] = useState<Tab>(() => {
-    if (initialTab) return initialTab;
     try {
       const saved = sessionStorage.getItem("eq-tab");
       return saved === "learn" || saved === "practice"
@@ -467,16 +414,10 @@ export function App({
         ? saved : "home";
     } catch { return "home"; }
   });
-  // r93 akar lag menu Belajar: tab Belajar dulu di-unmount tiap
-  // pindah tab (remount + render kondisional), jadi kembali ke
-  // Belajar me-render ulang peta dari nol + scroll ulang ke
-  // simpul saat ini — terasa berat di HP lemah. Sekarang sesudah
-  // kunjungan pertama Belajar tetap terpasang (disembunyikan),
-  // posisi peta/perpustakaan awet dan kembali ke Belajar instan.
-  const [learnVisited, setLearnVisited] = useState(() => tab === "learn");
-  useEffect(() => {
-    if (tab === "learn") setLearnVisited(true);
-  }, [tab]);
+  // r95: keep-alive Belajar r93 dicabut. Peta tersembunyi ikut
+  // dirender ulang tiap perubahan state dan menahan DOM di RAM
+  // 4 GB — lag di semua tab. Belajar kini lepas saat ditinggal;
+  // dibuka lagi ia langsung menengahkan simpul saat ini.
   useEffect(() => {
     try { sessionStorage.setItem("eq-tab", tab); } catch { /* abaikan */ }
     // Tab baru selalu dibuka dari kepalanya, bukan sisa guliran tab
@@ -578,65 +519,7 @@ export function App({
     }
   }, [remote.data, ready]);
 
-  // r88: snapshot kecil untuk shell pembuka berikutnya. Ditulis
-  // dari progres asli (streak/XP/langkah/jalur), jadi cold start
-  // berikutnya Beranda langsung jujur tanpa mem-parse progres
-  // utuh dan tanpa menunggu jaringan.
-  useEffect(() => {
-    if (!ready) return;
-    // r93: snapshot memuat SELURUH isi Beranda (berandaData),
-    // jadi shell berikutnya menampilkan Beranda yang persis
-    // sama dengan aplikasi penuh sejak frame pertama.
-    writeShellSnapshot({
-      ...berandaData(state, langkahBerikut, ALL_LESSONS.every((l) => state.completed[l.id])),
-      theme: state.theme,
-    });
-    // allDone turunan state.completed, sudah tercakup [state].
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, state, langkahBerikut]);
-
-  // r88: chunk soal + mesin sesi dimuat saat idle SESUDAH
-  // Beranda siap, bukan sebelum layar pertama. Ketukan Lanjut
-  // yang datang lebih dulu tetap menunggu janji yang sama.
-  useEffect(() => {
-    if (!ready) return undefined;
-    let hidup = true;
-    const idle = (fn: () => void, ms: number) => {
-      const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-        .requestIdleCallback;
-      return ric ? ric(fn, { timeout: ms }) : window.setTimeout(fn, ms);
-    };
-    // r90: preload tidak boleh merebut CPU Beranda di HP lemah.
-    // Perangkat lemah/hemat data: chunk soal + mesin sesi hanya
-    // dimuat saat ketukan nyata. Perangkat lega: idle sabar.
-    const nav = navigator as Navigator & {
-      deviceMemory?: number;
-      connection?: { saveData?: boolean };
-    };
-    // r93: RAM 4 GB (Realme C35 pengguna) bukan lega — batas
-    // <= 4 sama dengan perangkatLemah di Shell.tsx, supaya
-    // chunk soal/sesi tidak di-parse di tengah Beranda/Belajar.
-    const lemah = Boolean(nav.connection?.saveData)
-      || (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4)
-      || (typeof nav.hardwareConcurrency === "number"
-        && nav.hardwareConcurrency <= 4);
-    if (lemah) return undefined;
-    const t1 = idle(() => {
-      void loadExercises()
-        .then(() => { if (hidup) setExSiap(true); })
-        .catch(() => { /* ketukan sesi mencoba lagi */ });
-    }, 9000);
-    const t2 = idle(() => {
-      void import("./LessonRunner").catch(() => { /* dimuat saat sesi dibuka */ });
-    }, 14000);
-    return () => {
-      hidup = false;
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [ready]);
-
-  // r88: ketukan Lanjut di shell (sebelum aplikasi/progres
+  // Ketukan Lanjut sebelum progres
   // siap) dijalankan sekali persis sesudah progres termuat —
   // pemulihan kesalahan membuka pelajaran langsung, bukan
   // mengembalikan pengguna ke Beranda untuk mengetuk lagi.
@@ -899,20 +782,6 @@ export function App({
   useEffect(() => {
     if (musicStarted.current) setMusicEnabled(state.music, state.musicVolume);
   }, [state.music, state.musicVolume]);
-  // r93: ketukan Musik di shell Beranda (sebelum aplikasi penuh
-  // siap) dibalik sekali di sini begitu progres termuat — tombol
-  // yang sama, hasil yang sama, tidak ada ketukan yang hilang.
-  const autoMusicDone = useRef(false);
-  useEffect(() => {
-    if (!ready || !pendingMusicToggle || autoMusicDone.current) return;
-    autoMusicDone.current = true;
-    const next = !stateRef.current.music;
-    musicStarted.current = true;
-    setMusicEnabled(next, stateRef.current.musicVolume);
-    update((st) => ({ ...st, music: next }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, pendingMusicToggle]);
-
   // Bunyi ketuk lembut untuk semua tombol (satu pendengar terpusat, jadi
   // konsisten di semua layar termasuk pelajaran & menu Bicara):
   // - data-sound="primary" tombol utama, "select" pilihan jawaban,
@@ -1059,19 +928,10 @@ export function App({
     setSession({ ...sess, key, initialProgress: null });
   }
 
-  // r88: sesi/pengantar menunggu chunk soal (biasanya sudah
-  // termuat saat idle). Gagal muat = toast jujur + bisa ketuk
-  // lagi, tidak pernah macet di tombol utama.
-  async function soalSiap(): Promise<ExercisesModule | null> {
-    try {
-      const ex = await loadExercises();
-      setExSiap(true);
-      return ex;
-    } catch {
-      pushToast("Soal belum termuat",
-        "Koneksi sedang lambat. Progresmu aman — ketuk lagi sebentar lagi.", "heart");
-      return null;
-    }
+  // r95: soal sudah di memori (impor langsung), tidak ada
+  // penantian chunk di ketukan Lanjut.
+  async function soalSiap(): Promise<ExercisesModule> {
+    return loadExercises();
   }
 
   async function openIntro(lesson: FlatLesson) {
@@ -2041,30 +1901,34 @@ export function App({
     return true;
   }
 
-  // r88 P0 HP lemah (pengguna macet di splash r87): progres
-  // yang lambat/gagal dimuat tidak lagi mengunci layar.
-  // Beranda shell tampil seketika dari snapshot terakhir;
-  // Lanjut mengantre dan membuka pelajaran langsung begitu
-  // progres tiba; gagal/lambat memberi tombol coba lagi yang
-  // juga langsung belajar sesudahnya. Tidak ada yang menunggu
-  // musik, font, atau service worker.
+  // Progres belum tiba: Beranda yang sama persis (bukan shell
+  // lain), tombol Lanjut mengantre. Gagal muat: tombol yang sama
+  // mencoba lagi lalu langsung belajar.
   if (!ready) {
     return (
-      <BerandaShell
-        snapshot={shellSnapshot}
-        status={remote.isError ? "gagal" : muatLambat ? "lambat" : "memuat"}
-        pendingLanjut={pendingLanjut}
-        pendingTab={tab}
-        onLanjut={() => setPendingLanjut(true)}
-        onRetry={() => {
-          setPendingLanjut(true);
-          setMuatLambat(false);
-          void queryClient.invalidateQueries({ queryKey: ["eq-state"] });
-        }}
-        onTab={(t) => setTab(t)}
-        onAtur={() => setPendingAtur(true)}
-        onToggleMusic={() => setPendingMusicToggle((v) => !v)}
-      />
+      <div className="eq-satu-layar flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+        <StatusHeader
+          streak={state.streak}
+          xp={state.xp}
+          apiMenyala={false}
+          music={state.music}
+          onToggleMusic={() => setPendingLanjut(true)}
+        />
+        <main className="eq-home-wrap mx-auto min-h-0 w-full max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 md:max-w-[680px] lg:max-w-[840px]">
+          <BerandaLayout
+            data={berandaData(state, langkahBerikut, false)}
+            menyiapkan
+            onLanjut={() => {
+              setPendingLanjut(true);
+              if (remote.isError) {
+                void queryClient.invalidateQueries({ queryKey: ["eq-state"] });
+              }
+            }}
+            onAtur={() => setPendingLanjut(true)}
+          />
+        </main>
+        <BottomNav active={tab} onTab={(t) => setTab(t)} />
+      </div>
     );
   }
 
@@ -2117,7 +1981,7 @@ export function App({
     || translatorOpen || shopOpen,
   );
   return (
-    <div data-soal-siap={exSiap ? "true" : undefined} className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
+    <div className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
       {/* Adaptasi runtime website: pengganti SafeAreaTopScrim SDK Muse. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-[var(--bg)]" />
 
@@ -2147,18 +2011,13 @@ export function App({
               state={state}
               step={langkahBerikut}
               allDone={allDone}
-              autoAtur={pendingAtur}
               onStartNext={startTeacherStep}
               onSetMinutes={(m) => update((st) => applyDailyTarget({ ...st, dailyMinutes: m }))}
             />
           </div>
         )}
-        {(tab === "learn" || learnVisited) && (
-          <div
-            className={tab === "learn" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
-            inert={tab !== "learn"}
-            aria-hidden={tab !== "learn"}
-          >
+        {tab === "learn" && (
+          <div className="flex min-h-0 flex-1 flex-col">
           <ScreenBoundary label="Belajar" onContinue={startTeacherStep}>
           <Suspense fallback={(
             <LearnFallback stepTitle={langkahBerikut.title} onContinue={startTeacherStep} />
@@ -2313,7 +2172,7 @@ export function App({
       {intro && !session && (
         <Suspense fallback={<ScreenLoading />}>
         <LessonIntro
-          ex={exercisesLoaded as ExercisesModule}
+          ex={exercisesLoaded}
           lesson={intro}
           done={Boolean(state.completed[intro.id])}
           boost={state.boost}
@@ -3294,13 +3153,12 @@ function berandaData(
 }
 
 function HomeScreen({
-  state, step, allDone, autoAtur = false, onStartNext, onSetMinutes,
+  state, step, allDone, onStartNext, onSetMinutes,
 }: {
   state: GameState;
   step: TeacherStep;
   allDone: boolean;
   /** Ketukan Atur di shell: panel target langsung terbuka. */
-  autoAtur?: boolean;
   onStartNext: () => void;
   onSetMinutes: (minutes: number) => void;
 }) {
@@ -3308,7 +3166,7 @@ function HomeScreen({
   // pengguna cukup menekan satu tombol. Review, ujian, Verb, Bank Kata,
   // dan Video tidak lagi bersaing di sini — review/video/bicara datang
   // sendiri pada waktunya, sisanya tetap lengkap di menu bawah.
-  const [aturTarget, setAturTarget] = useState(autoAtur);
+  const [aturTarget, setAturTarget] = useState(false);
   return (
     <BerandaLayout
       data={berandaData(state, step, allDone)}
@@ -3684,12 +3542,14 @@ function PracticeScreen({
           {due > 0 && (
             <div className="rounded-2xl bg-[var(--surface2)] px-3.5 py-3" aria-label="Daftar antrean Review Ingatan dan alasannya">
               <p className="font-display text-sm font-bold">
-                Total antrean review: {due} materi · blok ini {Math.min(8, due)} soal di bawah, lalu pelajaran baru jalan lagi.
+                Total antrean review: {due} materi · blok ini {Math.min(8, due)} soal di bawah, lalu pelajaran baru jalan lagi. Artinya sengaja ditutup — dibuka saat kamu menjawab.
               </p>
               <ul className="mt-1.5 grid gap-1">
                 {dueItems.slice(0, 8).map((m) => (
                   <li key={m.key} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-[13px] font-semibold">
-                    <span className="min-w-0 break-words">{m.en} = {m.id}</span>
+                    {/* r94 vision: terjemahan tidak ditampilkan sebelum
+                        latihan — itu jawabannya. Arti dibuka saat soal. */}
+                    <span className="min-w-0 break-words">{m.en}</span>
                     <span className="break-words text-[var(--dim)]">{reviewQueueReason(m)}</span>
                   </li>
                 ))}
@@ -4608,11 +4468,11 @@ function ProfileScreen({
           <div className="flex flex-wrap justify-between gap-1 font-display text-sm font-bold">
             <span>Materi kata di jalur kursus</span>
             <span className="text-[var(--dim)]">
-              {taughtWordTotal() === null ? "…" : fmtId(taughtWordTotal() as number)} kata diajarkan di jalur
+              {fmtId(taughtWordTotal())} kata diajarkan di jalur
             </span>
           </div>
           <div className="mt-2">
-            <ProgressBar pct={Math.min(100, ((taughtWordTotal() ?? 0) / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
+            <ProgressBar pct={Math.min(100, (taughtWordTotal() / TAUGHT_WORD_TARGET) * 100)} height={10} color="var(--accent)" />
           </div>
           <p className="mt-2 text-sm font-semibold text-[var(--dim)]">
             Kata diajarkan lewat cerita, dengar-tirukan, tulis dan ucapkan

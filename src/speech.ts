@@ -955,7 +955,21 @@ export function speak(
     // (ducking) selama bicara, kembali sendiri setelah selesai.
     notifySpeechStarted(text, rate);
     try { synth.resume(); } catch { /* abaikan */ }
-    if (synth.speaking || synth.pending) {
+    // r94 P0 TTS Inggris senyap: ketukan pertama sebelum daftar
+    // suara termuat (getVoices kosong) dulu langsung bicara tanpa
+    // suara terpilih — di sebagian perangkat hasilnya diam total
+    // lalu pengawas membatalkan. Sekarang tunggu voiceschanged
+    // maksimal 900ms; token memastikan ketukan baru tetap menang.
+    if (voicesNow.length === 0 && !synth.speaking && !synth.pending) {
+      let mulai = false;
+      const jalan = () => {
+        if (mulai || token !== speechToken) return;
+        mulai = true;
+        startAttempt(0);
+      };
+      synth.addEventListener?.("voiceschanged", jalan, { once: true });
+      setTimeout(jalan, 900);
+    } else if (synth.speaking || synth.pending) {
       // Ada ucapan berjalan/antre: batalkan dulu. Di Chrome Android,
       // speak() persis setelah cancel() kadang hilang/telat, jadi beri
       // jeda sangat singkat; token memastikan hanya ucapan terakhir

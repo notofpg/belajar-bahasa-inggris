@@ -1,7 +1,5 @@
-// r90 P0 HP lemah: pengantar pelajaran chunk lazy tersendiri
-// (beserta data Rumus), jadi Beranda/Belajar tidak membayar
-// parse-nya sebelum pelajaran pertama dibuka.
-import { lazy, useState } from "react";
+// r95: pengantar jalur inti, impor langsung (lazy r90 dicabut).
+import { useState } from "react";
 import { ChevronDown, Play, Volume2 } from "lucide-react";
 import type { FlatLesson } from "./curriculum";
 import type * as ExercisesModuleType from "./exercises";
@@ -11,8 +9,7 @@ import { rumusOf } from "./rumus";
 import { polaSegments, speak } from "./speech";
 import { SRS_SCHEDULE_LABEL } from "./game";
 
-const MateriDibacakan = lazy(() =>
-  import("./LessonRunner").then((m) => ({ default: m.MateriDibacakan })));
+import { MateriDibacakan } from "./LessonRunner";
 
 type ExercisesModule = typeof ExercisesModuleType;
 
@@ -24,7 +21,7 @@ export function LessonIntro({
   lesson, done, boost, initialPhase, onPhase, onClose, onStart, ex,
 }: {
   lesson: FlatLesson;
-  /** Modul soal yang sudah dimuat (chunk lazy r88). */
+  /** Modul soal (impor langsung r95). */
   ex: ExercisesModule;
   done: boolean;
   boost: boolean;
