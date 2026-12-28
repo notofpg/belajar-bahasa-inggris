@@ -40,9 +40,12 @@ export function useKeyboardInset(): number {
   return inset;
 }
 
-/** Gulir kotak ketik ke area yang benar-benar terlihat sesudah keyboard naik. */
+/** Gulir kotak ketik ke area yang benar-benar terlihat sesudah keyboard naik.
+ *  block "end": kotak ketik menempel di atas keyboard, teks soal dan
+ *  gelembung Qori di atasnya tidak tertimpa/terdorong keluar layar
+ *  (screenshot HP asli: teks Review tumpang tindih gelembung). */
 export function fokusDiAtasKeyboard(el: HTMLElement) {
   window.setTimeout(() => {
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.scrollIntoView({ block: "end", behavior: "smooth" });
   }, 260);
 }

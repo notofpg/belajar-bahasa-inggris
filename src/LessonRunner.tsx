@@ -986,11 +986,13 @@ export function LessonRunner({
       {/* overflow-anchor none: browser tidak menggeser isi sendiri
           saat bar umpan balik membesar/mengecil (penyebab lain soal
           baru terlihat mulai dari bawah). */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
+      <div ref={scrollRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] ${keyboard > 0 ? "pb-6" : ""}`}>
         <div className={`mx-auto w-full max-w-xl px-4 py-2 md:max-w-[680px] lg:max-w-[840px] ${shake ? "anim-shake" : ""}`} key={ex.id + index}>
           {showGuideHeader ? (
             <div className="flex items-start gap-2.5">
-              <NamedAvatar guide={guide} mood="encourage" size={36} />
+              {/* Keyboard naik: avatar ringkas supaya gelembung +
+                  teks soal tetap terlihat, tidak tumpang tindih. */}
+              <NamedAvatar guide={guide} mood="encourage" size={keyboard > 0 ? 28 : 36} />
               <div className="relative min-w-0 flex-1 rounded-2xl rounded-tl-md border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
                 <h2 className="break-words font-display text-[16px] font-bold leading-snug">{ex.instruction}</h2>
               </div>

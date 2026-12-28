@@ -926,11 +926,28 @@ export function textContainsWord(text: string, en: string): boolean {
   return false;
 }
 
-/** Kosongkan kata target (atau bentuknya) di dalam kalimat. */
+/** Garis kosong per kata jawaban: jawaban dua kata ("turn left")
+ *  tampil "____ ____", bukan satu garis yang menyiratkan satu
+ *  kata (screenshot HP asli: blank satu garis, jawaban dua kata,
+ *  pemula bingung berapa kata yang harus diisi). */
+export function garisKosongUntuk(jawaban: string): string {
+  const n = jawaban.trim().split(/\s+/).filter(Boolean).length;
+  return Array.from({ length: Math.max(1, n) }, () => "____").join(" ");
+}
+
+/** Sebutan jumlah kata jawaban untuk petunjuk soal. */
+export function sebutanJumlahKata(jawaban: string): string {
+  const n = jawaban.trim().split(/\s+/).filter(Boolean).length;
+  return n <= 1 ? "satu kata" : n === 2 ? "dua kata" : `${n} kata`;
+}
+
+/** Kosongkan kata target (atau bentuknya) di dalam kalimat,
+ *  satu garis per kata bentuk yang cocok. */
 export function blankWordInSentence(sentence: string, en: string): string {
   for (const form of wordForms(en).sort((a, b) => b.length - a.length)) {
     const re = new RegExp(`(^|[^A-Za-z])(${escapeRegExp(form)})(?=[^A-Za-z]|$)`, "i");
-    if (re.test(sentence)) return sentence.replace(re, "$1____");
+    const m = sentence.match(re);
+    if (m?.[2]) return sentence.replace(re, `$1${garisKosongUntuk(m[2])}`);
   }
   return sentence;
 }
@@ -1407,8 +1424,8 @@ function grammarExerciseFor(lesson: FlatLesson, rand: () => number, id: string):
   return {
     id, type: "grammar",
     instruction: "Pakai aturan di atas: pilih kata untuk bagian kosong",
-    ajar: `Aturannya: ${lesson.grammar.why} Bagian ___ di kalimat bawah diisi satu kata dari pilihan.`,
-    prompt: lesson.grammar.q,
+    ajar: `Aturannya: ${lesson.grammar.why} Bagian ${garisKosongUntuk(lesson.grammar.answer)} di kalimat bawah diisi ${sebutanJumlahKata(lesson.grammar.answer)} dari pilihan.`,
+    prompt: lesson.grammar.q.replace("___", garisKosongUntuk(lesson.grammar.answer)),
     answer: lesson.grammar.answer,
     options: opsiDiajarkan(lesson, lesson.grammar.options, lesson.grammar.answer, rand, () => [...unitVocab(lesson).map((w) => w.en), ...unitSentences(lesson).map((x) => x.en)]),
     speakRate: cefrRate(lesson.unit.cefr),
@@ -1586,8 +1603,8 @@ function rumusIsianExercise(r: Rumus, lesson: FlatLesson, id: string): Exercise 
   return {
     id, type: "typing", tag: "rumus", lessonId: lesson.id, recall: true,
     instruction: `Rumus ${r.judul}: lengkapi kata yang hilang`,
-    ajar: `${ajarRumusBersih(r, r.isian.en)} Sekarang isi bagian ___ dengan satu kata.`,
-    prompt: `${r.isian.soal} (${r.isian.id})`,
+    ajar: `${ajarRumusBersih(r, r.isian.en)} Sekarang isi bagian ${garisKosongUntuk(r.isian.jawab)} dengan ${sebutanJumlahKata(r.isian.jawab)}.`,
+    prompt: `${r.isian.soal.replace("___", garisKosongUntuk(r.isian.jawab))} (${r.isian.id})`,
     answer: r.isian.jawab,
     speakText: r.isian.en, speakRate: cefrRate(lesson.unit.cefr),
     explain: `${r.pola}. Kalimat lengkap: "${r.isian.en}" = "${r.isian.id}". ${r.jebakan}`,
@@ -2385,7 +2402,7 @@ export function kataFrekuensiExercises(
         : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`)
         + glossKalimat,
       prompt: konteksAsing
-        ? `____ (${w.id})`
+        ? `${garisKosongUntuk(w.en)} (${w.id})`
         : `${blankWordInSentence(sent[0], w.en)} (${sent[1]})`,
       answer: konteksAsing ? w.en : wordFormInSentence(sent[0], w.en),
       speakText: konteksAsing ? w.en : sent[0], speakRate: rate,
@@ -2695,8 +2712,8 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
   const rumus = rumusOf(lesson.id);
   if (rumus) {
     const isian = rumusIsianExercise(rumus, lesson, "u1-5-rumus");
-    isian.instruction = `Ketik satu kata yang hilang (rumus ${rumus.judul})`;
-    isian.ajar = `${isian.ajar} Ketik satu kata itu saja — kalimat penuh yang benar juga diterima.`;
+    isian.instruction = `Ketik ${sebutanJumlahKata(isian.answer)} yang hilang (rumus ${rumus.judul})`;
+    isian.ajar = `${isian.ajar} Ketik ${sebutanJumlahKata(isian.answer)} itu saja — kalimat penuh yang benar juga diterima.`;
     used.add(rumus.isian.en.toLowerCase());
     tambah(5, isian);
   }
@@ -2721,8 +2738,8 @@ function unit1LessonExercises(lesson: FlatLesson, rand: () => number): Exercise[
   const kata = pickUnused(
     kataKonteks.length > 0 ? kataKonteks : lesson.vocab, rand, used);
   const ketikKata = vocabTypingExerciseFor(lesson, kata, "u1-5-kata");
-  ketikKata.instruction = "Ketik satu kata yang hilang di kalimat ini";
-  ketikKata.ajar = `Bagian ____ artinya "${kata.id}". Ketik satu kata Inggrisnya saja — kalimat penuh yang benar juga diterima. ${petunjukKata(kata.en)}`;
+  ketikKata.instruction = `Ketik ${sebutanJumlahKata(kata.en)} yang hilang di kalimat ini`;
+  ketikKata.ajar = `Bagian ${garisKosongUntuk(kata.en)} artinya "${kata.id}". Ketik ${sebutanJumlahKata(kata.en)} Inggrisnya saja — kalimat penuh yang benar juga diterima. ${petunjukKata(kata.en)}`;
   tambah(5, ketikKata);
 
   // 6. Ketik terjemahan pendek; kalimat penuh, toleran huruf
@@ -3506,12 +3523,11 @@ function bankExerciseFor(
         answer: example, speakText: word.example,
         explain: `"${word.example}" artinya "${word.exampleId}". Kata kuncinya "${word.en}" = "${word.id}".` };
     case "isi": {
-      const shown = word.example.replace(
-        new RegExp(word.en.replace(/[.*+?^${"{}"}()|[\]\\]/g, "\\$&"), "i"), "____");
+      const shown = blankWordInSentence(word.example, word.en);
       // r25: ajar bawaan memuat kalimat contoh utuh, jadi kata yang
       // hilang tinggal disalin dari kartu di atas soal.
       return { ...base, type: "fill", instruction: "Lengkapi kalimat yang kosong",
-        ajar: `Baca artinya dulu: "${word.exampleId}". Bagian ____ itu satu kata bahasa Inggris yang hilang dari kalimatnya. Pilih kata yang membuat kalimatnya cocok dengan artinya.`,
+        ajar: `Baca artinya dulu: "${word.exampleId}". Bagian ${garisKosongUntuk(word.en)} itu ${sebutanJumlahKata(word.en)} bahasa Inggris yang hilang dari kalimatnya. Pilih yang membuat kalimatnya cocok dengan artinya.`,
         prompt: shown, sub: word.exampleId, answer: word.en,
         options: optionsFor(word.en, pool.map((w) => w.en), rand),
         speakText: word.example,
@@ -3532,7 +3548,7 @@ function bankExerciseFor(
       return { ...base, type: "grammar",
         instruction: "Pilih verb 2 (bentuk kemarin) yang benar",
         ajar: `Verb 1 untuk sekarang atau biasa, verb 2 untuk kemarin, verb 3 sesudah have/has (sudah/pernah) atau sesudah be untuk pasif (was eaten, is broken). Kata ini: "${word.en}" = "${word.id}".`,
-        prompt: `${word.en} (verb 1) -> ___ (verb 2, kemarin)`,
+        prompt: `${word.en} (verb 1) -> ${garisKosongUntuk(word.v2 as string)} (verb 2, kemarin)`,
         answer: word.v2 as string,
         options: optionsFor(word.v2 as string,
           [word.en, word.v3 as string, bentukIng(word.en), bentukS(word.en)], rand),
@@ -3542,7 +3558,7 @@ function bankExerciseFor(
       return { ...base, type: "grammar",
         instruction: "Pilih verb 3 (setelah have/has) yang benar",
         ajar: `Sesudah have/has selalu verb 3, artinya sudah atau pernah. Contoh: "I have eaten" = "Saya sudah makan". Kata ini: "${word.en}" = "${word.id}".`,
-        prompt: `I have ___ . (${word.en} = ${word.id})`,
+        prompt: `I have ${garisKosongUntuk(word.v3 as string)} . (${word.en} = ${word.id})`,
         answer: word.v3 as string,
         options: optionsFor(word.v3 as string,
           [word.en, word.v2 as string, bentukIng(word.en), bentukS(word.en)], rand),
@@ -4013,8 +4029,8 @@ export function reviewExercises(items: SrsItem[]): Exercise[] {
         return {
           ...base, type: "grammar" as const, tag: "grammar",
           instruction: "Ulangan grammar: pilih kata untuk bagian kosong",
-          ajar: `Aturannya: ${source.grammar.why} Bagian ___ di kalimat bawah diisi satu kata dari pilihan.`,
-          prompt: source.grammar.q,
+          ajar: `Aturannya: ${source.grammar.why} Bagian ${garisKosongUntuk(source.grammar.answer)} di kalimat bawah diisi ${sebutanJumlahKata(source.grammar.answer)} dari pilihan.`,
+          prompt: source.grammar.q.replace("___", garisKosongUntuk(source.grammar.answer)),
           sub: `Dari pelajaran "${source.title}".`,
           answer: source.grammar.answer,
           options: shuffle([...source.grammar.options], rng(`review-grammar-${m.key}-${m.box}`)),
@@ -4225,7 +4241,7 @@ function verbExerciseFor(
         ajar: verb.v1 === verb.v2
           ? `Kalimat kemarin memakai verb 2 dari kata "${verb.id}". Ejaannya sama dengan bentuk sekarang, tetapi dibaca berbeda: kemarin dibaca red. Ingat ejaannya dari contoh tadi.`
           : `Kalimat kemarin memakai verb 2 dari "${verb.v1}" (${verb.id}). ${petunjukKata(verb.v2)}`,
-        prompt: `${verb.example.replace(new RegExp(`\\b${verb.v2}\\b`), "____")} (${verb.exampleId})`,
+        prompt: `${blankWordInSentence(verb.example, verb.v2)} (${verb.exampleId})`,
         answer: verb.v2,
         speakText: verb.example, speakRate: 0.85,
       };
@@ -4255,7 +4271,7 @@ function verbExerciseFor(
       return {
         ...base, type: "fill",
         instruction: "Lengkapi kalimat kemarin ini",
-        prompt: verb.example.replace(new RegExp(`\\b${verb.v2}\\b`), "____"),
+        prompt: blankWordInSentence(verb.example, verb.v2),
         sub: verb.exampleId,
         answer: verb.v2,
         options: optionsFor(verb.v2, [verb.v1, verb.v3, ...VERBS.map((x) => x.v2)], rand),
