@@ -45,9 +45,11 @@ export const GURU_AI_DIAGNOSIS = [
     line: "Hello! What would you like?",
     lineId: "Halo! Kamu mau pesan apa?",
     question: "Jawaban mana yang paling tepat untuk memesan?",
+    // r100: jawaban benar tidak selalu pilihan A (dulu diagnosis
+    // 1-3 + alasan semuanya A, kunci ketebak dari posisi saja).
     options: [
-      "I would like fried rice, please.",
       "I am hungry and tired today.",
+      "I would like fried rice, please.",
       "I like coffee every morning at home.",
       "Thank you very much, see you tomorrow.",
     ],
@@ -62,7 +64,7 @@ export const GURU_AI_DIAGNOSIS = [
     line: "Can I ___ a glass of water?",
     lineId: "Boleh saya minta segelas air?",
     question: "Kata apa yang tepat untuk garis kosong satu kata itu?",
-    options: ["have", "has", "having", "to have"],
+    options: ["has", "having", "have", "to have"],
     answer: "have",
     why: "Sesudah can, kata kerja kembali ke bentuk dasar: can have.",
     misconception: "Sesudah can masih memakai has/having/to have.",
@@ -75,10 +77,10 @@ export const GURU_AI_DIAGNOSIS = [
     lineId: "",
     question: "Apa arti kalimat itu?",
     options: [
-      "Berapa harganya?",
       "Kamu mau pesan apa?",
       "Di mana warungnya?",
       "Apakah ini enak?",
+      "Berapa harganya?",
     ],
     answer: "Berapa harganya?",
     why: "“How much is it?” dipakai untuk menanyakan harga satu barang/makanan.",
@@ -90,8 +92,8 @@ export const GURU_AI_REASON = {
   id: "reason-can" as const,
   question: "Kenapa “Can I have”, bukan “Can I has”?",
   options: [
-    "Karena sesudah can, kata kerja kembali ke bentuk dasar: have.",
     "Karena kata I selalu memakai has dalam semua kalimat.",
+    "Karena sesudah can, kata kerja kembali ke bentuk dasar: have.",
     "Karena please di akhir mengubah has menjadi have.",
     "Karena makanan yang dipesan tidak bisa dihitung satu-satu.",
   ],

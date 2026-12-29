@@ -244,7 +244,7 @@ export function BerandaLayout({
           </p>
         )}
         <div className="mt-2.5 h-2 shrink-0 overflow-hidden rounded-full bg-white/35" role="progressbar" aria-valuenow={corePct} aria-valuemin={0} aria-valuemax={100} aria-label={`Jalur kursus ${data.coreDone} dari ${data.coreTotal} pelajaran`}>
-          <div className="h-full rounded-full bg-white" style={{ width: `${data.coreTotal ? Math.max(2, (data.coreDone / data.coreTotal) * 100) : 0}%` }} />
+          <div className="h-full rounded-full bg-white" style={{ width: `${data.coreDone > 0 && data.coreTotal ? Math.max(2, (data.coreDone / data.coreTotal) * 100) : 0}%` }} />
         </div>
         {/* Jarak tetap kecil: LANJUT menempel isi hero, bukan
             melayang jauh di bawah ruang kosong. */}

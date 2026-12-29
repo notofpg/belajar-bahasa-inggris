@@ -306,7 +306,7 @@ export function SpeakingStudio({
   onOpenTranslator: () => void;
   onScenario: (scenario: SpeakingScenario) => void;
   onScenarioExercises: (title: string, exercises: Exercise[], practiceId: string) => void;
-  onCoachDone: () => void;
+  onCoachDone: (transkrip: string) => void;
   freeTalk: ReactNode;
 }) {
   void onScenarioExercises;
@@ -326,20 +326,30 @@ export function SpeakingStudio({
     queryFn: () => api.speakingHistory({}),
   });
 
+  // r100 P0 farm XP: transkrip yang sudah dievaluasi tidak bisa
+  // dievaluasi ulang untuk XP/kredit baru — ubah dulu ucapannya.
+  const [sudahDievaluasi, setSudahDievaluasi] = useState("");
   const evaluate = useMutation({
-    mutationFn: (args: { mode: string; topic: string; target: string }) =>
+    // r100: transkrip dikirim eksplisit sebagai argumen. Dulu
+    // mutationFn membaca state `transcript` dari closure, jadi
+    // evaluasi interpreter mengirim transkrip lama/kosong karena
+    // setTranscript(interpAnswer) belum berlaku saat mutate jalan.
+    mutationFn: (args: { mode: string; topic: string; target: string; transcript: string }) =>
       api.coachEvaluate({
         mode: args.mode,
         topic: args.topic,
         level,
-        transcript: transcript.trim(),
+        transcript: args.transcript.trim(),
         target: args.target,
         context: tutorContext(state),
       }),
-    onSuccess: (data) => {
+    onSuccess: (data, args) => {
       setResult(data.session);
       void queryClient.invalidateQueries({ queryKey: ["speaking-history"] });
-      if (data.ok) onCoachDone();
+      if (data.ok) {
+        setSudahDievaluasi(args.transcript.trim());
+        onCoachDone(args.transcript);
+      }
     },
   });
 
@@ -464,12 +474,16 @@ export function SpeakingStudio({
 
             <button
               type="button"
-              disabled={!transcript.trim() || evaluate.isPending}
-              onClick={() => evaluate.mutate({ mode, topic: m.title, target: m.model })}
+              disabled={!transcript.trim() || evaluate.isPending
+                || transcript.trim() === sudahDievaluasi}
+              onClick={() => evaluate.mutate({ mode, topic: m.title, target: m.model, transcript })}
               className="btn3d mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3.5 font-display text-lg font-bold uppercase tracking-wide text-white disabled:opacity-50"
             >
               {evaluate.isPending ? <Loader2 size={20} className="animate-spin" /> : <Sparkles size={20} />}
-              {evaluate.isPending ? "Qori mengevaluasi…" : "Minta evaluasi Qori"}
+              {evaluate.isPending ? "Qori mengevaluasi…"
+                : transcript.trim() !== "" && transcript.trim() === sudahDievaluasi
+                  ? "Sudah dievaluasi — ubah ucapanmu dulu"
+                  : "Minta evaluasi Qori"}
             </button>
             {!transcript.trim() && (
               <p className="mt-1.5 text-center text-sm font-semibold text-[var(--dim)]">
@@ -847,13 +861,15 @@ export function SpeakingStudio({
                   <>
                     <button
                       type="button"
-                      disabled={!interpAnswer.trim() || evaluate.isPending}
+                      disabled={!interpAnswer.trim() || evaluate.isPending
+                        || interpAnswer.trim() === sudahDievaluasi}
                       onClick={() => {
                         setTranscript(interpAnswer);
                         evaluate.mutate({
                           mode: "interpreter",
                           topic: `Interpreter: "${interp.source}"`,
                           target: interp.reference,
+                          transcript: interpAnswer,
                         });
                       }}
                       className="btn3d mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--blue)] px-4 py-3 font-display font-bold text-white disabled:opacity-50"

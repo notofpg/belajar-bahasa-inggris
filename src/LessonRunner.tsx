@@ -226,7 +226,15 @@ export function LessonRunner({
   // sejak sesi dibuka. Soal ulangan yang ditambah di akhir tidak
   // lagi menggeser Y di tengah sesi (dulu 8 bisa jadi 9, 10, ...);
   // ulangan berlabel sendiri.
-  const [totalAwal] = useState(() => (awal?.queue ?? exercises).length);
+  // r100 angka loncat: sesi yang dilanjutkan dari progres tersimpan
+  // antreannya sudah memuat soal ulangan (-retry), jadi penyebut
+  // "Soal X dari Y" dulu membesar sesudah reload (8 -> 11). Penyebut
+  // sekarang hanya soal utama, sama sebelum dan sesudah dilanjutkan.
+  const [totalAwal] = useState(() => {
+    const antrean = awal?.queue ?? exercises;
+    const utama = antrean.filter((e) => !e.id.endsWith("-retry")).length;
+    return utama > 0 ? utama : antrean.length;
+  });
   const total = totalAwal;
   const jumlahUlangan = Math.max(0, queue.length - totalAwal);
   const diUlangan = index >= totalAwal;
@@ -1100,7 +1108,9 @@ export function LessonRunner({
                 <div className="mb-2">
                   <p className="font-display text-lg font-bold leading-tight">
                     {ex.cerita.title}
-                    <span className="font-semibold text-[var(--dim)]"> · {ex.cerita.titleId}</span>
+                    {ex.cerita.titleId && (
+                      <span className="font-semibold text-[var(--dim)]"> · {ex.cerita.titleId}</span>
+                    )}
                   </p>
                   <p className="mt-1 text-sm font-bold leading-snug text-[var(--blue-dark)]">
                     Tokoh / fokus cerita: {ex.cerita.tokoh}

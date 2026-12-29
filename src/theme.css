@@ -469,19 +469,45 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
 }
 
 /* ===== r91/r92 peta ala Duolingo + anti-jank HP lemah =====
-   Jalur berkelok digambar titik-titik 5px antar tepi simpul
+   Jalur berkelok digambar titik-titik antar tepi simpul
    (satu span per simpul terlihat) dan simpul hantu di spacer
    virtualisasi (satu latar CSS per rentang, nol DOM tambahan),
    jadi scroll cepat tidak lagi memperlihatkan ruang kosong
-   yang terasa seperti lag. */
+   yang terasa seperti lag.
+   r100 P0 peta (audit vision r98): border dotted 5px hanya
+   menggambar ±3 titik renggang di segmen ±38px, jalur terlihat
+   putus-putus seperti coretan acak. Titik sekarang digambar
+   radial-gradient berulang tiap 11px — jalur berkelok terbaca
+   utuh dari simpul ke simpul, tetap satu span, nol DOM baru. */
 .eq-map-trail {
   position: absolute;
   z-index: 0;
-  height: 0;
-  border-top: 5px dotted var(--map-trail, var(--locked-icon));
-  border-radius: 999px;
+  height: 6px;
+  margin-top: -3px;
+  background-image: radial-gradient(
+    circle at 3px 50%,
+    var(--map-trail, var(--dim)) 3px,
+    transparent 3.5px
+  );
+  background-size: 10px 6px;
+  background-repeat: repeat-x;
   transform-origin: 0 50%;
   pointer-events: none;
+}
+
+/* r100: simpul/banner yang terpotong di tepi atas-bawah wadah
+   peta memudar, bukan kepotong keras di bawah toggle
+   Jalur/Perpustakaan atau di atas tombol Mulai (terlihat rusak
+   di screenshot audit). Mask statis, tanpa animasi. */
+.eq-map-scroll {
+  -webkit-mask-image: linear-gradient(
+    to bottom, transparent 0, black 26px,
+    black calc(100% - 26px), transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom, transparent 0, black 26px,
+    black calc(100% - 26px), transparent 100%
+  );
 }
 .eq-map-spacer {
   /* r93: spacer setinggi puluhan ribu px dengan 8 gradien radial

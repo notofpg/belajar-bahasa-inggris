@@ -327,9 +327,13 @@ function CourseScreen({
     // r92: bar Posisi/Lanjut sekarang footer dalam aliran di
     // bawah wadah peta (bukan overlay), jadi tidak ada simpul
     // yang tertutup bar; tengahkan di wadah apa adanya.
+    // r100: geser 56px lebih ke atas dari titik 68% supaya baris
+    // simpul teratas tidak menyisakan label yatim tanpa simpulnya
+    // di bawah toggle (screenshot audit r98), dan gerbang tahap
+    // di bawah posisi tampil utuh, bukan ngintip kepotong.
     const tujuan = wadah.scrollTop
       + (rectEl.top - rectWadah.top)
-      - Math.max(0, wadah.clientHeight * 0.68 - rectEl.height / 2);
+      - Math.max(0, wadah.clientHeight * 0.68 - rectEl.height / 2 - 56);
     wadah.scrollTo({
       top: Math.max(0, tujuan),
       behavior: smooth ? "smooth" : "auto",
@@ -536,7 +540,7 @@ function CourseScreen({
         data-course-scroll="true"
         data-map-window-center={pusatPeta}
         data-map-window-size={JENDELA_PETA * 2 + 1}
-        className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
+        className="eq-map-scroll mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
         aria-label="Peta Kursus, naik dari bawah ke atas. Yang selesai di bawahmu, tujuan di atas. Geser untuk melihat tahap lain"
       >
       {/* Puncak di paling atas: tujuan pendakian terlihat jelas */}
@@ -730,9 +734,9 @@ function CourseScreen({
                   : 0;
                 const jarakJalur = Math.hypot(dxJalur, dyJalur);
                 const sudutJalur = Math.atan2(dyJalur, dxJalur) * 180 / Math.PI;
-                const potongAwal = mapNodeRadius(node, isCurrent) + 5;
+                const potongAwal = mapNodeRadius(node, isCurrent) + 2;
                 const potongAkhir = berikut
-                  ? mapNodeRadius(berikut, at + 1 === currentAt) + 5 : 0;
+                  ? mapNodeRadius(berikut, at + 1 === currentAt) + 2 : 0;
                 const panjangJalur = Math.max(0, jarakJalur - potongAwal - potongAkhir);
                 const uxJalur = jarakJalur > 0 ? dxJalur / jarakJalur : 0;
                 const uyJalur = jarakJalur > 0 ? dyJalur / jarakJalur : 0;
@@ -759,7 +763,7 @@ function CourseScreen({
                       top: mapNodeCenterY(node, isCurrent) + uyJalur * potongAwal,
                       width: panjangJalur,
                       rotate: sudutJalur,
-                      color: done ? "var(--accent)" : "var(--locked-icon)",
+                      color: done ? "var(--accent)" : "var(--dim)",
                     } : null}
                     refSimpul={isCurrent ? refSimpulSaatIni : undefined}
                     onTap={tapSimpul}

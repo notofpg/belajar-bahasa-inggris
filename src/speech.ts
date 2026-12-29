@@ -1016,32 +1016,56 @@ export function speakMixed(text: string, rate = 0.95): boolean {
     synth.cancel();
     notifySpeechStarted(clean, rate);
     let index = 0;
+    let bunyiSatuPun = false;
     const next = () => {
       if (token !== speechToken) return;
       const seg = queue[index];
-      if (!seg) { notifySpeechEnded(); return; }
+      if (!seg) {
+        notifySpeechEnded();
+        // r100 P0 audio: dulu antrean campuran yang seluruhnya
+        // senyap (tidak ada suara Indonesia/Inggris di HP)
+        // selesai diam-diam seolah sudah dibacakan. Sekarang
+        // kegagalan total dikatakan jujur dengan tombol coba lagi.
+        if (!bunyiSatuPun) tampilCatatanSuaraGagal(clean, rate, 1);
+        return;
+      }
       const utter = new SpeechSynthesisUtterance(seg.text);
       utter.lang = seg.lang === "id" ? "id-ID" : "en-US";
       utter.rate = rate;
       const voice = bestDeviceVoice(synth, seg.lang);
       if (voice) utter.voice = voice;
       let advanced = false;
+      let started = false;
       const advance = () => {
         if (advanced || token !== speechToken) return;
         advanced = true;
         index += 1;
         next();
       };
-      utter.onstart = () => notifySpeechStarted(seg.text, rate);
-      utter.onend = advance;
+      utter.onstart = () => {
+        started = true;
+        bunyiSatuPun = true;
+        notifySpeechStarted(seg.text, rate);
+      };
+      utter.onend = () => {
+        // onend tanpa onstart = tidak pernah bunyi, bukan selesai;
+        // tetap lanjut antrean, kegagalan total dilaporkan di akhir.
+        advance();
+      };
       utter.onerror = () => {
         // r84: canceled/interrupted tidak menggantung antrean tutor.
         advance();
       };
-      // Pengawas senyap: potongan yang tidak pernah bunyi tidak
-      // menggantung antrean; lanjut ke potongan berikutnya.
+      // r100 P0 audio: pengawas lama melompati potongan sesudah
+      // maks(4 detik, panjang x 220ms) TANPA peduli potongan itu
+      // sedang berbunyi — potongan berikutnya antre menimpa suara
+      // yang belum selesai. Sekarang pengawas hanya melompati
+      // potongan yang tidak pernah mulai bunyi; yang sudah mulai
+      // ditunggu onend-nya, dengan pengaman jauh di atas perkiraan.
+      window.setTimeout(() => { if (!advanced && !started) advance(); },
+        4000);
       window.setTimeout(() => { if (!advanced) advance(); },
-        Math.max(4000, seg.text.length * 220));
+        Math.max(12000, seg.text.length * 320));
       try { synth.resume(); } catch { /* abaikan */ }
       window.setTimeout(() => { if (token === speechToken) synth.speak(utter); },
         index === 0 ? 50 : 0);

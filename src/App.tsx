@@ -28,7 +28,7 @@ adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, deferReviewItem, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
-todayKey, weakestType, type GameState, type TeacherStep,
+todayKey, weakestType, xpEvaluasiBicara, xpNgobrolBebas, type GameState, type TeacherStep,
 } from "./game";
 import type { AnswerRecord, LessonProgressSnapshot } from "./LessonRunner";
 import { fokusDiAtasKeyboard, useKeyboardInset } from "./keyboard";
@@ -668,14 +668,14 @@ export function App() {
   // 5 detik, jadi seluruh aplikasi (termasuk peta 455 simpul)
   // dirender ulang + state disimpan berulang-ulang saat pengguna
   // hanya membaca/menggeser. Sekarang detik ditampung di ref.
-  // r93: flush berkala diperlonggar 30 -> 300 detik. Flush 30
-  // detik tetap me-render ulang SELURUH aplikasi (termasuk peta
-  // Belajar yang sedang digeser) + menyimpan state tiap setengah
-  // menit — jank berkala persis di menu Belajar. Sekarang state
-  // hanya ditulis saat target tercapai, layar disembunyikan,
-  // keluar tab belajar, atau 5 menit sekali sebagai pengaman.
-  // Menit & streak tetap jujur; yang berubah hanya frekuensi
-  // render.
+  // r93: flush berkala diperlonggar 30 -> 300 detik supaya peta
+  // Belajar tidak di-render ulang tiap setengah menit.
+  // r100 P0 angka loncat (audit vision r98): flush 300 detik
+  // membuat menit tampil melompat 0 -> 5 sekaligus (0/30 mnt
+  // tiba-tiba 5/30), terasa seperti angka karangan. Sekarang
+  // flush tiap 60 detik: menit naik satu-satu seperti jam
+  // sungguhan, render ulang hanya sekali semenit dan simpul
+  // peta sudah memo, jadi tidak kembali jank tiap 30 detik.
   const pendingStudyRef = useRef(0);
   useEffect(() => {
     if (!ready || !belajarAktif) return undefined;
@@ -703,7 +703,7 @@ export function App() {
       const targetDetik = stateRef.current.dailyMinutes * 60;
       const akanTercapai = stateRef.current.today.seconds < targetDetik
         && stateRef.current.today.seconds + pendingStudyRef.current >= targetDetik;
-      if (pendingStudyRef.current < 300 && !akanTercapai) return;
+      if (pendingStudyRef.current < 60 && !akanTercapai) return;
       const detik = pendingStudyRef.current;
       pendingStudyRef.current = 0;
       const sebelum = stateRef.current;
@@ -1060,6 +1060,8 @@ export function App() {
       weakestType: weakestType(current)?.type ?? null,
       recent: current.recentQuestions,
       difficulty: current.difficulty,
+      // r99: bank/verb latihan hanya kata yang sudah diajarkan.
+      taughtWords: current.vocabLearned,
     };
     const focusWords = srsFocusWords(current, 12);
     let exercises: Exercise[] = [];
@@ -2135,12 +2137,15 @@ export function App() {
               setFinish(null);
               openSession({ kind: "practice", title, exercises, practiceId, loseHearts: false });
             }}
-            onCoachDone={() => {
+            onCoachDone={(transkrip) => {
               markPlanStep("speaking");
               update((s) => {
-                // Reward proses belajar: evaluasi speaking selesai = +10 XP,
-                // maksimal 30 XP/hari dari coach agar tidak bisa farming.
-                const gain = s.today.tutorXp < 30 ? 10 : 0;
+                // r100: +10 XP hanya untuk transkrip produksi sendiri
+                // (>=3 kata), satu batas bersama 25 XP/hari dengan
+                // Ngobrol Bebas — tidak lagi bisa melewati batas.
+                const gain = xpEvaluasiBicara({
+                  tutorXpHariIni: s.today.tutorXp, transkrip,
+                });
                 return applyDailyTarget({
                   ...s,
                   tutorChats: s.tutorChats + 1,
@@ -2160,12 +2165,19 @@ export function App() {
             state={state}
             messages={messages}
             setMessages={setMessages}
-            onChatted={() => {
+            onChatted={(pesan, dariPromptCepat, pesanSebelumnyaHariIni) => {
               if (stateRef.current.tutorMode === "speaking") markPlanStep("speaking");
               update((s) => {
-                // Maksimal 25 XP/hari dari tutor agar ngobrol tidak bisa
-                // dipakai farming XP/quest tanpa belajar.
-                const gain = s.today.tutorXp < 25 ? 5 : 0;
+                // r100 P0 farm XP: prompt cepat bawaan, pesan pendek,
+                // dan pengulangan pesan yang sama hari ini tetap
+                // dibalas Qori tetapi tanpa XP. Hanya kalimat
+                // buatan sendiri yang memberi +5, maks. 25/hari
+                // bersama evaluasi bicara.
+                const gain = xpNgobrolBebas({
+                  tutorXpHariIni: s.today.tutorXp,
+                  pesan, dariPromptCepat,
+                  pesanPenggunaHariIni: pesanSebelumnyaHariIni,
+                });
                 return applyDailyTarget({
                   ...s,
                   tutorChats: s.tutorChats + 1,
@@ -3229,9 +3241,10 @@ function berandaData(
         : state.streak > 0 && state.lastStudy !== todayKey()
           ? "Hari ini belum dihitung — capai target supaya streak lanjut"
           : "Belum mulai",
-    // Bar target: persen menit utuh, tapi detik yang sudah jalan
-    // tetap terlihat sebagai bar kecil (bukan 0% membingungkan).
-    menitPct: Math.max(menitPct, state.today.seconds > 0 ? 4 : 0),
+    // r99: persen tampil = persen sebenarnya. Dulu detik pertama
+    // membuat aria/bar bilang 4% padahal teks 0/30 mnt — angka
+    // bertengkar di layar yang sama.
+    menitPct,
     apiMenyala,
     costume: state.costume ?? "penjelajah",
     playerCharacter: state.playerCharacter,
@@ -3952,7 +3965,7 @@ function TutorScreen({
   state: GameState;
   messages: TutorMessage[];
   setMessages: React.Dispatch<React.SetStateAction<TutorMessage[]>>;
-  onChatted: () => void;
+  onChatted: (pesan: string, dariPromptCepat: boolean, pesanSebelumnyaHariIni: string[]) => void;
   onModeChange: (mode: TutorModeId) => void;
 }) {
   const mode = (TUTOR_MODES.some((m) => m.id === state.tutorMode)
@@ -3982,6 +3995,12 @@ function TutorScreen({
   const level = cefrEstimate(state);
   const canMic = useMemo(() => recognitionSupported(), []);
 
+  // r100: konteks XP ditangkap saat pesan dikirim (sebelum gelembung
+  // pengguna masuk daftar), supaya pengulangan hari ini terdeteksi
+  // tanpa menghitung pesan ini sendiri.
+  const pendingXpRef = useRef<{
+    dariPromptCepat: boolean; pesanSebelumnyaHariIni: string[];
+  }>({ dariPromptCepat: false, pesanSebelumnyaHariIni: [] });
   const send = useMutation({
     mutationFn: (message: string) =>
       api.tutorChat({
@@ -3996,7 +4015,8 @@ function TutorScreen({
       setMessages((prev) => [...prev, data.message]);
       if (data.ok) {
         setFailedText("");
-        onChatted();
+        onChatted(message, pendingXpRef.current.dariPromptCepat,
+          pendingXpRef.current.pesanSebelumnyaHariIni);
       } else {
         // AI gagal di server: pesan tersimpan, tapi tidak ada XP.
         setFailedText(message);
@@ -4030,9 +4050,17 @@ function TutorScreen({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, send.isPending]);
 
-  function submit(text: string, skipBubble = false) {
+  function submit(text: string, skipBubble = false, dariPromptCepat = false) {
     const message = text.trim();
     if (!message || send.isPending) return;
+    const hariIni = todayKey();
+    pendingXpRef.current = {
+      dariPromptCepat,
+      pesanSebelumnyaHariIni: messages
+        .filter((m) => m.role === "user"
+          && todayKey(new Date(m.created_at)) === hariIni)
+        .map((m) => m.text),
+    };
     if (!skipBubble) {
       setMessages((prev) => [
         ...prev,
@@ -4061,7 +4089,9 @@ function TutorScreen({
     <div className="py-4">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm font-semibold text-[var(--dim)]">
-          Levelmu <strong>{level}</strong> · +5 XP per chat (maks. 25/hari) · butuh internet.
+          Levelmu <strong>{level}</strong> · +5 XP untuk kalimat buatanmu sendiri
+          (maks. 25/hari bareng evaluasi bicara; prompt cepat &amp; pengulangan
+          tetap dibalas, tanpa XP) · butuh internet.
         </p>
         {messages.length > 0 && !confirmClear && (
           <button
@@ -4139,7 +4169,7 @@ function TutorScreen({
           <button
             key={q}
             type="button"
-            onClick={() => submit(q)}
+            onClick={() => submit(q, false, true)}
             disabled={send.isPending}
             className="min-h-[44px] rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-bold"
           >

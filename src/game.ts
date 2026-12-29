@@ -8,7 +8,7 @@ import {
 export type { GuruAiProgress } from "./guru-ai-state";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.29-r98";
+export const APP_VERSION = "2026.12.30-r100";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -815,6 +815,55 @@ export function dailyTargetReached(s: GameState): boolean {
  */
 export function applyDailyTarget(s: GameState): GameState {
   return dailyTargetReached(s) ? markStudied(s) : s;
+}
+
+/**
+ * r100 P0 farm XP Ngobrol Bebas (audit vision r98): dulu SETIAP
+ * pesan chat yang dibalas AI memberi +5 XP sampai 25/hari —
+ * mengetuk prompt cepat yang sama 5 kali, atau mengirim "a"
+ * berulang, memanen 25 XP dalam hitungan detik tanpa membuat
+ * satu kalimat pun. Evaluasi bicara juga bisa diulang untuk
+ * transkrip yang sama dan melewati batas (25 + 10 = 35).
+ * Sekarang XP tutor/bicara hanya untuk produksi sendiri:
+ * kalimat minimal 3 kata dengan 2 kata berbeda, bukan prompt
+ * cepat bawaan aplikasi, bukan pengulangan pesan yang sama
+ * hari ini, dan satu batas bersama 25 XP/hari untuk chat +
+ * evaluasi. Ngobrolnya sendiri tidak pernah diblokir — pesan
+ * pendek/ulangan tetap dibalas Qori, hanya tanpa XP.
+ */
+export const TUTOR_XP_CAP = 25;
+
+function kataProduksi(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-zà-ÿ0-9\s'-]/gi, " ")
+    .split(/\s+/).filter((w) => /[a-zà-ÿ]/i.test(w));
+}
+
+export function produksiSendiri(text: string): boolean {
+  const kata = kataProduksi(text);
+  return kata.length >= 3 && new Set(kata).size >= 2;
+}
+
+export function xpNgobrolBebas(args: {
+  tutorXpHariIni: number;
+  pesan: string;
+  pesanPenggunaHariIni: readonly string[];
+  dariPromptCepat?: boolean;
+}): number {
+  if (args.dariPromptCepat) return 0;
+  if (!produksiSendiri(args.pesan)) return 0;
+  const kunci = kataProduksi(args.pesan).join(" ");
+  const sudah = args.pesanPenggunaHariIni
+    .some((p) => kataProduksi(p).join(" ") === kunci);
+  if (sudah) return 0;
+  return Math.max(0, Math.min(5, TUTOR_XP_CAP - args.tutorXpHariIni));
+}
+
+export function xpEvaluasiBicara(args: {
+  tutorXpHariIni: number;
+  transkrip: string;
+}): number {
+  if (!produksiSendiri(args.transkrip)) return 0;
+  return Math.max(0, Math.min(10, TUTOR_XP_CAP - args.tutorXpHariIni));
 }
 
 /**

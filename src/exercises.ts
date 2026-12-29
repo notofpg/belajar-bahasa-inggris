@@ -2314,26 +2314,53 @@ export function kataFrekuensiExercises(
   // dulu menampilkan placeholder tokoh generik. Cerita tanpa nama tokoh
   // kini jujur menyebut fokusnya dari judul Indonesianya sendiri,
   // dan kejadiannya alur awal -> akhir, bukan kalimat pertama saja.
-  const tokohCerita = cerita.tokoh
+  // r100: judul Indonesia/tokoh fallback kadang memuat seluruh
+  // kata kunci jawaban (judul "Jejak Digital" untuk soal "Apa
+  // yang mengikuti catatan masa sewa?" -> "Jejak digital").
+  // Teks bingkai yang bocor seperti itu tidak ditampilkan
+  // sebelum menjawab; judul Inggrisnya tetap tampil sebagai ajar.
+  const kataKunciJawaban = cerita.answer.toLowerCase()
+    .split(/\s+/).filter((w) => w.length > 3);
+  const memuatKunci = (teks: string): boolean => kataKunciJawaban.length > 0
+    && kataKunciJawaban.every((w) => teks.toLowerCase().includes(w));
+  const judulIdTampil = memuatKunci(cerita.titleId) ? "" : cerita.titleId;
+  const tokohMentah = cerita.tokoh
     || namaCerita.filter((nama) => teksCerita.includes(nama)).join(" dan ")
-    || cerita.titleId;
+    || judulIdTampil;
+  const tokohCerita = tokohMentah && !memuatKunci(tokohMentah)
+    ? tokohMentah : "Fokus teks ini";
   const awalCerita = cerita.sentences[0]?.[1] ?? cerita.titleId;
   const akhirCerita = cerita.sentences[cerita.sentences.length - 1]?.[1];
-  const kejadianCerita = cerita.kejadian
+  const ringkasanKejadian = cerita.kejadian
     ?? (akhirCerita && akhirCerita !== awalCerita
       ? `${awalCerita} Di akhir: ${akhirCerita}`
       : awalCerita);
+  // r100 P0 Cerita bocor (audit vision r98): ringkasan kejadian
+  // bahasa Indonesia dulu tampil SEBELUM pertanyaan dijawab, dan
+  // di 120 dari 320 cerita ringkasan itu memuat seluruh kata
+  // kunci jawabannya (mis. "Sari bisa bayar sekarang untuk
+  // komputer kecil" untuk soal "Apa yang dibeli Sari?") — soal
+  // bacaan terjawab tanpa membaca cerita Inggrisnya. Sekarang
+  // sebelum menjawab hanya panduan cara membaca; ringkasannya
+  // pindah ke pembahasan sesudah menjawab (explain di bawah).
+  const kejadianCerita =
+    "Baca teksnya dari awal sampai akhir pelan-pelan, "
+    + "lalu pilih jawaban yang sesuai.";
 
   const baca: Exercise = {
     id: "k-baca", type: "reading", tag: "vocab-story",
     lessonId: cp.atLessonId, cefr: level,
     // r68 ajar dulu judul dan kata: judul Inggris tidak lagi tampil
     // tanpa arti, dan instruksi menyebut urutan kerjanya jelas.
-    instruction: `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}" (${cerita.titleId})`,
+    instruction: judulIdTampil
+      ? `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}" (${judulIdTampil})`
+      : `Baca ceritanya, lalu jawab pertanyaannya: "${cerita.title}"`,
     // r77: arti kata tampil SATU kali di panel "Pelajari dulu"
     // terbuka di layar ini; teks ajar tidak mengulang daftar yang
     // sama (dulu 15 baris panel + daftar gloss yang sama persis).
-    ajar: `Judulnya "${cerita.title}" artinya "${cerita.titleId}". Kata barunya ada di panel "Pelajari dulu" di layar ini, lalu hidup di dalam ceritanya. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
+    ajar: `${judulIdTampil
+      ? `Judulnya "${cerita.title}" artinya "${judulIdTampil}". `
+      : `Judulnya "${cerita.title}". `}Kata barunya ada di panel "Pelajari dulu" di layar ini, lalu hidup di dalam ceritanya. Baca pelan-pelan, boleh ketuk "Dengarkan teks", lalu pilih jawaban pertanyaan di bawah cerita. Sesudah ini kata yang sama kamu tulis dan ucapkan.`,
     // r76 ajar dulu sungguhan: kedelapan kata baru + kata lain
     // cerita + kata judul tampil terbuka di layar ini juga,
     // sebelum pertanyaan pertama dijawab — bukan di balik ketukan.
@@ -2348,14 +2375,14 @@ export function kataFrekuensiExercises(
     prompt: cerita.question,
     sub: cerita.sentences.map(([en]) => en).join(" "),
     cerita: {
-      title: cerita.title, titleId: cerita.titleId,
+      title: cerita.title, titleId: judulIdTampil,
       tokoh: tokohCerita, kejadian: kejadianCerita,
     },
     answer: cerita.answer,
     options: shuffle([...cerita.options], rand),
     speakText: cerita.sentences.map(([en]) => en).join(" "),
     speakRate: rate,
-    explain: `${cerita.why} Kata barunya: ${gloss}.`,
+    explain: `${cerita.why} Ringkasan kejadiannya: ${ringkasanKejadian} Kata barunya: ${gloss}.`,
     mistakeEn: words[0]?.en, mistakeId: words[0]?.id,
   };
 
@@ -2397,9 +2424,13 @@ export function kataFrekuensiExercises(
       id: `k-tulis-${w.en}`, type: "typing" as const, tag: "vocab-write",
       lessonId: cp.atLessonId, cefr: level, recall: true,
       instruction: "Sekarang coba sendiri: tulis kata yang hilang di kalimat cerita",
+      // r100: panduan bunyi (mis. "Dibaca: pei nau" untuk pay now)
+      // tidak lagi tampil di petunjuk soal ingatan — itu mengeja
+      // bunyi jawabannya sebelum dijawab. Panduan bunyi tetap ada
+      // di pembahasan sesudah menjawab (explain di bawah).
       ajar: (w.id.toLowerCase() === wordFormInSentence(sent[0], w.en)
-        ? `Kata yang hilang bunyinya mirip bahasa Indonesia.${caraBaca} Ingat kalimat ceritanya, lalu tulis ejaan Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`
-        : `Kata yang hilang artinya "${w.id}".${caraBaca} Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`)
+        ? `Kata yang hilang bunyinya mirip bahasa Indonesia. Ingat kalimat ceritanya, lalu tulis ejaan Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`
+        : `Kata yang hilang artinya "${w.id}". Ingat kalimat ceritanya, lalu tulis kata Inggrisnya. ${petunjukKata(w.en)} Kalau lupa, pakai tombol Bantuan — nanti dijadwalkan diulang lagi, bukan dihukum.`)
         + glossKalimat,
       prompt: konteksAsing
         ? `${garisKosongUntuk(w.en)} (${w.id})`
@@ -3246,6 +3277,8 @@ type Candidate = {
   type: ExerciseType;
   tag?: string;
   lessonId?: string;
+  /** Kata target kandidat bank/verb, untuk gerbang kata diajarkan. */
+  word?: string;
   lessonIndex: number;
   cefrIdx: number;
   /** Perkiraan kesulitan bentuk soal ini, 0 (paling ringan) - 1 (paling berat). */
@@ -3397,6 +3430,7 @@ function staticCandidates(difficulty: number): Candidate[] {
         targetId: candidateId("t", verb.v1),
         type,
         tag: "verb",
+        word: verb.v1.toLowerCase(),
         lessonIndex: -1,
         cefrIdx: difficulty < 0.75 ? 0 : 1,
         hardness,
@@ -3440,6 +3474,7 @@ function staticCandidates(difficulty: number): Candidate[] {
         targetId: candidateId("t", word.en.toLowerCase()),
         type,
         tag: "bank",
+        word: word.en.toLowerCase(),
         lessonIndex: -1,
         cefrIdx,
         hardness,
@@ -3451,11 +3486,22 @@ function staticCandidates(difficulty: number): Candidate[] {
   return out;
 }
 
-/** Semua kandidat soal dari pelajaran yang dibuka + verb + Bank Kata. */
-function practiceCandidates(lessons: FlatLesson[], difficulty: number): Candidate[] {
+/**
+ * Semua kandidat soal dari pelajaran yang dibuka + verb + Bank Kata.
+ * r99 audit pemula: kandidat bank/verb HANYA kata yang sudah
+ * diajarkan (kosakata pelajaran terbuka + vocabLearned). Dulu semua
+ * kata Bank Kata level pengguna ikut, jadi pemula 0/81 di Latihan
+ * Cepat diuji kalimat kamar/husband/noodle yang belum pernah
+ * diajarkan — separuh sesi materi asing.
+ */
+function practiceCandidates(
+  lessons: FlatLesson[], difficulty: number, taughtWords: ReadonlySet<string>,
+): Candidate[] {
   const out: Candidate[] = [];
   for (const lesson of lessons) out.push(...lessonCandidates(lesson));
-  out.push(...staticCandidates(difficulty));
+  for (const c of staticCandidates(difficulty)) {
+    if (c.word && taughtWords.has(c.word)) out.push(c);
+  }
   return out;
 }
 
@@ -3590,6 +3636,8 @@ export type PracticeOptions = {
   recent?: string[];
   /** Tingkat kesulitan 0-4 (A1-C1) dari cek level + adaptif. */
   difficulty?: number;
+  /** Kata yang sudah diajarkan di luar pelajaran terbuka (vocabLearned). */
+  taughtWords?: readonly string[];
   /** Seed tetap untuk pengujian; kosong = acak baru tiap sesi. */
   seed?: string;
 };
@@ -3604,7 +3652,12 @@ export function practiceExercises(opts: PracticeOptions): Exercise[] {
   const difficulty = Math.min(4, Math.max(0, opts.difficulty ?? 0));
   const lessons = opts.lessons.length > 0 ? opts.lessons : ALL_LESSONS.slice(0, 1);
   const rand = rng(opts.seed ?? freshSeed(opts.mode));
-  const candidates = practiceCandidates(lessons, difficulty);
+  const taughtWords = new Set<string>();
+  for (const lesson of lessons) {
+    for (const w of lesson.vocab) taughtWords.add(w.en.toLowerCase());
+  }
+  for (const w of opts.taughtWords ?? []) taughtWords.add(w.toLowerCase());
+  const candidates = practiceCandidates(lessons, difficulty, taughtWords);
 
   // Jendela anti-berulang: soal terakhir yang dihindari. Cukup besar agar
   // beberapa sesi berurutan berganti, tidak sebesar bank soal pemula.
