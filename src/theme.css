@@ -490,18 +490,18 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
   contain: strict;
   background-repeat: repeat-y;
   background-position-x: center;
-  /* r92: baris 112px, offset [0,34,54,34,0,-34,-54,-34],
+  /* r98: baris 96px, offset [0,34,54,34,0,-34,-54,-34],
      pusat simpul y=31px dari atas baris. */
-  background-size: 248px 896px;
+  background-size: 248px 768px;
   background-image:
     radial-gradient(circle at 124px 31px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 158px 143px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 178px 255px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 158px 367px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 124px 479px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 90px 591px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 70px 703px, var(--locked) 0 20px, transparent 21px),
-    radial-gradient(circle at 90px 815px, var(--locked) 0 20px, transparent 21px);
+    radial-gradient(circle at 158px 127px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 178px 223px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 158px 319px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 124px 415px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 511px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 70px 607px, var(--locked) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 703px, var(--locked) 0 20px, transparent 21px);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .eq-map-spacer { opacity: 0.55; }

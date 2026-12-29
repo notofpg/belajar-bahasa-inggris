@@ -369,17 +369,17 @@ export function guruAiHints(promptId: GuruAiPromptId): string[] {
   switch (promptId) {
     case "explain-water":
       return [
-        "Ingat polanya: Can I have + benda + please.",
-        "Contoh mirip: Can I have fried rice, please? Sekarang ganti makanannya dengan segelas air.",
-        "Petunjuk sebagian: Can I ____ a glass of water, please? Satu kata kerja dasar.",
+        "Ingat polanya: Can I ____ + benda + please. Satu kata kerja dasar di garis kosong.",
+        "Contoh mirip: Can I ____ fried rice, please? Kata kerjanya sama, makanannya ganti segelas air.",
+        "Petunjuk sebagian: Can I ____ a glass of water, please? Sesudah can, kata kerja bentuk dasar.",
         "Jawabannya: Can I have a glass of water, please? Can diikuti have, lalu benda, lalu please.",
       ];
     case "practice-can":
     case "review-can":
       return [
         "Ingat: sesudah can, kata kerja kembali ke bentuk dasar.",
-        "Contoh mirip: She has tea, tetapi Can I have tea, please?",
-        "Pilihannya bukan has/having/to have. Bentuk dasarnya mulai dengan ha…",
+        "Contoh mirip: She has tea. Sesudah can, has berubah jadi bentuk dasarnya.",
+        "Pilihannya bukan has dan bukan bentuk -ing. Bentuk dasar kata kerja itu yang dipakai sesudah can, tanpa to di depannya.",
         "Jawabannya: have. Polanya can + have.",
       ];
     case "practice-bread":

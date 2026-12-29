@@ -348,7 +348,7 @@ function KartuVideo({
 }
 
 export function VideoTutorial({
-  onClose, onPraktik, onPlayingChange, focusVideoId, onTeacherDone, initialLevel,
+  onClose, onPraktik, onPlayingChange, focusVideoId, onTeacherDone, initialLevel, initialSearch,
 }: {
   onClose: () => void;
   onPraktik: (id: string) => void;
@@ -361,6 +361,8 @@ export function VideoTutorial({
   onTeacherDone?: (mode: "ditonton" | "lewati-menirukan" | "belum-ditonton") => void;
   /** Level pelajaranmu sekarang: katalog dibuka di level itu. */
   initialLevel?: string;
+  /** r98: pencarian awal dari Perpustakaan (mis. "BBC"). */
+  initialSearch?: string;
 }) {
   const levelAwal = (VIDEO_LEVEL as readonly string[]).includes(initialLevel ?? "")
     ? (initialLevel as VideoLevel)
@@ -369,7 +371,7 @@ export function VideoTutorial({
   const [pilih, setPilih] = useState<string>("semua");
   // r85 temuan vision r84 (BBC search 0): katalog tidak punya
   // pencarian, jadi mencari "BBC" tidak menemukan apa-apa.
-  const [cari, setCari] = useState("");
+  const [cari, setCari] = useState(initialSearch ?? "");
   const [diputar, setDiputar] = useState<string | null>(null); // satu pemutar saja, HP tetap ringan
   const [rangkuman, setRangkuman] = useState<string | null>(null); // Rangkuman Qori (r20)
   const [details, setDetails] = useState<Record<string, VideoDetail>>({});
@@ -495,6 +497,7 @@ export function VideoTutorial({
             {VIDEO_TUTORIAL.length} video pilihan dari guru sungguhan, level A1 sampai C1, nyambung ke pelajaranmu.
           </p>
 
+          {!cari.trim() && (
           <div className="mt-4">
             <SpeechRow guide="qori" mood="encourage" size={56}>
               <p className="font-semibold leading-snug">
@@ -507,6 +510,7 @@ export function VideoTutorial({
               </p>
             </SpeechRow>
           </div>
+          )}
 
           {!fokus && (
             <>
@@ -526,6 +530,7 @@ export function VideoTutorial({
                   {hasilCari.length} video cocok dengan “{cari.trim()}” dari semua level.
                 </p>
               )}
+              {!hasilCari && (<>
               <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Pilih level video">
                 {[["semua", "Semua level"], ...VIDEO_LEVEL.map((l) => [l, `Level ${l}`])].map(([id, label]) => (
                   <button
@@ -559,6 +564,7 @@ export function VideoTutorial({
                   </button>
                 ))}
               </div>
+              </>)}
             </>
           )}
 
@@ -738,11 +744,25 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
     setSubtitleAktif("");
     if (!main || a.jenis === "latihan") return;
     let hidup = true;
+    let timerLanjut: number | undefined;
+    const detik = Math.max(5, a.narasi.split(/\s+/).length / 2.4 + 1.5);
+    // r98 temuan vision Rangkuman 8/8: di perangkat tanpa suara
+    // Indonesia, TTS selesai/error SEKEtika dan adegan melesat
+    // 1->8 dalam hitungan detik. Adegan wajib tampil minimal
+    // selama narasinya terbaca (maks 14 detik) walau suara
+    // selesai duluan; ketuk Berikutnya tetap bisa kapan saja.
+    const mulaiPada = Date.now();
+    const dwellMs = Math.min(detik, 14) * 1000;
     const next = () => {
-      if (!hidup) return; hidup = false;
+      if (!hidup) return;
+      const sisa = dwellMs - (Date.now() - mulaiPada);
+      if (sisa > 0) {
+        timerLanjut = window.setTimeout(next, sisa);
+        return;
+      }
+      hidup = false;
       if (iRef.current + 1 < adegan.length) setI(iRef.current + 1); else setMain(false);
     };
-    const detik = Math.max(5, a.narasi.split(/\s+/).length / 2.4 + 1.5);
     const adaSuara = suara && typeof window !== "undefined" && "speechSynthesis" in window;
     // r82: narasi dipecah per kalimat dan adegan hanya lanjut
     // sesudah potongan terakhir benar-benar selesai. Dulu satu
@@ -770,7 +790,10 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
           u.onend = () => { ke2 += 1; bicara(); };
           u.onerror = (e) => {
             if (e.error === "canceled" || e.error === "interrupted") return;
-            ke2 += 1; bicara();
+            // Suara gagal: jangan lompat potongan/adegan seketika;
+            // subtitle tetap tampil sampai dwell minimum lewat.
+            notifySpeechEnded();
+            next();
           };
           try { synth.resume(); } catch { /* abaikan */ }
           // Jeda singkat sesudah cancel() adegan sebelumnya supaya
@@ -780,7 +803,11 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
         bicara();
       } catch { /* subtitle tetap jalan */ }
     }
-    return () => { hidup = false; window.clearTimeout(timer); };
+    return () => {
+      hidup = false;
+      window.clearTimeout(timer);
+      if (timerLanjut) window.clearTimeout(timerLanjut);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [main, i, suara]);
 
@@ -942,8 +969,10 @@ function PemutarRangkuman({ v, r, onClose, onPraktik, onTontonAsli }: {
               <Play size={19} fill="currentColor" /> Sekarang tonton video aslinya
             </button>
             <div className="flex gap-2">
-              <button type="button" onClick={() => ke(i - 1)} className="btn3d h-10 flex-1 rounded-2xl bg-[var(--surface)] font-display text-sm font-bold"
-                style={{ border: "2px solid var(--border)", "--btn-shadow": "var(--border)" } as React.CSSProperties}>‹ Ulangi</button>
+              <button type="button" onClick={() => { berhenti(); setJawab({}); setMain(true); setI(0); }}
+                aria-label="Ulangi rangkuman Qori dari adegan pertama"
+                className="btn3d h-10 flex-1 rounded-2xl bg-[var(--surface)] font-display text-sm font-bold"
+                style={{ border: "2px solid var(--border)", "--btn-shadow": "var(--border)" } as React.CSSProperties}>‹ Ulangi dari awal</button>
               <button type="button" data-sound="primary" onClick={() => { berhenti(); onPraktik(v.praktik); }}
                 aria-label={`Latihan Inggris sesudah rangkuman: ${v.praktikLabel}`}
                 className="btn3d h-10 flex-[2] rounded-2xl bg-[var(--accent)] font-display text-sm font-bold text-white">

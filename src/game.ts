@@ -8,7 +8,7 @@ import {
 export type { GuruAiProgress } from "./guru-ai-state";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.29-r97";
+export const APP_VERSION = "2026.12.29-r98";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =

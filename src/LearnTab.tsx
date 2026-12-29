@@ -56,9 +56,9 @@ const COURSE_STAGES: { stage: string; desc: string; color: string; dark: string 
 // berkelok maks 54px supaya label 140px tidak kepotong tepi.
 // Geometri tetap supaya posisi scroll dipetakan pasti.
 const MAP_OFFSETS = [0, 34, 54, 34, 0, -34, -54, -34] as const;
-const MAP_ROW = 112;
-const MAP_ROW_EXAM = 124;
-const MAP_ROW_CURRENT = 136;
+const MAP_ROW = 96;
+const MAP_ROW_EXAM = 120;
+const MAP_ROW_CURRENT = 124;
 const MAP_GATE = 92;
 const MAP_SUMMIT = 142;
 const MAP_START = 76;
@@ -242,7 +242,7 @@ function CourseScreen({
   // cepat tidak menabrak ruang kosong) dan spacer digambar
   // simpul hantu berkelok lewat latar CSS, bukan kosong —
   // ruang kosong itulah yang terasa "ngeleg kadang" di r90.
-  const JENDELA_PETA = 14;
+  const JENDELA_PETA = 11;
   const [pusatPeta, setPusatPeta] = useState(currentAt >= 0 ? currentAt : 0);
   const pusatPetaRef = useRef(pusatPeta);
   const geserRafRef = useRef(0);
@@ -329,7 +329,7 @@ function CourseScreen({
     // yang tertutup bar; tengahkan di wadah apa adanya.
     const tujuan = wadah.scrollTop
       + (rectEl.top - rectWadah.top)
-      - Math.max(0, (wadah.clientHeight - 8 - rectEl.height) / 2);
+      - Math.max(0, wadah.clientHeight * 0.68 - rectEl.height / 2);
     wadah.scrollTo({
       top: Math.max(0, tujuan),
       behavior: smooth ? "smooth" : "auto",
@@ -904,7 +904,7 @@ export function LearnScreen({
   step: TeacherStep;
   onOpenVerb: () => void;
   onOpenBank: () => void;
-  onOpenVideo: () => void;
+  onOpenVideo: (cari?: string) => void;
   onOpenLesson: (l: FlatLesson) => void;
   onExam: (unitId: string) => void;
   onLocked: (message?: string) => void;
@@ -1107,7 +1107,7 @@ export function LearnScreen({
       </div>
       <button
         type="button"
-        onClick={onOpenVideo}
+        onClick={() => onOpenVideo()}
         aria-label="Buka Video Tutorial, video guru sungguhan level A1 sampai C1 yang diputar langsung di dalam aplikasi"
         className="eq-tile mt-2.5 flex w-full items-center gap-2 bg-[#ffe9e9] px-3 py-2.5 text-left font-display text-[15px] font-bold leading-tight text-[#8c1d1d]"
         style={{ borderBottomColor: "#d33131" }}
@@ -1122,7 +1122,7 @@ export function LearnScreen({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari unit, mis. keluarga, kerja, unit 12"
+          placeholder="Cari unit/video, mis. keluarga, BBC, unit 12"
           aria-label="Cari unit Perpustakaan"
           className="min-w-0 flex-1 bg-transparent font-semibold outline-none placeholder:text-[var(--dim)]"
         />
@@ -1167,6 +1167,18 @@ export function LearnScreen({
         {q ? ` untuk "${query.trim()}"` : ""}. Ketuk unit untuk membuka pelajarannya.
       </p>
 
+      {q && /^(bbc|voa|video|youtube|british council|kampung inggris)/.test(q) && (
+        <button
+          type="button"
+          onClick={() => onOpenVideo(query.trim())}
+          aria-label={`Lihat video ${query.trim()} di Video Tutorial`}
+          className="eq-tile mt-4 flex w-full items-center gap-2 bg-[#ffe9e9] px-3 py-3 text-left font-display text-[15px] font-bold leading-tight text-[#8c1d1d]"
+          style={{ borderBottomColor: "#d33131" }}
+        >
+          <MonitorPlay size={20} className="shrink-0" />
+          Video “{query.trim()}” ada di Video Tutorial — ketuk untuk melihatnya
+        </button>
+      )}
       {visibleUnits.length === 0 && (
         <div className="eq-card mt-4 p-4 text-center">
           <p className="font-display font-bold">Tidak ada unit yang cocok.</p>

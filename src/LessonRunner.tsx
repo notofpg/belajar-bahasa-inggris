@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 Check, ChevronDown, ChevronUp, Lightbulb, Loader2, Mic, Music, Square, Turtle, Volume2, VolumeX, X,
 } from "lucide-react";
-import { ajarTampilTerbuka, answerMatches, kunciAjar, petunjukTanpaJawaban, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
+import { ajarTampilTerbuka, answerMatches, kunciAjar, petunjukTanpaJawaban, openAnswerMatches, perkenalanSendiriMatches, ringkasUmpanBalik, speechBreakdown, timeoutFallbackBenar, typingAnswerVerdict, type Exercise, type SpeechBreakdown } from "./exercises";
 import { SPEECH_STOPPED_EVENT, aiVoiceText, bestDeviceVoice, chunkForSpeech, claimSpeech, currentSpeechToken, listenOnce, notifySpeechEnded, notifySpeechStarted, pcmBase64ToBuffer, playSound, recognitionSupported, segmentMixedText, speak, stopSpeaking, trackAiAudioSource, ttsSupported, unlockAudioContext, type SpeechSegment } from "./speech";
 import { api } from "./api";
 
@@ -531,14 +531,11 @@ export function LessonRunner({
         // semua kata inti kunci (mis. win untuk win a game dulu
         // ditolak, timeout, lalu diulang). Aplikasi memutuskan
         // sendiri: inti lengkap = benar, selain itu verdict lokal.
-        const intiKunci = isi(soal.answer);
-        const intiLengkap = intiKunci.length > 0
-          && intiKunci.every((w) => kataJawaban.includes(w)
-            || kataJawaban.some((g) => g.length >= 4 && w.length >= 4
-              && (g.startsWith(w.slice(0, 4)) || w.startsWith(g.slice(0, 4)))));
-        const kataIntiTunggal = kataJawaban.length === 1
-          && intiKunci.includes(kataJawaban[0] as string);
-        if (intiLengkap || kataIntiTunggal) {
+        // r98: inti hampir lengkap pun benar (rice fields
+        // surround our village), bukan hanya inti 100% — AI
+        // timeout tidak boleh menghukum parafrase wajar.
+        if (timeoutFallbackBenar(
+          soal.answer, soal.answerAlternatives ?? [], jawaban)) {
           selesai(true,
             `Kata intinya tepat. Contoh lengkapnya: “${soal.answer}.”`);
           return;

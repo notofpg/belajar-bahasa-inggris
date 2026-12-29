@@ -6027,6 +6027,38 @@ export function typingAnswerMatches(ex: Exercise, given: string): boolean {
 }
 
 /**
+ * r98: keputusan aplikasi sendiri bila AI pemeriksa timeout/tidak
+ * tersedia. Jawaban wajar yang memuat hampir semua kata inti kunci
+ * (mis. "Rice fields surround our village" untuk kunci "Our village
+ * is surrounded by rice fields": village+rice+fields) tidak boleh
+ * dihukum hanya karena AI lambat. Syarat ketat: minimal 2 kata inti
+ * sama dan minimal 2/3 kata inti kunci hadir (bentuk kata mirip
+ * dihitung sama), supaya jawaban asal tetap salah.
+ */
+export function timeoutFallbackBenar(
+  answer: string, alternatives: readonly string[], given: string,
+): boolean {
+  const fungsi = new Set(["a", "an", "the", "i", "you", "he", "she",
+    "it", "we", "they", "is", "are", "am", "was", "were", "to", "of",
+    "in", "on", "at", "for", "with", "and", "or", "my", "your", "by"]);
+  const isi = (t: string) => t.toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ").split(" ")
+    .filter((w) => w && !fungsi.has(w));
+  const kataJawaban = isi(given);
+  if (kataJawaban.length === 0) return false;
+  const mirip = (a: string, b: string) => a === b
+    || (a.length >= 4 && b.length >= 4
+      && (a.startsWith(b.slice(0, 4)) || b.startsWith(a.slice(0, 4))));
+  return [answer, ...alternatives].some((kunci) => {
+    const inti = isi(kunci);
+    if (inti.length === 0) return false;
+    const hadir = inti.filter((w) => kataJawaban.some((g) => mirip(g, w))).length;
+    return hadir >= Math.min(2, inti.length)
+      && hadir / inti.length >= 2 / 3;
+  });
+}
+
+/**
  * r60 A3: satu baris isi umpan balik. Judul verdict adalah baris
  * pertama di layar; fungsi ini baris keduanya — tidak ada lagi
  * jadwal SRS panjang atau rincian skor berparagraf.
@@ -6058,10 +6090,26 @@ export function ringkasUmpanBalik(
   const tanpaPujian = (teks: string) => (opts.correct && !opts.skipped && !opts.helped
     ? teks
     : teks.replace(/^(bagus|hebat|mantap|luar biasa|kerja bagus|sempurna)[!.,:]\s*/i, ""));
+  // r98 temuan vision (rice fields ditolak sesudah AI timeout,
+  // kunci tidak tampil): umpan balik salah/dilewati/dibantu WAJIB
+  // menyebut jawaban yang tepat, apa pun catatannya — catatan
+  // timeout/AI tidak boleh menggantikan kunci. Soal data sendiri
+  // (perkenalan/pola terbuka) tidak punya satu kunci, jadi contoh
+  // tidak dipaksakan sebagai satu-satunya jawaban.
+  const kunciTampil = (isi: string): string => {
+    if (opts.correct && !opts.skipped && !opts.helped) return "";
+    if (!ex.answer?.trim() || ex.openAnswerPrefixes || ex.perkenalanSendiri
+      || ex.type === "match") return "";
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]/g, " ")
+      .replace(/\s+/g, " ").trim();
+    if (norm(isi).includes(norm(ex.answer))) return "";
+    return ` Jawaban yang tepat: “${ex.answer}”.`;
+  };
   if (opts.note) {
     const note = tanpaPujian(opts.note.replace(/\s+/g, " ").trim());
     const satu = note.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? note;
-    return `${satu.length > 170 ? `${satu.slice(0, 167).trimEnd()}…` : satu}${ekor}`;
+    const isi = satu.length > 170 ? `${satu.slice(0, 167).trimEnd()}…` : satu;
+    return `${isi}${kunciTampil(isi)}${ekor}`;
   }
   if (opts.score) {
     const hilang = opts.score.missing.length > 0
@@ -6074,10 +6122,11 @@ export function ringkasUmpanBalik(
   const ringkas = kalimatPertama.length > 170
     ? `${kalimatPertama.slice(0, 167).trimEnd()}…`
     : kalimatPertama;
-  if (ringkas) return `${ringkas}${ekor}`;
-  return opts.correct
-    ? `Jawabanmu tepat.${ekor}`
-    : `Jawaban yang tepat: “${ex.answer}”.${ekor}`;
+  if (ringkas) return `${ringkas}${kunciTampil(ringkas)}${ekor}`;
+  if (opts.correct) return `Jawabanmu tepat.${ekor}`;
+  return ex.answer?.trim()
+    ? `Jawaban yang tepat: “${ex.answer}”.${ekor}`
+    : `Belum tepat. Coba lagi ya.${ekor}`;
 }
 
 /** Latihan bunyi sulit untuk penutur Indonesia: dengar contoh, lalu tirukan. */

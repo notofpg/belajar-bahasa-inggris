@@ -39,6 +39,8 @@ const DICT: Record<string, string> = {
   // Perjalanan
   bus: "bas", train: "trein", road: "roud", map: "mep", ticket: "ti-ket",
   go: "gou", come: "kam", left: "left", right: "rait", near: "nir",
+  // r98 temuan vision: leave bukan "laiv", have bukan "heiv".
+  leave: "liv", leaves: "livz", have: "hev", has: "hez", having: "he-ving",
   far: "far", walk: "wok", car: "kar", bicycle: "bai-si-kel",
   street: "strit",
   // Kesehatan & tubuh

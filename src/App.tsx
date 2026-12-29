@@ -445,6 +445,7 @@ export function App() {
   const [verbOpen, setVerbOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [videoSearch, setVideoSearch] = useState("");
   const [readingOpen, setReadingOpen] = useState<{ level?: "A1" | "A2" | "B1" | "B2" | "C1" } | null>(null);
   const [writingOpen, setWritingOpen] = useState<{
     level?: "A1" | "A2" | "B1" | "B2" | "C1";
@@ -2091,7 +2092,7 @@ export function App() {
             step={langkahBerikut}
             onOpenVerb={() => setVerbOpen(true)}
             onOpenBank={() => setBankOpen(true)}
-            onOpenVideo={() => setVideoOpen(true)}
+            onOpenVideo={(cari) => { setVideoSearch(cari ?? ""); setVideoOpen(true); }}
             onOpenLesson={(l) => {
               // Satu penjaga terakhir: pelajaran terkunci tidak bisa
               // dibuka dari peta mana pun, jadi materi yang jalan
@@ -2523,6 +2524,7 @@ export function App() {
             onPlayingChange={setVideoPlaying}
             focusVideoId={teacherVideo?.videoId}
             initialLevel={nextLesson(state).unit.cefr}
+            initialSearch={videoSearch}
             onTeacherDone={teacherVideo ? (mode) => {
               const id = teacherVideo.checkpointId;
               setTeacherVideo(null);
