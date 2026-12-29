@@ -25,6 +25,9 @@ const SHARED = [
   "pronounce.ts", "rumus.ts", "sound.ts",
   "vocabstories.ts",
   "speech.ts", "studio.ts", "keyboard.ts", "verbs.ts", "wordbank.ts",
+  // r97 MVP Guru AI satu unit Di Warung: layar lazy + rubrik + state
+  // kecilnya ikut sinkronisasi seperti file bersama lain.
+  "GuruAiWarung.tsx", "guru-ai.ts", "guru-ai-state.ts",
   "VideoTutorial.tsx", "video-thumbs.ts", "video-types.ts",
   // Detail per video (thumbnail + Rangkuman Qori) dimuat satu-satu saat
   // kartu mendekati layar/diketuk; daftarnya dibaca dari sumber Muse
@@ -104,6 +107,20 @@ const FIELDS = actionFields<typeof Actions>();`,
 
 const FIELDS = {
   translatorEvaluate: { text: { name: "text", maxLength: 2600, required: true } },
+};`,
+  ]],
+  // r97: batas jawaban Guru AI (240, skema guruAiFeedback.answer)
+  // ditulis lokal di website, bukan macro SDK.
+  "GuruAiWarung.tsx": [[
+    `import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import { api } from "./api";`,
+    `import { api } from "./api";`,
+  ], [
+    `const FIELDS = actionFields<typeof Actions>();`,
+    `// Adaptasi runtime website: batas input dari skema server Muse, ditulis langsung.
+const FIELDS = {
+  guruAiFeedback: { answer: { name: "answer", maxLength: 240, required: true } },
 };`,
   ]],
 };

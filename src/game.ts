@@ -1,8 +1,14 @@
 import { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS, checkpointLabel, coreStageOf, type FlatLesson, type TeacherCheckpoint } from "./curriculum";
 import { VERBS } from "./verbs";
+import {
+  defaultGuruAiProgress, normalizeGuruAiProgress,
+  type GuruAiProgress,
+} from "./guru-ai-state";
+
+export type { GuruAiProgress } from "./guru-ai-state";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.28-r96";
+export const APP_VERSION = "2026.12.29-r97";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -191,6 +197,14 @@ export type GameState = {
   activeIntro: { lessonId: string; phase: number } | null;
   /** r62: pilihan bicara sejak awal: bicara / ketik saja / mati. */
   speakingMode: "bicara" | "ketik" | "mati";
+  /**
+   * r97 MVP Guru AI satu unit A1 Di Warung: diagnosis, bukti per
+   * konsep, miskonsepsi, sesi yang bisa dilanjutkan, dan ulangan
+   * tertunda satu hari. Terpisah dari XP/bintang/pelajaran selesai:
+   * melewati sesi ini tidak mengarang penguasaan. State lama tanpa
+   * field ini mulai kosong dan progres lain tidak berubah.
+   */
+  guruAiWarung: GuruAiProgress;
 };
 
 export type ActiveSessionSnapshot = {
@@ -318,6 +332,7 @@ export function defaultState(): GameState {
     activeSession: null,
     activeIntro: null,
     speakingMode: "bicara",
+    guruAiWarung: defaultGuruAiProgress(),
     week: { key: weekKey(), xp: 0 },
     history: [],
     achievements: [],
@@ -738,6 +753,7 @@ export function normalizeState(raw: unknown): GameState {
     })(),
     speakingMode: r.speakingMode === "ketik" || r.speakingMode === "mati"
       ? r.speakingMode : "bicara",
+    guruAiWarung: normalizeGuruAiProgress(r.guruAiWarung),
   };
 }
 

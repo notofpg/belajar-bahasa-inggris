@@ -44,6 +44,9 @@ PlayerCharacterContext, SpeechRow, type CostumeId, type PlayerCharacterId,
 } from "./Mascot";
 import { BANK_TOTAL, type BankLevel } from "./wordbank";
 import { isSpeechActive, listenOnce, playSound, recognitionSupported, setMusicEnabled, speak, speakMixed, stopSpeaking, type SoundKind } from "./speech";
+import {
+  guruAiEntryLabel, type GuruAiProgress,
+} from "./guru-ai-state";
 
 // Layar opsional yang berat dimuat lazy (r8): bundle awal hanya berisi
 // Beranda/Belajar/Latihan/pelajaran, jadi aplikasi cepat siap di HP
@@ -109,6 +112,11 @@ const ListeningStudio = lazy(() =>
 // hanya dimuat saat dibuka, bundel awal tidak bertambah.
 const TranslatorStudio = lazy(() =>
   import("./TranslatorStudio").then((m) => ({ default: m.TranslatorStudio })));
+
+// r97 MVP Guru AI satu unit Di Warung: layar dan rubriknya lazy,
+// Beranda tidak memuat bank materi atau state machine sesi ini.
+const GuruAiWarung = lazy(() =>
+  import("./GuruAiWarung").then((m) => ({ default: m.GuruAiWarung })));
 
 // r95: Belajar, pengantar, dan mesin sesi jalur inti diimpor
 // langsung di atas. Lazy r87/r90 membuat ketukan Belajar/Lanjut
@@ -425,6 +433,7 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, [tab]);
   const [translatorOpen, setTranslatorOpen] = useState(false);
+  const [guruAiOpen, setGuruAiOpen] = useState(false);
   const [intro, setIntro] = useState<FlatLesson | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [finish, setFinish] = useState<FinishInfo | null>(null);
@@ -446,6 +455,7 @@ export function App() {
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [teacherVideo, setTeacherVideo] = useState<{ videoId: string; checkpointId: string } | null>(null);
   const [toasts, setToasts] = useState<{ id: number; title: string; desc: string; icon: string }[]>([]);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [messages, setMessages] = useState<TutorMessage[]>([]);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
@@ -551,9 +561,18 @@ export function App() {
       if (gen !== saveGen.current) return; // sudah direset, buang simpan lama
       try {
         await api.saveState({ state: payload });
+        if (gen === saveGen.current) setSaveFailed(false);
       } catch {
         if (gen !== saveGen.current) return;
-        pushToast("Gagal menyimpan", "Periksa koneksimu. Progres akan dicoba simpan lagi otomatis.", "heart");
+        // r97 gerbang audit: simpan gagal tidak boleh diam-diam
+        // terlihat berhasil. Banner persisten memberi jalan coba
+        // lagi dan ekspor progres dari state terakhir di perangkat.
+        setSaveFailed(true);
+        pushToast(
+          "Progres belum tersimpan",
+          "Periksa koneksimu, ketuk Coba Simpan Lagi, atau Ekspor Progres sebagai cadangan.",
+          "heart",
+        );
         if (saveRetry.current) clearTimeout(saveRetry.current);
         saveRetry.current = setTimeout(() => enqueueSave(stateRef.current), 6000);
       }
@@ -642,7 +661,7 @@ export function App() {
   // sama sekali, jadi menit/streak bisa 0 padahal belajar sungguhan.
   // Sekarang tab belajar ikut dihitung, tetap hanya selama ada
   // interaksi/suara/video (diam >60 detik tetap tidak dihitung).
-  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen || translatorOpen)
+  const belajarAktif = Boolean(session || intro || examIntro || verbOpen || bankOpen || videoOpen || readingOpen || writingOpen || listeningOpen || translatorOpen || guruAiOpen)
     || tab === "speaking" || tab === "learn" || tab === "practice";
   // r87 P0 HP lemah: detik belajar dulu langsung setState tiap
   // 5 detik, jadi seluruh aplikasi (termasuk peta 455 simpul)
@@ -834,6 +853,21 @@ export function App() {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, title, desc, icon }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
+  }
+
+  function downloadProgressExport() {
+    const payload = JSON.stringify(makeProgressExport(stateRef.current), null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `progres-belajar-bahasa-inggris-${todayKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    pushToast(
+      "Cadangan progres diunduh",
+      "Simpan file-nya baik-baik. Nanti bisa dimuat lagi di Profil → Pengaturan.",
+      "sparkles",
+    );
   }
 
   /** Terapkan perubahan state + cek achievement & naik level. Sinkron lewat
@@ -1978,7 +2012,7 @@ export function App() {
     session || intro || finish || examIntro || stageExamIntro
     || examResult || placementResult || verbOpen || bankOpen
     || videoOpen || readingOpen || writingOpen || listeningOpen
-    || translatorOpen || shopOpen,
+    || translatorOpen || guruAiOpen || shopOpen,
   );
   return (
     <div className={`${berandaSatuLayar ? "eq-satu-layar flex flex-col overflow-hidden" : "eq-min-satu-layar"} bg-[var(--bg)] text-[var(--text)]`}>
@@ -2001,6 +2035,36 @@ export function App() {
           update((st) => ({ ...st, music: next }));
         }}
       />
+
+      {saveFailed && (
+        <div
+          role="alert"
+          aria-label="Progres belum tersimpan"
+          className="eq-fixed-top fixed inset-x-0 top-0 z-50 px-3"
+        >
+          <div className="mx-auto mt-2 flex w-full max-w-xl flex-wrap items-center gap-2 rounded-2xl border-2 border-[#ffd9a8] bg-[var(--warn-bg)] p-3 text-[var(--warn-text)] shadow-lg md:max-w-[680px]">
+            <p className="min-w-[180px] flex-1 font-display font-bold leading-snug">
+              Progres belum tersimpan. Jangan tutup dulu; coba simpan lagi atau ekspor cadangan.
+            </p>
+            <button
+              type="button"
+              aria-label="Coba simpan progres lagi"
+              onClick={() => enqueueSave(stateRef.current)}
+              className="min-h-[44px] rounded-xl bg-[var(--accent)] px-3 font-display font-bold text-white"
+            >
+              Coba Simpan Lagi
+            </button>
+            <button
+              type="button"
+              aria-label="Ekspor progres sebagai cadangan"
+              onClick={downloadProgressExport}
+              className="min-h-[44px] rounded-xl border-2 border-[#ffd9a8] bg-[var(--surface)] px-3 font-display font-bold text-[var(--warn-text)]"
+            >
+              Ekspor Progres
+            </button>
+          </div>
+        </div>
+      )}
 
       <CostumeContext.Provider value={(state.costume as CostumeId) ?? "penjelajah"}>
       <PlayerCharacterContext.Provider value={state.playerCharacter}>
@@ -2057,6 +2121,7 @@ export function App() {
             onStart={startPractice}
             onOpenBank={() => setBankOpen(true)}
             onPlacement={() => startPlacement()}
+            onOpenGuruAi={() => setGuruAiOpen(true)}
           />
         )}
         {tab === "speaking" && (
@@ -2312,16 +2377,7 @@ export function App() {
             setFinish(null);
             startExam(unitId);
           }}
-          onBackup={() => {
-            const payload = JSON.stringify(makeProgressExport(stateRef.current), null, 2);
-            const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `progres-belajar-bahasa-inggris-${todayKey()}.json`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
-            pushToast("Cadangan progres diunduh", "Simpan file-nya baik-baik. Nanti bisa dimuat lagi di Profil → Pengaturan.", "sparkles");
-          }}
+          onBackup={downloadProgressExport}
         />
       )}
 
@@ -2745,6 +2801,35 @@ export function App() {
               playSound("finish", stateRef.current.sound);
               return xp;
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* r97 MVP Guru AI satu unit Di Warung. Bukti sesi disimpan
+          bersama progres utama, tetapi tidak memberi XP/bintang/
+          status pelajaran selesai. Transisi penting disimpan
+          segera; draf ketikan memakai debounce state biasa. */}
+      {guruAiOpen && !session && (
+        <Suspense fallback={<ScreenLoading />}>
+          <GuruAiWarung
+            progress={state.guruAiWarung}
+            profile={{
+              name: state.name,
+              level: cefrEstimate(state),
+              dailyMinutes: state.dailyMinutes,
+              completedWarung: Boolean(state.completed.u3l3),
+            }}
+            onChange={(next: GuruAiProgress, immediate = true) => {
+              update(
+                (st) => ({ ...st, guruAiWarung: next }),
+                { silentAchievements: true },
+              );
+              if (immediate) {
+                if (saveTimer.current) clearTimeout(saveTimer.current);
+                enqueueSave(stateRef.current);
+              }
+            }}
+            onClose={() => setGuruAiOpen(false)}
           />
         </Suspense>
       )}
@@ -3373,13 +3458,14 @@ function TodayPanel({
 // bicara ada di menu Bicara. Hearts unlimited, tanpa mata uang.
 
 function PracticeScreen({
-  state, weak, onStart, onOpenBank, onPlacement,
+  state, weak, onStart, onOpenBank, onPlacement, onOpenGuruAi,
 }: {
   state: GameState;
   weak: { type: string; label: string; wrong: number } | null;
   onStart: (id: string) => void;
   onOpenBank: () => void;
   onPlacement: () => void;
+  onOpenGuruAi: () => void;
 }) {
   const recommendation = adaptiveRecommendation(state);
   const level = cefrEstimate(state);
@@ -3467,6 +3553,39 @@ function PracticeScreen({
           </p>
         </SpeechRow>
       </div>
+
+      {/* r97: satu pintu Guru AI terstruktur, di atas latihan bebas.
+          Beranda satu layar sengaja tidak disentuh. */}
+      {(() => {
+        const guru = guruAiEntryLabel(state.guruAiWarung);
+        return (
+          <button
+            type="button"
+            aria-label={`Buka ${guru.title}. ${guru.desc}`}
+            onClick={onOpenGuruAi}
+            className="eq-row mt-4 flex w-full items-center gap-3 border-[var(--accent)] px-3 py-3.5 text-left"
+          >
+            <span
+              className="node3d flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-white"
+              style={{ "--node-shadow": "var(--accent-dark)" } as React.CSSProperties}
+            >
+              <GraduationCap size={26} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-2 font-display text-lg font-bold leading-tight">
+                {guru.title}
+                <span className="rounded-full bg-[var(--good-bg)] px-2 py-0.5 text-xs font-black text-[var(--good-text)]">
+                  {guru.badge}
+                </span>
+              </span>
+              <span className="block text-sm font-semibold leading-snug text-[var(--dim)]">
+                {guru.desc}
+              </span>
+            </span>
+            <Play size={21} className="shrink-0 text-[var(--accent-dark)]" fill="currentColor" />
+          </button>
+        );
+      })()}
 
       <h3 className="mt-4 font-display text-xl font-bold">Pilihan Cepat</h3>
       <div className="mt-2 grid gap-2.5">
