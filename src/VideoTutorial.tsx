@@ -347,6 +347,66 @@ function KartuVideo({
   );
 }
 
+/**
+ * r101 P0 search One Minute (audit vision r100): pencarian dulu
+ * substring utuh, jadi "One Minute" (nama seri BBC yang
+ * diingat pemula; katalognya "6 Minute English/Grammar"),
+ * "1 minute", dan "BBC grammar" semuanya nol hasil jalan
+ * buntu. Sekarang per kata (semua kata harus cocok) dengan
+ * sinonim Indonesia-Inggris, dan frasa "one/1/satu minute/menit"
+ * diarahkan ke seri Minute BBC yang memang ada di katalog.
+ */
+const SINONIM_CARI: Record<string, string[]> = {
+  menit: ["minute"],
+  minute: ["minute"],
+  minutes: ["minute"],
+  inggris: ["english"],
+  english: ["english"],
+  pengucapan: ["pronunciation"],
+  pronunciation: ["pronunciation"],
+  mendengarkan: ["listening"],
+  dengar: ["listening"],
+  listening: ["listening"],
+  tata: ["grammar"],
+  bahasa: ["english", "grammar"],
+  enam: ["6"],
+  six: ["6"],
+};
+
+export function cariVideo(
+  daftar: readonly VideoTutorialItem[], query: string,
+): VideoTutorialItem[] {
+  const bersih = query.trim().toLowerCase()
+    .replace(/\b(one|1|satu)\s+(minute|minutes|menit)\b/g, "minute");
+  const kata = bersih.split(/[^a-z0-9]+/).filter(Boolean);
+  if (kata.length === 0) return [...daftar];
+  const cocok = daftar.filter((v) => {
+    const haystack = `${v.judul} ${v.kanal} ${v.topik} ${v.level} ${v.unit} ${v.kenapa} ${v.poin.join(" ")} ${v.latihan}`
+      .toLowerCase();
+    return kata.every((k) => {
+      const pilihan = SINONIM_CARI[k] ?? [k];
+      return pilihan.some((p) => haystack.includes(p));
+    });
+  });
+  // Relevansi: kata yang cocok di judul/kanal di atas yang hanya
+  // cocok di rangkuman ("6 Minute English" -> seri English dulu,
+  // bukan 6 Minute Grammar yang rangkumannya menyebut English).
+  const skor = (v: VideoTutorialItem): number => {
+    const judul = v.judul.toLowerCase();
+    const kanalTopik = `${v.kanal} ${v.topik}`.toLowerCase();
+    return kata.reduce((total, k) => {
+      const pilihan = SINONIM_CARI[k] ?? [k];
+      if (pilihan.some((p) => judul.includes(p))) return total + 3;
+      if (pilihan.some((p) => kanalTopik.includes(p))) return total + 2;
+      return total + 1;
+    }, 0);
+  };
+  return cocok
+    .map((v, at) => ({ v, at, s: skor(v) }))
+    .sort((a, b) => b.s - a.s || a.at - b.at)
+    .map(({ v }) => v);
+}
+
 export function VideoTutorial({
   onClose, onPraktik, onPlayingChange, focusVideoId, onTeacherDone, initialLevel, initialSearch,
 }: {
@@ -452,13 +512,9 @@ export function VideoTutorial({
   // Pencarian melintasi semua level: "BBC" menemukan semua video
   // BBC Learning English walau katalog sedang dibuka di level A1.
   const kataCari = cari.trim().toLowerCase();
-  const hasilCari = kataCari
-    ? VIDEO_TUTORIAL.filter((v) =>
-      // r94: isi rangkuman (kenapa/poin/latihan) ikut dicari,
-      // bukan hanya judul/kanal/topik.
-      `${v.judul} ${v.kanal} ${v.topik} ${v.level} ${v.unit} ${v.kenapa} ${v.poin.join(" ")} ${v.latihan}`.toLowerCase()
-        .includes(kataCari))
-    : null;
+  // r94: isi rangkuman (kenapa/poin/latihan) ikut dicari.
+  // r101: per kata + sinonim (cariVideo), "One Minute" ketemu.
+  const hasilCari = kataCari ? cariVideo(VIDEO_TUTORIAL, kataCari) : null;
   const selevel = hasilCari ?? (level === "semua"
     ? VIDEO_TUTORIAL
     : VIDEO_TUTORIAL.filter((v) => v.level === level));
@@ -611,6 +667,38 @@ export function VideoTutorial({
               );
             });
           })()}
+          {!fokus && hasilCari && hasilCari.length === 0 && (
+            <div className="eq-card mt-6 p-4 text-center">
+              <p className="font-display font-bold">
+                Tidak ada video yang cocok dengan “{cari.trim()}”.
+              </p>
+              <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
+                Coba kata yang lebih umum, misalnya BBC, 6 Minute, grammar, atau perkenalan.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {["BBC", "6 Minute", "grammar"].map((saran) => (
+                  <button
+                    key={saran}
+                    type="button"
+                    onClick={() => setCari(saran)}
+                    aria-label={`Cari video ${saran}`}
+                    className="btn3d rounded-2xl bg-[var(--accent)] px-4 py-2 font-display text-sm font-bold text-white"
+                  >
+                    {saran}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCari("")}
+                  aria-label="Hapus pencarian video, tampilkan katalog lagi"
+                  className="btn3d rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-display text-sm font-bold"
+                  style={{ "--btn-shadow": "var(--border)" } as React.CSSProperties}
+                >
+                  Semua video
+                </button>
+              </div>
+            </div>
+          )}
           {!fokus && selevel.length > batasKartu && (
             <button
               type="button"

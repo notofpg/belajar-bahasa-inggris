@@ -534,6 +534,20 @@ input.eq-volume::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50
 }
 :root[data-theme="dark"] .eq-map-spacer { opacity: 0.55; }
 
+/* r101: simpul hantu wilayah yang sudah dilewati hijau selesai,
+   bukan abu terkunci (geometri sama persis .eq-map-spacer). */
+.eq-map-spacer-selesai {
+  background-image:
+    radial-gradient(circle at 124px 31px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 158px 127px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 178px 223px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 158px 319px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 124px 415px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 511px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 70px 607px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px),
+    radial-gradient(circle at 90px 703px, rgba(88, 204, 2, 0.4) 0 20px, transparent 21px);
+}
+
 /* HP sentuh: animasi terus-menerus dan transisi shadow/filter
    adalah repaint per frame di GPU kelas bawah. Ring posisi
    jadi statis (tetap terlihat), bar musik diam, tombol hanya

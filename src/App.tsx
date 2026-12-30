@@ -28,7 +28,7 @@ adjustDifficulty, cefrIndexOf, checkAchievements, dailyQuests, defaultState,
 checkpointReady, courseDueSrs, coursePosition, courseReviewQueue, deferReviewItem, difficultyLabel, isUnlocked, levelOf, makeProgressExport,
 addStudySeconds, applyDailyTarget, DAILY_MINUTE_CHOICES, dailyTargetReached, nextExam, nextLesson, nextReviewDue, normalizeState, parseProgressImport,
 SRS_SCHEDULE_LABEL, coreProgress, markReviewBlockDone, reviewItemUsable, reviewPairKey, reviewQueueReason, srsFocusWords, nextTeacherStep, recordExamResult, recordSrsAnswer, scheduleTaughtSrs, stageExamNextStage, stageExamPassed, refreshDaily, unitExamStatuses,
-todayKey, weakestType, xpEvaluasiBicara, xpNgobrolBebas, type GameState, type TeacherStep,
+todayKey, weakestType, xpEvaluasiBicara, xpNgobrolBebas, hadiahPengulangan, pengulanganJudulHariIni, type GameState, type TeacherStep,
 } from "./game";
 import type { AnswerRecord, LessonProgressSnapshot } from "./LessonRunner";
 import { fokusDiAtasKeyboard, useKeyboardInset } from "./keyboard";
@@ -1706,14 +1706,15 @@ export function App() {
           ? 20 + correct * 2
           : 10 + correct
         : 8 + correct * 2;
-    // Anti-farming: mengulang sesi yang sama berkali-kali di hari yang sama
-    // memberi XP makin kecil. Belajar materi baru tetap penuh.
-    const repeatsToday = current.history.filter(
-      (h) => h.date === todayKey() && h.title === sess.title,
-    ).length;
+    // r101 anti-farm pengulangan: hadiah sesi judul yang sama
+    // hari yang sama menyusut separuh, seperempat, lalu 0 —
+    // dulu berlantai 5 XP selamanya jadi bisa dipanen tanpa
+    // batas. Materi baru (firstTime) tetap penuh.
+    const repeatsToday = pengulanganJudulHariIni(current.history, sess.title);
     const reduced = !firstTime && repeatsToday >= 1;
-    if (reduced) xp = Math.max(5, Math.floor(xp / (repeatsToday + 1)));
-    const boosted = Boolean(isLesson && current.boost);
+    if (!firstTime) xp = hadiahPengulangan(xp, repeatsToday);
+    // Boost tidak ikut hangus pada pengulangan yang XP-nya 0.
+    const boosted = Boolean(isLesson && current.boost && xp > 0);
     // Kesulitan adaptif: bergerak langkah kecil mengikuti hasil sesi
     // Latihan Cepat/Tantangan Campuran, tidak melonjak.
     const adaptiveIds = ["quick", "challenge", "daily-challenge"];
@@ -1724,7 +1725,7 @@ export function App() {
       : current.difficulty;
     if (boosted) xp *= 2;
     let coins = isLesson ? (firstTime ? 10 + stars * 5 : 5) : 5 + stars * 2;
-    if (reduced) coins = Math.max(2, Math.floor(coins / (repeatsToday + 1)));
+    if (!firstTime) coins = hadiahPengulangan(coins, repeatsToday);
     const sessionWords = lesson
       ? lesson.vocab
       : (sess.vocabWords ?? []);
@@ -2606,8 +2607,13 @@ export function App() {
             }}
             onFinish={(reading, correct, total) => {
               const firstTime = !stateRef.current.readings?.[reading.id];
-              const xp = firstTime ? 20 + correct * 4 : 8 + correct * 2;
-              const coins = 5 + correct * 2;
+              // r101: bacaan sama diulang hari yang sama hadiahnya
+              // menyusut sampai 0, tidak bisa dipanen berulang.
+              const ulang = pengulanganJudulHariIni(
+                stateRef.current.history, `Reading: ${reading.title}`);
+              const xp = hadiahPengulangan(
+                firstTime ? 20 + correct * 4 : 8 + correct * 2, ulang);
+              const coins = hadiahPengulangan(5 + correct * 2, ulang);
               const score = Math.round((correct / Math.max(1, total)) * 100);
               update((st) => {
                 const prev = st.readings?.[reading.id];
@@ -2678,10 +2684,15 @@ export function App() {
             onFinish={({ task, text, finalScore, checkpointId, reviewItems }) => {
               const firstTime = !(stateRef.current.writings?.[task.id]?.times);
               const levelIdx = ["A1", "A2", "B1", "B2", "C1"].indexOf(task.level);
-              const xp = firstTime
+              // r101: tugas tulis sama dikirim ulang hari yang
+              // sama hadiahnya menyusut sampai 0.
+              const ulang = pengulanganJudulHariIni(
+                stateRef.current.history, `Writing: ${task.titleId}`);
+              const xp = hadiahPengulangan(firstTime
                 ? 18 + levelIdx * 4 + Math.round(finalScore / 5)
-                : 8 + Math.round(finalScore / 10);
-              const coins = 5 + Math.round(finalScore / 10);
+                : 8 + Math.round(finalScore / 10), ulang);
+              const coins = hadiahPengulangan(
+                5 + Math.round(finalScore / 10), ulang);
               update((st) => {
                 const prev = st.writings?.[task.id];
                 const w = st.weakness.writing ?? { right: 0, wrong: 0 };
@@ -2778,8 +2789,11 @@ export function App() {
             }}
             onFinish={(item, correct, total) => {
               const firstTime = !stateRef.current.listenings?.[item.id];
-              const xp = firstTime ? 20 + correct * 4 : 8 + correct * 2;
-              const coins = 5 + correct * 2;
+              const ulang = pengulanganJudulHariIni(
+                stateRef.current.history, `Listening: ${item.title}`);
+              const xp = hadiahPengulangan(
+                firstTime ? 20 + correct * 4 : 8 + correct * 2, ulang);
+              const coins = hadiahPengulangan(5 + correct * 2, ulang);
               const score = Math.round((correct / Math.max(1, total)) * 100);
               update((st) => {
                 const prev = st.listenings?.[item.id];
@@ -2875,10 +2889,13 @@ export function App() {
             }}
             onFinish={({ task, text, finalScore, reviewItems }) => {
               const firstTime = !(stateRef.current.translations?.[task.id]?.times);
-              const xp = firstTime
+              const ulang = pengulanganJudulHariIni(
+                stateRef.current.history, `Translator: ${task.titleId}`);
+              const xp = hadiahPengulangan(firstTime
                 ? 16 + task.stage * 3 + Math.round(finalScore / 5)
-                : 8 + Math.round(finalScore / 10);
-              const coins = 5 + Math.round(finalScore / 10);
+                : 8 + Math.round(finalScore / 10), ulang);
+              const coins = hadiahPengulangan(
+                5 + Math.round(finalScore / 10), ulang);
               update((st) => {
                 const prev = st.translations?.[task.id];
                 const w = st.weakness.translation ?? { right: 0, wrong: 0 };
@@ -5262,7 +5279,9 @@ function FinishScreen({
           </p>
           {info.reduced && (
             <p className="mt-1 text-sm font-semibold text-[var(--dim)]">
-              Pengulangan hari ini: XP lebih kecil. Materi baru memberi XP penuh.
+              {info.xp === 0
+                ? "XP pengulangan materi ini hari ini sudah habis. Belajarnya tetap tercatat; materi baru memberi XP penuh, besok materi ini penuh lagi."
+                : "Pengulangan hari ini: XP lebih kecil. Materi baru memberi XP penuh."}
             </p>
           )}
           <p className="mt-3 max-w-sm font-semibold text-[var(--dim)]">

@@ -104,13 +104,16 @@ type SimpulPetaProps = {
   nodeShadow: string;
   Icon: typeof Star;
   jalur: { left: string; top: number; width: number; rotate: number; color: string } | null;
+  // r101: tunggul jalur turun ke gerbang tahap di bawah simpul
+  // pertama tahap (jalur tidak putus di gerbang).
+  jalurBawah: { left: string; top: number; height: number; color: string } | null;
   refSimpul?: (el: HTMLDivElement | null) => void;
   onTap: (node: CourseNode, locked: boolean, title: string) => void;
 };
 const SimpulPeta = memo(function SimpulPeta({
   node, title, isCurrent, ujianTahap, done, locked, sesudahSisipan,
   bonus, geser, rowHeight, centerY, nodeBg, nodeFg, nodeShadow,
-  Icon, jalur, refSimpul, onTap,
+  Icon, jalur, jalurBawah, refSimpul, onTap,
 }: SimpulPetaProps) {
   return (
     <div
@@ -131,6 +134,20 @@ const SimpulPeta = memo(function SimpulPeta({
             width: jalur.width,
             transform: `rotate(${jalur.rotate}deg)`,
             "--map-trail": jalur.color,
+          } as React.CSSProperties}
+        />
+      )}
+      {jalurBawah && (
+        <span
+          aria-hidden="true"
+          data-map-trail-gate="true"
+          className="eq-map-trail"
+          style={{
+            left: jalurBawah.left,
+            top: jalurBawah.top,
+            width: jalurBawah.height,
+            transform: "rotate(90deg)",
+            "--map-trail": jalurBawah.color,
           } as React.CSSProperties}
         />
       )}
@@ -606,7 +623,7 @@ function CourseScreen({
         // hantu berkelok (latar CSS eq-map-spacer, fase mengikuti
         // indeks simpul pertama rentang) — bukan ruang kosong.
         type BarisPeta =
-          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number; fase: number }
+          | { jenis: "spacer"; kunci: string; jumlah: number; tinggi: number; fase: number; selesai: boolean }
           | { jenis: "simpul"; node: (typeof nodes)[number]["node"]; at: number };
         const barisPeta: BarisPeta[] = [];
         for (const { node, at } of [...nodes].reverse()) {
@@ -620,10 +637,16 @@ function CourseScreen({
           if (terakhir?.jenis === "spacer") {
             terakhir.jumlah += 1;
             terakhir.tinggi += tinggi;
+            // r101: simpul hantu wilayah yang sudah dilewati
+            // berwarna hijau selesai, bukan abu terkunci —
+            // menggeser ke bawah tidak lagi terlihat seperti
+            // wilayah terkunci padahal sudah selesai.
+            terakhir.selesai = terakhir.selesai && at < currentAt;
           } else {
             barisPeta.push({
               jenis: "spacer", kunci: `spacer-${node.id}`, jumlah: 1, tinggi,
               fase: ((at % 8) + 8) % 8,
+              selesai: at < currentAt,
             });
           }
         }
@@ -644,7 +667,7 @@ function CourseScreen({
                       data-map-placeholder="true"
                       data-map-placeholder-count={baris.jumlah}
                       aria-hidden="true"
-                      className="eq-map-spacer"
+                      className={baris.selesai ? "eq-map-spacer eq-map-spacer-selesai" : "eq-map-spacer"}
                       style={{
                         height: baris.tinggi,
                         backgroundPositionY: `${-baris.fase * MAP_ROW}px`,
@@ -725,18 +748,46 @@ function CourseScreen({
                 // dan label beralas warna latar, jadi titik tidak
                 // lagi menembus teks label seperti screenshot r91.
                 // Hijau hanya jalur yang sudah selesai; sisanya abu.
+                // r101 P0 peta (audit vision r100): jalur dulu putus
+                // total di gerbang tahap — simpul terakhir tahap
+                // tidak tersambung ke mana pun dan simpul pertama
+                // tahap berikutnya melayang tanpa jalur turun.
+                // Sekarang ada tunggul titik naik ke gerbang tahap
+                // berikutnya dan tunggul turun dari simpul pertama
+                // tahap ke gerbangnya, jadi pendakian terbaca utuh.
                 const berikut = sequence[at + 1];
-                const adaJalur = Boolean(berikut && berikut.stage === node.stage);
-                const dxJalur = adaJalur ? mapOffset(at + 1) - geser : 0;
-                const dyJalur = adaJalur && berikut
-                  ? -(mapRowHeight(node, isCurrent) - mapNodeCenterY(node, isCurrent)
-                    + mapNodeCenterY(berikut, at + 1 === currentAt))
-                  : 0;
+                const seberangTahap = Boolean(berikut && berikut.stage !== node.stage);
+                const adaJalur = Boolean(berikut);
+                const dxJalur = adaJalur && !seberangTahap
+                  ? mapOffset(at + 1) - geser : 0;
+                const dyJalur = !adaJalur || !berikut ? 0
+                  : seberangTahap
+                    // Naik tegak dari tepi simpul ke tepi bawah
+                    // gerbang tahap berikutnya (margin seksi 12px).
+                    ? -(mapNodeCenterY(node, isCurrent) + 12)
+                    : -(mapRowHeight(node, isCurrent) - mapNodeCenterY(node, isCurrent)
+                      + mapNodeCenterY(berikut, at + 1 === currentAt));
                 const jarakJalur = Math.hypot(dxJalur, dyJalur);
                 const sudutJalur = Math.atan2(dyJalur, dxJalur) * 180 / Math.PI;
                 const potongAwal = mapNodeRadius(node, isCurrent) + 2;
-                const potongAkhir = berikut
+                const potongAkhir = berikut && !seberangTahap
                   ? mapNodeRadius(berikut, at + 1 === currentAt) + 2 : 0;
+                // Tunggul turun simpul pertama tahap ke gerbangnya:
+                // dari tepi bawah simpul melewati label sampai tepi
+                // atas gerbang (margin gerbang 6px di bawah baris).
+                const sebelumnya = sequence[at - 1];
+                const pertamaTahap = Boolean(
+                  sebelumnya && sebelumnya.stage !== node.stage);
+                const jalurBawah = pertamaTahap ? {
+                  left: `calc(50% + ${geser}px)`,
+                  top: mapNodeCenterY(node, isCurrent)
+                    + mapNodeRadius(node, isCurrent) + 2,
+                  height: Math.max(0,
+                    mapRowHeight(node, isCurrent)
+                    - mapNodeCenterY(node, isCurrent)
+                    - mapNodeRadius(node, isCurrent) + 4),
+                  color: done ? "var(--accent)" : "var(--dim)",
+                } : null;
                 const panjangJalur = Math.max(0, jarakJalur - potongAwal - potongAkhir);
                 const uxJalur = jarakJalur > 0 ? dxJalur / jarakJalur : 0;
                 const uyJalur = jarakJalur > 0 ? dyJalur / jarakJalur : 0;
@@ -765,6 +816,7 @@ function CourseScreen({
                       rotate: sudutJalur,
                       color: done ? "var(--accent)" : "var(--dim)",
                     } : null}
+                    jalurBawah={jalurBawah}
                     refSimpul={isCurrent ? refSimpulSaatIni : undefined}
                     onTap={tapSimpul}
                   />
@@ -982,21 +1034,25 @@ export function LearnScreen({
   const q = query.trim().toLowerCase();
   // r91: saring 119 unit hanya saat cari/filter berubah, bukan
   // tiap render (termasuk render ulang dari timer menit belajar).
-  const visibleUnits = useMemo(() => UNITS
-    .map((unit, at) => ({ unit, nomor: at + 1 }))
-    .filter(({ unit, nomor }) =>
-      (levelFilter === "Semua" || unit.cefr === levelFilter)
-      && (!q
-        || unit.title.toLowerCase().includes(q)
-        || unit.desc.toLowerCase().includes(q)
+  const visibleUnits = useMemo(() => {
+    // r101: pencarian per kata — "keluarga saya" / "unit 12"
+    // tidak lagi harus tertulis utuh berurutan di satu judul.
+    const kataQ = q.split(/[^a-z0-9]+/).filter(Boolean);
+    return UNITS
+      .map((unit, at) => ({ unit, nomor: at + 1 }))
+      .filter(({ unit, nomor }) => {
+        if (levelFilter !== "Semua" && unit.cefr !== levelFilter) return false;
+        if (kataQ.length === 0) return true;
         // r94 P0 cari "warung" nol hasil: kata yang hanya ada di
-        // judul/deskripsi pelajaran (mis. "Ulangan: warung...")
-        // sekarang menemukan unitnya.
-        || unit.lessons.some((l) =>
-          l.title.toLowerCase().includes(q)
-          || l.goal.toLowerCase().includes(q))
-        || `unit ${nomor}`.includes(q)))
-    .map((entry, at) => ({ ...entry, at })), [levelFilter, q]);
+        // judul/deskripsi pelajaran ikut menemukan unitnya.
+        const haystack = [
+          unit.title, unit.desc, `unit ${nomor}`,
+          ...unit.lessons.flatMap((l) => [l.title, l.goal]),
+        ].join(" ").toLowerCase();
+        return kataQ.every((k) => haystack.includes(k));
+      })
+      .map((entry, at) => ({ ...entry, at }));
+  }, [levelFilter, q]);
   const onLibraryScroll = () => {
     if (unitRafRef.current) return;
     unitRafRef.current = requestAnimationFrame(() => {
@@ -1171,7 +1227,13 @@ export function LearnScreen({
         {q ? ` untuk "${query.trim()}"` : ""}. Ketuk unit untuk membuka pelajarannya.
       </p>
 
-      {q && /^(bbc|voa|video|youtube|british council|kampung inggris)/.test(q) && (
+      {/* r101 P0 search One Minute: kata video yang tidak
+          menemukan unit ("one minute", "6 minute english")
+          diarahkan ke Video Tutorial, bukan jalan buntu
+          "Tidak ada unit yang cocok" saja. */}
+      {q && (/^(bbc|voa|video|youtube|british council|kampung inggris)/.test(q)
+        || (visibleUnits.length === 0
+          && /\b(minute|menit|english|grammar|listening|pronunciation|pengucapan)\b/.test(q))) && (
         <button
           type="button"
           onClick={() => onOpenVideo(query.trim())}

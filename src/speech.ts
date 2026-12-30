@@ -639,6 +639,9 @@ let catatanSuaraTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function tampilCatatanSuaraGagal(
   text: string, rate: number, pitch: number,
+  // r101: tombol coba lagi memutar ulang dengan cara yang sama
+  // (speakMixed untuk teks campuran), bukan selalu suara Inggris.
+  ulang?: () => void,
 ): void {
   try {
     document.getElementById("eq-catatan-suara")?.remove();
@@ -665,7 +668,8 @@ export function tampilCatatanSuaraGagal(
       + "background:none;border:none;padding:4px 2px;cursor:pointer";
     coba.addEventListener("click", () => {
       kotak.remove();
-      speak(text, rate, undefined, undefined, pitch);
+      if (ulang) ulang();
+      else speak(text, rate, undefined, undefined, pitch);
     });
     const tutup = document.createElement("button");
     tutup.type = "button";
@@ -885,22 +889,11 @@ export function speak(
         if (voice) utter.voice = voice;
         let chunkStarted = false;
         let chunkStartedAt = 0;
-        utter.onstart = () => {
-          if (token !== speechToken) return;
-          chunkStarted = true;
-          chunkStartedAt = Date.now();
-          attemptStarted = true;
+        let chunkDone = false;
+        const selesaiPotongan = () => {
+          if (chunkDone || settled || token !== speechToken) return;
+          chunkDone = true;
           clearWatchdog();
-          // r82: ducking musik diperpanjang tiap potongan mulai, jadi
-          // bacaan panjang tidak ditimpa musik kembali keras di tengah.
-          notifySpeechStarted(chunk, rate);
-          if (!started) {
-            started = true;
-            onStart?.();
-          }
-        };
-        utter.onend = () => {
-          if (settled || token !== speechToken) return;
           // Sebagian perangkat mengirim onend tanpa onstart, atau
           // onstart+onend hampir seketika, untuk ucapan yang
           // sebenarnya tidak bunyi. Itu kegagalan, bukan selesai —
@@ -918,6 +911,30 @@ export function speak(
           index += 1;
           speakChunk();
         };
+        utter.onstart = () => {
+          if (token !== speechToken) return;
+          chunkStarted = true;
+          chunkStartedAt = Date.now();
+          attemptStarted = true;
+          clearWatchdog();
+          // r101 P0 audio (audit vision r100): pengawas dulu
+          // dibersihkan saat potongan mulai bunyi, jadi potongan
+          // yang onend-nya tidak pernah datang (bug TTS sebagian
+          // Android) menggantung antrean + status "Sedang
+          // berbunyi" selamanya. Pengaman jauh jauh di atas
+          // perkiraan durasi: potongan dianggap selesai dan
+          // antrean lanjut (synth mengantre, tidak menimpa).
+          watchdog = setTimeout(selesaiPotongan,
+            Math.max(12000, (chunk.length / (9 * Math.max(0.4, rate))) * 1000));
+          // r82: ducking musik diperpanjang tiap potongan mulai, jadi
+          // bacaan panjang tidak ditimpa musik kembali keras di tengah.
+          notifySpeechStarted(chunk, rate);
+          if (!started) {
+            started = true;
+            onStart?.();
+          }
+        };
+        utter.onend = selesaiPotongan;
         utter.onerror = (event) => {
           if (token !== speechToken) return;
           // r84 temuan vision r83 (antre senyap, replay terkunci):
@@ -927,6 +944,9 @@ export function speak(
           // antrean lanjut/selesai jujur.
           if ((event.error === "canceled" || event.error === "interrupted")
             && chunkStarted) {
+            if (chunkDone) return;
+            chunkDone = true;
+            clearWatchdog();
             index += 1;
             speakChunk();
             return;
@@ -1026,16 +1046,29 @@ export function speakMixed(text: string, rate = 0.95): boolean {
         // senyap (tidak ada suara Indonesia/Inggris di HP)
         // selesai diam-diam seolah sudah dibacakan. Sekarang
         // kegagalan total dikatakan jujur dengan tombol coba lagi.
-        if (!bunyiSatuPun) tampilCatatanSuaraGagal(clean, rate, 1);
+        if (!bunyiSatuPun) {
+          tampilCatatanSuaraGagal(clean, rate, 1,
+            () => { speakMixed(clean, rate); });
+        }
         return;
       }
       const utter = new SpeechSynthesisUtterance(seg.text);
       utter.lang = seg.lang === "id" ? "id-ID" : "en-US";
       utter.rate = rate;
       const voice = bestDeviceVoice(synth, seg.lang);
+      // r101: daftar suara sudah termuat tapi tidak ada suara
+      // bahasa segmen ini — jangan dibacakan suara bawaan bahasa
+      // lain (bunyi kacau/senyap). Lewati segmennya; bila semua
+      // lewat, kegagalan total dilaporkan jujur di akhir.
+      if (!voice && synth.getVoices().length > 0) {
+        index += 1;
+        next();
+        return;
+      }
       if (voice) utter.voice = voice;
       let advanced = false;
       let started = false;
+      let startedAt = 0;
       const advance = () => {
         if (advanced || token !== speechToken) return;
         advanced = true;
@@ -1044,12 +1077,19 @@ export function speakMixed(text: string, rate = 0.95): boolean {
       };
       utter.onstart = () => {
         started = true;
-        bunyiSatuPun = true;
+        startedAt = Date.now();
         notifySpeechStarted(seg.text, rate);
       };
       utter.onend = () => {
         // onend tanpa onstart = tidak pernah bunyi, bukan selesai;
         // tetap lanjut antrean, kegagalan total dilaporkan di akhir.
+        // r101: onstart+onend hampir seketika untuk segmen panjang
+        // juga bukan bunyi (speechEndedTooFast) — dulu tetap
+        // dihitung berbunyi sehingga senyap total tidak dilaporkan.
+        if (started
+          && !speechEndedTooFast(seg.text, rate, Date.now() - startedAt)) {
+          bunyiSatuPun = true;
+        }
         advance();
       };
       utter.onerror = () => {
@@ -1064,8 +1104,11 @@ export function speakMixed(text: string, rate = 0.95): boolean {
       // ditunggu onend-nya, dengan pengaman jauh di atas perkiraan.
       window.setTimeout(() => { if (!advanced && !started) advance(); },
         4000);
-      window.setTimeout(() => { if (!advanced) advance(); },
-        Math.max(12000, seg.text.length * 320));
+      window.setTimeout(() => {
+        if (advanced) return;
+        if (started) bunyiSatuPun = true;
+        advance();
+      }, Math.max(12000, seg.text.length * 320));
       try { synth.resume(); } catch { /* abaikan */ }
       window.setTimeout(() => { if (token === speechToken) synth.speak(utter); },
         index === 0 ? 50 : 0);

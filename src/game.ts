@@ -8,7 +8,7 @@ import {
 export type { GuruAiProgress } from "./guru-ai-state";
 
 /** Penanda versi terlihat di Profil > Pengaturan, untuk cek parity Muse vs website. */
-export const APP_VERSION = "2026.12.30-r100";
+export const APP_VERSION = "2026.12.30-r101";
 
 /** Label jujur cakupan aplikasi: fondasi kuat, bukan janji mahir C1. */
 export const LEVEL_SCOPE_LABEL =
@@ -864,6 +864,38 @@ export function xpEvaluasiBicara(args: {
 }): number {
   if (!produksiSendiri(args.transkrip)) return 0;
   return Math.max(0, Math.min(10, TUTOR_XP_CAP - args.tutorXpHariIni));
+}
+
+/**
+ * r101 P0 farm XP pengulangan (audit vision r100): pengulangan
+ * sesi yang sama dulu berlantai 5 XP + 2 koin SELAMANYA, dan
+ * Reading/Listening/Writing/Translator memberi XP pengulangan
+ * penuh tanpa pengurang sama sekali — materi termudah yang sama
+ * bisa dipanen tanpa batas dalam sehari. Sekarang hadiah
+ * pengulangan judul yang sama hari yang sama menyusut sampai
+ * habis: pertama hari ini penuh, pengulangan ke-1 separuh,
+ * ke-2 seperempat, ke-3 dan seterusnya 0. Belajarnya sendiri
+ * tidak pernah diblokir dan progres/bintang tetap tercatat;
+ * yang habis hanya XP/koin panenannya. Besok penuh lagi.
+ */
+export function hadiahPengulangan(
+  hadiahDasar: number,
+  pengulanganHariIni: number,
+): number {
+  if (hadiahDasar <= 0) return 0;
+  if (pengulanganHariIni <= 0) return hadiahDasar;
+  if (pengulanganHariIni === 1) return Math.floor(hadiahDasar / 2);
+  if (pengulanganHariIni === 2) return Math.floor(hadiahDasar / 4);
+  return 0;
+}
+
+/** Berapa kali judul ini sudah selesai hari ini (dari riwayat). */
+export function pengulanganJudulHariIni(
+  history: readonly { date: string; title: string }[],
+  title: string,
+): number {
+  const hariIni = todayKey();
+  return history.filter((h) => h.date === hariIni && h.title === title).length;
 }
 
 /**

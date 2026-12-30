@@ -1115,8 +1115,11 @@ export function LessonRunner({
                   <p className="mt-1 text-sm font-bold leading-snug text-[var(--blue-dark)]">
                     Tokoh / fokus cerita: {ex.cerita.tokoh}
                   </p>
+                  {/* r101: isinya panduan cara membaca (ringkasan
+                      kejadian baru di pembahasan, r100), jadi
+                      labelnya bukan "Kejadian:" lagi. */}
                   <p className="text-sm font-semibold leading-snug text-[var(--dim)]">
-                    Kejadian: {ex.cerita.kejadian}
+                    {ex.cerita.kejadian}
                   </p>
                 </div>
               )}

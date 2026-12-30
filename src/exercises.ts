@@ -169,13 +169,71 @@ function normalAjar(teks: string): string {
  * baru tetap utuh (ajar dulu, baru praktik) dan pembahasan sesudah
  * menjawab tetap lengkap.
  */
+/**
+ * r101 P0 bocor have (audit vision r100): bentuk tak beraturan
+ * jawaban dulu lolos dari penyensor petunjuk — petunjuk "She has
+ * tea" untuk isian have, "I am having tea", "Yesterday I went
+ * home" untuk isian go. Keluarga kata bantu/modal di bawah +
+ * wordForms() (bentuk verb 2/3 tak beraturan dari data aplikasi
+ * sendiri) sekarang ikut dikosongkan, dua arah: jawaban has
+ * menyensor have/having/had, jawaban have menyensor has.
+ */
+const KELUARGA_KATA: readonly (readonly string[])[] = [
+  ["have", "has", "had", "having"],
+  ["be", "am", "is", "are", "was", "were", "been", "being"],
+  ["do", "does", "did", "done", "doing"],
+  ["can", "could"],
+  ["will", "would"],
+  ["shall", "should"],
+  ["may", "might"],
+  ["go", "goes", "went", "gone", "going"],
+];
+
+function bentukKeluarga(kata: string): string[] {
+  const k = kata.toLowerCase();
+  const hasil = new Set<string>([k, ...wordForms(k)]);
+  for (const keluarga of KELUARGA_KATA) {
+    if (keluarga.includes(k)) {
+      for (const anggota of keluarga) {
+        hasil.add(anggota);
+        for (const bentuk of wordForms(anggota)) hasil.add(bentuk);
+      }
+    }
+  }
+  // Bentuk verb 2/3 tak beraturan yang batangnya bukan jawaban:
+  // jawaban "went" -> keluarga go (went/gone/goes) ikut kosong.
+  for (const [batang, bentuk] of IRREGULAR_FORMS) {
+    if (bentuk.includes(k)) {
+      hasil.add(batang);
+      for (const b of wordForms(batang)) hasil.add(b);
+    }
+  }
+  return [...hasil].filter((b) => b.length >= 2 && !b.includes(" "));
+}
+
+const petunjukCache = new Map<string, string>();
+
 export function petunjukTanpaJawaban(
   ajar: string, answer: string, alternatives: readonly string[] = [],
 ): string {
+  const kunciCache = `${ajar} ${answer} ${alternatives.join(" ")}`;
+  const tersimpan = petunjukCache.get(kunciCache);
+  if (tersimpan !== undefined) return tersimpan;
   let hasil = ajar;
-  const kunci = [answer, ...alternatives]
+  const frasa = [answer, ...alternatives]
     .map((k) => k.trim().replace(/[.!?]+$/, ""))
-    .filter((k) => k.length >= 2)
+    .filter((k) => k.length >= 2);
+  // Frasa jawaban pendek (<=3 kata): tiap katanya pun kunci —
+  // petunjuk "Can I have" untuk jawaban "have tea" tetap bocor
+  // walau frasa utuhnya tidak tertulis.
+  const kataKunci = frasa.flatMap((k) => {
+    const kata = k.split(/\s+/);
+    return kata.length <= 3 ? kata : [];
+  });
+  const kunci = [...new Set([
+    ...frasa,
+    ...kataKunci.flatMap((kata) => bentukKeluarga(kata)),
+  ])]
     // Frasa panjang dulu, supaya kalimat jawaban utuh kosong sekali
     // jalan dan tidak menyisakan potongannya.
     .sort((a, b) => b.length - a.length);
@@ -209,6 +267,8 @@ export function petunjukTanpaJawaban(
       );
     }
   }
+  if (petunjukCache.size > 200) petunjukCache.clear();
+  petunjukCache.set(kunciCache, hasil);
   return hasil;
 }
 
@@ -2319,10 +2379,18 @@ export function kataFrekuensiExercises(
   // yang mengikuti catatan masa sewa?" -> "Jejak digital").
   // Teks bingkai yang bocor seperti itu tidak ditampilkan
   // sebelum menjawab; judul Inggrisnya tetap tampil sebagai ajar.
+  // r101 P0 Cerita bocor (audit vision r100): syarat "seluruh
+  // kata kunci" menyisakan 38 dari 320 cerita bocor sebagian —
+  // judul "Sari Membeli Komputer" untuk soal "Apa yang dibeli
+  // Sari?" (jawaban "Komputer kecil") sudah menjawab separuhnya.
+  // Sekarang SATU kata kunci jawaban yang belum disebut
+  // pertanyaannya saja cukup menyembunyikan judul/tokoh itu.
+  const pertanyaanLower = cerita.question.toLowerCase();
   const kataKunciJawaban = cerita.answer.toLowerCase()
-    .split(/\s+/).filter((w) => w.length > 3);
-  const memuatKunci = (teks: string): boolean => kataKunciJawaban.length > 0
-    && kataKunciJawaban.every((w) => teks.toLowerCase().includes(w));
+    .split(/[^a-zà-ÿ]+/)
+    .filter((w) => w.length > 3 && !pertanyaanLower.includes(w));
+  const memuatKunci = (teks: string): boolean => kataKunciJawaban
+    .some((w) => teks.toLowerCase().includes(w));
   const judulIdTampil = memuatKunci(cerita.titleId) ? "" : cerita.titleId;
   const tokohMentah = cerita.tokoh
     || namaCerita.filter((nama) => teksCerita.includes(nama)).join(" dan ")

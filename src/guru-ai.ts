@@ -407,10 +407,13 @@ export function guruAiHints(promptId: GuruAiPromptId): string[] {
         "Jawabannya: How much is it?",
       ];
     case "review-tea":
+      // r101: petunjuk 1-3 tidak menulis have (seperti r98 di
+      // explain-water) — ulangan tertunda menguji ingatan pola
+      // can + kata kerja dasar, bukan menyalin petunjuknya.
       return [
-        "Ingat pola Can I have + minuman + please.",
-        "Contoh mirip: Can I have water, please? Teh = tea.",
-        "Petunjuk sebagian: Can I have ____, please?",
+        "Ingat pola Can I ____ + minuman + please. Satu kata kerja dasar di garis kosong.",
+        "Contoh mirip: Can I ____ water, please? Kata kerjanya sama, minumannya teh = tea.",
+        "Petunjuk sebagian: Can I ____ tea, please? Sesudah can, kata kerja bentuk dasar.",
         "Jawabannya: Can I have tea, please?",
       ];
     default:
