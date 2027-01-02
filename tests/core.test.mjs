@@ -448,7 +448,7 @@ test("r24: bintang belum dilewati tidak tergembok, Beranda = Peta Kursus", async
   periksa(lubang);
   assert.equal(g.coursePosition(lubang).coreIndex, 0);
   assert.equal(Object.keys(lubang.completed).length, 3);
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
 });
 
 test("r25: tidak ada soal kosong, bantuan jujur, ujian berkonteks", async () => {
@@ -495,7 +495,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   const vercel = JSON.parse(read("../vercel.json"));
   const { ICONS } = await import("../scripts/icon-data.mjs");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   // Bar status mengikuti tema terang/gelap; splash + bar navigasi PWA
   // terpasang membaca SATU warna manifest, dipilih gelap mengikuti
   // tampilan HP pengguna supaya tidak ada strip terang/hijau di bawah.
@@ -560,7 +560,7 @@ test("r32 PWA: bar/splash gelap menyatu, ikon Qori semua ukuran URL baru", async
   }
   // Service worker: cache r32, shell ikon inti, tidak meng-cache HTML
   // fallback sebagai ikon, registrasi selalu cek jaringan.
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
   for (const shell of [
     "./manifest.webmanifest", "./theme-init.js", "./favicon.ico",
     "./apple-touch-icon.png", "./icons/qori-r32-192.png",
@@ -610,7 +610,7 @@ test("r28 materi dibacakan: suara terbaik, segmen campuran, batas jujur", async 
   assert.ok(runner.includes("Suaranya memakai suara terbaik yang tersedia di HP ini"));
   assert.ok(runner.includes("Pakai suara perangkat saja"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r29 AI bawaan: rotasi key, pindah saat 429, tanpa ListModels di depan", async () => {
@@ -692,7 +692,7 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   const academy = readFileSync(new URL("../src/TranslatorStudio.tsx", import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   // Skor ujian memuat soal yang dilewati di penyebutnya.
   assert.ok(app.includes(": scored.length);"));
   assert.ok(app.includes("total: examScored.length"));
@@ -709,14 +709,14 @@ test("r30 verifikasi r25: ujian jujur, suara cocokkan disembunyikan", async () =
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(academy.includes("Dengarkan teks sumber"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () => {
   const { readFileSync } = await import("node:fs");
   const { polaSegments, aiVoiceText } = await import("../src/speech.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   assert.ok(polaSegments("I think + pendapat + because + alasan")
     .some((s) => s.text === "pendapat" && s.lang === "id"));
   assert.ok(polaSegments("If + subjek + verb 1, subjek + will + verb 1")
@@ -744,7 +744,7 @@ test("r31 suara materi: rumus campuran, AI dikutip, fallback jujur", async () =>
   assert.ok(!efekSoal.includes("speak("));
   assert.ok(!efekSoal.includes("MateriDibacakan"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 
@@ -885,9 +885,9 @@ test("r33 AI Qori cepat dan benar: validasi, offline, hedge, suara langsung", as
   const apiSrc = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
   assert.ok(apiSrc.includes("Satu tenggat suara 16 detik"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r34+r48 Kata Paling Sering: 768 kata bank di luar kosakata inti, dengar lalu ingat", async () => {
@@ -1053,11 +1053,11 @@ test("r38 Reading Corner bacaan bertingkat A1-C1 satu pintu", async () => {
   const { READINGS, READING_LEVELS, READING_STATS, nextReading, readingWordCount } =
     await import("../src/reading.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   assert.equal(READINGS.length, 21);
   assert.equal(READING_STATS.totalTexts, 21);
-  assert.equal(READING_STATS.totalWords, 4063);
-  assert.equal(READING_STATS.totalGloss, 144);
+  assert.equal(READING_STATS.totalWords, 4065); // r103 Mr Haji/food stall
+  assert.equal(READING_STATS.totalGloss, 145); // r103 gloss Mr = Pak
   // 4 teks per level, panjang naik tegas antar level.
   let prevMax = 0;
   for (const level of READING_LEVELS) {
@@ -1089,16 +1089,16 @@ test("r38 Reading Corner bacaan bertingkat A1-C1 satu pintu", async () => {
   assert.ok(app.includes('id === "reading" || id === "daily-reading"'));
   assert.ok(app.includes('title: "Reading Corner"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r39 Writing Studio menulis bebas A1-C1 satu pintu", async () => {
   const { WRITING_TASKS, WRITING_LEVELS, WRITING_STATS, checkWriting, nextWriting } =
     await import("../src/writing.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   assert.equal(WRITING_STATS.totalTasks, 31);
-  assert.equal(WRITING_STATS.totalModelWords, 2931); // r55 contoh w-a1-1 tiga baris
+  assert.equal(WRITING_STATS.totalModelWords, 2932); // r103 food stall; r55 contoh w-a1-1 tiga baris
   assert.equal(WRITING_STATS.totalReviewPhrases, 93);
   assert.deepEqual([...WRITING_STATS.genres].sort(),
     ["cerita", "email", "esai", "kalimat", "paragraf", "pendapat", "pesan"]);
@@ -1138,12 +1138,12 @@ test("r39 Writing Studio menulis bebas A1-C1 satu pintu", async () => {
   const ai = readFileSync(new URL("../api/ai.js", import.meta.url), "utf8");
   assert.ok(ai.includes('body.kind === "writing"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r40+r43+r44+r45+r46+r48 kosakata dalam cerita: 320 cerita, 2.560 kata dipakai di kalimat, SRS jujur", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
   const { TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1193,7 +1193,7 @@ test("r40+r43+r44+r45+r46+r48 kosakata dalam cerita: 320 cerita, 2.560 kata dipa
   assert.ok(app.includes("Cerita & kata"));
   assert.ok(app.includes("onWordUsed"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r41 Listening Studio: 21 audio A1-C1, dengar tanpa teks, dikte, kata sulit SRS", async () => {
@@ -1202,7 +1202,7 @@ test("r41 Listening Studio: 21 audio A1-C1, dengar tanpa teks, dikte, kata sulit
     listeningWordCount, nextListening,
   } = await import("../src/listening.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   assert.equal(LISTENING_STATS.totalItems, 21);
   assert.equal(LISTENING_STATS.totalWords, 2083);
   assert.equal(LISTENING_STATS.totalGloss, 105);
@@ -1277,7 +1277,7 @@ test("r41 Listening Studio: 21 audio A1-C1, dengar tanpa teks, dikte, kata sulit
   assert.ok(studio.includes("Transkrip masih tertutup"));
   assert.ok(studio.includes("Buka Transkrip & Kata Sulit"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pintu lazy", async () => {
@@ -1286,7 +1286,7 @@ test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pi
     checkTranslation, nextTranslator, translatorWordCount,
   } = await import("../src/translator.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   assert.equal(TRANSLATOR_STATS.totalTasks, 36);
   assert.equal(TRANSLATOR_STATS.totalSourceWords, 936);
   assert.equal(TRANSLATOR_STATS.totalUnits, 185);
@@ -1347,12 +1347,12 @@ test("r42 Translator Academy: 36 tugas 6 tahap, cek jujur, progres aman, satu pi
   assert.ok(!studio.includes("@hatch/space-sdk"));
   assert.ok(studio.includes("maxLength: 2600"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r43 gelombang kosakata: 48 sesi cerita baru tersebar, kata muncul lagi, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const { CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1413,12 +1413,12 @@ test("r43 gelombang kosakata: 48 sesi cerita baru tersebar, kata muncul lagi, la
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r44 gelombang B1: 40 sesi cerita tersebar, kata muncul lagi, bentuk kata, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const {
@@ -1527,12 +1527,12 @@ test("r44 gelombang B1: 40 sesi cerita tersebar, kata muncul lagi, bentuk kata, 
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1636,12 +1636,12 @@ test("r45 gelombang B2: 40 sesi cerita tersebar, pengukuran, kata muncul lagi, l
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r46 gelombang C1: 40 sesi cerita tersebar, pengukuran 68,2%, kata muncul lagi, lazy", async () => {
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const { ALL_LESSONS, CORE_PATH, CORE_PATH_IDS, TEACHER_CHECKPOINTS } =
     await import("../src/curriculum.ts");
   const { kataFrekuensiExercises, kataFrekuensiWords, textContainsWord } =
@@ -1746,7 +1746,7 @@ test("r46 gelombang C1: 40 sesi cerita tersebar, pengukuran 68,2%, kata muncul l
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(!app.includes('from "./vocabstories"'));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r47 Perpustakaan terlihat semua (arah Peta Kursus dibalik r49)", async () => {
@@ -1784,9 +1784,9 @@ test("r47 Perpustakaan terlihat semua (arah Peta Kursus dibalik r49)", async () 
   assert.ok(app.includes("MAP_START = 76")); // r91 Titik mulai 76px
   const theme = readFileSync(new URL("../src/theme.css", import.meta.url), "utf8");
   assert.ok(theme.includes(".eq-cv-unit"));
-  assert.equal(APP_VERSION, "2026.12.30-r101");
+  assert.equal(APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r48 gelombang penutup: 3.003 kata tuntas diajarkan satu pintu", async () => {
@@ -1795,7 +1795,7 @@ test("r48 gelombang penutup: 3.003 kata tuntas diajarkan satu pintu", async () =
     await import("../src/exercises.ts");
   const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const kata = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata");
   assert.equal(kata.length, 320);
   const core = new Set(CORE_PATH.flatMap((l) => l.vocab.map((w) => w.en.toLowerCase())));
@@ -1834,8 +1834,8 @@ test("r48 gelombang penutup: 3.003 kata tuntas diajarkan satu pintu", async () =
   const unik = [...new Set(kataBaru)];
   const cov = (data) => unik.filter(
     (w) => textContainsWord(JSON.stringify(data), w)).length;
-  assert.equal(cov(READINGS), 152);
-  assert.equal(cov(WRITING_TASKS), 102); // r55: w-a1-1 hanya materi Unit 1
+  assert.equal(cov(READINGS), 153); // r103 food stall
+  assert.equal(cov(WRITING_TASKS), 103); // r103 food stall; r55 w-a1-1 hanya materi Unit 1
   assert.equal(cov(LISTENINGS), 116);
   assert.equal(nextReading([], "C1", ["take into account"]).id, "r-c1-5");
   assert.equal(nextWriting([], "C1", ["take into account"]).id, "w-c1-7");
@@ -1847,7 +1847,7 @@ test("r48 gelombang penutup: 3.003 kata tuntas diajarkan satu pintu", async () =
   assert.ok(app.includes('import("./vocabstories")'));
   assert.ok(app.includes("kata diajarkan di jalur"));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r49 Peta Kursus dari bawah ke atas naik tingkatan, seru & pas HP", async () => {
@@ -1894,9 +1894,9 @@ test("r49 Peta Kursus dari bawah ke atas naik tingkatan, seru & pas HP", async (
   assert.ok(app.includes("sudah selesai. Ketuk untuk mengulang"));
   assert.ok(app.includes("masih terkunci di atas"));
   assert.ok(!app.toLowerCase().includes("leaderboard"));
-  assert.equal(APP_VERSION, "2026.12.30-r101");
+  assert.equal(APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r51: Ujian Tahap gerbang ganti tahap, ajar dulu, layar ringkas", async () => {
@@ -1969,7 +1969,7 @@ test("r51: Ujian Tahap gerbang ganti tahap, ajar dulu, layar ringkas", async () 
   assert.ok(app.includes("Gerbang ganti tahap"));
   assert.ok(app.includes("Ulasan terarah dari Qori"));
   assert.ok(app.includes("Coba Ujian Lagi"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
 });
 
 test("r52: pelajari dulu hanya materi baru, soal lain bar petunjuk", async () => {
@@ -1996,9 +1996,9 @@ test("r52: pelajari dulu hanya materi baru, soal lain bar petunjuk", async () =>
   assert.ok(!runner.includes("line-clamp-3"));
   assert.ok(!runner.includes("Jujur saja: soal ini belum dihitung bisa sendiri"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r53: audit Pelajaran 1 + tahap 1 spesifikasi Unit 1", async () => {
@@ -2049,9 +2049,9 @@ test("r53: audit Pelajaran 1 + tahap 1 spesifikasi Unit 1", async () => {
   const runner = readFileSync(new URL("../src/LessonRunner.tsx", import.meta.url), "utf8");
   assert.ok(runner.includes("kosong dibaca blank"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r54 tahap 2 spesifikasi Unit 1: urutan soal 1-10", async () => {
@@ -2109,9 +2109,9 @@ test("r54 tahap 2 spesifikasi Unit 1: urutan soal 1-10", async () => {
   assert.ok(runner.includes("typingAnswerVerdict(ex, typed)"));
   assert.ok(runner.includes("pilih kalimat yang kamu dengar"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r54 pengecoh dengar hanya materi yang sudah diajarkan", async () => {
@@ -2221,9 +2221,9 @@ test("r55 simpul/peta Unit 1: urutan, dengar/bicara/menulis, ingat lagi tersendi
       assert.equal(c.title, `Kata Paling Sering · ${sering}`);
     }
   }
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r56 ujian akhir Unit 1 tokoh baru + layar soal rapi", async () => {
@@ -2268,9 +2268,9 @@ test("r56 ujian akhir Unit 1 tokoh baru + layar soal rapi", async () => {
     + readFileSync(new URL("../src/LessonIntro.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("Ujian Akhir Unit 1"));
   assert.ok(app.includes("belum terverifikasi"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r57 desain layar soal: strip Pelajari dulu lembar bawah satu layar", async () => {
@@ -2289,9 +2289,9 @@ test("r57 desain layar soal: strip Pelajari dulu lembar bawah satu layar", async
     + readFileSync(new URL("../src/LearnTab.tsx", import.meta.url), "utf8")
     + readFileSync(new URL("../src/LessonIntro.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("musicOn={state.music}"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r58 angka/tampilan Unit 1: panduan ucap, target 10, satu angka, video pendek", async () => {
@@ -2319,9 +2319,9 @@ test("r58 angka/tampilan Unit 1: panduan ucap, target 10, satu angka, video pend
   assert.ok(!app.includes("Memakai AI dari API key milikmu"));
   const video = readFileSync(new URL("../src/VideoTutorial.tsx", import.meta.url), "utf8");
   assert.ok(video.includes("pendekDulu"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r59 dialog Unit 1: contoh dulu baru soal, mulai dari atas", async () => {
@@ -2342,9 +2342,9 @@ test("r59 dialog Unit 1: contoh dulu baru soal, mulai dari atas", async () => {
   assert.ok(runner.includes("useLayoutEffect(() => {"));
   assert.ok(runner.includes("[overflow-anchor:none]"));
   assert.ok(!runner.includes("Dengarkan pilihan"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r60 A1-A4 vision: dengar manual, jawaban wajar, satu blok ulangan", async () => {
@@ -2372,9 +2372,9 @@ test("r60 A1-A4 vision: dengar manual, jawaban wajar, satu blok ulangan", async 
   assert.ok(app.includes("Yang paling penting cuma target menit"));
   assert.ok(app.includes("A1 Pemula") || app.includes("levelLabel"));
   assert.ok(app.includes("skippedSpeaking"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r61 checkpoint vision: ajaran benar, ketik jujur, sesi tersimpan", async () => {
@@ -2394,9 +2394,9 @@ test("r61 checkpoint vision: ajaran benar, ketik jujur, sesi tersimpan", async (
   assert.ok(app.includes("activeSession"));
   assert.ok(app.includes("AI lanjutan"));
   assert.ok(gemini.includes('type="password"'));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r65 gagal uji ulang r64: review lengkap, verb soal pertama, peta tidak kosong, ketik per soal, skip tanpa Bagus", async () => {
@@ -2438,9 +2438,9 @@ test("r65 gagal uji ulang r64: review lengkap, verb soal pertama, peta tidak kos
     { correct: false, skipped: true },
   );
   assert.ok(!isi.toLowerCase().includes("bagus"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r66 keluhan HP: Writing satu contoh, good diterima, bintang adil ketik", async () => {
@@ -2470,9 +2470,9 @@ test("r66 keluhan HP: Writing satu contoh, good diterima, bintang adil ketik", a
   assert.ok(!app.includes("bintang belum diberikan"));
   assert.ok(runner.includes("Ketik kali ini — tanpa mikrofon"));
   assert.ok(studio.includes("Satu contoh dulu"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r67 UI Pengaturan Profil Beranda + warna peta bermakna", async () => {
@@ -2492,9 +2492,9 @@ test("r67 UI Pengaturan Profil Beranda + warna peta bermakna", async () => {
   }
   const peta = readFileSync(new URL("../src/LearnTab.tsx", import.meta.url), "utf8");
   assert.ok(!peta.includes("node.lesson.unit.color"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r69 temuan vision r68: coin peanuts wake hang sun job + Kesehatan sesuai judul", async () => {
@@ -2530,9 +2530,9 @@ test("r69 temuan vision r68: coin peanuts wake hang sun job + Kesehatan sesuai j
   const rumus = (await import("../src/rumus.ts")).RUMUS.find((r) => r.lessonId === "b-kesehatan-a1-2l1");
   assert.ok(rumus.judul.includes("Kesehatan"));
   assert.ok(!JSON.stringify(rumus).toLowerCase().includes("money"));
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r69 lanjutan: sun pineapples pants friend weather + gloss for", async () => {
@@ -2617,9 +2617,9 @@ test("r70 temuan vision r69: jawaban wajar, Menulis tidak macet, Verb 2 tidak ko
   assert.ok(app.includes("finishedSessionKeys"));
   assert.ok(app.includes("enqueueSave(stateRef.current);"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r71 temuan vision r70: mesin jawaban, peta wadah sendiri, antrean total jujur", async () => {
@@ -2657,7 +2657,7 @@ test("r71 temuan vision r70: mesin jawaban, peta wadah sendiri, antrean total ju
   assert.ok(app.includes("wadah.scrollTo"));
   assert.ok(!app.includes("scrollRestoration"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const now = Date.now();
   const banyak = Array.from({ length: 297 }, (_, i) => ({
     key: `kata${i}`, en: `word${i}`, id: `arti${i}`, type: "vocab",
@@ -2672,7 +2672,7 @@ test("r71 temuan vision r70: mesin jawaban, peta wadah sendiri, antrean total ju
   assert.equal(g.courseDueSrs({ ...g.defaultState(), srs: banyak572 }, now).length, 572);
   assert.equal(g.courseReviewQueue({ ...g.defaultState(), srs: banyak572 }, now).block.length, 8);
   const sw = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r72 temuan vision r71: sun rice watched di kalimat nyata", async () => {
@@ -2719,9 +2719,9 @@ test("r72 temuan vision r71: sun rice watched di kalimat nyata", async () => {
     soal("Saya sedang menunggu", "I am waiting"),
     "I am wait").correct, false);
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r73 rice they party lend + pendapat kedua AI berbatas 2 detik", async () => {
@@ -2769,7 +2769,7 @@ test("r73 rice they party lend + pendapat kedua AI berbatas 2 detik", async () =
   assert.ok(runner.includes("pendapatKeduaAi"));
   assert.ok(runner.includes("setTimeout(() => resolve(null), 2_000)"));
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
 });
 
 test("r74 temuan vision r73: antrean total turun, Kata Paling Sering, cerita masuk akal", async () => {
@@ -2778,9 +2778,9 @@ test("r74 temuan vision r73: antrean total turun, Kata Paling Sering, cerita mas
   const ex = await import("../src/exercises.ts");
   const { TEACHER_CHECKPOINTS, ALL_LESSONS } = await import("../src/curriculum.ts");
   const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
   // P0: total 40, blok 8; benar/skip/salah mengeluarkan dari total.
   const now = 1_800_000_000_000;
   const srs = Array.from({ length: 40 }, (_, i) => ({
@@ -2904,9 +2904,9 @@ test("r78 temuan vision r77: audio senyap, komparatif ringkas, key Indonesia + R
   const fs = await import("node:fs");
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const sw = read("../public/sw.js");
-  assert.ok(sw.includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(sw.includes("belajar-bahasa-inggris-2027.01.02-r103"));
   // Audio senyap terdeteksi, bukan sorotan berjalan tanpa bunyi.
   const runner = read("../src/LessonRunner.tsx");
   assert.ok(runner.includes("silentWatch"));
@@ -2950,8 +2950,8 @@ test("r79 temuan vision r78: audio ketukan, resume jawaban, bintang Ketik maks 2
   const fs = await import("node:fs");
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   // Audio dibuka saat ketukan, senyap terdeteksi tiap potongan.
   const speech = read("../src/speech.ts");
   assert.ok(speech.includes("unlockAudioContext();"));
@@ -3045,7 +3045,7 @@ test("r80: antrean jeda 1 jam, Keluar tutup sesi, label Cerita, Hapus kunci", as
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const now = 1_800_000_000_000;
   const srs = g.recordSrsAnswer([], { en: "river", id: "sungai", type: "vocab", lessonId: "" }, false, { now });
   assert.equal(srs[0].due, now + 3600000);
@@ -3056,15 +3056,15 @@ test("r80: antrean jeda 1 jam, Keluar tutup sesi, label Cerita, Hapus kunci", as
   const gem = read("../src/GeminiSettings.tsx");
   assert.ok(gem.includes("menghapus tetap bisa walau nonaktif"));
   assert.ok(gem.includes("Hapus kunci"));
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
 });
 
 test("r81: 320 label Cerita, Ulangan tanpa bocor, scared/afraid", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const { TEACHER_CHECKPOINTS, checkpointLabel } = await import("../src/curriculum.ts");
   const { VOCAB_STORIES } = await import("../src/vocabstories.ts");
   const kata = TEACHER_CHECKPOINTS.filter((c) => c.kind === "kata");
@@ -3100,8 +3100,8 @@ test("r82: petunjuk tanpa jawaban, audio fade, streak mendengarkan", async () =>
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const ex = read("../src/exercises.ts");
   assert.ok(ex.includes("r82"), "exercises r82");
   const sp = read("../src/speech.ts");
@@ -3113,8 +3113,8 @@ test("r83: audio queue/stop, Bantuan tanpa jawaban, Lewati, peran Warung, placeh
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const sp = read("../src/speech.ts");
   assert.ok(sp.includes("trackAiAudioSource"), "sumber AI aktif dicatat");
   assert.ok(sp.includes("speakMixed"), "tutor dua suara");
@@ -3130,8 +3130,8 @@ test("r84: audio pendek/antre/Stop, peran dialog, Bantuan tanpa huruf, Cerita ta
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const sp = read("../src/speech.ts");
   assert.ok(sp.includes("sampleRate * 0.04"), "audio kata pendek tidak dibuang");
   assert.ok(sp.includes("canceled/interrupted tidak menggantung"), "antre tutor lanjut");
@@ -3164,8 +3164,8 @@ test("r85: Stop global, Bantuan spesifik, girlfriend/Cerita 13, skip tak dinilai
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const sp = read("../src/speech.ts");
   assert.ok(sp.includes("eq-tombol-berhenti"), "Stop melayang global");
   assert.ok(sp.includes("SPEECH_STOPPED_EVENT"), "antrean berhenti");
@@ -3214,8 +3214,8 @@ test("r86 HP lemah: peta jendela ±42, placeholder, splash ringan", async () => 
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const app = read("../src/App.tsx") + read("../src/LearnTab.tsx") + read("../src/LessonIntro.tsx");
   const peta = read("../src/LearnTab.tsx");
   assert.ok(peta.includes("JENDELA_PETA = 11"), "jendela peta r98 tepat geometri");
@@ -3232,7 +3232,7 @@ test("r95 cabut shell/lazy jalur inti: batching menit, sesi langsung, precache s
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   const app = read("../src/App.tsx") + read("../src/LearnTab.tsx") + read("../src/LessonIntro.tsx");
   assert.ok(app.includes("pendingStudyRef"), "detik ditampung");
   assert.ok(app.includes('import { LessonRunner } from "./LessonRunner";'), "mesin sesi impor langsung r95");
@@ -3246,8 +3246,8 @@ test("r95 tanpa shell: aplikasi langsung, soal langsung, Beranda bisa digeser, k
   const { readFileSync, existsSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   assert.ok(existsSync(new URL("../src/Shell.tsx", import.meta.url)), "Shell.tsx ada");
   const shell = read("../src/Shell.tsx");
   assert.ok(!shell.includes("eq-shell-v1"), "snapshot shell dicabut r95");
@@ -3279,8 +3279,8 @@ test("r89 RangeError Belajar HP asli: fixture 411 XP + bank kesalahan lama", asy
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
   const { CORE_PATH } = await import("../src/curriculum.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   // Fixture persis screenshot pengguna 18:52: 411 XP, jalur 6/81,
   // antrean review 38 (blok 8, menunggu 30), dan bank kesalahan
   // lama (mistakes) ikut jatuh tempo bersama SRS — kombinasi yang
@@ -3344,8 +3344,8 @@ test("r95 Belajar/pengantar langsung + peta ringkas: legenda dilipat", async () 
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const app = read("../src/App.tsx");
   assert.ok(app.includes('import { LearnScreen } from "./LearnTab";'), "tab Belajar impor langsung r95");
   assert.ok(app.includes('import { LessonIntro } from "./LessonIntro";'), "pengantar impor langsung r95");
@@ -3369,8 +3369,8 @@ test("r92 peta rapi + Beranda mengisi layar: jalur titik tepi simpul, geometri t
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const peta = read("../src/LearnTab.tsx");
   assert.ok(peta.includes("MAP_OFFSETS = [0, 34, 54, 34, 0, -34, -54, -34]"), "offset berkelok r92");
   assert.ok(peta.includes("MAP_ROW = 96"), "baris r98 padat cukup label");
@@ -3403,8 +3403,8 @@ test("r95 Beranda awal satu layout, tanpa keep-alive/preload", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"));
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"));
   const shell = read("../src/Shell.tsx");
   assert.ok(shell.includes("BerandaLayout"), "satu layout Beranda shell + aplikasi penuh");
   assert.ok(shell.includes("StatusHeader"), "kepala bersama shell + aplikasi");
@@ -3482,7 +3482,7 @@ test("r97 Guru AI Di Warung: rubrik lokal, state aditif, AI sebut jawaban murid"
       "Can I has water?"), null);
     assert.ok(fn(
       { feedback_id: "Di jawabanmu “Can I has water?” kata sesudah can masih has.",
-        socratic_question_id: "Sesudah can, kata kerja kembali ke bentuk apa?" },
+        socratic_question_id: "Sesudah can, kata apa yang dipakai?" },
       "Can I has water?"));
   }
   // Entry satu pintu di Latihan + banner simpan gagal persisten.
@@ -3493,7 +3493,7 @@ test("r97 Guru AI Di Warung: rubrik lokal, state aditif, AI sebut jawaban murid"
     "api website memanggil AI bawaan Guru AI");
   assert.ok(read("../api/ai.js").includes('body.kind === "guru-ai-feedback"'),
     "server website melayani Guru AI");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"),
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"),
     "cache SW r97");
 });
 
@@ -3502,8 +3502,8 @@ test("r98 P0 vision r97: rice fields timeout, bocor have, Rangkuman, BBC, peta, 
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"),
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"),
     "cache SW r98");
   // Rice fields: parafrase wajar tidak dihukum AI timeout; kunci selalu tampil.
   const ex = await import("../src/exercises.ts");
@@ -3554,8 +3554,8 @@ test("r99+r100 latihan diajarkan, farm XP tertutup, cerita/peta/audio tidak boco
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
-  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2026.12.30-r101"),
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("belajar-bahasa-inggris-2027.01.02-r103"),
     "cache SW r100");
   // r99: pemula 1 pelajaran, bank/verb hanya kata diajarkan.
   const { CORE_PATH, TEACHER_CHECKPOINTS } = await import("../src/curriculum.ts");
@@ -3641,7 +3641,7 @@ test("r101 P0 audit vision r100: farm pengulangan habis, search One Minute ketem
   const fs = await import("node:fs");
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), "utf8");
   const g = await import("../src/game.ts");
-  assert.equal(g.APP_VERSION, "2026.12.30-r101");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
   // Hadiah pengulangan judul sama hari sama: penuh, separuh,
   // seperempat, lalu 0 — tidak berlantai selamanya.
   assert.equal(g.hadiahPengulangan(20, 0), 20);
@@ -3665,5 +3665,90 @@ test("r101 P0 audit vision r100: farm pengulangan habis, search One Minute ketem
   const learn = read("../src/LearnTab.tsx");
   assert.ok(learn.includes("eq-map-spacer-selesai"), "spacer wilayah selesai");
   assert.ok(read("../src/theme.css").includes(".eq-map-spacer-selesai"), "gaya spacer selesai");
-  assert.ok(read("../public/sw.js").includes("2026.12.30-r101"), "cache SW r101");
+  assert.ok(read("../public/sw.js").includes("2027.01.02-r103"), "cache SW r101");
+});
+
+test("r103 Guru AI ikut cara murid + audit menyeluruh materi", async () => {
+  const fs = await import("node:fs");
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), "utf8");
+  const g = await import("../src/game.ts");
+  assert.equal(g.APP_VERSION, "2027.01.02-r103");
+  assert.ok(read("../public/sw.js").includes("2027.01.02-r103"), "cache SW r103");
+  const guru = await import("../src/guru-ai.ts");
+  // Contoh persis screenshot: betul, acuan kalimat murid sendiri
+  // yang dirapikan + pasangan Indonesia, bukan diganti pola lain.
+  const ev = guru.evaluateGuruAiAnswer(
+    "simulation-fried-rice", "can I have fried rice please");
+  assert.equal(ev.verdict, "correct");
+  assert.equal(ev.correction, "Can I have fried rice, please?");
+  assert.equal(ev.correctionId, "Boleh saya minta nasi goreng?");
+  assert.ok(ev.explanation.length <= 80);
+  assert.ok(!ev.explanation.toLowerCase().includes("kata kerja"));
+  // Hampir betul tanpa please / can has: pola yang sama.
+  const near = guru.evaluateGuruAiAnswer("simulation-fried-rice", "Can I have fried rice");
+  assert.equal(near.verdict, "near");
+  assert.equal(near.correction, "Can I have fried rice, please?");
+  const wrong = guru.evaluateGuruAiAnswer("explain-water", "Can I has fried rice, please?");
+  assert.equal(wrong.verdict, "wrong");
+  assert.equal(wrong.correction, "Can I have fried rice, please?");
+  // Tanya harga benda yang sedang dibicarakan diterima.
+  assert.equal(guru.evaluateGuruAiAnswer("review-price", "How much is the tea?").verdict, "correct");
+  assert.equal(guru.evaluateGuruAiAnswer("simulation-price", "How much is the fried rice?").verdict, "correct");
+  assert.equal(guru.evaluateGuruAiAnswer("simulation-price", "How much?").verdict, "correct");
+  assert.equal(guru.evaluateGuruAiAnswer("review-price", "How many is the tea?").verdict, "wrong");
+  // Setiap soal acuan Inggris DAN Indonesia.
+  for (const [promptId, answer] of [
+    ["diagnosis-order", "I am hungry and tired today."],
+    ["diagnosis-can", "has"], ["diagnosis-price", "Di mana warungnya?"],
+    ["explain-water", "fried rice"], ["practice-can", "has"],
+    ["practice-bread", "bread"], ["simulation-price", "How many is it?"],
+    ["review-tea", "tea"], ["review-can", "having"], ["review-price", "tea"],
+  ]) {
+    const e = guru.evaluateGuruAiAnswer(promptId, answer);
+    assert.ok(e.correction.length > 0, promptId);
+    assert.ok(e.correctionId.length > 0, promptId);
+  }
+  // Gerbang penjelasan AI di klien website DAN endpoint server:
+  // bertele-tele/istilah sulit/pindah benda ditolak.
+  const api = await import("../src/api.ts");
+  const panjang = { feedback_id: "Kamu menulis has dan itu salah karena sesudah can kata kerja harus kembali ke bentuk dasar supaya kalimatmu terdengar sopan dan benar di warung ini ya sekarang juga coba lagi pelan pelan saja dulu", socratic_question_id: "Sesudah can, kata apa yang dipakai?" };
+  assert.equal(api.normalizeGuruAiFeedback(panjang, "Can I has water?", "practice-can", "wrong"), null);
+  const pindah = { feedback_id: "Kamu menulis has. Sesudah can, pakai have.", socratic_question_id: "Sekarang pesan teh ya?" };
+  assert.equal(api.normalizeGuruAiFeedback(pindah, "Can I has water?", "practice-can", "wrong"), null);
+  const bagus = { feedback_id: "Kamu menulis has. Sesudah can, pakai have.", socratic_question_id: "Sesudah can, kata apa yang dipakai?" };
+  assert.ok(api.normalizeGuruAiFeedback(bagus, "Can I has water?", "practice-can", "wrong"));
+  const aiJs = read("../api/ai.js");
+  assert.ok(aiJs.includes("words > 28"), "gerbang server words");
+  assert.ok(aiJs.includes("kata kerja|bentuk dasar"), "gerbang server jargon");
+  assert.ok(aiJs.includes("DILARANG memberi soal, tugas, atau contoh baru"), "prompt server nyambung");
+  assert.ok(read("../src/api.ts").includes("di bawah 25 kata"), "prompt klien pendek");
+  // Sapaan Inggris konsisten: contoh persis The Lost Goat.
+  const { READINGS } = await import("../src/reading.ts");
+  const goat = READINGS.find((r) => r.title === "The Lost Goat");
+  assert.ok(goat, "The Lost Goat ada");
+  assert.ok(goat.paragraphs[0].includes("Mr Salim kept five goats"));
+  assert.ok(!goat.paragraphs.join(" ").includes("Pak Salim"));
+  assert.equal(goat.gloss[0].en, "Mr");
+  assert.ok(goat.gloss[0].id.includes("Pak"));
+  const HONORIFIC = /\b(Pak|Bu|Ibu|Bapak|Mas|Mbak|Kak) [A-Z][a-z]+/;
+  for (const r of READINGS) {
+    assert.ok(!HONORIFIC.test(r.paragraphs.join(" ")), r.id);
+    assert.ok(!HONORIFIC.test(r.modelSummary), r.id);
+    assert.ok(!/\bwarung\b/i.test(r.paragraphs.join(" ")), r.id);
+  }
+  const { LISTENINGS } = await import("../src/listening.ts");
+  for (const l of LISTENINGS) {
+    for (const line of l.lines) {
+      assert.ok(!HONORIFIC.test(line.en), l.id);
+      assert.ok(!HONORIFIC.test(line.speaker), l.id);
+    }
+  }
+  const { WRITING_TASKS } = await import("../src/writing.ts");
+  for (const t of WRITING_TASKS) {
+    assert.ok(!HONORIFIC.test(t.model), t.id);
+  }
+  // Pengecoh ambigu: detail jam/angka tak disebut kunci ditolak.
+  const exercises = read("../src/exercises.ts");
+  assert.ok(exercises.includes("r103 audit menyeluruh"));
+  assert.ok(exercises.includes("detailBaru"));
 });

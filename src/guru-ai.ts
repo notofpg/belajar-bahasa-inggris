@@ -33,9 +33,34 @@ export type GuruAiEvaluation = {
   concept: GuruAiConceptId;
   title: string;
   explanation: string;
+  /** Acuan bahasa Inggris. Wajib selalu tampil berpasangan dengan
+   * correctionId (bahasa Indonesia) — keluhan pengguna 2027-01-02:
+   * acuan Inggris saja tidak bisa dimengerti pemula nol. */
   correction: string;
+  correctionId: string;
   misconception: string;
 };
+
+/** Pasangan Indonesia untuk setiap acuan Inggris sesi ini, termasuk
+ * acuan lama yang tersimpan di progres sebelum r102. */
+const CORRECTION_ID: Record<string, string> = {
+  "I would like fried rice, please.": "Saya mau nasi goreng.",
+  "Can I have fried rice, please?": "Boleh saya minta nasi goreng?",
+  "Can I have a glass of water, please?": "Boleh saya minta segelas air?",
+  "Can I have a glass of water?": "Boleh saya minta segelas air?",
+  "Can I have tea, please?": "Boleh saya minta teh?",
+  "Can I have bread, please?": "Boleh saya minta roti?",
+  "I would like bread, please.": "Saya mau roti.",
+  "I would like tea, please.": "Saya mau teh.",
+  "How much is it?": "Berapa harganya?",
+  "I would like a glass of water, please.": "Saya mau segelas air.",
+  "have": "have = minta/dapat. Sesudah can, pakai have.",
+  "Berapa harganya?": "How much is it?",
+};
+
+export function guruAiCorrectionId(correctionEn: string): string {
+  return CORRECTION_ID[correctionEn.trim()] ?? "";
+}
 
 export const GURU_AI_DIAGNOSIS = [
   {
@@ -44,7 +69,7 @@ export const GURU_AI_DIAGNOSIS = [
     speaker: "seller" as const,
     line: "Hello! What would you like?",
     lineId: "Halo! Kamu mau pesan apa?",
-    question: "Jawaban mana yang paling tepat untuk memesan?",
+    question: "Kamu di warung Bu Sari dan mau nasi goreng. Jawaban mana yang tepat?",
     // r100: jawaban benar tidak selalu pilihan A (dulu diagnosis
     // 1-3 + alasan semuanya A, kunci ketebak dari posisi saja).
     options: [
@@ -54,7 +79,7 @@ export const GURU_AI_DIAGNOSIS = [
       "Thank you very much, see you tomorrow.",
     ],
     answer: "I would like fried rice, please.",
-    why: "Bu Sari menanyakan pesanan, jadi jawab makanan yang kamu mau dengan “I would like …, please.”",
+    why: "Bu Sari tanya pesananmu, jadi sebut makanan yang kamu mau.",
     misconception: "Menjawab pertanyaan pesanan dengan keadaan/kebiasaan, bukan pesanan yang diminta.",
   },
   {
@@ -63,10 +88,10 @@ export const GURU_AI_DIAGNOSIS = [
     speaker: "qori" as const,
     line: "Can I ___ a glass of water?",
     lineId: "Boleh saya minta segelas air?",
-    question: "Kata apa yang tepat untuk garis kosong satu kata itu?",
+    question: "Masih di warung yang sama, sekarang kamu minta minum. Kata apa yang tepat untuk garis kosong itu?",
     options: ["has", "having", "have", "to have"],
     answer: "have",
-    why: "Sesudah can, kata kerja kembali ke bentuk dasar: can have.",
+    why: "Sesudah can, pakai have. Bukan has.",
     misconception: "Sesudah can masih memakai has/having/to have.",
   },
   {
@@ -75,7 +100,7 @@ export const GURU_AI_DIAGNOSIS = [
     speaker: "qori" as const,
     line: "How much is it?",
     lineId: "",
-    question: "Apa arti kalimat itu?",
+    question: "Pesananmu sudah siap dan kamu mau tahu harganya. Apa arti kalimat itu?",
     options: [
       "Kamu mau pesan apa?",
       "Di mana warungnya?",
@@ -83,23 +108,23 @@ export const GURU_AI_DIAGNOSIS = [
       "Berapa harganya?",
     ],
     answer: "Berapa harganya?",
-    why: "“How much is it?” dipakai untuk menanyakan harga satu barang/makanan.",
+    why: "Kalimat itu untuk menanyakan harga.",
     misconception: "Fungsi “How much is it?” tertukar dengan pertanyaan pesanan/tempat/rasa.",
   },
 ];
 
 export const GURU_AI_REASON = {
   id: "reason-can" as const,
-  question: "Kenapa “Can I have”, bukan “Can I has”?",
+  question: "Tadi kamu minta air: “Can I have a glass of water, please?” Kenapa have, bukan has?",
   options: [
-    "Karena kata I selalu memakai has dalam semua kalimat.",
-    "Karena sesudah can, kata kerja kembali ke bentuk dasar: have.",
+    "Karena has artinya punya, jadi harus pakai has.",
+    "Karena sesudah can, kata yang dipakai adalah have.",
     "Karena please di akhir mengubah has menjadi have.",
-    "Karena makanan yang dipesan tidak bisa dihitung satu-satu.",
+    "Karena please artinya tolong, jadi katanya berubah.",
   ],
-  answer: "Karena sesudah can, kata kerja kembali ke bentuk dasar: have.",
-  why: "Can adalah kata bantu. Sesudah kata bantu can, kata kerja utamanya bentuk dasar: have.",
-  misconception: "Alasan bentuk have sesudah can belum dipahami; jawaban benar sebelumnya mungkin tebakan.",
+  answer: "Karena sesudah can, kata yang dipakai adalah have.",
+  why: "Ingat saja: sesudah can, pakai have.",
+  misconception: "Belum ingat: sesudah can pakai have, bukan has.",
 };
 
 const norm = (value: string): string => value
@@ -116,8 +141,18 @@ function orderEvaluation(
   itemPatterns: string[],
   correction: string,
   itemLabel: string,
+  itemEn: string,
 ): GuruAiEvaluation {
   const a = norm(answer);
+  // r103: acuan mengikuti cara kalimat murid sendiri. Jawaban
+  // "can I have fried rice please" acuannya kalimat itu juga yang
+  // dirapikan, bukan diganti pola I would like yang membuat pemula
+  // nol mengira jawabannya salah. Pasangan Indonesianya ikut pola.
+  const chosen = /^i would like\b/.test(a)
+    ? `I would like ${itemEn}, please.`
+    : /^(can|could) i\b/.test(a)
+      ? `Can I have ${itemEn}, please?`
+      : correction;
   const item = itemPatterns.some((pattern) => a.includes(pattern));
   const politePattern = /^(can|could) i have .+/.test(a)
     || /^i would like .+/.test(a)
@@ -129,9 +164,10 @@ function orderEvaluation(
       verdict: "correct",
       classification: "bukti-sementara",
       concept: "pesan-sopan",
-      title: "Tepat dan sopan",
-      explanation: `Kamu memakai pola pesan sopan untuk ${itemLabel} dan menambahkan please.`,
-      correction,
+      title: "Betul, sopan",
+      explanation: `Kalimatmu sudah benar untuk memesan ${itemLabel}.`,
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
       misconception: "",
     };
   }
@@ -140,9 +176,10 @@ function orderEvaluation(
       verdict: "near",
       classification: "paham-tapi-salah",
       concept: "pesan-sopan",
-      title: "Paham polanya, kurang please",
-      explanation: "Pesananmu sudah jelas. Tambahkan please di akhir agar terdengar sopan.",
-      correction,
+      title: "Hampir betul",
+      explanation: "Tinggal tambah please di akhir, biar sopan.",
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
       misconception: "Pola pesanan benar, tetapi please penanda sopan belum dipakai.",
     };
   }
@@ -152,8 +189,9 @@ function orderEvaluation(
       classification: "paham-tapi-salah",
       concept: "pesan-sopan",
       title: "Maksudnya sampai, kurang sopan",
-      explanation: "“I want …” dimengerti, tetapi untuk memesan lebih sopan memakai “I would like …, please” atau “Can I have …, please?”",
-      correction,
+      explanation: "“I want” terdengar memerintah. Pakai cara sopan di acuan bawah ini.",
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
       misconception: "Memakai I want untuk memesan; bentuk sopannya belum dipilih.",
     };
   }
@@ -162,10 +200,11 @@ function orderEvaluation(
       verdict: "wrong",
       classification: "belum-paham",
       concept: "can-verb-dasar",
-      title: "Sesudah can, kembali ke have",
-      explanation: "Jawabanmu memakai has sesudah can. Sesudah can, kata kerja bentuk dasar: can have.",
-      correction,
-      misconception: "Memakai can has; belum menerapkan can + kata kerja dasar.",
+      title: "Sesudah can, pakai have",
+      explanation: "Kamu menulis has. Sesudah can, kata yang dipakai adalah have.",
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
+      misconception: "Menulis can has; sesudah can harus have.",
     };
   }
   if (/\bi would likes\b|\bi am would like\b/.test(a)) {
@@ -173,9 +212,10 @@ function orderEvaluation(
       verdict: "wrong",
       classification: "belum-paham",
       concept: "pesan-sopan",
-      title: "Pola would like belum pas",
-      explanation: "Bentuknya “I would like …” — tanpa am dan tanpa -s pada like.",
-      correction,
+      title: "Hampir betul",
+      explanation: "Tulis persis “I would like …”. Tidak pakai am, like tidak ditambah s.",
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
       misconception: "Menambah am/-s pada pola I would like.",
     };
   }
@@ -185,8 +225,9 @@ function orderEvaluation(
       classification: "belum-paham",
       concept: "pesan-sopan",
       title: "Itu pertanyaan harga",
-      explanation: `“How much …?” menanyakan harga. Di langkah ini kamu perlu memesan ${itemLabel} dulu.`,
-      correction,
+      explanation: `Itu kalimat tanya harga. Sekarang pesan ${itemLabel} dulu, harga belakangan.`,
+      correction: chosen,
+      correctionId: guruAiCorrectionId(chosen),
       misconception: "Fungsi memesan tertukar dengan fungsi menanyakan harga.",
     };
   }
@@ -194,9 +235,10 @@ function orderEvaluation(
     verdict: "wrong",
     classification: "belum-paham",
     concept: "pesan-sopan",
-    title: "Belum memakai pola pesanan",
-    explanation: `Mulai dengan “Can I have …” atau “I would like …”, lalu sebut ${itemLabel} dan please.`,
+    title: "Belum tepat",
+    explanation: `Mulai dengan “Can I have …” atau “I would like …”, sebut ${itemLabel}, akhiri please.`,
     correction,
+    correctionId: guruAiCorrectionId(correction),
     misconception: "Belum memakai pola Can I have/I would like untuk memesan.",
   };
 }
@@ -208,9 +250,10 @@ function canEvaluation(answer: string, correction: string): GuruAiEvaluation {
       verdict: "correct",
       classification: "bukti-sementara",
       concept: "can-verb-dasar",
-      title: "Benar: can have",
-      explanation: "Sesudah can, kata kerja kembali ke bentuk dasar have.",
+      title: "Betul: can have",
+      explanation: "Sesudah can, pakai have.",
       correction,
+      correctionId: guruAiCorrectionId(correction),
       misconception: "",
     };
   }
@@ -219,9 +262,10 @@ function canEvaluation(answer: string, correction: string): GuruAiEvaluation {
       verdict: "wrong",
       classification: "belum-paham",
       concept: "can-verb-dasar",
-      title: "Has berubah sesudah can",
-      explanation: "Tanpa can: She has. Dengan can: Can I have …? Kata kerjanya kembali ke have.",
+      title: "Sesudah can, pakai have",
+      explanation: "Kamu menulis has. Sesudah can, kata yang dipakai adalah have.",
       correction,
+      correctionId: guruAiCorrectionId(correction),
       misconception: "Memakai has sesudah can.",
     };
   }
@@ -231,8 +275,9 @@ function canEvaluation(answer: string, correction: string): GuruAiEvaluation {
       classification: "belum-paham",
       concept: "can-verb-dasar",
       title: "Can langsung diikuti have",
-      explanation: `Sesudah can tidak ada -ing dan tidak ada to: can have. Jawabanmu “${answer.trim()}” belum mengikuti pola itu.`,
+      explanation: `Sesudah can langsung have, tanpa to dan tanpa -ing. Kamu menulis “${answer.trim()}”.`,
       correction,
+      correctionId: guruAiCorrectionId(correction),
       misconception: "Memakai having/to have sesudah can.",
     };
   }
@@ -240,30 +285,32 @@ function canEvaluation(answer: string, correction: string): GuruAiEvaluation {
     verdict: "wrong",
     classification: "belum-paham",
     concept: "can-verb-dasar",
-    title: "Satu kata yang dicari: have",
-    explanation: "Pola lengkapnya Can I have …? Sesudah can selalu kata kerja dasar.",
+    title: "Kata yang dicari: have",
+    explanation: "Sesudah can, pakai have.",
     correction,
-    misconception: "Bentuk kata kerja sesudah can belum tepat.",
+    correctionId: guruAiCorrectionId(correction),
+    misconception: "Belum ingat: sesudah can pakai have.",
   };
 }
 
 function priceEvaluation(answer: string): GuruAiEvaluation {
   const a = norm(answer);
-  const correct = [
-    "how much is it",
-    "how much is the fried rice",
-    "how much does it cost",
-    "what is the price",
-    "how much is this",
-  ].includes(a);
+  // r103: harga benda yang sedang dibicarakan juga benar, mis.
+  // ulangan teh "How much is the tea?" dan simulasi "How much is
+  // the fried rice?" — dulu ditolak padahal nyambung ceritanya.
+  const correct = /^how much$/.test(a)
+    || /^how much is (it|this|that|the .+|a .+)$/.test(a)
+    || a === "how much does it cost"
+    || /^what is the price( of .+)?$/.test(a);
   if (correct) {
     return {
       verdict: "correct",
       classification: "bukti-sementara",
       concept: "tanya-harga",
-      title: "Tepat menanyakan harga",
-      explanation: "Kamu memakai pertanyaan harga yang jelas dan natural.",
+      title: "Betul",
+      explanation: "Itu cara menanyakan harga.",
       correction: "How much is it?",
+      correctionId: "Berapa harganya?",
       misconception: "",
     };
   }
@@ -273,8 +320,9 @@ function priceEvaluation(answer: string): GuruAiEvaluation {
       classification: "paham-tapi-salah",
       concept: "tanya-harga",
       title: "Harga memakai how much",
-      explanation: "How many menanyakan jumlah benda yang bisa dihitung. Harga memakai how much.",
+      explanation: "How many itu untuk jumlah benda. Untuk harga, pakai how much.",
       correction: "How much is it?",
+      correctionId: "Berapa harganya?",
       misconception: "Memakai how many untuk harga; yang tepat how much.",
     };
   }
@@ -283,8 +331,9 @@ function priceEvaluation(answer: string): GuruAiEvaluation {
     classification: "belum-paham",
     concept: "tanya-harga",
     title: "Belum menanyakan harga",
-    explanation: "Untuk harga satu makanan/barang, pakai “How much is it?”",
+    explanation: "Untuk menanyakan harga, pakai kalimat di acuan bawah ini.",
     correction: "How much is it?",
+    correctionId: "Berapa harganya?",
     misconception: "Belum memakai How much is it? untuk menanyakan harga.",
   };
 }
@@ -296,13 +345,21 @@ export function evaluateGuruAiAnswer(
   const diagnosis = GURU_AI_DIAGNOSIS.find((q) => q.id === promptId);
   if (diagnosis) {
     const correct = answer === diagnosis.answer;
+    // Acuan diagnosis selalu kalimat utuh Inggris + Indonesia,
+    // bukan satu kata atau jawaban Indonesia saja.
+    const correction = diagnosis.id === "diagnosis-can"
+      ? "Can I have a glass of water?"
+      : diagnosis.id === "diagnosis-price"
+        ? "How much is it?"
+        : diagnosis.answer;
     return {
       verdict: correct ? "correct" : "wrong",
       classification: correct ? "mungkin-menebak" : "belum-paham",
       concept: diagnosis.concept,
-      title: correct ? "Diagnosis: sudah pernah bisa" : "Diagnosis: ini yang kita latih",
+      title: correct ? "Betul" : "Belum tepat, kita latih",
       explanation: diagnosis.why,
-      correction: diagnosis.answer,
+      correction,
+      correctionId: guruAiCorrectionId(correction),
       misconception: correct ? "" : diagnosis.misconception,
     };
   }
@@ -312,28 +369,37 @@ export function evaluateGuruAiAnswer(
       verdict: correct ? "correct" : "wrong",
       classification: correct ? "bukti-sementara" : "mungkin-menebak",
       concept: "can-verb-dasar",
-      title: correct ? "Alasannya tepat" : "Alasannya belum tepat",
+      title: correct ? "Betul" : "Belum tepat",
       explanation: GURU_AI_REASON.why,
-      correction: GURU_AI_REASON.answer,
+      correction: "Can I have a glass of water, please?",
+      correctionId: "Boleh saya minta segelas air? Sesudah can, pakai have.",
       misconception: correct ? "" : GURU_AI_REASON.misconception,
     };
   }
+  // r102 satu kunjungan warung yang nyambung, bukan loncat-loncat:
+  // pesan nasi goreng -> minta segelas air -> tambah roti ->
+  // alasan can have -> besoknya simulasi pesan nasi goreng lagi ->
+  // tanya harganya. Ulangan besok: pesan teh -> can ___ tea ->
+  // tanya harga teh itu. (Id tahap lama dipertahankan agar progres
+  // tersimpan tetap terbaca.)
   switch (promptId) {
     case "explain-water":
       return orderEvaluation(
         answer,
-        ["a glass of water", "glass of water", "water"],
-        "Can I have a glass of water, please?",
-        "segelas air",
+        ["fried rice"],
+        "Can I have fried rice, please?",
+        "nasi goreng",
+        "fried rice",
       );
     case "practice-can":
-      return canEvaluation(answer, "Can I have tea, please?");
+      return canEvaluation(answer, "Can I have a glass of water, please?");
     case "practice-bread":
       return orderEvaluation(
         answer,
         ["bread"],
         "I would like bread, please.",
         "roti",
+        "bread",
       );
     case "simulation-fried-rice":
       return orderEvaluation(
@@ -341,6 +407,7 @@ export function evaluateGuruAiAnswer(
         ["fried rice"],
         "I would like fried rice, please.",
         "nasi goreng",
+        "fried rice",
       );
     case "simulation-price":
     case "review-price":
@@ -351,9 +418,10 @@ export function evaluateGuruAiAnswer(
         ["tea"],
         "Can I have tea, please?",
         "teh",
+        "tea",
       );
     case "review-can":
-      return canEvaluation(answer, "Can I have bread, please?");
+      return canEvaluation(answer, "Can I have tea, please?");
     default:
       return {
         verdict: "wrong",
@@ -362,66 +430,73 @@ export function evaluateGuruAiAnswer(
         title: "Belum dinilai",
         explanation: "Coba jawab lagi dengan pola yang diajarkan.",
         correction: "",
+        correctionId: "",
         misconception: "",
       };
   }
 }
 
 export function guruAiHints(promptId: GuruAiPromptId): string[] {
+  // r102: petunjuk mengikuti cerita yang sama dan bahasa sederhana.
+  // Petunjuk 1-3 soal isian sesudah can tidak menulis kata jawabannya;
+  // petunjuk 4 mengungkap acuan Inggris + Indonesia berpasangan.
   switch (promptId) {
     case "explain-water":
       return [
-        "Ingat polanya: Can I ____ + benda + please. Satu kata kerja dasar di garis kosong.",
-        "Contoh mirip: Can I ____ fried rice, please? Kata kerjanya sama, makanannya ganti segelas air.",
-        "Petunjuk sebagian: Can I ____ a glass of water, please? Sesudah can, kata kerja bentuk dasar.",
-        "Jawabannya: Can I have a glass of water, please? Can diikuti have, lalu benda, lalu please.",
+        "Mulai dengan Can I ____, lalu nama makanannya, akhiri please.",
+        "Nasi goreng bahasa Inggrisnya fried rice.",
+        "Hampir jadi: Can I ____ fried rice, please? Sesudah can, kata apa yang dipakai?",
+        "Jawabannya: Can I have fried rice, please? Artinya: Boleh saya minta nasi goreng?",
       ];
     case "practice-can":
+      return [
+        "Sesudah can, kata apa yang tadi dipakai untuk memesan nasi goreng?",
+        "Bukan has dan bukan having.",
+        "Kalimatnya: Can I ____ a glass of water, please?",
+        "Jawabannya: have. Can I have a glass of water, please? Artinya: Boleh saya minta segelas air?",
+      ];
     case "review-can":
       return [
-        "Ingat: sesudah can, kata kerja kembali ke bentuk dasar.",
-        "Contoh mirip: She has tea. Sesudah can, has berubah jadi bentuk dasarnya.",
-        "Pilihannya bukan has dan bukan bentuk -ing. Bentuk dasar kata kerja itu yang dipakai sesudah can, tanpa to di depannya.",
-        "Jawabannya: have. Polanya can + have.",
+        "Sesudah can, kata apa yang dipakai untuk memesan?",
+        "Bukan has dan bukan having.",
+        "Kalimatnya: Can I ____ tea, please?",
+        "Jawabannya: have. Can I have tea, please? Artinya: Boleh saya minta teh?",
       ];
     case "practice-bread":
       return [
-        "Pakai pola I would like + makanan + please.",
-        "Contoh mirip: I would like fried rice, please. Ganti dengan roti (bread).",
-        "Petunjuk sebagian: I would like ____, please.",
-        "Jawabannya: I would like bread, please.",
+        "Pakai cara lain yang juga sopan: I would like + makanan + please.",
+        "Roti bahasa Inggrisnya bread.",
+        "Hampir jadi: I would like ____, please.",
+        "Jawabannya: I would like bread, please. Artinya: Saya mau roti.",
       ];
     case "simulation-fried-rice":
       return [
-        "Bu Sari menanyakan pesanan. Jawab makanan yang kamu mau.",
-        "Contoh mirip: I would like tea, please. Sekarang nasi goreng = fried rice.",
-        "Petunjuk sebagian: I would like ____ ____, please. Dua kata untuk nasi goreng.",
-        "Jawabannya: I would like fried rice, please.",
+        "Bu Sari tanya pesananmu. Sebut makanan yang kamu mau.",
+        "Nasi goreng bahasa Inggrisnya fried rice. Boleh mulai Can I have … atau I would like …",
+        "Hampir jadi: I would like ____ ____, please. Dua kata untuk nasi goreng.",
+        "Jawabannya: I would like fried rice, please. Artinya: Saya mau nasi goreng.",
       ];
     case "simulation-price":
     case "review-price":
       return [
-        "Harga ditanyakan dengan how much.",
-        "Contoh mirip: How much is this bag? Untuk makanan ini, kata terakhirnya it.",
-        "Petunjuk sebagian: How much is ____?",
-        "Jawabannya: How much is it?",
+        "Untuk harga, kata tanyanya how much.",
+        "How many itu untuk jumlah benda, bukan harga.",
+        "Hampir jadi: How much is ____?",
+        "Jawabannya: How much is it? Artinya: Berapa harganya?",
       ];
     case "review-tea":
-      // r101: petunjuk 1-3 tidak menulis have (seperti r98 di
-      // explain-water) — ulangan tertunda menguji ingatan pola
-      // can + kata kerja dasar, bukan menyalin petunjuknya.
       return [
-        "Ingat pola Can I ____ + minuman + please. Satu kata kerja dasar di garis kosong.",
-        "Contoh mirip: Can I ____ water, please? Kata kerjanya sama, minumannya teh = tea.",
-        "Petunjuk sebagian: Can I ____ tea, please? Sesudah can, kata kerja bentuk dasar.",
-        "Jawabannya: Can I have tea, please?",
+        "Mulai dengan Can I ____, lalu nama minumannya, akhiri please.",
+        "Teh bahasa Inggrisnya tea.",
+        "Hampir jadi: Can I ____ tea, please? Sesudah can, kata apa yang dipakai?",
+        "Jawabannya: Can I have tea, please? Artinya: Boleh saya minta teh?",
       ];
     default:
       return [
-        "Baca lagi fungsi kalimatnya: memesan, pola can, atau harga.",
-        "Cari kata kunci yang diajarkan Qori.",
-        "Singkirkan pilihan yang fungsinya berbeda.",
-        "Lihat pembahasan sesudah menjawab; itu bagian dari belajar.",
+        "Ingat ceritanya: pesan makanan, minta minum, lalu tanya harga.",
+        "Cari kata yang tadi diajarkan Qori.",
+        "Singkirkan pilihan yang tidak nyambung dengan cerita warung ini.",
+        "Lihat acuan Inggris dan Indonesianya sesudah menjawab.",
       ];
   }
 }
@@ -544,8 +619,9 @@ export function skippedGuruAiEvaluation(
     classification: "belum-dinilai",
     concept,
     title: "Dilewati, belum dinilai",
-    explanation: "Tidak apa-apa. Lewati tidak memberi selesai, bintang, XP penguasaan, atau status dikuasai. Materi ini tetap masuk ulangan.",
+    explanation: "Tidak apa-apa. Soal ini akan muncul lagi di ulangan besok.",
     correction: "",
+    correctionId: "",
     misconception: weak,
   };
 }
@@ -595,16 +671,16 @@ export function summarizeGuruAi(progress: GuruAiProgress): GuruAiSummary {
       );
     } else if (state.classification === "mungkin-menebak") {
       weaknesses.push(
-        `${concept.label}: jawaban benar belum cukup bukti; perlu alasan/contoh baru.`,
+        `${concept.label}: baru benar sekali, belum yakin kamu paham.`,
       );
     } else if (state.evidence === "dibantu" || state.evidence === "diajarkan") {
-      weaknesses.push(`${concept.label}: belum terbukti mandiri tanpa bantuan.`);
+      weaknesses.push(`${concept.label}: belum bisa sendiri tanpa petunjuk.`);
     }
   }
   if (progress.realPractice === "sudah") {
     strengths.push("Praktik nyata kecil sudah dicoba menurut laporanmu.");
   } else if (progress.realPractice === "dilewati") {
-    weaknesses.push("Praktik nyata dilewati; itu tidak dihukum, tetapi belum jadi bukti pemakaian.");
+    weaknesses.push("Praktik mengucapkan keras-keras dilewati. Tidak apa-apa.");
   }
 
   const weakConcepts = GURU_AI_CONCEPTS.filter((concept) => {
@@ -615,16 +691,16 @@ export function summarizeGuruAi(progress: GuruAiProgress): GuruAiSummary {
   });
   const readyToContinue = weakConcepts.length === 0;
   const recommendation = readyToContinue
-    ? "Bukti hari ini cukup untuk lanjut ke langkah Beranda berikutnya. Ulangan besok tetap penting: penguasaan baru lebih kuat bila kamu masih ingat setelah jeda."
+    ? "Hari ini kamu sudah bisa. Besok ada ulangan singkat untuk mengecek kamu masih ingat."
     : `Belum lanjut dulu. Fokus berikutnya: ${weakConcepts.map((c) => c.label.toLowerCase()).join(", ")}. Kerjakan ulangan besok, lalu ulangi bagian lemah itu dengan contoh berbeda.`;
 
   return {
     strengths: strengths.length > 0
       ? strengths
-      : ["Belum ada kekuatan yang terbukti dari jawaban mandiri."],
+      : ["Belum ada yang bisa sendiri hari ini. Tidak apa-apa, kita ulangi besok."],
     weaknesses: weaknesses.length > 0
       ? weaknesses
-      : ["Tidak ada kelemahan besar dari sesi ini; ingatan besok tetap perlu dibuktikan."],
+      : ["Tidak ada yang lemah hari ini. Besok kita cek kamu masih ingat."],
     recommendation,
     readyToContinue,
   };
@@ -645,7 +721,7 @@ export function diagnosisPlan(progress: GuruAiProgress): string {
     return "Rencana Qori: diagnosis singkat, satu pola pesanan sopan, latihan bertahap, simulasi, lalu ulangan besok.";
   }
   if (weak.length === 0) {
-    return "Diagnosis awalmu benar semua, tetapi itu belum penguasaan. Rencana Qori: buktikan dengan kalimat sendiri, alasan, dan simulasi baru.";
+    return "Tiga soal awalmu benar semua. Sekarang buktikan dengan membuat kalimatmu sendiri di warung Bu Sari.";
   }
   return `Rencana personal Qori: fokus dulu pada ${[...new Set(weak)].join(", ")}, dengan contoh warung dan petunjuk bertahap.`;
 }

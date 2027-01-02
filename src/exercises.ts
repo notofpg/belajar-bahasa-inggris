@@ -421,6 +421,20 @@ function optionsFor(answer: string, pool: string[], rand: () => number, count = 
     // pernah have/to have/having/goodbye, kategorinya jelas beda.
     const SAPAAN = ["goodbye", "hello", "hi", "thanks", "thank you", "please", "sorry", "welcome"];
     if (!SAPAAN.includes(kunci) && SAPAAN.includes(key)) return false;
+    // r103 audit menyeluruh (contoh pengguna: "I wake up early"
+    // pengecohnya "Saya bangun jam lima"): pengecoh kalimat yang
+    // mirip kunci lalu menambah detail jam/angka yang tidak disebut
+    // kunci adalah soal ambigu, bukan pengecoh. Tolak bila berbagi
+    // >= separuh kata kunci dan membawa kata jam/angka baru.
+    const kata = (x: string) => new Set(x.replace(/[^a-z0-9' -]/g, " ").split(/[\s-]+/).filter(Boolean));
+    const kataKunciSet = kata(kunci);
+    const kataCalon = kata(key);
+    if (kataKunciSet.size >= 3 && kataCalon.size >= 3) {
+      const bersama = [...kataKunciSet].filter((w) => kataCalon.has(w)).length;
+      const DETAIL = new Set(["jam", "pukul", "o'clock", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]);
+      const detailBaru = [...kataCalon].some((w) => DETAIL.has(w) && !kataKunciSet.has(w));
+      if (bersama / kataKunciSet.size >= 0.5 && detailBaru) return false;
+    }
     seen.add(key);
     return true;
   });

@@ -23,7 +23,7 @@ import {
 } from "./guru-ai-state";
 import {
   GURU_AI_DIAGNOSIS, GURU_AI_REASON, diagnosisPlan,
-  evaluateGuruAiAnswer, guruAiHints, guruAiReviewDueAt,
+  evaluateGuruAiAnswer, guruAiCorrectionId, guruAiHints, guruAiReviewDueAt,
   markGuruAiTaught, recordGuruAiAnswer, skippedGuruAiEvaluation,
   summarizeGuruAi, type GuruAiEvaluation, type GuruAiPromptId,
 } from "./guru-ai";
@@ -59,27 +59,27 @@ const TYPED_CONFIG: Record<TypedStage, {
   explain: {
     promptId: "explain-water",
     concept: "pesan-sopan",
-    kicker: "Giliranmu memakai pola",
-    title: "Minta segelas air",
-    instruction: "Tulis satu kalimat Inggris untuk meminta segelas air dengan sopan.",
+    kicker: "Di warung Bu Sari",
+    title: "Pesan nasi goreng",
+    instruction: "Kamu lapar dan mau nasi goreng (fried rice). Tulis satu kalimat Inggris untuk memesannya dengan sopan.",
     placeholder: "Tulis kalimat Inggrismu…",
     next: "practice-can",
   },
   "practice-can": {
     promptId: "practice-can",
     concept: "can-verb-dasar",
-    kicker: "Latihan terarah",
-    title: "Satu kata saja",
-    instruction: "Can I ___ tea, please? Tulis kata yang tepat untuk garis kosong satu kata itu.",
+    kicker: "Masih di warung yang sama",
+    title: "Sekarang minta minumnya",
+    instruction: "Nasi gorengmu dipesan. Sekarang minta segelas air: Can I ___ a glass of water, please? Tulis satu kata untuk garis kosong itu.",
     placeholder: "Satu kata…",
     next: "practice-order",
   },
   "practice-order": {
     promptId: "practice-bread",
     concept: "pesan-sopan",
-    kicker: "Contoh baru",
-    title: "Pesan roti",
-    instruction: "Sekarang pesan roti (bread) dengan sopan. Pakai pola yang baru kamu pelajari.",
+    kicker: "Masih di warung yang sama",
+    title: "Tambah roti",
+    instruction: "Bu Sari tanya, “Ada lagi?” Kamu juga mau roti (bread) untuk dibawa pulang. Pesan roti itu dengan sopan, pakai cara I would like …",
     placeholder: "Tulis kalimat Inggrismu…",
     next: "reason",
     transfer: true,
@@ -87,9 +87,9 @@ const TYPED_CONFIG: Record<TypedStage, {
   "simulation-order": {
     promptId: "simulation-fried-rice",
     concept: "pesan-sopan",
-    kicker: "Simulasi warung",
+    kicker: "Besoknya, kamu balik lagi",
     title: "Bu Sari menunggu pesananmu",
-    instruction: "Jawab Bu Sari: pesan nasi goreng dengan sopan.",
+    instruction: "Jawab Bu Sari: pesan nasi goreng (fried rice) dengan sopan, seperti kemarin.",
     placeholder: "Tulis kalimat Inggrismu…",
     next: "simulation-price",
     transfer: true,
@@ -99,7 +99,7 @@ const TYPED_CONFIG: Record<TypedStage, {
     concept: "tanya-harga",
     kicker: "Simulasi warung",
     title: "Tanyakan harganya",
-    instruction: "Bu Sari bilang, “Sure, fried rice. Anything else?” Tanyakan harga nasi goreng itu dalam bahasa Inggris.",
+    instruction: "Nasi gorengmu sudah dipesan. Sekarang tanyakan harganya dalam bahasa Inggris.",
     placeholder: "Tulis pertanyaan Inggrismu…",
     next: "real-practice",
     transfer: true,
@@ -107,9 +107,9 @@ const TYPED_CONFIG: Record<TypedStage, {
   "review-order": {
     promptId: "review-tea",
     concept: "pesan-sopan",
-    kicker: "Ulangan tertunda 1 dari 3",
+    kicker: "Ulangan 1 dari 3 — di warung lagi",
     title: "Pesan teh dari ingatan",
-    instruction: "Tanpa melihat contoh: pesan teh dengan sopan dalam satu kalimat Inggris.",
+    instruction: "Hari ini kamu cuma mau teh (tea). Tanpa melihat contoh, pesan teh itu dengan sopan dalam satu kalimat Inggris.",
     placeholder: "Tulis dari ingatanmu…",
     next: "review-can",
     delayed: true,
@@ -117,9 +117,9 @@ const TYPED_CONFIG: Record<TypedStage, {
   "review-can": {
     promptId: "review-can",
     concept: "can-verb-dasar",
-    kicker: "Ulangan tertunda 2 dari 3",
-    title: "Ingat pola can",
-    instruction: "Can I ___ bread, please? Tulis satu kata yang tepat.",
+    kicker: "Ulangan 2 dari 3 — teh yang sama",
+    title: "Ingat kata sesudah can",
+    instruction: "Tehmu tadi: Can I ___ tea, please? Tulis satu kata yang tepat untuk garis kosong itu.",
     placeholder: "Satu kata…",
     next: "review-price",
     delayed: true,
@@ -127,9 +127,9 @@ const TYPED_CONFIG: Record<TypedStage, {
   "review-price": {
     promptId: "review-price",
     concept: "tanya-harga",
-    kicker: "Ulangan tertunda 3 dari 3",
-    title: "Tanya harga dari ingatan",
-    instruction: "Tulis pertanyaan bahasa Inggris untuk menanyakan harga satu makanan.",
+    kicker: "Ulangan 3 dari 3 — teh yang sama",
+    title: "Tanya harga teh itu",
+    instruction: "Terakhir, tanyakan harga teh itu dalam bahasa Inggris, dari ingatanmu.",
     placeholder: "Tulis dari ingatanmu…",
     next: "review-summary",
     delayed: true,
@@ -140,7 +140,7 @@ function stepLabel(progress: GuruAiProgress): string {
   if (progress.step.startsWith("review")) return "Ulangan tertunda";
   switch (progress.step) {
     case "intro": return "Tujuan sesi";
-    case "diagnosis": return `Diagnosis ${progress.diagnosisIndex + 1} dari 3`;
+    case "diagnosis": return `Cek awal ${progress.diagnosisIndex + 1} dari 3`;
     case "teach": return "Belajar satu pola";
     case "explain": return "Coba sendiri";
     case "practice-can":
@@ -149,19 +149,19 @@ function stepLabel(progress: GuruAiProgress): string {
     case "simulation-order":
     case "simulation-price": return "Simulasi warung";
     case "real-practice": return "Praktik nyata";
-    case "summary": return "Rangkuman bukti";
+    case "summary": return "Rangkuman";
     default: return "Guru AI";
   }
 }
 
 function localQuestion(concept: GuruAiConceptId): string {
   if (concept === "can-verb-dasar") {
-    return "Sesudah can, kata kerja kembali ke bentuk apa?";
+    return "Sesudah can, kata apa yang dipakai?";
   }
   if (concept === "tanya-harga") {
-    return "Untuk harga, kamu pakai how much atau how many?";
+    return "Untuk harga, how much atau how many?";
   }
-  return "Pola sopan apa yang kamu pakai sebelum menyebut pesananmu?";
+  return "Kalimat pesananmu dimulai dengan kata apa?";
 }
 
 function feedbackFromEvaluation(
@@ -176,6 +176,7 @@ function feedbackFromEvaluation(
     title: evaluation.title,
     explanation: evaluation.explanation,
     correction: evaluation.correction,
+    correctionId: evaluation.correctionId,
     misconception: evaluation.misconception,
     canContinue,
     aiText: "",
@@ -270,7 +271,9 @@ export function GuruAiWarung({
       localVerdict: args.evaluation.verdict,
       concept: args.evaluation.concept,
       misconception: args.evaluation.misconception,
-      correction: args.evaluation.correction,
+      correction: args.evaluation.correctionId
+        ? `${args.evaluation.correction} (Indonesia: ${args.evaluation.correctionId})`
+        : args.evaluation.correction,
       diagnosisSummary: args.diagnosisSummary,
       attempts: args.attempts,
       hintsUsed: args.hintsUsed,
@@ -286,7 +289,11 @@ export function GuruAiWarung({
         feedback: {
           ...current.feedback,
           aiText: data.feedback_id,
-          aiQuestion: data.socratic_question_id,
+          // Pertanyaan hanya untuk jawaban salah, tentang kalimat
+          // yang sama, dijawab lewat kotak jawaban yang sama.
+          aiQuestion: args.evaluation.verdict === "wrong"
+            ? data.socratic_question_id
+            : "",
           aiVia: data.via,
         },
         updatedAt: Date.now(),
@@ -301,7 +308,7 @@ export function GuruAiWarung({
         ...current,
         feedback: {
           ...current.feedback,
-          aiText: "AI Qori tidak menjawab dalam batas waktu, jadi penjelasan lokal di atas yang dipakai. Sesi tetap jalan.",
+          aiText: "",
           aiQuestion: localQuestion(args.evaluation.concept),
           aiVia: "lokal",
         },
@@ -323,15 +330,21 @@ export function GuruAiWarung({
     attempts: number,
     hintsUsed: number,
   ) {
+    // r102 keluhan pengguna: jawaban betul tidak perlu ceramah AI
+    // panjang dan tidak perlu soal/pertanyaan baru yang tidak
+    // nyambung. Penjelasan pendek + acuan Inggris-Indonesia cukup;
+    // AI hanya membantu saat jawaban hampir betul atau salah.
+    if (evaluation.verdict === "correct") {
+      save(next);
+      return;
+    }
     if (next.aiMode === "lokal" || !online) {
       save({
         ...next,
         feedback: next.feedback
           ? {
               ...next.feedback,
-              aiText: next.aiMode === "lokal"
-                ? "Mode lokal aktif: Qori memakai rubrik dan petunjuk di aplikasi, tanpa menunggu AI."
-                : "Kamu sedang offline: Qori memakai rubrik dan petunjuk lokal. Sesi inti tetap berjalan.",
+              aiText: "",
               aiQuestion: localQuestion(evaluation.concept),
               aiVia: "lokal",
             }
@@ -617,8 +630,8 @@ export function GuruAiWarung({
       reviewCompletedAt: delayedProof ? now : null,
       reviewCount: progress.reviewCount + 1,
       recommendation: delayedProof
-        ? "Ulangan tertunda membuktikan kamu masih ingat pola ini setelah jeda. Lanjut ke langkah Beranda berikutnya; materi ini tetap akan muncul lagi di Review Ingatan biasa."
-        : `Ulangan tertunda belum membuktikan ingatan mandiri. ${result.recommendation}`,
+        ? "Kamu masih ingat sesudah jeda sehari. Bagus, lanjut ke langkah berikutnya di Beranda."
+        : `Kamu belum ingat sendiri. ${result.recommendation}`,
       updatedAt: now,
     });
   }
@@ -651,6 +664,19 @@ export function GuruAiWarung({
     if (!feedback) return null;
     const good = feedback.verdict === "correct";
     const near = feedback.verdict === "near";
+    // r102: acuan WAJIB Inggris + Indonesia berdampingan. Feedback
+    // lama tersimpan tanpa correctionId diisi dari tabel pasangan.
+    const correctionId = feedback.correctionId
+      || guruAiCorrectionId(feedback.correction);
+    const showCorrection = Boolean(feedback.correction)
+      && (feedback.canContinue || progress.hintLevel >= 4);
+    // Jawaban betul yang caranya beda dari acuan bukan jawaban salah:
+    // acuan dilabeli cara lain, bukan seolah jawabanmu keliru.
+    const normAnswer = (value: string) => value.toLowerCase()
+      .replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim();
+    const userAnswer = progress.draft || progress.selected;
+    const otherWay = good && userAnswer
+      && normAnswer(userAnswer) !== normAnswer(feedback.correction);
     return (
       <section
         ref={feedbackRef}
@@ -669,52 +695,62 @@ export function GuruAiWarung({
           <NamedAvatar guide="qori" mood={good ? "proud" : "encourage"} size={46} />
           <div className="min-w-0 flex-1">
             <p className="font-display text-lg font-bold leading-tight">{feedback.title}</p>
-            <p className="mt-1 font-semibold leading-relaxed">{feedback.explanation}</p>
-            <p className="mt-2 inline-flex rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-black text-[var(--dim)]">
-              Klasifikasi: {guruAiClassificationLabel(feedback.classification)}
-            </p>
-            {feedback.correction && (feedback.canContinue || progress.hintLevel >= 4) && (
-              <p className="mt-2 font-display font-bold">
-                Acuan: {feedback.correction}
-              </p>
+            {!feedback.aiText && (
+              <p className="mt-1 font-semibold leading-relaxed">{feedback.explanation}</p>
             )}
-            {aiPending && (
-              <p className="mt-3 font-semibold text-[var(--dim)]" role="status">
-                Qori AI sedang membaca jawabanmu… maksimal sekitar 8 detik.
-                Penjelasan lokal di atas sudah bisa kamu pakai.
-              </p>
-            )}
-            {feedback.aiText && (
-              <div className="mt-3 border-t-2 border-[var(--border)] pt-3">
+            {showCorrection && (
+              <div
+                className="mt-3 rounded-2xl bg-[var(--surface)] p-3"
+                aria-label={otherWay
+                  ? `Cara lain yang juga benar. Inggris: ${feedback.correction} Indonesia: ${correctionId}`
+                  : `Acuan. Inggris: ${feedback.correction} Indonesia: ${correctionId}`}
+              >
                 <p className="text-xs font-black uppercase tracking-wide text-[var(--dim)]">
-                  {feedback.aiVia === "ai" ? "Qori AI" : "Mode lokal"}
+                  {otherWay ? "Cara lain yang juga benar" : "Acuan"}
                 </p>
-                <p className="mt-1 font-semibold leading-relaxed">{feedback.aiText}</p>
-                {feedback.aiQuestion && (
-                  <p className="mt-2 font-display font-bold leading-snug">
-                    Pertanyaan Qori: {feedback.aiQuestion}
+                <p className="mt-1.5 font-semibold leading-snug">
+                  <span className="font-black text-[var(--dim)]">Inggris: </span>
+                  <span className="font-display font-bold">{feedback.correction}</span>
+                </p>
+                {correctionId && (
+                  <p className="mt-1 font-semibold leading-snug">
+                    <span className="font-black text-[var(--dim)]">Indonesia: </span>
+                    {correctionId}
                   </p>
                 )}
               </div>
+            )}
+            {aiPending && (
+              <p className="mt-3 font-semibold text-[var(--dim)]" role="status">
+                Qori sedang membaca jawabanmu…
+              </p>
+            )}
+            {!good && feedback.aiText && (
+              <p className="mt-3 font-semibold leading-relaxed">
+                {feedback.aiText}
+              </p>
+            )}
+            {!good && feedback.aiQuestion && (
+              <p className="mt-2 font-display font-bold leading-snug">
+                Coba ingat: {feedback.aiQuestion}
+              </p>
             )}
           </div>
         </div>
         {progress.attempts >= 2 && feedback.verdict === "wrong" && (
           <div className="mt-3 rounded-2xl bg-[var(--surface2)] p-3">
-            <p className="font-display font-bold">Kita ganti cara melihatnya</p>
+            <p className="font-display font-bold">Ingat ini saja</p>
             {feedback.stage.includes("can") || feedback.misconception.includes("can") ? (
               <p className="mt-1 font-semibold leading-relaxed">
-                Tanpa can: <strong>She has tea.</strong> Dengan can sebagai kata bantu:
-                {" "}<strong>Can I have tea?</strong> Kata kerja sesudah can kembali ke bentuk dasar.
+                Sesudah <strong>can</strong>, pakai <strong>have</strong>. Bukan has.
               </p>
             ) : feedback.stage.includes("price") ? (
               <p className="mt-1 font-semibold leading-relaxed">
-                <strong>How many</strong> = berapa jumlah benda. <strong>How much</strong> = berapa harga/berapa banyak yang tidak dihitung satu-satu.
+                Harga = <strong>how much</strong>. Jumlah benda = <strong>how many</strong>.
               </p>
             ) : (
               <p className="mt-1 font-semibold leading-relaxed">
-                Bayangkan please sebagai ketukan sopan di pintu warung:
-                pola pesanan dulu, nama makanan, lalu please.
+                Urutannya: cara memesan, nama makanan/minuman, lalu <strong>please</strong>.
               </p>
             )}
           </div>
@@ -722,6 +758,16 @@ export function GuruAiWarung({
       </section>
     );
   }
+
+  // Pilihan kalimat Inggris selalu ditemani artinya, supaya pemula
+  // nol tidak menebak buta (r102). Kata yang sedang diuji (have/has)
+  // sengaja tanpa arti, karena itu soalnya.
+  const OPTION_GLOSS: Record<string, string> = {
+    "I am hungry and tired today.": "Saya lapar dan capek hari ini.",
+    "I would like fried rice, please.": "Saya mau nasi goreng.",
+    "I like coffee every morning at home.": "Saya suka kopi tiap pagi di rumah.",
+    "Thank you very much, see you tomorrow.": "Terima kasih banyak, sampai jumpa besok.",
+  };
 
   function choiceList(
     promptId: GuruAiPromptId,
@@ -753,7 +799,14 @@ export function GuruAiWarung({
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface2)] text-sm font-black">
                 {String.fromCharCode(65 + index)}
               </span>
-              <span className="min-w-0 flex-1">{option}</span>
+              <span className="min-w-0 flex-1">
+                {option}
+                {OPTION_GLOSS[option] && (
+                  <span className="block text-sm font-semibold text-[var(--dim)]">
+                    Artinya: {OPTION_GLOSS[option]}
+                  </span>
+                )}
+              </span>
               {revealed && correct && <Check size={20} strokeWidth={3} />}
             </button>
           );
@@ -768,13 +821,13 @@ export function GuruAiWarung({
         <SpeechRow guide="qori" mood="encourage" size={54}>
           <p className="font-semibold leading-relaxed">
             {review
-              ? "Ini hasil ulangan tertundamu. Satu sesi benar belum disebut penguasaan penuh; yang dicatat adalah bukti ingatan dan kelemahanmu."
-              : "Ini rangkuman buktimu, bukan sekadar selesai klik. Sesi ini tidak memberi bintang atau XP penguasaan."}
+              ? "Ini hasil ulanganmu. Di bawah ini yang sudah kamu ingat dan yang masih perlu dilatih."
+              : "Ini rangkumanmu: yang sudah bisa dan yang masih perlu dilatih."}
           </p>
         </SpeechRow>
 
-        <section className="mt-5" aria-label="Bukti per konsep">
-          <h3 className="font-display text-xl font-bold">Bukti per konsep</h3>
+        <section className="mt-5" aria-label="Hasil per materi">
+          <h3 className="font-display text-xl font-bold">Hasil per materi</h3>
           <div className="mt-2 divide-y-2 divide-[var(--border)] border-y-2 border-[var(--border)]">
             {GURU_AI_CONCEPTS.map((concept) => {
               const state = progress.concepts[concept.id];
@@ -801,7 +854,7 @@ export function GuruAiWarung({
         </section>
 
         <section className="mt-5" aria-label="Yang sudah bisa">
-          <h3 className="font-display text-xl font-bold">Yang sudah terbukti</h3>
+          <h3 className="font-display text-xl font-bold">Yang sudah bisa</h3>
           <ul className="mt-2 grid gap-1.5">
             {summary.strengths.map((item) => (
               <li key={item} className="flex gap-2 font-semibold leading-relaxed">
@@ -841,7 +894,7 @@ export function GuruAiWarung({
           )}
           {progress.status === "ulangan-selesai" && (
             <p className="mt-3 font-display font-bold">
-              Ulangan tertunda sudah dikerjakan dan buktinya tersimpan.
+              Ulangan sudah dikerjakan dan hasilnya tersimpan.
             </p>
           )}
         </section>
@@ -865,7 +918,7 @@ export function GuruAiWarung({
               {due
                 ? "Ulangan Di Warungmu sudah jatuh tempo. Kita cek apakah pola kemarin masih kamu ingat tanpa contoh."
                 : finished
-                  ? "Sesi Di Warungmu sudah punya bukti tersimpan. Kamu boleh melihat rangkuman atau mengulang dengan contoh yang sama tanpa farming penghargaan."
+                  ? "Sesi Di Warungmu sudah selesai dan hasilnya tersimpan. Kamu boleh melihat rangkuman atau mengulang sesinya."
                   : "Kita belajar satu pola saja sampai bisa kamu pakai: memesan makanan/minuman dengan sopan di warung, lalu menanyakan harganya."}
             </p>
           </SpeechRow>
@@ -875,19 +928,19 @@ export function GuruAiWarung({
             <p className="mt-1 font-semibold leading-relaxed text-[var(--dim)]">
               Level perkiraanmu {profile.level}, target belajarmu {profile.dailyMinutes} menit/hari.
               {profile.completedWarung
-                ? " Pelajaran Di Warung sudah pernah kamu selesaikan; sesi ini memeriksa bukti ingatan dan pemakaianmu, bukan mengulang klik selesai."
+                ? " Pelajaran Di Warung sudah pernah kamu selesaikan; sesi ini mengecek kamu masih bisa memakainya."
                 : " Kamu belum harus menyelesaikan pelajaran Di Warung dulu; Qori mengajarkan polanya dari dasar di sesi ini."}
             </p>
             <ol className="mt-3 grid gap-2 font-semibold leading-relaxed">
-              <li>1. Diagnosis singkat 3 soal.</li>
+              <li>1. Cek awal 3 soal singkat.</li>
               <li>2. Qori mengajarkan satu pola dengan contoh warung.</li>
               <li>3. Kamu membuat kalimat sendiri, boleh minta petunjuk bertahap.</li>
               <li>4. Simulasi dengan Bu Sari dan praktik nyata kecil yang boleh dilewati.</li>
               <li>5. Rangkuman kelemahan dan ulangan besok.</li>
             </ol>
             <p className="mt-3 rounded-2xl bg-[var(--surface2)] p-3 font-semibold leading-relaxed">
-              Lewati tidak memberi selesai, bintang, XP penguasaan, atau status dikuasai.
-              Satu jawaban benar juga belum penguasaan.
+              Boleh lewati soal yang belum bisa, tidak dihukum.
+              Soal itu akan muncul lagi di ulangan besok.
             </p>
           </section>
 
@@ -899,7 +952,7 @@ export function GuruAiWarung({
                   ? online
                     ? "AI membaca jawabanmu dan memberi pertanyaan penuntun. Batas tunggu sekitar 8 detik."
                     : "Kamu offline, jadi mode lokal dipakai otomatis."
-                  : "Mode lokal cepat: rubrik dan petunjuk tetap lengkap tanpa menunggu AI."}
+                  : "Mode lokal cepat: petunjuknya tetap lengkap tanpa menunggu AI."}
               </p>
             </div>
             <button
@@ -946,7 +999,7 @@ export function GuruAiWarung({
             {diagnosis.question}
           </h3>
           <p className="mt-1 font-semibold text-[var(--dim)]">
-            Diagnosis awal, bukan ujian. Salah atau lewati tidak dihukum; Qori memakai hasilnya untuk memilih fokusmu.
+            Cek awal, bukan ujian. Salah atau lewati tidak dihukum.
           </p>
           {choiceList(diagnosis.id, diagnosis.options, diagnosis.answer)}
           {feedbackPanel()}
@@ -957,14 +1010,14 @@ export function GuruAiWarung({
     if (progress.step === "teach") {
       const examples = [
         ["Can I have fried rice, please?", "Boleh saya minta nasi goreng?"],
-        ["I would like a glass of water, please.", "Saya mau segelas air."],
+        ["Can I have a glass of water, please?", "Boleh saya minta segelas air?"],
         ["How much is it?", "Berapa harganya?"],
       ] as const;
       return (
         <div>
           <SpeechRow guide="qori" mood="encourage" size={54}>
             <p className="font-semibold leading-relaxed">
-              {diagnosisPlan(progress)} Satu pola inti kita: pesan dengan sopan.
+              {diagnosisPlan(progress)} Kita ikuti satu kunjungan warung: pesan nasi goreng, minta segelas air, lalu tanya harganya.
             </p>
           </SpeechRow>
 
@@ -973,8 +1026,8 @@ export function GuruAiWarung({
               Can I have … , please?
             </h3>
             <p className="mt-1 font-semibold leading-relaxed text-[var(--dim)]">
-              Artinya “Boleh saya minta …?” Bayangkan please sebagai ketukan sopan
-              di pintu warung: kamu meminta, bukan memerintah.
+              Artinya “Boleh saya minta …?” Kata please di akhir membuat
+              kalimatmu sopan, tidak seperti memerintah.
             </p>
             <div className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 text-center font-display text-sm font-bold sm:text-base">
               <span className="rounded-2xl bg-[var(--info-bg)] px-2 py-3 text-[var(--info-text)]">Can I have</span>
@@ -988,13 +1041,13 @@ export function GuruAiWarung({
               {" "}Artinya “Saya mau …” dengan nada sopan.
             </p>
             <p className="mt-2 rounded-2xl bg-[var(--surface2)] p-3 font-semibold leading-relaxed">
-              Sesudah <strong>can</strong>, kata kerja kembali ke bentuk dasar:
-              <strong> can have</strong>, bukan can has/having/to have.
+              Ingat: sesudah <strong>can</strong>, pakai <strong>have</strong>.
+              Bukan has, bukan having, bukan to have.
             </p>
           </section>
 
           <section className="mt-5" aria-label="Contoh kalimat warung">
-            <h3 className="font-display text-xl font-bold">Contoh nyata</h3>
+            <h3 className="font-display text-xl font-bold">Contohnya, urut seperti di warung</h3>
             <div className="mt-2 divide-y-2 divide-[var(--border)] border-y-2 border-[var(--border)]">
               {examples.map(([en, id]) => (
                 <div key={en} className="flex items-center gap-3 py-3">
@@ -1048,8 +1101,7 @@ export function GuruAiWarung({
         <div>
           <SpeechRow guide="qori" mood="think" size={54}>
             <p className="font-semibold leading-relaxed">
-              Jawaban benar saja belum cukup. Qori cek alasanmu supaya tahu
-              kamu paham atau hanya menebak.
+              Satu cek kecil, masih soal kalimat air yang tadi kamu buat.
             </p>
           </SpeechRow>
           <h3 className="mt-5 font-display text-2xl font-bold leading-tight">
@@ -1066,10 +1118,10 @@ export function GuruAiWarung({
         <div>
           <SpeechRow guide="qori" mood="encourage" size={54}>
             <p className="font-semibold leading-relaxed">
-              Ini ulangan tertunda dari materi yang sudah diajarkan kemarin:
+              Ini ulangan dari yang kemarin kamu pelajari:
               memesan sopan, pola can, dan tanya harga. Coba dari ingatan dulu.
-              Petunjuk tetap boleh dipakai, tetapi bukti ingatan mandiri hanya
-              tercatat bila kamu benar tanpa petunjuk.
+              Petunjuk tetap boleh dipakai, tetapi dianggap ingat sendiri hanya
+              bila kamu benar tanpa petunjuk.
             </p>
           </SpeechRow>
           <section className="mt-5 border-y-2 border-[var(--border)] py-4" aria-label="Aturan ulangan tertunda">
@@ -1088,21 +1140,19 @@ export function GuruAiWarung({
         <div>
           <SpeechRow guide="qori" mood="encourage" size={54}>
             <p className="font-semibold leading-relaxed">
-              Praktik nyata kecil: ucapkan satu pesanan sopan keras-keras sekarang,
-              misalnya saat membayangkan membeli teh. Kalau hari ini benar-benar
-              membeli makanan/minuman, coba ucapkan pola Inggrisnya sekali.
+              Terakhir, ucapkan pesanan nasi gorengmu keras-keras sekali,
+              seperti benar-benar di warung Bu Sari.
             </p>
           </SpeechRow>
           <div className="mt-5 rounded-3xl bg-[var(--surface2)] p-4">
-            <p className="font-display text-xl font-bold">“Can I have tea, please?”</p>
+            <p className="font-display text-xl font-bold">“Can I have fried rice, please?”</p>
             <p className="mt-1 font-semibold text-[var(--dim)]">
-              Ini laporanmu sendiri, bukan penilaian mikrofon. Dilewati tidak dihukum
-              dan tidak dianggap bukti praktik.
+              Artinya: Boleh saya minta nasi goreng? Dilewati tidak apa-apa.
             </p>
             <button
               type="button"
-              aria-label="Dengarkan contoh praktik: Can I have tea, please?"
-              onClick={() => speak("Can I have tea, please?", 0.82)}
+              aria-label="Dengarkan contoh praktik: Can I have fried rice, please?"
+              onClick={() => speak("Can I have fried rice, please?", 0.82)}
               className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue)] px-4 font-display font-bold text-white"
             >
               <Volume2 size={18} /> Dengarkan contoh
@@ -1134,10 +1184,10 @@ export function GuruAiWarung({
             <SpeechRow guide="qori" mood="encourage" size={54}>
               <p className="font-semibold leading-relaxed">
                 {stage === "explain"
-                  ? "Sekarang jelaskan dengan memakai polanya sendiri. Qori menunggu jawabanmu dulu, tidak langsung memberi jawaban."
+                  ? "Sekarang giliranmu. Tulis kalimatmu sendiri, Qori tidak memberi jawaban dulu."
                   : typedConfig.delayed
-                    ? "Coba dari ingatan dulu. Petunjuk ada bila kamu butuh, tetapi bukti mandiri tercatat tanpa petunjuk."
-                    : "Coba dulu. Kalau salah, Qori memberi petunjuk bertahap dan mengganti cara menjelaskan bila perlu."}
+                    ? "Coba dari ingatan dulu. Petunjuk ada kalau kamu butuh."
+                    : "Coba dulu. Kalau salah, ada petunjuk dan kamu bisa coba lagi."}
               </p>
             </SpeechRow>
           )}
@@ -1220,7 +1270,7 @@ export function GuruAiWarung({
           {finished && !reviewDue && (
             <button
               type="button"
-              aria-label="Lihat rangkuman bukti Guru AI"
+              aria-label="Lihat rangkuman Guru AI"
               onClick={() => goStep(
                 progress.status === "ulangan-selesai" ? "review-summary" : "summary")}
               className={secondaryClass}
@@ -1240,7 +1290,7 @@ export function GuruAiWarung({
             className={primaryClass}
           >
             <Play size={21} fill="currentColor" />
-            {reviewDue ? "Mulai Ulangan" : finished ? "Ulangi Sesi" : "Mulai Diagnosis"}
+            {reviewDue ? "Mulai Ulangan" : finished ? "Ulangi Sesi" : "Mulai"}
           </button>
         </div>
       );

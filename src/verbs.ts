@@ -62,7 +62,7 @@ export const VERBS: Verb[] = [
   reg("help", "helped", "membantu", "He helped me yesterday.", "Dia membantu saya kemarin."),
   reg("visit", "visited", "mengunjungi", "We visited our grandmother.", "Kami mengunjungi nenek kami."),
   irr("bring", "brought", "brought", "membawa", "She brought food for everyone.", "Dia membawa makanan untuk semua orang."),
-  irr("teach", "taught", "taught", "mengajar", "Bu Ratna taught us English yesterday.", "Bu Ratna mengajar kami bahasa Inggris kemarin."),
+  irr("teach", "taught", "taught", "mengajar", "Mrs Ratna taught us English yesterday.", "Bu Ratna mengajar kami bahasa Inggris kemarin."),
   irr("catch", "caught", "caught", "menangkap", "He caught a big fish.", "Dia menangkap ikan besar."),
   irr("feel", "felt", "felt", "merasa", "I felt tired last night.", "Saya merasa capek tadi malam."),
   irr("leave", "left", "left", "berangkat / meninggalkan", "The bus left at six.", "Bus berangkat jam enam."),

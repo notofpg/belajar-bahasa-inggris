@@ -329,7 +329,7 @@ export const WRITING_TASKS: WritingTask[] = [
     formula: "Hello, … . I am sorry, but I cannot come today because … . I will … tomorrow. Thank you for understanding.",
     formulaId: "Sapa sopan, minta maaf + alasan, rencana pengganti, terima kasih atas pengertian.",
     steps: ["Sapa dengan sopan", "Minta maaf + alasan jelas", "Kapan bisa datang lagi", "Terima kasih"],
-    model: "Hello, Bu Ratna. I am sorry, but I cannot come to class today because my father is sick and I must take him to the clinic. I will study the lesson at home tonight. Can I join the class again tomorrow morning? Thank you very much for understanding. I can also send my homework by message tonight.",
+    model: "Hello, Mrs Ratna. I am sorry, but I cannot come to class today because my father is sick and I must take him to the clinic. I will study the lesson at home tonight. Can I join the class again tomorrow morning? Thank you very much for understanding. I can also send my homework by message tonight.",
     modelId: "Halo, Bu Ratna. Maaf, saya tidak bisa datang ke kelas hari ini karena ayah sakit dan harus saya antar ke klinik. Saya akan mempelajari pelajarannya di rumah malam ini. Bolehkah saya ikut kelas lagi besok pagi? Terima kasih banyak atas pengertiannya.",
     checklist: [
       { label: "Sapaan sopan", anyOf: ["hello", "good morning", "dear"] },
@@ -365,7 +365,7 @@ export const WRITING_TASKS: WritingTask[] = [
     formula: "Dear …,\n\nI am writing to ask about … . I tried …, but … . Could you please …?\n\nThank you for your time.\nBest regards,\n…",
     formulaId: "Salam, tujuan email, usaha yang sudah dicoba, permintaan sopan, terima kasih, penutup.",
     steps: ["Salam sopan", "Tujuan: I am writing to ask…", "Usaha yang sudah dicoba", "Permintaan + penutup"],
-    model: "Dear Bu Ratna,\n\nI am writing to ask about yesterday's lesson. I studied the new words at home, but I still do not understand the difference between \"since\" and \"for\". I read the examples two times. Could you please give me one more example in class tomorrow? I want to use the words correctly in my own sentences.\n\nThank you for your time and your help.\nBest regards,\nDewi",
+    model: "Dear Mrs Ratna,\n\nI am writing to ask about yesterday's lesson. I studied the new words at home, but I still do not understand the difference between \"since\" and \"for\". I read the examples two times. Could you please give me one more example in class tomorrow? I want to use the words correctly in my own sentences.\n\nThank you for your time and your help.\nBest regards,\nDewi",
     modelId: "Bu Ratna yang terhormat, saya menulis untuk bertanya tentang pelajaran kemarin. Saya sudah mempelajari kata baru di rumah, tetapi masih belum paham beda since dan for. Saya membaca contohnya dua kali. Bisakah Ibu memberi satu contoh lagi di kelas besok? Terima kasih atas waktu dan bantuannya. Hormat saya, Dewi.",
     checklist: [
       { label: "Salam email", anyOf: ["dear"] },
@@ -402,7 +402,7 @@ export const WRITING_TASKS: WritingTask[] = [
     formula: "Yesterday, I went to … with … . First, we … . Then … . Suddenly, … . In the end, I felt … because … .",
     formulaId: "Cerita kemarin memakai verb 2: went, saw, ate, bought. Urutan: first, then, suddenly, in the end.",
     steps: ["Pergi ke mana, bersama siapa", "Kegiatan berurutan (verb 2)", "Kejadian mengejutkan", "Perasaan di akhir + alasan"],
-    model: "Yesterday, I went to the market with my mother. First, we bought rice, fish, and bananas. Then we drank hot tea at a small warung. Suddenly, heavy rain fell, so we waited under a big tree. An old man gave us his umbrella, and we walked home slowly. In the end, I felt grateful because a stranger was kind to us. We drank warm tea at home and laughed about the rain.",
+    model: "Yesterday, I went to the market with my mother. First, we bought rice, fish, and bananas. Then we drank hot tea at a small food stall. Suddenly, heavy rain fell, so we waited under a big tree. An old man gave us his umbrella, and we walked home slowly. In the end, I felt grateful because a stranger was kind to us. We drank warm tea at home and laughed about the rain.",
     modelId: "Kemarin saya pergi ke pasar bersama ibu. Mula-mula membeli beras, ikan, dan pisang. Lalu minum teh panas di warung kecil. Tiba-tiba hujan deras turun, jadi kami menunggu di bawah pohon besar. Seorang kakek memberi payungnya dan kami berjalan pulang pelan-pelan. Akhirnya saya merasa bersyukur karena orang asing baik kepada kami.",
     checklist: [
       { label: "Waktu kemarin", anyOf: ["yesterday", "last sunday", "last week"] },
@@ -918,7 +918,7 @@ export const WRITING_TASKS: WritingTask[] = [
     formula: "Hello …,\n\nI am writing to update you on … . So far, … . Unfortunately, … . Would it be possible to move the deadline to …? I will … .\n\nThank you for your understanding.",
     formulaId: "Kabar kemajuan dulu, kendala jujur, usulan tanggal (would it be possible), komitmen, terima kasih.",
     steps: ["Sapa + tujuan kabar", "Kemajuan yang dicapai", "Kendala jujur", "Usulan tanggal + komitmen"],
-    model: "Hello, Pak Dimas,\n\nI am writing to update you on the shop catalogue project. So far, we have photographed all forty products and finished the first design. Unfortunately, two suppliers have not sent their final prices, so the price pages cannot be completed safely today. Would it be possible to move the deadline to Thursday morning? I will send you the finished pages as soon as the prices arrive, and I will update you again tomorrow. I understand that the catalogue supports your sales plan, so I do not make this request lightly. The extra day protects accuracy without delaying the launch.\n\nThank you for your understanding.",
+    model: "Hello, Mr Dimas,\n\nI am writing to update you on the shop catalogue project. So far, we have photographed all forty products and finished the first design. Unfortunately, two suppliers have not sent their final prices, so the price pages cannot be completed safely today. Would it be possible to move the deadline to Thursday morning? I will send you the finished pages as soon as the prices arrive, and I will update you again tomorrow. I understand that the catalogue supports your sales plan, so I do not make this request lightly. The extra day protects accuracy without delaying the launch.\n\nThank you for your understanding.",
     modelId: "Halo, Pak Dimas, saya memberi kabar proyek katalog toko. Sejauh ini empat puluh produk sudah difoto dan desain pertama selesai. Sayangnya dua pemasok belum mengirim harga final, jadi halaman harga belum aman diselesaikan hari ini. Mungkinkah tenggat digeser ke Kamis pagi? Saya akan mengirim halaman selesai begitu harga tiba dan memberi kabar lagi besok. Terima kasih atas pengertiannya.",
     checklist: [
       { label: "Tujuan kabar", anyOf: ["update you on", "writing to update"] },

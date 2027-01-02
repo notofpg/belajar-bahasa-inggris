@@ -44,8 +44,8 @@ export type ListeningLine = {
  * nada mengikuti tokohnya: nama laki-laki/Pak lebih rendah, nama
  * perempuan/Bu lebih tinggi, peran netral dibedakan urutan.
  */
-const SPEAKER_LOWER = /^(pak\b|andi|bima|bimo|budi|fajar|raka|dodi|rian|dimas)/i;
-const SPEAKER_HIGHER = /^(bu\b|sari|dewi|dina|emma|laras|maya|nara|rina|qori|dokter sari)/i;
+const SPEAKER_LOWER = /^(mr\b|pak\b|andi|bima|bimo|budi|fajar|raka|dodi|rian|dimas)/i;
+const SPEAKER_HIGHER = /^(mrs\b|miss\b|bu\b|sari|dewi|dina|emma|laras|maya|nara|rina|qori|dokter sari)/i;
 export function listeningPitch(
   speakers: readonly string[], speaker?: string,
 ): number {
@@ -102,10 +102,10 @@ export const LISTENINGS: GradedListening[] = [
     title: "At the Warung", titleId: "Di Warung",
     topic: "Belanja harian",
     lines: [
-      { speaker: "Sari", role: "pembeli", en: "Good morning, Pak Haji. I want two eggs and a banana, please.", id: "Selamat pagi, Pak Haji. Saya mau dua telur dan satu pisang." },
-      { speaker: "Pak Haji", role: "penjual warung", en: "Good morning, Sari. Here you are. Anything else?", id: "Selamat pagi, Sari. Ini dia. Ada lagi?" },
+      { speaker: "Sari", role: "pembeli", en: "Good morning, Mr Haji. I want two eggs and a banana, please.", id: "Selamat pagi, Pak Haji. Saya mau dua telur dan satu pisang." },
+      { speaker: "Mr Haji", role: "penjual warung", en: "Good morning, Sari. Here you are. Anything else?", id: "Selamat pagi, Sari. Ini dia. Ada lagi?" },
       { speaker: "Sari", role: "pembeli", en: "Yes, one bottle of water. How much is it?", id: "Ya, satu botol air. Berapa harganya?" },
-      { speaker: "Pak Haji", role: "penjual warung", en: "Ten thousand rupiah. Thank you, Sari.", id: "Sepuluh ribu rupiah. Terima kasih, Sari." },
+      { speaker: "Mr Haji", role: "penjual warung", en: "Ten thousand rupiah. Thank you, Sari.", id: "Sepuluh ribu rupiah. Terima kasih, Sari." },
     ],
     gloss: [
       { en: "want", id: "mau / ingin", example: "I want two eggs and a banana, please.", exampleId: "Saya mau dua telur dan satu pisang." },
@@ -183,9 +183,9 @@ export const LISTENINGS: GradedListening[] = [
     topic: "Menanyakan arah",
     lines: [
       { speaker: "Budi", en: "Excuse me, where is the market?", id: "Permisi, di mana pasar?" },
-      { speaker: "Bu Ratna", en: "Go straight, then turn left. The market is near the school.", id: "Jalan lurus, lalu belok kiri. Pasar dekat sekolah." },
+      { speaker: "Mrs Ratna", en: "Go straight, then turn left. The market is near the school.", id: "Jalan lurus, lalu belok kiri. Pasar dekat sekolah." },
       { speaker: "Budi", en: "Is it far from here?", id: "Apakah jauh dari sini?" },
-      { speaker: "Bu Ratna", en: "No, it is not far. It is five minutes on foot.", id: "Tidak, tidak jauh. Lima menit jalan kaki." },
+      { speaker: "Mrs Ratna", en: "No, it is not far. It is five minutes on foot.", id: "Tidak, tidak jauh. Lima menit jalan kaki." },
     ],
     gloss: [
       { en: "excuse me", id: "permisi", example: "Excuse me, where is the market?", exampleId: "Permisi, di mana pasar?" },
@@ -556,12 +556,12 @@ export const LISTENINGS: GradedListening[] = [
     title: "How to Cook Good Rice", titleId: "Cara Memasak Nasi yang Enak",
     topic: "Petunjuk & proses",
     lines: [
-      { speaker: "Bu Sari", en: "My grandmother taught me her method when I was twelve years old.", id: "Nenek mengajari saya caranya saat saya berumur dua belas tahun." },
-      { speaker: "Bu Sari", en: "Cooking rice looks easy, but many beginners make mistakes.", id: "Memasak nasi terlihat mudah, tetapi banyak pemula membuat kesalahan." },
-      { speaker: "Bu Sari", en: "First, wash the rice two or three times until the water becomes clearer.", id: "Pertama, cuci beras dua atau tiga kali sampai airnya lebih jernih." },
-      { speaker: "Bu Sari", en: "Then add water, but not too much, or the rice will become soft and sticky.", id: "Lalu tambahkan air, tetapi jangan terlalu banyak, atau nasi menjadi lembek dan lengket." },
-      { speaker: "Bu Sari", en: "After the rice cooker finishes, wait ten minutes before you open it. This waiting time lets the steam finish the cooking.", id: "Sesudah penanak nasi selesai, tunggu sepuluh menit sebelum membukanya. Waktu tunggu ini membiarkan uap menyelesaikan pemasakan." },
-      { speaker: "Bu Sari", en: "She always said that patience is the secret ingredient.", id: "Beliau selalu bilang kesabaran adalah bahan rahasianya." },
+      { speaker: "Mrs Sari", en: "My grandmother taught me her method when I was twelve years old.", id: "Nenek mengajari saya caranya saat saya berumur dua belas tahun." },
+      { speaker: "Mrs Sari", en: "Cooking rice looks easy, but many beginners make mistakes.", id: "Memasak nasi terlihat mudah, tetapi banyak pemula membuat kesalahan." },
+      { speaker: "Mrs Sari", en: "First, wash the rice two or three times until the water becomes clearer.", id: "Pertama, cuci beras dua atau tiga kali sampai airnya lebih jernih." },
+      { speaker: "Mrs Sari", en: "Then add water, but not too much, or the rice will become soft and sticky.", id: "Lalu tambahkan air, tetapi jangan terlalu banyak, atau nasi menjadi lembek dan lengket." },
+      { speaker: "Mrs Sari", en: "After the rice cooker finishes, wait ten minutes before you open it. This waiting time lets the steam finish the cooking.", id: "Sesudah penanak nasi selesai, tunggu sepuluh menit sebelum membukanya. Waktu tunggu ini membiarkan uap menyelesaikan pemasakan." },
+      { speaker: "Mrs Sari", en: "She always said that patience is the secret ingredient.", id: "Beliau selalu bilang kesabaran adalah bahan rahasianya." },
     ],
     gloss: [
       { en: "method", id: "cara / metode", example: "My grandmother taught me her method.", exampleId: "Nenek mengajari saya caranya." },
@@ -700,11 +700,11 @@ export const LISTENINGS: GradedListening[] = [
     topic: "Kerja & negosiasi",
     lines: [
       { speaker: "Maya", en: "I am afraid the report will not be ready by Friday. The data from the branch offices arrived two days late, and I have already checked half of the numbers.", id: "Saya khawatir laporannya tidak siap hari Jumat. Data dari kantor cabang datang dua hari terlambat, dan saya sudah memeriksa separuh angkanya." },
-      { speaker: "Pak Danu", en: "I understand, but the directors expect it on Monday morning. What do you suggest?", id: "Saya paham, tetapi direksi mengharapkannya Senin pagi. Apa usulan Anda?" },
+      { speaker: "Mr Danu", en: "I understand, but the directors expect it on Monday morning. What do you suggest?", id: "Saya paham, tetapi direksi mengharapkannya Senin pagi. Apa usulan Anda?" },
       { speaker: "Maya", en: "If I focus only on the sales figures, I can finish the main report by Friday and send the detailed tables on Monday.", id: "Kalau saya fokus hanya pada angka penjualan, laporan utama selesai Jumat dan tabel rinci saya kirim Senin." },
-      { speaker: "Pak Danu", en: "That seems reasonable. However, please make sure the figures are accurate, even if the report is shorter.", id: "Itu masuk akal. Namun pastikan angkanya akurat, meskipun laporannya lebih pendek." },
+      { speaker: "Mr Danu", en: "That seems reasonable. However, please make sure the figures are accurate, even if the report is shorter.", id: "Itu masuk akal. Namun pastikan angkanya akurat, meskipun laporannya lebih pendek." },
       { speaker: "Maya", en: "Of course. I would rather submit a shorter report than one with mistakes.", id: "Tentu. Saya lebih memilih menyerahkan laporan lebih pendek daripada yang ada kesalahannya." },
-      { speaker: "Pak Danu", en: "Send me a draft on Thursday evening so that I can review it before the meeting.", id: "Kirim draf Kamis malam supaya saya bisa meninjaunya sebelum rapat." },
+      { speaker: "Mr Danu", en: "Send me a draft on Thursday evening so that I can review it before the meeting.", id: "Kirim draf Kamis malam supaya saya bisa meninjaunya sebelum rapat." },
       { speaker: "Maya", en: "I will. Thank you for being flexible.", id: "Baik. Terima kasih sudah fleksibel." },
     ],
     gloss: [
@@ -728,7 +728,7 @@ export const LISTENINGS: GradedListening[] = [
         why: "\"finish the main report by Friday and send the detailed tables on Monday\".",
       },
       {
-        q: "What condition does Pak Danu set?",
+        q: "What condition does Mr Danu set?",
         options: ["The figures must be accurate, even if shorter", "The report must be longer than usual", "Maya must work through the weekend", "The tables must come first"],
         answer: "The figures must be accurate, even if shorter",
         why: "\"make sure the figures are accurate, even if the report is shorter\".",

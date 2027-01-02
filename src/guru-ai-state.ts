@@ -69,6 +69,7 @@ export type GuruAiFeedback = {
   title: string;
   explanation: string;
   correction: string;
+  correctionId: string;
   misconception: string;
   canContinue: boolean;
   aiText: string;
@@ -113,8 +114,8 @@ export const GURU_AI_CONCEPTS: {
   },
   {
     id: "can-verb-dasar",
-    label: "Sesudah can: kata kerja dasar",
-    target: "can have, bukan can has/having/to have",
+    label: "Sesudah can, pakai have",
+    target: "Can I have …? Bukan can has.",
   },
   {
     id: "tanya-harga",
@@ -257,6 +258,7 @@ export function normalizeGuruAiProgress(raw: unknown): GuruAiProgress {
         title: asString(feedbackRaw.title, 160),
         explanation: asString(feedbackRaw.explanation, 600),
         correction: asString(feedbackRaw.correction, 240),
+        correctionId: asString(feedbackRaw.correctionId, 240),
         misconception: asString(feedbackRaw.misconception, 240),
         canContinue: feedbackRaw.canContinue === true,
         aiText: asString(feedbackRaw.aiText, 600),
@@ -342,7 +344,7 @@ export function guruAiEntryLabel(
       title: "Guru AI: Di Warung",
       desc: progress.recommendation
         || "Ulangan tertunda sudah dikerjakan. Boleh mengulang sesi tanpa farming penghargaan.",
-      badge: "Bukti tersimpan",
+      badge: "Selesai",
     };
   }
   return {
@@ -365,7 +367,7 @@ export function formatGuruAiDue(timestamp: number): string {
 
 export function guruAiEvidenceLabel(evidence: GuruAiEvidence): string {
   return {
-    belum: "Belum ada bukti",
+    belum: "Belum bisa",
     diajarkan: "Pernah diajarkan",
     dibantu: "Bisa dengan bantuan",
     mandiri: "Bisa mandiri hari ini",
@@ -379,9 +381,9 @@ export function guruAiClassificationLabel(
 ): string {
   return {
     "belum-dinilai": "Belum dinilai",
-    "belum-paham": "Belum paham",
-    "paham-tapi-salah": "Paham, tetapi masih salah",
-    "mungkin-menebak": "Benar, mungkin menebak",
-    "bukti-sementara": "Bukti sementara kuat",
+    "belum-paham": "Belum bisa",
+    "paham-tapi-salah": "Hampir bisa",
+    "mungkin-menebak": "Benar, tapi belum yakin paham",
+    "bukti-sementara": "Sudah bisa hari ini",
   }[classification];
 }

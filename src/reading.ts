@@ -108,11 +108,11 @@ export const READINGS: GradedReading[] = [
     title: "A Morning at the Warung", titleId: "Pagi di Warung",
     topic: "Makanan & belanja",
     paragraphs: [
-      "It is six o'clock in the morning. Pak Haji opens his small warung. He puts rice, eggs, and bananas on the table. The smell of hot coffee is very nice.",
-      "A young mother comes with her son. \"Two eggs and one banana, please,\" she says. Pak Haji smiles and gives her the food. \"Thank you, Pak,\" she says. The boy eats the banana and waves goodbye.",
+      "It is six o'clock in the morning. Mr Haji opens his small food stall. He puts rice, eggs, and bananas on the table. The smell of hot coffee is very nice.",
+      "A young mother comes with her son. \"Two eggs and one banana, please,\" she says. Mr Haji smiles and gives her the food. \"Thank you, Mr Haji,\" she says. The boy eats the banana and waves goodbye.",
     ],
     gloss: [
-      { en: "morning", id: "pagi", example: "Good morning, Pak Haji.", exampleId: "Selamat pagi, Pak Haji." },
+      { en: "morning", id: "pagi", example: "Good morning, Mr Haji.", exampleId: "Selamat pagi, Pak Haji." },
       { en: "egg", id: "telur", example: "I eat an egg every day.", exampleId: "Saya makan telur setiap hari." },
       { en: "smell", id: "bau / aroma", example: "The smell of coffee is nice.", exampleId: "Aroma kopi itu enak." },
       { en: "give", id: "memberi", example: "Please give me the book.", exampleId: "Tolong beri saya buku itu." },
@@ -149,7 +149,7 @@ export const READINGS: GradedReading[] = [
       answer: "Pagi hari di warung Pak Haji ramai dan ramah",
       why: "Teks menceritakan pagi yang hangat di warung: dibuka jam enam, pembeli datang, semua tersenyum.",
     },
-    modelSummary: "Every morning, Pak Haji opens his warung and serves his neighbours with a smile.",
+    modelSummary: "Every morning, Mr Haji opens his food stall and serves his neighbours with a smile.",
     modelSummaryId: "Setiap pagi, Pak Haji membuka warungnya dan melayani tetangganya dengan senyuman.",
   },
   {
@@ -208,7 +208,7 @@ export const READINGS: GradedReading[] = [
     topic: "Alam & kebiasaan baik",
     paragraphs: [
       "Sari has a small garden behind her house. She plants tomatoes, chilies, and flowers. Every afternoon she gives them water. She talks to the plants like friends.",
-      "After two months, the tomatoes are red and big. Sari picks ten tomatoes. She gives five to her neighbour, Bu Ani. \"These are from my garden,\" Sari says proudly. Bu Ani smiles. \"Thank you! Tomorrow I will cook sambal.\"",
+      "After two months, the tomatoes are red and big. Sari picks ten tomatoes. She gives five to her neighbour, Mrs Ani. \"These are from my garden,\" Sari says proudly. Mrs Ani smiles. \"Thank you! Tomorrow I will cook sambal.\"",
     ],
     gloss: [
       { en: "garden", id: "kebun / taman", example: "We have a garden behind the house.", exampleId: "Kami punya kebun di belakang rumah." },
@@ -360,11 +360,12 @@ export const READINGS: GradedReading[] = [
     title: "The Lost Goat", titleId: "Kambing yang Hilang",
     topic: "Desa & kerja sama",
     paragraphs: [
-      "Pak Salim kept five goats behind his house. One evening, he counted them and found only four. The smallest goat, a white one named Putih, was missing. \"She always follows the others,\" he said worriedly. \"Where can she be?\"",
+      "Mr Salim kept five goats behind his house. One evening, he counted them and found only four. The smallest goat, a white one named Putih, was missing. \"She always follows the others,\" he said worriedly. \"Where can she be?\"",
       "His neighbours helped him search. They walked through the rice fields with flashlights, calling her name. After an hour, a young boy heard a soft sound near the bamboo bridge. Putih was standing in the mud, hungry and tired, but safe.",
-      "Pak Salim carried her home on his shoulders. The next day, he repaired the broken fence and cooked a big pot of soup for everyone who had helped. \"A goat is small,\" he said, \"but good neighbours are a great treasure.\"",
+      "Mr Salim carried her home on his shoulders. The next day, he repaired the broken fence and cooked a big pot of soup for everyone who had helped. \"A goat is small,\" he said, \"but good neighbours are a great treasure.\"",
     ],
     gloss: [
+      { en: "Mr", id: "Pak (sapaan hormat untuk laki-laki)", example: "Mr Salim has five goats.", exampleId: "Pak Salim punya lima kambing." },
       { en: "goat", id: "kambing", example: "The goat eats grass.", exampleId: "Kambing itu makan rumput." },
       { en: "missing", id: "hilang", example: "My key is missing.", exampleId: "Kunci saya hilang." },
       { en: "search", id: "mencari", example: "They search for the lost child.", exampleId: "Mereka mencari anak yang hilang." },
@@ -404,7 +405,7 @@ export const READINGS: GradedReading[] = [
       answer: "Kambing Pak Salim hilang, tetangga membantunya mencari sampai ketemu, dan dia membalas kebaikan mereka",
       why: "Cerita tentang kehilangan, kerja sama tetangga, dan rasa terima kasih.",
     },
-    modelSummary: "When Pak Salim's smallest goat went missing, his neighbours helped him find her, and he thanked them with a repaired fence and a shared meal.",
+    modelSummary: "When Mr Salim's smallest goat went missing, his neighbours helped him find her, and he thanked them with a repaired fence and a shared meal.",
     modelSummaryId: "Saat kambing terkecil Pak Salim hilang, tetangganya membantunya menemukan kambing itu, dan dia berterima kasih dengan memperbaiki pagar dan memasak bersama.",
   },
   {
@@ -413,7 +414,7 @@ export const READINGS: GradedReading[] = [
     topic: "Kerja & tanggung jawab",
     paragraphs: [
       "Andi finished school in June. He wanted to help his parents, so he looked for a job in town. After two weeks, a small motorcycle workshop accepted him as a helper. His salary was not big, but he was grateful.",
-      "At first, Andi only cleaned tools and swept the floor. He watched the older mechanics carefully and asked many questions. Sometimes he made mistakes, but his boss, Pak Dedi, was patient. \"Everyone starts from zero,\" Pak Dedi said. \"What matters is that you learn.\"",
+      "At first, Andi only cleaned tools and swept the floor. He watched the older mechanics carefully and asked many questions. Sometimes he made mistakes, but his boss, Mr Dedi, was patient. \"Everyone starts from zero,\" Mr Dedi said. \"What matters is that you learn.\"",
       "Six months later, Andi could change oil and fix simple problems by himself. With his first savings, he bought his mother a new pair of sandals and paid for his sister's school books. He still had a long way to go, but he had taken the first step.",
     ],
     gloss: [
